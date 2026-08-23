@@ -31,26 +31,42 @@ struct SavedListView: View {
 
   @Binding private var selectedContentKind: JournalVault.Card.Kind?
   private let replyTarget: SavedListReplyTarget?
+  private let editTargetCardID: JournalVault.Card.TypedID?
+  private let isExternalMutationDisabled: Bool
   @Binding private var scrollRequest: SavedListScrollRequest?
   private let onSelectReplyTarget: @MainActor (SavedListReplyTarget) -> Void
   private let onReplyTargetAvailabilityChange: @MainActor (Bool) -> Void
+  private let onBeginEditing: @MainActor (SavedEntryEditTarget) -> Void
+  private let onEditTargetAvailabilityChange: @MainActor (Bool) -> Void
 
   init(
     selectedContentKind: Binding<JournalVault.Card.Kind?> = .constant(nil),
     replyTarget: SavedListReplyTarget? = nil,
+    editTargetCardID: JournalVault.Card.TypedID? = nil,
+    isExternalMutationDisabled: Bool = false,
     scrollRequest: Binding<SavedListScrollRequest?> = .constant(nil),
     onSelectReplyTarget: @escaping @MainActor (SavedListReplyTarget) -> Void = {
       _ in
     },
     onReplyTargetAvailabilityChange: @escaping @MainActor (Bool) -> Void = {
       _ in
+    },
+    onBeginEditing: @escaping @MainActor (SavedEntryEditTarget) -> Void = {
+      _ in
+    },
+    onEditTargetAvailabilityChange: @escaping @MainActor (Bool) -> Void = {
+      _ in
     }
   ) {
     _selectedContentKind = selectedContentKind
     self.replyTarget = replyTarget
+    self.editTargetCardID = editTargetCardID
+    self.isExternalMutationDisabled = isExternalMutationDisabled
     _scrollRequest = scrollRequest
     self.onSelectReplyTarget = onSelectReplyTarget
     self.onReplyTargetAvailabilityChange = onReplyTargetAvailabilityChange
+    self.onBeginEditing = onBeginEditing
+    self.onEditTargetAvailabilityChange = onEditTargetAvailabilityChange
   }
 
   var body: some View {
@@ -62,9 +78,13 @@ struct SavedListView: View {
           vault: vault,
           selectedContentKind: $selectedContentKind,
           replyTarget: replyTarget,
+          editTargetCardID: editTargetCardID,
+          isExternalMutationDisabled: isExternalMutationDisabled,
           scrollRequest: $scrollRequest,
           onSelectReplyTarget: onSelectReplyTarget,
-          onReplyTargetAvailabilityChange: onReplyTargetAvailabilityChange
+          onReplyTargetAvailabilityChange: onReplyTargetAvailabilityChange,
+          onBeginEditing: onBeginEditing,
+          onEditTargetAvailabilityChange: onEditTargetAvailabilityChange
         )
         .modelContainer(vault.contentStore.container)
       } else {
@@ -74,6 +94,9 @@ struct SavedListView: View {
             // immediately. The target stays visible, but cannot post until an
             // active query validates the placement again.
             onReplyTargetAvailabilityChange(replyTarget == nil)
+          }
+          .onChange(of: editTargetCardID, initial: true) { _, editTargetCardID in
+            onEditTargetAvailabilityChange(editTargetCardID == nil)
           }
       }
     }
@@ -92,9 +115,13 @@ private struct VaultSavedListContentView: View {
 
   @Binding var selectedContentKind: JournalVault.Card.Kind?
   let replyTarget: SavedListReplyTarget?
+  let editTargetCardID: JournalVault.Card.TypedID?
+  let isExternalMutationDisabled: Bool
   @Binding var scrollRequest: SavedListScrollRequest?
   let onSelectReplyTarget: @MainActor (SavedListReplyTarget) -> Void
   let onReplyTargetAvailabilityChange: @MainActor (Bool) -> Void
+  let onBeginEditing: @MainActor (SavedEntryEditTarget) -> Void
+  let onEditTargetAvailabilityChange: @MainActor (Bool) -> Void
 
   @Environment(\.appPalette) private var palette
   @Environment(JournalVaultRuntime.self) private var vaultRuntime
@@ -104,9 +131,7 @@ private struct VaultSavedListContentView: View {
 
   @Namespace private var namespace
   @State private var sharePreviewPresentation: EntrySharePreviewPresentation?
-  @State private var editPresentation: VaultSavedEntryEditPresentation?
   @State private var isEditDraftLoading = false
-  @State private var isSavingEdit = false
   @State private var isDeletingEntry = false
   @State private var todoCompletionMutationCardIDs: Set<JournalVault.Card.TypedID> = []
   @State private var editErrorMessage: String?
@@ -118,16 +143,24 @@ private struct VaultSavedListContentView: View {
     vault: VaultInstance,
     selectedContentKind: Binding<JournalVault.Card.Kind?>,
     replyTarget: SavedListReplyTarget?,
+    editTargetCardID: JournalVault.Card.TypedID?,
+    isExternalMutationDisabled: Bool,
     scrollRequest: Binding<SavedListScrollRequest?>,
     onSelectReplyTarget: @escaping @MainActor (SavedListReplyTarget) -> Void,
-    onReplyTargetAvailabilityChange: @escaping @MainActor (Bool) -> Void
+    onReplyTargetAvailabilityChange: @escaping @MainActor (Bool) -> Void,
+    onBeginEditing: @escaping @MainActor (SavedEntryEditTarget) -> Void,
+    onEditTargetAvailabilityChange: @escaping @MainActor (Bool) -> Void
   ) {
     self.vault = vault
     _selectedContentKind = selectedContentKind
     self.replyTarget = replyTarget
+    self.editTargetCardID = editTargetCardID
+    self.isExternalMutationDisabled = isExternalMutationDisabled
     _scrollRequest = scrollRequest
     self.onSelectReplyTarget = onSelectReplyTarget
     self.onReplyTargetAvailabilityChange = onReplyTargetAvailabilityChange
+    self.onBeginEditing = onBeginEditing
+    self.onEditTargetAvailabilityChange = onEditTargetAvailabilityChange
     _edges = Query(
       filter: #Predicate<JournalVault.CardEdge> { edge in
         edge.deletedAt == nil
@@ -158,11 +191,13 @@ private struct VaultSavedListContentView: View {
         )
       },
       onToggleTodoCompletion: toggleTodoCompletion,
-      onReplyTargetAvailabilityChange: onReplyTargetAvailabilityChange
+      onReplyTargetAvailabilityChange: onReplyTargetAvailabilityChange,
+      editTargetCardID: editTargetCardID,
+      onEditTargetAvailabilityChange: onEditTargetAvailabilityChange
     )
     .environment(
       \.savedListMutationDisabled,
-      isEditDraftLoading || isSavingEdit || isDeletingEntry
+      isExternalMutationDisabled || isEditDraftLoading || isDeletingEntry
         || todoCompletionMutationCardIDs.isEmpty == false
     )
     .frameAdaptive()
@@ -181,19 +216,6 @@ private struct VaultSavedListContentView: View {
         snapshot: presentation.snapshot,
         palette: presentation.palette
       )
-    }
-    .sheet(item: $editPresentation) { presentation in
-      VaultSavedEntryEditSheet(
-        draft: presentation.draft,
-        isSaving: isSavingEdit,
-        onSave: {
-          saveEdit(presentation)
-        },
-        onCancel: {
-          editPresentation = nil
-        }
-      )
-      .presentationBackground(.background)
     }
     .alert("Could Not Edit Entry", isPresented: editErrorPresentation) {
       Button("OK", role: .cancel) {}
@@ -300,7 +322,7 @@ private struct VaultSavedListContentView: View {
   }
 
   private func presentEditDraft(for card: JournalVault.Card) {
-    guard isEditDraftLoading == false, isSavingEdit == false,
+    guard isExternalMutationDisabled == false, isEditDraftLoading == false,
       isDeletingEntry == false
     else {
       return
@@ -308,15 +330,20 @@ private struct VaultSavedListContentView: View {
 
     isEditDraftLoading = true
     let cardID = card.typedID
+    let displaySummary = card.replyDisplaySummary
     let contentStore = vault.contentStore
 
     Task { @MainActor in
       defer { isEditDraftLoading = false }
 
       do {
-        editPresentation = VaultSavedEntryEditPresentation(
-          cardID: cardID,
-          draft: try await card.editDraft(store: contentStore)
+        onBeginEditing(
+          SavedEntryEditTarget(
+            vaultID: vault.vaultID,
+            cardID: cardID,
+            displaySummary: displaySummary,
+            draft: try await card.editDraft(store: contentStore)
+          )
         )
       } catch {
         editErrorMessage = error.localizedDescription
@@ -337,37 +364,6 @@ private struct VaultSavedListContentView: View {
       ),
       palette: palette
     )
-  }
-
-  private func saveEdit(_ presentation: VaultSavedEntryEditPresentation) {
-    guard isSavingEdit == false else {
-      return
-    }
-
-    isSavingEdit = true
-
-    Task { @MainActor in
-      defer { isSavingEdit = false }
-
-      do {
-        guard let vault = vaultRuntime.selectedVault else {
-          throw VaultSavedEntryEditDraftError.vaultUnavailable
-        }
-
-        let draft = try presentation.draft.savingSnapshot().vaultDraft()
-        try vault.contentStore.updateCard(
-          cardID: presentation.cardID,
-          with: draft
-        )
-        await vaultRuntime.refresh()
-        WidgetCenter.shared.reloadTimelines(
-          ofKind: JournalWidgetKind.latestNote
-        )
-        editPresentation = nil
-      } catch {
-        editErrorMessage = error.localizedDescription
-      }
-    }
   }
 
   /// Completes or reopens a Todo through the selected vault's transactional
@@ -410,8 +406,8 @@ private struct VaultSavedListContentView: View {
 
   @MainActor
   private func deleteEntry(_ candidate: VaultSavedEntryDeleteCandidate) async {
-    guard isDeletingEntry == false, isEditDraftLoading == false,
-      isSavingEdit == false
+    guard isExternalMutationDisabled == false, isDeletingEntry == false,
+      isEditDraftLoading == false
     else {
       return
     }
@@ -429,9 +425,6 @@ private struct VaultSavedListContentView: View {
       // synchronous main-context mutation itself as well.
       try withAnimation(.smooth) {
         try vault.contentStore.deleteCardEdge(edgeID: candidate.edgeID)
-      }
-      if editPresentation?.cardID == candidate.cardID {
-        editPresentation = nil
       }
       await vaultRuntime.refresh()
       WidgetCenter.shared.reloadTimelines(ofKind: JournalWidgetKind.latestNote)
@@ -465,6 +458,8 @@ private struct VaultSavedListTreeSurface: View {
   let onRequestDelete: @MainActor (JournalVault.CardEdge, JournalVault.Card) -> Void
   let onToggleTodoCompletion: @MainActor (JournalVault.Card) -> Void
   let onReplyTargetAvailabilityChange: @MainActor (Bool) -> Void
+  let editTargetCardID: JournalVault.Card.TypedID?
+  let onEditTargetAvailabilityChange: @MainActor (Bool) -> Void
 
   @Environment(\.calendar) private var calendar
   @Environment(\.composerOverlayHeight) private var composerOverlayHeight
@@ -483,6 +478,10 @@ private struct VaultSavedListTreeSurface: View {
     let allEdgeIDs = VaultSavedListTreeTraversal.activeResolvedEdgeIDs(
       from: edges
     )
+    let allCardIDs = Set(
+      edges.compactMap { edge in
+        edge.deletedAt == nil ? edge.card?.typedID : nil
+      })
     let visibleRootEdgeIDs = Set(visibleRootEdges.map(\.typedID))
     let locationPins = Self.savedLocationPins(
       for: VaultSavedListTreeTraversal.visiblePlacements(
@@ -532,15 +531,15 @@ private struct VaultSavedListTreeSurface: View {
     }
     .overlay {
       #if DEBUG
-      if let replyTarget {
-        Rectangle()
-          .opacity(0.3)
-          .matchedGeometryEffect(
-            id: replyTarget.cardID,
-            in: namespace,
-            isSource: false
-          )
-      }
+        if let replyTarget {
+          Rectangle()
+            .opacity(0.3)
+            .matchedGeometryEffect(
+              id: replyTarget.cardID,
+              in: namespace,
+              isSource: false
+            )
+        }
       #endif
     }
     .background {
@@ -549,6 +548,11 @@ private struct VaultSavedListTreeSurface: View {
         currentVaultID: vault.vaultID,
         allEdgeIDs: allEdgeIDs,
         onAvailabilityChange: onReplyTargetAvailabilityChange
+      )
+      SavedListEditTargetAvailabilityReporter(
+        editTargetCardID: editTargetCardID,
+        allCardIDs: allCardIDs,
+        onAvailabilityChange: onEditTargetAvailabilityChange
       )
     }
     .navigationDestination(for: SavedListNavigationRoute.self) { route in
@@ -806,6 +810,44 @@ private struct SavedListReplyTargetAvailabilityObservation: Equatable {
   }
 }
 
+/// Reports whether the detached saved-card target still exists, independently
+/// of Home's current filter and lazy row materialization.
+private struct SavedListEditTargetAvailabilityReporter: View {
+
+  let editTargetCardID: JournalVault.Card.TypedID?
+  let allCardIDs: Set<JournalVault.Card.TypedID>
+  let onAvailabilityChange: @MainActor (Bool) -> Void
+
+  var body: some View {
+    Color.clear
+      .frame(width: 0, height: 0)
+      .onChange(of: observation, initial: true) { _, observation in
+        onAvailabilityChange(observation.isAvailable)
+      }
+      .allowsHitTesting(false)
+      .accessibilityHidden(true)
+  }
+
+  private var observation: SavedListEditTargetAvailabilityObservation {
+    SavedListEditTargetAvailabilityObservation(
+      editTargetCardID: editTargetCardID,
+      allCardIDs: allCardIDs
+    )
+  }
+}
+
+/// Equatable availability input for one saved-entry edit target.
+private struct SavedListEditTargetAvailabilityObservation: Equatable {
+
+  let editTargetCardID: JournalVault.Card.TypedID?
+  let allCardIDs: Set<JournalVault.Card.TypedID>
+
+  var isAvailable: Bool {
+    guard let editTargetCardID else { return true }
+    return allCardIDs.contains(editTargetCardID)
+  }
+}
+
 /// Native single-selection menu for the content types that can appear on Home.
 private struct VaultSavedListContentFilterMenu: View {
 
@@ -903,16 +945,6 @@ extension JournalVault.Card.Kind {
       false
     }
   }
-}
-
-/// One modal editing session for a saved vault card.
-///
-/// The sheet edits a detached `CardEditDraft`; only the save action writes the
-/// edited payload back to the selected vault store.
-private struct VaultSavedEntryEditPresentation: Identifiable {
-  let id = UUID()
-  let cardID: JournalVault.Card.TypedID
-  let draft: CardEditDraft
 }
 
 /// One presentation of the generated share-preview sheet.

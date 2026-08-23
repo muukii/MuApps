@@ -454,24 +454,28 @@ final class CardEditDraft: Hashable, Sendable, Identifiable, Codable {
 
   /// Stores a captured photo payload and switches the draft to photo mode.
   func setPhoto(_ photo: CapturedPhoto) {
+    discardSpecializedPayloads()
     kind = .photo
     self.photo = photo
   }
 
   /// Stores a selected video payload and switches the draft to video mode.
   func setVideo(_ video: CapturedVideo) {
+    discardSpecializedPayloads()
     kind = .video
     self.video = video
   }
 
   /// Stores a selected Live Photo payload and switches the draft to Live Photo mode.
   func setLivePhoto(_ livePhoto: CapturedLivePhoto) {
+    discardSpecializedPayloads()
     kind = .livePhoto
     self.livePhoto = livePhoto
   }
 
   /// Stores raw URL text and switches the draft to link mode.
   func setLinkURLString(_ urlString: String) {
+    discardSpecializedPayloads()
     kind = .link
     text = urlString
   }
@@ -480,19 +484,31 @@ final class CardEditDraft: Hashable, Sendable, Identifiable, Codable {
   ///
   /// A composer Todo is always newly incomplete. Completion timestamps belong
   /// to saved-entry editing and never cross a creation-mode transition.
-  func setComposerMode(_ mode: CreationComposerMode) {
+  /// Saved-entry editing opts into location preservation because that coordinate
+  /// is persisted Card metadata rather than an empty new-entry placeholder.
+  func setComposerMode(
+    _ mode: CreationComposerMode,
+    preservesLocation: Bool = false
+  ) {
+    discardSpecializedPayloads()
     kind = mode.cardKind
     completedAt = nil
+    if preservesLocation == false,
+      text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    {
+      location = nil
+    }
   }
 
-  /// Switches Text and Todo in place, preserving the current body.
+  /// Switches Text and Todo in place, preserving the current body and,
+  /// optionally, persisted location metadata.
   @discardableResult
-  func toggleComposerMode() -> Bool {
+  func toggleComposerMode(preservesLocation: Bool = false) -> Bool {
     switch composerMode {
     case .text:
-      setComposerMode(.todo)
+      setComposerMode(.todo, preservesLocation: preservesLocation)
     case .todo:
-      setComposerMode(.text)
+      setComposerMode(.text, preservesLocation: preservesLocation)
     case nil:
       return false
     }
@@ -509,6 +525,7 @@ final class CardEditDraft: Hashable, Sendable, Identifiable, Codable {
 
   /// Stores a completed audio recording and switches the draft to audio mode.
   func setAudio(_ audio: AudioRecording) {
+    discardSpecializedPayloads()
     kind = .audio
     self.audio = audio
   }
@@ -516,6 +533,7 @@ final class CardEditDraft: Hashable, Sendable, Identifiable, Codable {
   /// Stores a selected Journaling Suggestion and switches the draft to
   /// suggestion mode.
   func setSuggestion(_ suggestion: SuggestionCardPayload) {
+    discardSpecializedPayloads()
     kind = .suggestion
     self.suggestion = suggestion
     suggestionMediaFileURLsByResourceID = [:]
@@ -523,12 +541,14 @@ final class CardEditDraft: Hashable, Sendable, Identifiable, Codable {
 
   /// Stores a vector doodle payload and switches the draft to doodle mode.
   func setDoodle(_ doodle: DoodleDrawing) {
+    discardSpecializedPayloads()
     kind = .doodle
     self.doodle = doodle
   }
 
   /// Stores a Bauhaus document and switches the draft to Bauhaus mode.
   func setBauhaus(_ document: BauhausGridDocument) {
+    discardSpecializedPayloads()
     kind = .bauhaus
     bauhaus = document
   }
@@ -547,10 +567,40 @@ final class CardEditDraft: Hashable, Sendable, Identifiable, Codable {
     bauhaus = nil
   }
 
+  /// Removes the visible specialized payload and returns to direct Text input.
+  ///
+  /// Link removal preserves its URL as ordinary text. Capture-backed content
+  /// also preserves any Text body retained from an earlier mode, while its
+  /// app-owned temporary media is released immediately. Saved-entry editing
+  /// mutates only this detached draft, preserves location metadata, and leaves
+  /// persistence unchanged until Save.
+  @discardableResult
+  func removeCurrentSpecializedContentReturningToText(
+    preservesLocation: Bool = false
+  ) -> Bool {
+    switch kind {
+    case .link, .photo, .video, .livePhoto, .audio, .suggestion, .doodle, .bauhaus:
+      discardSpecializedPayloads()
+      kind = .text
+      completedAt = nil
+      if preservesLocation == false,
+        text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+      {
+        location = nil
+      }
+      return true
+    case .text, .todo, .file, .unknown:
+      return false
+    @unknown default:
+      return false
+    }
+  }
+
   /// Restores this draft to the untouched text placeholder used by the composer.
   /// Quick capture flows use this when a temporary media edit is cancelled or
   /// cleared after reusing the initial blank card.
   func resetToEmptyTextPlaceholder() {
+    savingSnapshot().removeTemporaryMediaFiles()
     kind = .text
     text = ""
     completedAt = nil
@@ -563,6 +613,24 @@ final class CardEditDraft: Hashable, Sendable, Identifiable, Codable {
     doodle = nil
     bauhaus = nil
     location = nil
+  }
+
+  /// Clears payloads that cannot coexist with Text, Todo, or another modality.
+  ///
+  /// This is intentionally called only at a committed draft transition. Camera,
+  /// Photos, and Voice flows keep the old payload until their replacement
+  /// capture succeeds, then their `set` method crosses this boundary.
+  private func discardSpecializedPayloads() {
+    savingSnapshot().removeTemporaryMediaFiles()
+    completedAt = nil
+    photo = nil
+    video = nil
+    livePhoto = nil
+    audio = nil
+    suggestion = nil
+    suggestionMediaFileURLsByResourceID = [:]
+    doodle = nil
+    bauhaus = nil
   }
 
   /// Returns whether the complete input is one detected HTTP(S) web URL.

@@ -1,3 +1,6 @@
+import CapturePhoto
+import CoreGraphics
+import Foundation
 import JournalVault
 import Testing
 
@@ -112,5 +115,83 @@ struct PostDraftComposerInputTests {
     #expect(draft.composerMode == .todo)
     #expect(draft.text == "https://example.com/tasks/one")
     #expect(draft.canSave)
+  }
+
+  @Test("Removing Link content returns its URL to ordinary Text")
+  func preservesLinkBodyWhenRemovingContent() {
+    let draft = CardEditDraft(
+      kind: .link,
+      text: "https://example.com/kept-as-text"
+    )
+
+    #expect(draft.removeCurrentSpecializedContentReturningToText())
+    #expect(draft.kind == .text)
+    #expect(draft.text == "https://example.com/kept-as-text")
+    #expect(draft.canSave)
+  }
+
+  @Test("Removing captured content restores dormant Text and releases its temporary file")
+  func removesCapturedContentAndTemporaryFile() throws {
+    let temporaryDirectory = FileManager.default.temporaryDirectory
+      .appendingPathComponent("tinycurve-composer-removal-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(
+      at: temporaryDirectory,
+      withIntermediateDirectories: true
+    )
+    defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
+
+    let videoURL = temporaryDirectory.appendingPathComponent("draft.mov")
+    #expect(FileManager.default.createFile(atPath: videoURL.path, contents: Data([0x00])))
+    let draft = CardEditDraft(
+      kind: .video,
+      text: "Earlier text",
+      video: CapturedVideo(fileURL: videoURL)
+    )
+
+    #expect(draft.removeCurrentSpecializedContentReturningToText())
+    #expect(draft.kind == .text)
+    #expect(draft.text == "Earlier text")
+    #expect(FileManager.default.fileExists(atPath: videoURL.path) == false)
+  }
+
+  @Test("Replacing captured content releases the superseded temporary file")
+  func releasesReplacedTemporaryFile() throws {
+    let temporaryDirectory = FileManager.default.temporaryDirectory
+      .appendingPathComponent("tinycurve-composer-replacement-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(
+      at: temporaryDirectory,
+      withIntermediateDirectories: true
+    )
+    defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
+
+    let videoURL = temporaryDirectory.appendingPathComponent("draft.mov")
+    #expect(FileManager.default.createFile(atPath: videoURL.path, contents: Data([0x00])))
+    let draft = CardEditDraft(
+      kind: .video,
+      video: CapturedVideo(fileURL: videoURL)
+    )
+
+    draft.setPhoto(CapturedPhoto(imageData: Data([0x01]), pixelSize: .zero))
+
+    #expect(draft.kind == .photo)
+    #expect(draft.photo != nil)
+    #expect(draft.video == nil)
+    #expect(FileManager.default.fileExists(atPath: videoURL.path) == false)
+  }
+
+  @Test("Editing a saved Todo body preserves completion until its kind changes")
+  func preservesSavedTodoCompletionWhileEditingBody() {
+    let completedAt = Date(timeIntervalSinceReferenceDate: 1_234)
+    let draft = CardEditDraft(
+      kind: .todo,
+      text: "Completed task",
+      completedAt: completedAt
+    )
+
+    draft.text = "Updated completed task"
+    #expect(draft.completedAt == completedAt)
+
+    draft.setComposerMode(.text)
+    #expect(draft.completedAt == nil)
   }
 }

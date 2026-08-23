@@ -63,6 +63,7 @@ struct CreationView: View {
   private var shouldAttachLocationToNewCards: Bool = true
 
   @State private var composerState = CreationComposerSession()
+  @State private var savedEntryEditSession: SavedEntryEditSession?
   @State private var composerDraftEditorPresentation: ComposerDraftEditorPresentation?
   @State private var linkEditorPresentation: LinkEditorPresentation?
   @State private var photoCapturePresentation: PhotoCapturePresentation?
@@ -78,12 +79,17 @@ struct CreationView: View {
   #endif
   @State private var isChangeVaultConfirmationPresented = false
   @State private var isDiscardComposerDraftConfirmationPresented = false
+  @State private var contentRemovalConfirmation: ComposerContentRemovalConfirmation?
+  @State private var contentReplacementConfirmation: ComposerContentReplacementConfirmation?
   @State private var isSystemCaptureDiscardConfirmationPresented = false
   @State private var isSuggestionCapturePresented = false
+  @State private var suggestionCaptureTarget: CardEditDraft?
   @State private var isImportingMediaFromLibrary: Bool = false
   @State private var selectedLibraryMediaItem: PhotosPickerItem?
+  @State private var libraryMediaImportTarget: CardEditDraft?
   @State private var isLibraryMediaPickerPresented = false
   @State private var collaborationError: CollaborationErrorMessage?
+  @State private var editErrorMessage: String?
   @Namespace private var namespace
 
   /// Shared one-shot location bridge. Each draft card stores the resolved
@@ -107,39 +113,52 @@ struct CreationView: View {
   /// created twice by a fast double-tap.
   @State private var isSaving: Bool = false
 
+  /// Guards one saved-card replacement independently from new-entry posting.
+  @State private var isSavingEdit: Bool = false
+
   /// Guards the Home drop importer while its independent root transactions are
   /// being committed. The authored composer draft remains separately owned.
   @State private var isPostingHomeDrop: Bool = false
 
   var body: some View {
     CreationContainer(
-      composerState: composerState,
+      draft: activeInputDraft,
       isPresented: navigationPath.isEmpty,
-      placement: composerState.placement,
+      purpose: activeComposerPurpose,
       replyTarget: composerState.replyTarget,
       isReplyTargetAvailable: composerState.isReplyTargetAvailable,
-      isPostDestinationAvailable: activePostVault != nil,
-      focusRequestID: composerState.focusRequestID,
-      onConsumeFocusRequest: composerState.consumeFocusRequest,
-      isProcessing: isSaving || isImportingMediaFromLibrary || isPostingHomeDrop,
-      onOpenDraft: presentComposerDraftEditor,
-      onDiscardDraft: requestComposerDraftDiscard,
-      onSubmit: post,
+      editTargetSummary: savedEntryEditSession?.displaySummary,
+      isEditTargetAvailable: savedEntryEditSession?.isTargetAvailable ?? true,
+      isSubmissionAvailable: isActiveSubmissionAvailable,
+      focusRequestID: activeFocusRequestID,
+      onConsumeFocusRequest: consumeActiveFocusRequest,
+      isProcessing: isSaving || isSavingEdit || isImportingMediaFromLibrary || isPostingHomeDrop,
+      onToggleTodoMode: toggleActiveComposerMode,
+      onOpenDraft: presentActiveDraftEditor,
+      onRemoveContent: requestActiveContentRemoval,
+      onSubmit: submitActiveDraft,
       onCancelReply: {
         composerState.cancelReply()
       },
+      onCancelEdit: cancelSavedEntryEdit,
       onDropItems: postDroppedHomeItems
     ) {
       NavigationStack(path: $navigationPath) {
         SavedListView(
           selectedContentKind: $selectedHomeContentKind,
           replyTarget: composerState.replyTarget,
+          editTargetCardID: savedEntryEditSession?.cardID,
+          isExternalMutationDisabled: savedEntryEditSession != nil || isSavingEdit,
           scrollRequest: $savedListScrollRequest,
           onSelectReplyTarget: { target in
             composerState.selectReplyTarget(target)
           },
           onReplyTargetAvailabilityChange: { isAvailable in
             composerState.setReplyTargetAvailability(isAvailable)
+          },
+          onBeginEditing: beginSavedEntryEdit,
+          onEditTargetAvailabilityChange: { isAvailable in
+            savedEntryEditSession?.setTargetAvailability(isAvailable)
           }
         )
         .toolbar(content: {
@@ -200,39 +219,46 @@ struct CreationView: View {
       }
     } menuContent: {
       CreationAddMenuContent(
+        currentKind: activeInputDraft.kind,
+        canDiscardTextDraft: canDiscardActiveTextDraft,
         isSuggestionCaptureEnabled:
           JournalFeatureFlags.isJournalingSuggestionsCaptureEnabled,
-        onComposeLink: presentLinkCapture,
-        onCapturePhoto: presentPhotoCapture,
-        onChooseMediaFromLibrary: presentLibraryMediaPicker,
-        onDrawDoodle: presentDoodleCanvas,
-        onComposeBauhaus: presentBauhausGrid,
-        onRecordVoice: presentVoiceRecorder,
-        onChooseSuggestion: finishSuggestionCapture
+        onChooseText: { requestContentAction(.text) },
+        onChooseTodo: { requestContentAction(.todo) },
+        onComposeLink: { requestContentAction(.link) },
+        onCapturePhoto: { requestContentAction(.camera) },
+        onChooseMediaFromLibrary: { requestContentAction(.photoLibrary) },
+        onDrawDoodle: { requestContentAction(.doodle) },
+        onComposeBauhaus: { requestContentAction(.bauhaus) },
+        onRecordVoice: { requestContentAction(.voice) },
+        onChooseSuggestion: { requestContentAction(.suggestion) },
+        onDiscardDraft: requestComposerDraftDiscard
       )
     }
-    .sheet(
-      item: $composerDraftEditorPresentation,
-      onDismiss: restoreEmptyComposerPlaceholderIfNeeded
-    ) { presentation in
+    .sheet(item: $composerDraftEditorPresentation) { presentation in
       NavigationStack {
         PostDraftEntryDetailEditor(
           draft: presentation.target,
-          isSaving: isSaving
+          isSaving: isSaving || isSavingEdit
         )
       }
       .presentationDetents([.medium, .large])
       .presentationDragIndicator(.visible)
       .presentationBackground(.background)
+      .onDisappear {
+        restoreEmptyComposerPlaceholderIfNeeded(presentation.target)
+      }
     }
-    .sheet(item: $linkEditorPresentation, onDismiss: restoreEmptyLinkPlaceholderIfNeeded) {
-      presentation in
+    .sheet(item: $linkEditorPresentation) { presentation in
       PostDraftLinkEditorSheet(
         card: presentation.target
       )
       .presentationDetents([.medium, .large])
       .presentationDragIndicator(.visible)
       .presentationBackground(.background)
+      .onDisappear {
+        restoreEmptyComposerPlaceholderIfNeeded(presentation.target)
+      }
     }
     .sheet(item: $quickDoodleCanvasPresentation) { presentation in
       PostDraftDoodleCanvasSheet(
@@ -264,7 +290,10 @@ struct CreationView: View {
     }
     .sheet(item: $photoCapturePresentation) { presentation in
       PostDraftPhotoCaptureSheet(
-        card: presentation.target,
+        // `+ > Camera` expresses a new capture. Keep the current target
+        // untouched and start the camera immediately; only `onCapture` crosses
+        // the replacement boundary.
+        card: nil,
         onCapture: { photo in
           finishPhotoCapture(photo, target: presentation.target)
         }
@@ -275,7 +304,8 @@ struct CreationView: View {
     }
     .sheet(item: $voiceRecorderPresentation) { presentation in
       PostDraftVoiceRecorderSheet(
-        card: presentation.target,
+        // As with Camera, cancellation must leave the existing payload intact.
+        card: nil,
         onFinish: { recording in
           finishVoiceRecording(recording, target: presentation.target)
         }
@@ -318,6 +348,38 @@ struct CreationView: View {
       Text("This entry has not been posted.")
     }
     .confirmationDialog(
+      "Replace Content?",
+      isPresented: contentReplacementConfirmationPresentation,
+      titleVisibility: .visible,
+      presenting: contentReplacementConfirmation
+    ) { confirmation in
+      Button(confirmation.confirmationButtonTitle, role: .destructive) {
+        contentReplacementConfirmation = nil
+        performContentAction(confirmation.action, target: confirmation.target)
+      }
+      Button("Cancel", role: .cancel) {
+        contentReplacementConfirmation = nil
+      }
+    } message: { confirmation in
+      Text(confirmation.message)
+    }
+    .confirmationDialog(
+      "Remove Content?",
+      isPresented: contentRemovalConfirmationPresentation,
+      titleVisibility: .visible,
+      presenting: contentRemovalConfirmation
+    ) { confirmation in
+      Button("Remove Content", role: .destructive) {
+        contentRemovalConfirmation = nil
+        removeSpecializedContent(from: confirmation.target)
+      }
+      Button("Cancel", role: .cancel) {
+        contentRemovalConfirmation = nil
+      }
+    } message: { confirmation in
+      Text(confirmation.message)
+    }
+    .confirmationDialog(
       "Discard Entry and Start Quick Capture?",
       isPresented: $isSystemCaptureDiscardConfirmationPresented,
       titleVisibility: .visible
@@ -338,6 +400,13 @@ struct CreationView: View {
         message: Text(error.message),
         dismissButton: .default(Text("OK"))
       )
+    }
+    .alert("Could Not Edit Entry", isPresented: editErrorPresentation) {
+      Button("OK", role: .cancel) {}
+    } message: {
+      if let editErrorMessage {
+        Text(editErrorMessage)
+      }
     }
     .photosPicker(
       isPresented: $isLibraryMediaPickerPresented,
@@ -363,7 +432,9 @@ struct CreationView: View {
     .onChange(of: selectedLibraryMediaItem) { _, item in
       guard let item else { return }
       selectedLibraryMediaItem = nil
-      importMediaFromLibrary(item)
+      guard let target = libraryMediaImportTarget else { return }
+      libraryMediaImportTarget = nil
+      importMediaFromLibrary(item, target: target)
     }
     .onChange(of: shouldAttachLocationToNewCards) { _, isEnabled in
       if isEnabled {
@@ -391,6 +462,74 @@ struct CreationView: View {
       }
     }
 
+  }
+
+  /// Draft currently rendered by the shared input bar.
+  ///
+  /// A saved edit temporarily takes presentation priority, while the underlying
+  /// Root or Reply draft remains owned and untouched by its creation session.
+  private var activeInputDraft: CardEditDraft {
+    savedEntryEditSession?.draft ?? composerState.activeDraft
+  }
+
+  private var activeComposerPurpose: EntryComposerPurpose {
+    savedEntryEditSession == nil ? .post(composerState.placement) : .saveChanges
+  }
+
+  private var activeFocusRequestID: UUID? {
+    savedEntryEditSession?.focusRequestID ?? composerState.focusRequestID
+  }
+
+  private var isActiveSubmissionAvailable: Bool {
+    guard let editSession = savedEntryEditSession else {
+      return activePostVault != nil
+    }
+    guard vaultRuntime.selectedVaultState == .active else { return false }
+    return editSession.isDestinationAvailable(
+      in: vaultRuntime.selectedVault?.vaultID
+    )
+  }
+
+  /// Text and Todo use normal editing to remove characters, so a whole-draft
+  /// discard lives in the plus menu only for unpublished Creation/Reply input.
+  private var canDiscardActiveTextDraft: Bool {
+    guard savedEntryEditSession == nil else { return false }
+    guard activeInputDraft.isEmptyComposerDraft == false else { return false }
+    return activeInputDraft.composerMode != nil
+  }
+
+  private var hasUncommittedInput: Bool {
+    savedEntryEditSession != nil || composerState.hasAuthoredDrafts
+  }
+
+  private var contentReplacementConfirmationPresentation: Binding<Bool> {
+    Binding {
+      contentReplacementConfirmation != nil
+    } set: { isPresented in
+      if isPresented == false {
+        contentReplacementConfirmation = nil
+      }
+    }
+  }
+
+  private var contentRemovalConfirmationPresentation: Binding<Bool> {
+    Binding {
+      contentRemovalConfirmation != nil
+    } set: { isPresented in
+      if isPresented == false {
+        contentRemovalConfirmation = nil
+      }
+    }
+  }
+
+  private var editErrorPresentation: Binding<Bool> {
+    Binding {
+      editErrorMessage != nil
+    } set: { isPresented in
+      if isPresented == false {
+        editErrorMessage = nil
+      }
+    }
   }
 
   /// Draft selected by the explicit root or Reply placement.
@@ -452,7 +591,7 @@ struct CreationView: View {
   private func requestVaultChange() {
     guard let onChangeVault else { return }
 
-    if composerState.hasAuthoredDrafts == false {
+    if hasUncommittedInput == false {
       onChangeVault()
     } else {
       isChangeVaultConfirmationPresented = true
@@ -470,7 +609,7 @@ struct CreationView: View {
     }
 
     if vaultRuntime.selectedVault?.vaultID != targetVaultID {
-      guard composerState.hasAuthoredDrafts == false else {
+      guard hasUncommittedInput == false else {
         isSystemCaptureDiscardConfirmationPresented = true
         return
       }
@@ -479,7 +618,7 @@ struct CreationView: View {
       return
     }
 
-    guard composerState.hasAuthoredDrafts == false else {
+    guard hasUncommittedInput == false else {
       isSystemCaptureDiscardConfirmationPresented = true
       return
     }
@@ -533,13 +672,13 @@ struct CreationView: View {
       // An explicit system Text capture overrides an otherwise empty Todo
       // placeholder instead of silently posting the requested text as a Todo.
       composerDraft.setComposerMode(.text)
-      presentComposerDraftEditor()
+      presentActiveDraftEditor()
     case .photo:
-      presentPhotoCapture()
+      performContentAction(.camera, target: composerDraft)
     case .voice:
-      presentVoiceRecorder()
+      performContentAction(.voice, target: composerDraft)
     case .doodle:
-      presentDoodleCanvas()
+      performContentAction(.doodle, target: composerDraft)
     case .suggestion:
       guard JournalFeatureFlags.isJournalingSuggestionsCaptureEnabled else {
         onSystemCaptureFailure(
@@ -547,18 +686,37 @@ struct CreationView: View {
         )
         return
       }
-      isSuggestionCapturePresented = true
+      presentSuggestionCapture(for: composerDraft)
     }
   }
 
-  private func presentComposerDraftEditor() {
+  private func consumeActiveFocusRequest(_ requestID: UUID) -> Bool {
+    if let savedEntryEditSession {
+      return savedEntryEditSession.consumeFocusRequest(requestID)
+    }
+    return composerState.consumeFocusRequest(requestID)
+  }
+
+  private func toggleActiveComposerMode() {
+    if let savedEntryEditSession {
+      savedEntryEditSession.toggleComposerMode()
+    } else {
+      composerState.toggleActiveComposerMode()
+    }
+  }
+
+  private func presentActiveDraftEditor() {
     composerDraftEditorPresentation = ComposerDraftEditorPresentation(
-      target: composerDraft
+      target: activeInputDraft
     )
   }
 
   private func requestComposerDraftDiscard() {
-    guard composerDraft.isEmptyComposerDraft == false else { return }
+    guard savedEntryEditSession == nil,
+      composerDraft.isEmptyComposerDraft == false
+    else {
+      return
+    }
     isDiscardComposerDraftConfirmationPresented = true
   }
 
@@ -567,44 +725,170 @@ struct CreationView: View {
     composerDraftEditorPresentation = nil
   }
 
+  /// Starts one detached edit without disturbing the Root or Reply draft hidden
+  /// behind the Editing context strip.
+  private func beginSavedEntryEdit(_ target: SavedEntryEditTarget) {
+    guard savedEntryEditSession == nil, isSavingEdit == false else {
+      target.draft.savingSnapshot().removeTemporaryMediaFiles()
+      return
+    }
+
+    editErrorMessage = nil
+    contentRemovalConfirmation = nil
+    contentReplacementConfirmation = nil
+    savedEntryEditSession = SavedEntryEditSession(target: target)
+  }
+
+  /// Cancels only the detached edit and releases media copies created while the
+  /// saved entry was rehydrated. The persisted card and unpublished composer
+  /// drafts remain unchanged.
+  private func cancelSavedEntryEdit() {
+    guard isSavingEdit == false, let session = savedEntryEditSession else {
+      return
+    }
+
+    let sourceDraftID = session.draft.displayID
+    session.discard()
+    savedEntryEditSession = nil
+    dismissPresentations(ownedBy: sourceDraftID)
+    if libraryMediaImportTarget?.displayID == sourceDraftID {
+      libraryMediaImportTarget = nil
+      isLibraryMediaPickerPresented = false
+    }
+    contentRemovalConfirmation = nil
+    contentReplacementConfirmation = nil
+  }
+
+  private func submitActiveDraft() {
+    guard isImportingMediaFromLibrary == false, isPostingHomeDrop == false else {
+      return
+    }
+
+    if let editSession = savedEntryEditSession {
+      guard let submission = editSession.makeSubmission() else { return }
+      saveEdit(submission)
+    } else {
+      guard let submission = composerState.makeSubmission() else { return }
+      post(submission)
+    }
+  }
+
+  /// Resolves an add-menu choice against the draft that was visible when the
+  /// choice was made. The plus button itself remains stable and side-effect free;
+  /// confirmation appears only after a concrete replacement has been selected.
+  private func requestContentAction(_ action: ComposerContentAction) {
+    let target = activeInputDraft
+    if action.requiresReplacementConfirmation(for: target) {
+      contentReplacementConfirmation = ComposerContentReplacementConfirmation(
+        target: target,
+        action: action,
+        sourceKind: target.kind,
+        isSavedEdit: savedEntryEditSession?.draft === target
+      )
+    } else {
+      performContentAction(action, target: target)
+    }
+  }
+
+  private func performContentAction(
+    _ action: ComposerContentAction,
+    target: CardEditDraft
+  ) {
+    switch action {
+    case .text:
+      target.setComposerMode(
+        .text,
+        preservesLocation: savedEntryEditSession?.draft === target
+      )
+    case .todo:
+      target.setComposerMode(
+        .todo,
+        preservesLocation: savedEntryEditSession?.draft === target
+      )
+    case .link:
+      if target.kind != .link {
+        target.setLinkURLString(target.text)
+      }
+      linkEditorPresentation = LinkEditorPresentation(target: target)
+    case .camera:
+      photoCapturePresentation = PhotoCapturePresentation(target: target)
+    case .photoLibrary:
+      presentLibraryMediaPicker(for: target)
+    case .doodle:
+      presentDoodleCanvas(for: target)
+    case .bauhaus:
+      presentBauhausGrid(for: target)
+    case .voice:
+      voiceRecorderPresentation = VoiceRecorderPresentation(target: target)
+    case .suggestion:
+      presentSuggestionCapture(for: target)
+    }
+  }
+
+  /// Text and Todo remove characters through their editor. Specialized previews
+  /// own their removal control; lightweight Link removal is immediate, while
+  /// capture-backed content receives a destructive confirmation.
+  private func requestActiveContentRemoval() {
+    let target = activeInputDraft
+    switch target.kind {
+    case .link:
+      removeSpecializedContent(from: target)
+    case .photo, .video, .livePhoto, .audio, .suggestion, .doodle, .bauhaus:
+      contentRemovalConfirmation = ComposerContentRemovalConfirmation(
+        target: target,
+        sourceKind: target.kind,
+        isSavedEdit: savedEntryEditSession?.draft === target
+      )
+    case .text, .todo, .file, .unknown:
+      break
+    @unknown default:
+      break
+    }
+  }
+
+  private func removeSpecializedContent(from target: CardEditDraft) {
+    guard
+      target.removeCurrentSpecializedContentReturningToText(
+        preservesLocation: savedEntryEditSession?.draft === target
+      )
+    else {
+      return
+    }
+    dismissPresentations(ownedBy: target.displayID)
+  }
+
   private func discardAllComposerDrafts() {
+    cancelSavedEntryEdit()
+    suggestionCaptureTarget = nil
+    isSuggestionCapturePresented = false
     composerState.discardAllDrafts()
     navigationPath.removeAll(keepingCapacity: false)
     savedListScrollRequest = nil
     composerDraftEditorPresentation = nil
   }
 
-  private func presentLinkCapture() {
-    composerDraft.kind = .link
-    linkEditorPresentation = LinkEditorPresentation(target: composerDraft)
-  }
-
-  private func restoreEmptyLinkPlaceholderIfNeeded() {
-    restoreEmptyComposerPlaceholderIfNeeded()
-  }
-
   /// Returns a cleared non-text editor to the direct text input without
   /// discarding invalid-but-authored values such as an incomplete URL.
-  private func restoreEmptyComposerPlaceholderIfNeeded() {
-    guard composerDraft.kind != .text,
-      composerDraft.isCurrentKindContentEmpty
+  private func restoreEmptyComposerPlaceholderIfNeeded(_ target: CardEditDraft) {
+    guard target.kind != .text,
+      target.isCurrentKindContentEmpty
     else {
       return
     }
 
-    composerDraft.resetToEmptyTextPlaceholder()
+    target.resetToEmptyTextPlaceholder()
   }
 
-  private func presentPhotoCapture() {
-    photoCapturePresentation = PhotoCapturePresentation(target: composerDraft)
-  }
-
-  private func presentLibraryMediaPicker() {
+  private func presentLibraryMediaPicker(for target: CardEditDraft) {
+    libraryMediaImportTarget = target
     Task { @MainActor in
       do {
         try await PhotoLibraryImport.ensurePhotoLibraryReadAccess()
         isLibraryMediaPickerPresented = true
       } catch {
+        if libraryMediaImportTarget === target {
+          libraryMediaImportTarget = nil
+        }
         photoLibraryImportLog.error(
           "Photo library permission request failed: \(String(describing: error), privacy: .public)"
         )
@@ -613,22 +897,18 @@ struct CreationView: View {
     }
   }
 
-  private func presentDoodleCanvas() {
+  private func presentDoodleCanvas(for target: CardEditDraft) {
     quickDoodleSheetDetent = .large
     quickDoodleCanvasPresentation = DoodleCanvasPresentation(
-      target: composerDraft
+      target: target
     )
   }
 
-  private func presentBauhausGrid() {
+  private func presentBauhausGrid(for target: CardEditDraft) {
     quickBauhausSheetDetent = .large
     quickBauhausGridPresentation = BauhausGridPresentation(
-      target: composerDraft
+      target: target
     )
-  }
-
-  private func presentVoiceRecorder() {
-    voiceRecorderPresentation = VoiceRecorderPresentation(target: composerDraft)
   }
 
   private func finishPhotoCapture(
@@ -639,14 +919,14 @@ struct CreationView: View {
     attachLocationIfNeeded(to: target)
   }
 
-  private func importMediaFromLibrary(_ item: PhotosPickerItem) {
+  private func importMediaFromLibrary(
+    _ item: PhotosPickerItem,
+    target: CardEditDraft
+  ) {
     guard isImportingMediaFromLibrary == false else {
       return
     }
 
-    // A picker transfer can suspend for seconds. Freeze the owning draft now
-    // so selecting another Reply cannot redirect the imported payload.
-    let target = composerDraft
     isImportingMediaFromLibrary = true
 
     Task { @MainActor in
@@ -701,6 +981,7 @@ struct CreationView: View {
   }
 
   private func clearDoodle(for presentation: DoodleCanvasPresentation) {
+    guard presentation.target.kind == .doodle else { return }
     presentation.target.resetToEmptyTextPlaceholder()
   }
 
@@ -718,6 +999,7 @@ struct CreationView: View {
   }
 
   private func clearBauhaus(for presentation: BauhausGridPresentation) {
+    guard presentation.target.kind == .bauhaus else { return }
     presentation.target.resetToEmptyTextPlaceholder()
   }
 
@@ -729,11 +1011,22 @@ struct CreationView: View {
     attachLocationIfNeeded(to: target)
   }
 
+  private func presentSuggestionCapture(for target: CardEditDraft) {
+    // Keep the destination stable while the system-owned picker is presented.
+    // As with PhotosPicker, cancellation may retain this reference until the
+    // next presentation; no draft mutation occurs without a committed value.
+    suggestionCaptureTarget = target
+    isSuggestionCapturePresented = true
+  }
+
   private func finishSuggestionCapture(_ capturedSuggestion: CapturedSuggestion) {
-    composerDraft.setSuggestion(
+    guard let target = suggestionCaptureTarget else { return }
+    suggestionCaptureTarget = nil
+    isSuggestionCapturePresented = false
+    target.setSuggestion(
       SuggestionCardPayload(capturedSuggestion: capturedSuggestion)
     )
-    attachLocationToComposerDraftIfNeeded()
+    attachLocationIfNeeded(to: target)
   }
 
   private func updateComposerLocationForTextChange() {
@@ -761,7 +1054,8 @@ struct CreationView: View {
   /// that needs a coordinate subscribes by identity to the shared one-shot fix,
   /// so the result is never redirected through the currently active composer.
   private func attachLocationIfNeeded(to target: CardEditDraft) {
-    guard shouldAttachLocationToNewCards,
+    guard composerState.ownsDraft(target),
+      shouldAttachLocationToNewCards,
       target.canSave,
       target.location == nil
     else {
@@ -843,6 +1137,7 @@ struct CreationView: View {
             targetEdgeID: createdEdge.typedID
           )
         }
+        submission.snapshot.removeTemporaryMediaFiles()
         composerState.completePost(submission)
         dismissPresentations(ownedBy: submission.sourceDraftID)
         notifications.post(.cardPosted)
@@ -854,6 +1149,53 @@ struct CreationView: View {
         notifications.post(.cardPostFailed)
       }
     }
+  }
+
+  /// Persists one frozen edit back to its original card identity.
+  ///
+  /// The selected Vault is validated before suspension, and completion dismisses
+  /// only the session that produced this submission. A stale completion can
+  /// never erase a newer edit or unpublished Creation/Reply draft.
+  private func saveEdit(_ submission: SavedEntryEditSubmission) {
+    guard isSavingEdit == false else { return }
+    guard let vault = editVault(for: submission) else {
+      editErrorMessage = String(localized: "The selected Vault is no longer available.")
+      return
+    }
+
+    isSavingEdit = true
+
+    Task { @MainActor in
+      defer { isSavingEdit = false }
+
+      do {
+        let draft = try submission.snapshot.vaultDraft()
+        try vault.contentStore.updateCard(
+          cardID: submission.cardID,
+          with: draft
+        )
+        submission.snapshot.removeTemporaryMediaFiles()
+        dismissPresentations(ownedBy: submission.sourceDraftID)
+        if savedEntryEditSession?.matches(submission) == true {
+          savedEntryEditSession = nil
+        }
+        await vaultRuntime.refresh()
+        WidgetCenter.shared.reloadTimelines(ofKind: JournalWidgetKind.latestNote)
+      } catch {
+        editErrorMessage = error.localizedDescription
+      }
+    }
+  }
+
+  private func editVault(for submission: SavedEntryEditSubmission) -> VaultInstance? {
+    guard vaultRuntime.selectedVaultState == .active,
+      let vault = vaultRuntime.selectedVault,
+      vault.vaultID == submission.vaultID,
+      savedEntryEditSession?.matches(submission) == true
+    else {
+      return nil
+    }
+    return vault
   }
 
   /// Dismisses only editors that still belong to the draft that was posted.
@@ -877,6 +1219,10 @@ struct CreationView: View {
     }
     if quickBauhausGridPresentation?.target.displayID == sourceDraftID {
       quickBauhausGridPresentation = nil
+    }
+    if suggestionCaptureTarget?.displayID == sourceDraftID {
+      suggestionCaptureTarget = nil
+      isSuggestionCapturePresented = false
     }
   }
 
@@ -954,6 +1300,116 @@ private struct CollaborationErrorMessage: Identifiable {
 
   /// User-facing failure reason from the system sharing boundary.
   let message: String
+}
+
+/// Concrete content destination selected from the shared composer's plus menu.
+private enum ComposerContentAction {
+  case text
+  case todo
+  case link
+  case camera
+  case photoLibrary
+  case doodle
+  case bauhaus
+  case voice
+  case suggestion
+
+  /// User-facing destination included in replacement confirmation chrome.
+  var destinationName: String {
+    switch self {
+    case .text:
+      String(localized: "Text")
+    case .todo:
+      String(localized: "Todo")
+    case .link:
+      String(localized: "Link")
+    case .camera:
+      String(localized: "Photo")
+    case .photoLibrary:
+      String(localized: "Photos")
+    case .doodle:
+      String(localized: "Doodle")
+    case .bauhaus:
+      String(localized: "Bauhaus")
+    case .voice:
+      String(localized: "Voice")
+    case .suggestion:
+      String(localized: "Suggestion")
+    }
+  }
+
+  /// Whether choosing this destination expresses replacement rather than
+  /// opening the current modality's existing editor.
+  @MainActor
+  func requiresReplacementConfirmation(for draft: CardEditDraft) -> Bool {
+    guard draft.isEmptyComposerDraft == false else { return false }
+
+    switch self {
+    case .text, .todo, .link:
+      switch draft.kind {
+      case .text, .todo, .link:
+        return false
+      case .file, .photo, .video, .livePhoto, .audio, .suggestion, .doodle, .bauhaus,
+        .unknown:
+        return true
+      @unknown default:
+        return true
+      }
+    case .doodle:
+      return draft.kind != .doodle
+    case .bauhaus:
+      return draft.kind != .bauhaus
+    case .camera, .photoLibrary, .voice, .suggestion:
+      return true
+    }
+  }
+}
+
+/// Confirmation payload created only after a concrete replacement is chosen.
+private struct ComposerContentReplacementConfirmation: Identifiable {
+  let id = UUID()
+  let target: CardEditDraft
+  let action: ComposerContentAction
+  let sourceKind: JournalVault.Card.Kind
+  let isSavedEdit: Bool
+
+  var confirmationButtonTitle: String {
+    String(localized: "Replace with \(action.destinationName)")
+  }
+
+  var message: String {
+    let sourceName = String(localized: sourceKind.displayTitle)
+    if isSavedEdit {
+      return String(
+        localized:
+          "The current \(sourceName) content will be replaced in this edit. The saved entry remains unchanged until you save changes."
+      )
+    }
+    return String(
+      localized: "The current \(sourceName) content will be replaced in this unpublished entry."
+    )
+  }
+}
+
+/// Confirmation payload owned by a capture-backed preview's removal control.
+private struct ComposerContentRemovalConfirmation: Identifiable {
+  let id = UUID()
+  let target: CardEditDraft
+  let sourceKind: JournalVault.Card.Kind
+  let isSavedEdit: Bool
+
+  var message: String {
+    let sourceName = String(localized: sourceKind.displayTitle)
+    if isSavedEdit {
+      return String(
+        localized:
+          "The \(sourceName) content will be removed from this edit. The saved entry remains unchanged until you save changes."
+      )
+    }
+    return String(
+      localized: "The \(sourceName) content will be removed from this unpublished entry."
+    )
+  }
 }
 
 /// Presentation payload for editing the card currently held by the composer.
@@ -1335,16 +1791,33 @@ extension CMTime {
 /// Concrete Journal actions shown inside the standard SwiftUI add menu.
 private struct CreationAddMenuContent: View {
 
+  let currentKind: JournalVault.Card.Kind
+  let canDiscardTextDraft: Bool
   let isSuggestionCaptureEnabled: Bool
+  let onChooseText: @MainActor @Sendable () -> Void
+  let onChooseTodo: @MainActor @Sendable () -> Void
   let onComposeLink: @MainActor @Sendable () -> Void
   let onCapturePhoto: @MainActor @Sendable () -> Void
   let onChooseMediaFromLibrary: @MainActor @Sendable () -> Void
   let onDrawDoodle: @MainActor @Sendable () -> Void
   let onComposeBauhaus: @MainActor @Sendable () -> Void
   let onRecordVoice: @MainActor @Sendable () -> Void
-  let onChooseSuggestion: @MainActor @Sendable (CapturedSuggestion) -> Void
+  let onChooseSuggestion: @MainActor @Sendable () -> Void
+  let onDiscardDraft: @MainActor @Sendable () -> Void
 
   var body: some View {
+    Button(action: onChooseText) {
+      Label("Text", systemImage: "text.alignleft")
+    }
+    .disabled(currentKind == .text)
+
+    Button(action: onChooseTodo) {
+      Label("Todo", systemImage: "checkmark.circle")
+    }
+    .disabled(currentKind == .todo)
+
+    Divider()
+
     Button(action: onComposeLink) {
       Label("Link", systemImage: "link")
     }
@@ -1370,12 +1843,17 @@ private struct CreationAddMenuContent: View {
     }
 
     if isSuggestionCaptureEnabled {
-      SuggestionCaptureButton {
+      Button(action: onChooseSuggestion) {
         Label("Suggestion", systemImage: "sparkles")
-      } onCommit: { suggestion in
-        onChooseSuggestion(suggestion)
       }
-      .accessibilityLabel(Text("Suggestion"))
+    }
+
+    if canDiscardTextDraft {
+      Divider()
+
+      Button(role: .destructive, action: onDiscardDraft) {
+        Label("Discard Entry", systemImage: "trash")
+      }
     }
   }
 }

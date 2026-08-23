@@ -85,6 +85,15 @@ final class CreationComposerSession {
       || replyDrafts.values.contains { $0.isEmptyComposerDraft == false }
   }
 
+  /// Returns whether this session owns the supplied unpublished draft.
+  ///
+  /// Capture work can finish after another Reply is selected. Callers use this
+  /// identity check to keep creation-only side effects, such as attaching the
+  /// current location, out of a detached saved-entry edit draft.
+  func ownsDraft(_ draft: CardEditDraft) -> Bool {
+    rootDraft === draft || replyDrafts.values.contains { $0 === draft }
+  }
+
   /// Switches the active compact composer between Text and Todo mode.
   ///
   /// The active destination keeps owning its mode alongside its draft. The

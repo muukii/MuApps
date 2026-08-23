@@ -1023,7 +1023,7 @@ the gallery's **Lab** section).
   the runtime refreshes.
 
   Creation lives in one Book-style glass input bar inset at the bottom of Home.
-  Its compact Text/Todo surface orders a leading add-or-discard control, a fixed
+  Its compact Text/Todo surface orders a stable leading `+` content menu, a fixed
   Todo mode button, a multiline input that grows from one to five lines, and the
   trailing Post control. The Todo button uses the non-filled
   `checkmark.circle`: Text mode is secondary and Todo mode uses the app Tint.
@@ -1045,6 +1045,19 @@ the gallery's **Lab** section).
   that the destination is unavailable. Missing targets never fall back to a new
   root post. Choosing Reply also requests focus for the composer after the
   context menu closes.
+
+  Saved-entry Edit reuses this same input bar presentation without joining the
+  Root/Reply draft owner. Selecting **Edit** first rehydrates the saved Card into
+  a detached `SavedEntryEditSession`; the Root draft and every per-parent Reply
+  draft remain untouched behind it. An **Editing** target strip takes priority
+  above the bar, identifies the detached Card, reports when that Card is no
+  longer available, and owns **Cancel Editing**. Cancel releases any app-owned
+  editing media copies and restores the previously visible Root or Reply draft.
+  The edit bar uses a trailing checkmark with the accessibility label **Save
+  Changes**. Save synchronously freezes the Vault id, Card id, session id, and
+  draft snapshot before calling `VaultContentStore.updateCard(cardID:with:)`;
+  stale completion cannot dismiss another edit session. An unavailable target
+  never falls back to creating a new Card.
 
   Toggling Text/Todo mode preserves the authored body, and a newly authored or
   converted Todo is always incomplete. The mode belongs to the same
@@ -1091,18 +1104,33 @@ the gallery's **Lab** section).
   shows a persistent drop-specific failure and explicitly says the current
   input was not changed.
 
-  While the input is an empty Text or Todo placeholder, the leading `+` opens a
-  standard SwiftUI `Menu` containing Link, Camera, Photos, Bauhaus, Doodle,
-  Voice, and feature-flagged Suggestions. Text needs no menu item because it is
-  entered directly in the bar; Todo is switched with its fixed mode button. The
-  system owns menu placement, interaction, accessibility, and dismissal. Once
-  the input contains authored content — or uses Link or another specialized
-  modality — the `+` becomes an `xmark`; choosing it requires destructive
-  confirmation before the unpublished entry is discarded. Discarding authored
-  Todo content clears its body but retains Todo mode. An empty Todo mode does not
-  count as unpublished content for Vault-change or system-capture confirmation.
-  Changing vaults requires confirmation while any root or Reply draft for the
-  current Vault contains an unpublished entry.
+  The leading `+` always remains a standard SwiftUI `Menu`, regardless of whether
+  the active draft already contains content. It contains Text, Todo, Link,
+  Camera, Photos, Bauhaus, Doodle, Voice, and feature-flagged Suggestions; the
+  fixed Todo button remains the direct Text/Todo shortcut. The system owns menu
+  placement, interaction, accessibility, and dismissal. Opening the menu is
+  side-effect free. When a selected action would replace the existing payload,
+  Tinycurve confirms that concrete destination after selection and before the
+  replacement flow begins. Switching among Text, Todo, and Link keeps the same
+  body and does not require replacement confirmation. Camera, Photos, Voice, and
+  Suggestions express a new capture even when their kind matches; Doodle and
+  Bauhaus reopen their existing editor when selected again. Picker cancellation,
+  capture cancellation, or capture failure leaves the previous payload in place;
+  the draft changes only when a new payload succeeds.
+
+  Text and Todo remove characters through their inline editor and never replace
+  the leading `+` with an `xmark`. An unpublished Text/Todo entry can instead use
+  the destructive **Discard Entry** action at the end of the `+` menu; discarding
+  Todo content retains Todo mode. Every removable non-text payload owns an
+  `xmark` on its preview. Link removal immediately returns its URL to ordinary
+  Text. Photo, Video, Live Photo, Audio, Suggestion, Doodle, and Bauhaus removal
+  is confirmed first, releases app-owned temporary media, and returns any
+  retained body to Text. During saved-entry Edit these operations mutate only the
+  detached draft; the persisted Card remains unchanged until Save succeeds, and
+  **Cancel Editing** restores the saved content. An empty Todo mode does not count
+  as unpublished content for Vault-change or system-capture confirmation.
+  Changing vaults requires confirmation while any root or Reply draft contains
+  an unpublished entry or a detached saved-entry edit is active.
 
   A successful Text or Todo post replaces only the posted destination draft with
   an empty draft in the same mode. Todo therefore stays active after posting and
@@ -1135,7 +1163,7 @@ the gallery's **Lab** section).
   preview rendered from the actual authored payload. Valid Links use a large
   native rich-link surface; Photo, Video, Live Photo, Doodle, and Bauhaus use a
   large square visual; Audio uses a wide horizontal waveform. These expanded
-  surfaces occupy only the center column between the leading discard and
+  surfaces occupy only the center column between the leading `+` and
   trailing post buttons, and do not repeat the kind as visible text. An
   incomplete Link and the remaining non-text kinds keep the compact preview and
   modality label. A composer preview answers a touch in one of three ways. Only
@@ -1146,10 +1174,10 @@ the gallery's **Lab** section).
   the composer, so a recording can be heard — and stopped — before posting,
   through the same single-recording-at-a-time player the saved tree uses. Every
   other preview is non-interactive, and its compact form drops the disclosure
-  chevron so nothing promises an editor that will not open. Those captures are
-  one-shot, so a mistake is corrected with the leading discard button and a fresh
-  capture. Editing an already-saved entry is unaffected — the saved-entry sheet
-  still opens the per-kind editor for every editable kind.
+  chevron so nothing promises an editor that will not open. One-shot captures
+  are corrected through the preview-owned removal control or by choosing a new
+  destination from `+`; both Creation/Reply and saved-entry Edit use this same
+  presentation contract.
 
   The Suggestions action presents Apple's Journaling Suggestions picker. One
   picker selection becomes one aggregate Suggestion entry containing the returned
@@ -1353,11 +1381,17 @@ the gallery's **Lab** section).
   also offers a generated mp4 whose vector replay is aspect-fitted into the same
   centered 32pt-inset bounds before handing the selected file to the system
   activity sheet. Saved entries can be edited from any visible tree node's
-  context menu.
-  Editing rehydrates the saved entry into
-  `EntryDraftEditor`, requires the full media file for media content, and saves
-  back through `VaultContentStore.updateCard(cardID:with:)`; there is no lossy
-  persisted edit fallback. Saved entries can also be deleted from any visible
+  context menu except File and Unknown content, whose arbitrary or newer payload
+  cannot yet be reauthored losslessly. Editing requires the full media file for
+  media content, rehydrates the Card into a detached draft, and moves that draft
+  into Home's shared composer under an **Editing** target strip. The active draft
+  can change among every authorable kind using `+`, while the original Card id,
+  creation time, location metadata, placements, and descendants remain fixed.
+  Only the checkmark Save action writes through
+  `VaultContentStore.updateCard(cardID:with:)`; there
+  is no lossy persisted edit fallback and Cancel performs no store mutation.
+  Other Home mutations are disabled while the edit session or its save is
+  active. Saved entries can also be deleted from any visible
   tree node's context menu. Deletion is confirmed
   first, then writes through `VaultContentStore.deleteCardEdge(edgeID:)`. The
   selected edge subtree leaves normal queries immediately, while its live

@@ -40,58 +40,70 @@ enum CreationComposerPlacement {
 /// Presentation container for the Journal creation surface.
 ///
 /// The container owns the bottom input bar and its standard SwiftUI `Menu`.
-/// The composer session owns draft mutation; the caller owns capture style and
-/// persistence side effects received through the frozen submission.
+/// The caller supplies the active Creation, Reply, or Edit draft and owns every
+/// mutation and persistence side effect outside this presentation boundary.
 struct CreationContainer<Content: View, MenuContent: View>: View {
 
-  private let composerState: CreationComposerSession
+  private let draft: CardEditDraft
   private let isPresented: Bool
-  private let placement: CreationComposerPlacement
+  private let purpose: EntryComposerPurpose
   private let replyTarget: SavedListReplyTarget?
   private let isReplyTargetAvailable: Bool
-  private let isPostDestinationAvailable: Bool
+  private let editTargetSummary: String?
+  private let isEditTargetAvailable: Bool
+  private let isSubmissionAvailable: Bool
   private let focusRequestID: UUID?
   private let onConsumeFocusRequest: @MainActor @Sendable (UUID) -> Bool
   private let isProcessing: Bool
+  private let onToggleTodoMode: @MainActor @Sendable () -> Void
   private let onOpenDraft: @MainActor @Sendable () -> Void
-  private let onDiscardDraft: @MainActor @Sendable () -> Void
-  private let onSubmit: @MainActor @Sendable (CreationComposerSubmission) -> Void
+  private let onRemoveContent: @MainActor @Sendable () -> Void
+  private let onSubmit: @MainActor @Sendable () -> Void
   private let onCancelReply: @MainActor @Sendable () -> Void
+  private let onCancelEdit: @MainActor @Sendable () -> Void
   private let onDropItems: @MainActor @Sendable ([HomeDropItem]) -> Void
   private let content: Content
   private let menuContent: MenuContent
 
   init(
-    composerState: CreationComposerSession,
+    draft: CardEditDraft,
     isPresented: Bool = true,
-    placement: CreationComposerPlacement = .root,
+    purpose: EntryComposerPurpose = .post(.root),
     replyTarget: SavedListReplyTarget? = nil,
     isReplyTargetAvailable: Bool = true,
-    isPostDestinationAvailable: Bool = true,
+    editTargetSummary: String? = nil,
+    isEditTargetAvailable: Bool = true,
+    isSubmissionAvailable: Bool = true,
     focusRequestID: UUID? = nil,
     onConsumeFocusRequest: @escaping @MainActor @Sendable (UUID) -> Bool = { _ in false },
     isProcessing: Bool,
+    onToggleTodoMode: @escaping @MainActor @Sendable () -> Void,
     onOpenDraft: @escaping @MainActor @Sendable () -> Void,
-    onDiscardDraft: @escaping @MainActor @Sendable () -> Void,
-    onSubmit: @escaping @MainActor @Sendable (CreationComposerSubmission) -> Void,
+    onRemoveContent: @escaping @MainActor @Sendable () -> Void,
+    onSubmit: @escaping @MainActor @Sendable () -> Void,
     onCancelReply: @escaping @MainActor @Sendable () -> Void = {},
+    onCancelEdit: @escaping @MainActor @Sendable () -> Void = {},
     onDropItems: @escaping @MainActor @Sendable ([HomeDropItem]) -> Void,
     @ViewBuilder content: () -> Content,
     @ViewBuilder menuContent: () -> MenuContent
   ) {
-    self.composerState = composerState
+    self.draft = draft
     self.isPresented = isPresented
-    self.placement = placement
+    self.purpose = purpose
     self.replyTarget = replyTarget
     self.isReplyTargetAvailable = isReplyTargetAvailable
-    self.isPostDestinationAvailable = isPostDestinationAvailable
+    self.editTargetSummary = editTargetSummary
+    self.isEditTargetAvailable = isEditTargetAvailable
+    self.isSubmissionAvailable = isSubmissionAvailable
     self.focusRequestID = focusRequestID
     self.onConsumeFocusRequest = onConsumeFocusRequest
     self.isProcessing = isProcessing
+    self.onToggleTodoMode = onToggleTodoMode
     self.onOpenDraft = onOpenDraft
-    self.onDiscardDraft = onDiscardDraft
+    self.onRemoveContent = onRemoveContent
     self.onSubmit = onSubmit
     self.onCancelReply = onCancelReply
+    self.onCancelEdit = onCancelEdit
     self.onDropItems = onDropItems
     self.content = content()
     self.menuContent = menuContent()
@@ -109,7 +121,14 @@ struct CreationContainer<Content: View, MenuContent: View>: View {
         Group {
           if isPresented {
             VStack(spacing: 8) {
-              if let replyTarget {
+              if let editTargetSummary {
+                CreationEditTargetStrip(
+                  summary: editTargetSummary,
+                  isAvailable: isEditTargetAvailable,
+                  isProcessing: isProcessing,
+                  onCancelEdit: onCancelEdit
+                )
+              } else if let replyTarget {
                 CreationReplyTargetStrip(
                   summary: replyTarget.displaySummary,
                   isAvailable: isReplyTargetAvailable,
@@ -117,22 +136,23 @@ struct CreationContainer<Content: View, MenuContent: View>: View {
                 )
               }
 
-              CreationComposerInputBar(
-                composerState: composerState,
-                placement: placement,
-                isPostDestinationAvailable: isPostDestinationAvailable,
+              EntryComposerInputBar(
+                draft: draft,
+                purpose: purpose,
+                isSubmissionAvailable: isSubmissionAvailable,
                 focusRequestID: focusRequestID,
                 onConsumeFocusRequest: onConsumeFocusRequest,
                 isProcessing: isProcessing,
+                onToggleTodoMode: onToggleTodoMode,
                 onOpenDraft: onOpenDraft,
-                onDiscardDraft: onDiscardDraft,
+                onRemoveContent: onRemoveContent,
                 onSubmit: onSubmit
               ) {
                 menuContent
               }
               .dropDestination(
                 for: HomeDropItem.self,
-                isEnabled: placement.acceptsHomeDrop && isProcessing == false
+                isEnabled: purpose.acceptsHomeDrop && isProcessing == false
               ) { items, _ in
                 onDropItems(items)
               }
@@ -197,6 +217,62 @@ struct CreationReplyTargetStrip: View {
           .frame(width: 36, height: 36)
       }
       .buttonStyle(.plain)
+    }
+    .padding(.horizontal, 14)
+    .padding(.vertical, 10)
+    .background(.regularMaterial, in: .rect(cornerRadius: 18, style: .continuous))
+  }
+}
+
+/// Detached saved-entry context displayed above the shared input bar.
+///
+/// The summary and availability are values supplied by Home. Cancelling drops
+/// only the detached edit session, revealing the untouched Root or Reply draft
+/// that was visible before Edit began.
+struct CreationEditTargetStrip: View {
+
+  let summary: String
+  let isAvailable: Bool
+  let isProcessing: Bool
+  let onCancelEdit: @MainActor @Sendable () -> Void
+
+  var body: some View {
+    HStack(spacing: 10) {
+      Image(systemName: isAvailable ? "pencil" : "exclamationmark.triangle")
+        .foregroundStyle(isAvailable ? Color.secondary : Color.orange)
+        .accessibilityHidden(true)
+
+      VStack(alignment: .leading, spacing: 2) {
+        Text("Editing", comment: "Label above the composer while editing a saved entry.")
+          .font(.caption.weight(.semibold))
+          .foregroundStyle(.secondary)
+
+        Text(summary)
+          .font(.subheadline)
+          .lineLimit(1)
+
+        if isAvailable == false {
+          Text(
+            "Entry is no longer available",
+            comment:
+              "Error shown when the saved entry being edited was deleted or became unavailable."
+          )
+          .font(.caption)
+          .foregroundStyle(.orange)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+
+      Button(action: onCancelEdit) {
+        Image(systemName: "xmark")
+          .resizable()
+          .aspectRatio(contentMode: .fit)
+          .frame(width: 14, height: 14)
+          .frame(width: 36, height: 36)
+      }
+      .buttonStyle(.plain)
+      .disabled(isProcessing)
+      .accessibilityLabel("Cancel Editing")
     }
     .padding(.horizontal, 14)
     .padding(.vertical, 10)

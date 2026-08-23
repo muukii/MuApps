@@ -62,67 +62,119 @@ private enum CreationComposerInputField: Hashable {
   case todo
 }
 
-/// Bottom composer bar that owns the visible state of one unpublished entry.
-struct CreationComposerInputBar<MenuContent: View>: View {
+/// Mutation represented by the shared entry input bar.
+enum EntryComposerPurpose {
+  case post(CreationComposerPlacement)
+  case saveChanges
 
-  @Bindable private var composerState: CreationComposerSession
-  private let placement: CreationComposerPlacement
-  private let isPostDestinationAvailable: Bool
+  var prompt: LocalizedStringKey {
+    switch self {
+    case .post(let placement):
+      placement.prompt
+    case .saveChanges:
+      "Edit entry"
+    }
+  }
+
+  var submitAccessibilityLabel: LocalizedStringKey {
+    switch self {
+    case .post(let placement):
+      placement.postAccessibilityLabel
+    case .saveChanges:
+      "Save Changes"
+    }
+  }
+
+  var submitSymbolName: String {
+    switch self {
+    case .post:
+      "arrow.up"
+    case .saveChanges:
+      "checkmark"
+    }
+  }
+
+  var acceptsHomeDrop: Bool {
+    switch self {
+    case .post(let placement):
+      placement.acceptsHomeDrop
+    case .saveChanges:
+      false
+    }
+  }
+}
+
+/// Shared bottom input bar for Creation, Reply, and saved-entry editing.
+///
+/// The bar binds to one detached `CardEditDraft` and reports actions upward. It
+/// deliberately does not own posting or saved-card mutation, so Creation/Reply
+/// and Edit can reuse the same presentation without sharing session lifetime.
+struct EntryComposerInputBar<MenuContent: View>: View {
+
+  @Bindable private var draft: CardEditDraft
+  private let purpose: EntryComposerPurpose
+  private let isSubmissionAvailable: Bool
   private let focusRequestID: UUID?
   private let onConsumeFocusRequest: @MainActor @Sendable (UUID) -> Bool
   private let isProcessing: Bool
+  private let onToggleTodoMode: @MainActor @Sendable () -> Void
   private let onOpenDraft: @MainActor @Sendable () -> Void
-  private let onDiscardDraft: @MainActor @Sendable () -> Void
-  private let onSubmit: @MainActor @Sendable (CreationComposerSubmission) -> Void
+  private let onRemoveContent: @MainActor @Sendable () -> Void
+  private let onSubmit: @MainActor @Sendable () -> Void
   private let menuContent: MenuContent
 
   init(
-    composerState: CreationComposerSession,
-    placement: CreationComposerPlacement = .root,
-    isPostDestinationAvailable: Bool = true,
+    draft: CardEditDraft,
+    purpose: EntryComposerPurpose = .post(.root),
+    isSubmissionAvailable: Bool = true,
     focusRequestID: UUID? = nil,
     onConsumeFocusRequest: @escaping @MainActor @Sendable (UUID) -> Bool = { _ in false },
     isProcessing: Bool,
+    onToggleTodoMode: @escaping @MainActor @Sendable () -> Void,
     onOpenDraft: @escaping @MainActor @Sendable () -> Void,
-    onDiscardDraft: @escaping @MainActor @Sendable () -> Void,
-    onSubmit: @escaping @MainActor @Sendable (CreationComposerSubmission) -> Void,
+    onRemoveContent: @escaping @MainActor @Sendable () -> Void,
+    onSubmit: @escaping @MainActor @Sendable () -> Void,
     @ViewBuilder menuContent: () -> MenuContent
   ) {
-    self.composerState = composerState
-    self.placement = placement
-    self.isPostDestinationAvailable = isPostDestinationAvailable
+    self.draft = draft
+    self.purpose = purpose
+    self.isSubmissionAvailable = isSubmissionAvailable
     self.focusRequestID = focusRequestID
     self.onConsumeFocusRequest = onConsumeFocusRequest
     self.isProcessing = isProcessing
+    self.onToggleTodoMode = onToggleTodoMode
     self.onOpenDraft = onOpenDraft
-    self.onDiscardDraft = onDiscardDraft
+    self.onRemoveContent = onRemoveContent
     self.onSubmit = onSubmit
     self.menuContent = menuContent()
   }
 
   var body: some View {
     ZStack {
-      if composerState.activeDraft.usesExpandedComposerPreview {
+      if draft.usesExpandedComposerPreview {
         CreationComposerExpandedPreviewInputBar(
-          draft: composerState.activeDraft,
-          placement: placement,
-          isPostDestinationAvailable: isPostDestinationAvailable,
+          draft: draft,
+          purpose: purpose,
+          isSubmissionAvailable: isSubmissionAvailable,
           isProcessing: isProcessing,
           onOpenDraft: onOpenDraft,
-          onDiscardDraft: onDiscardDraft,
-          onSubmit: submit
-        )
+          onRemoveContent: onRemoveContent,
+          onSubmit: onSubmit
+        ) {
+          menuContent
+        }
       } else {
         CreationComposerCompactInputBar(
-          composerState: composerState,
-          placement: placement,
-          isPostDestinationAvailable: isPostDestinationAvailable,
+          draft: draft,
+          purpose: purpose,
+          isSubmissionAvailable: isSubmissionAvailable,
           focusRequestID: focusRequestID,
           onConsumeFocusRequest: onConsumeFocusRequest,
           isProcessing: isProcessing,
+          onToggleTodoMode: onToggleTodoMode,
           onOpenDraft: onOpenDraft,
-          onDiscardDraft: onDiscardDraft,
-          onSubmit: submit
+          onRemoveContent: onRemoveContent,
+          onSubmit: onSubmit
         ) {
           menuContent
         }
@@ -130,64 +182,56 @@ struct CreationComposerInputBar<MenuContent: View>: View {
     }
     .contentShape(Rectangle())
   }
-
-  private func submit() {
-    guard let submission = composerState.makeSubmission() else { return }
-    onSubmit(submission)
-  }
 }
 
 /// Compact composer used by text and non-media content types.
 private struct CreationComposerCompactInputBar<MenuContent: View>: View {
 
-  @Bindable var composerState: CreationComposerSession
-  let placement: CreationComposerPlacement
-  let isPostDestinationAvailable: Bool
+  @Bindable var draft: CardEditDraft
+  let purpose: EntryComposerPurpose
+  let isSubmissionAvailable: Bool
   let focusRequestID: UUID?
   let onConsumeFocusRequest: @MainActor @Sendable (UUID) -> Bool
   let isProcessing: Bool
+  let onToggleTodoMode: @MainActor @Sendable () -> Void
   let onOpenDraft: @MainActor @Sendable () -> Void
-  let onDiscardDraft: @MainActor @Sendable () -> Void
+  let onRemoveContent: @MainActor @Sendable () -> Void
   let onSubmit: @MainActor @Sendable () -> Void
   let menuContent: MenuContent
 
   @FocusState private var focusedField: CreationComposerInputField?
 
   init(
-    composerState: CreationComposerSession,
-    placement: CreationComposerPlacement,
-    isPostDestinationAvailable: Bool,
+    draft: CardEditDraft,
+    purpose: EntryComposerPurpose,
+    isSubmissionAvailable: Bool,
     focusRequestID: UUID?,
     onConsumeFocusRequest: @escaping @MainActor @Sendable (UUID) -> Bool,
     isProcessing: Bool,
+    onToggleTodoMode: @escaping @MainActor @Sendable () -> Void,
     onOpenDraft: @escaping @MainActor @Sendable () -> Void,
-    onDiscardDraft: @escaping @MainActor @Sendable () -> Void,
+    onRemoveContent: @escaping @MainActor @Sendable () -> Void,
     onSubmit: @escaping @MainActor @Sendable () -> Void,
     @ViewBuilder menuContent: () -> MenuContent
   ) {
-    self.composerState = composerState
-    self.placement = placement
-    self.isPostDestinationAvailable = isPostDestinationAvailable
+    self.draft = draft
+    self.purpose = purpose
+    self.isSubmissionAvailable = isSubmissionAvailable
     self.focusRequestID = focusRequestID
     self.onConsumeFocusRequest = onConsumeFocusRequest
     self.isProcessing = isProcessing
+    self.onToggleTodoMode = onToggleTodoMode
     self.onOpenDraft = onOpenDraft
-    self.onDiscardDraft = onDiscardDraft
+    self.onRemoveContent = onRemoveContent
     self.onSubmit = onSubmit
     self.menuContent = menuContent()
   }
 
   var body: some View {
-    let draft = composerState.activeDraft
-
     HStack(alignment: .bottom, spacing: 10) {
 
       HStack(spacing: 4) {
-        CreationComposerLeadingAction(
-          showsAddMenu: draft.isEmptyComposerDraft,
-          isProcessing: isProcessing,
-          onDiscardDraft: onDiscardDraft
-        ) {
+        EntryComposerAddMenuButton(isProcessing: isProcessing) {
           menuContent
         }
 
@@ -195,8 +239,8 @@ private struct CreationComposerCompactInputBar<MenuContent: View>: View {
           CreationComposerTodoModeButton(
             isSelected: composerMode == .todo,
             onToggle: {
-              composerState.toggleActiveComposerMode()
-              focusedField = composerState.activeDraft.composerMode == .todo ? .todo : .text
+              onToggleTodoMode()
+              focusedField = draft.composerMode == .todo ? .todo : .text
             }
           )
           .disabled(isProcessing)
@@ -208,16 +252,17 @@ private struct CreationComposerCompactInputBar<MenuContent: View>: View {
       CreationComposerDraftContent(
         draft: draft,
         focusedField: $focusedField,
-        placement: placement,
+        purpose: purpose,
         focusRequestID: focusRequestID,
         onConsumeFocusRequest: onConsumeFocusRequest,
         isProcessing: isProcessing,
-        onOpenDraft: onOpenDraft
+        onOpenDraft: onOpenDraft,
+        onRemoveContent: onRemoveContent
       )
 
-      CreationComposerPostButton(
-        canPost: draft.canSave && isPostDestinationAvailable,
-        placement: placement,
+      EntryComposerSubmitButton(
+        canSubmit: draft.canSave && isSubmissionAvailable,
+        purpose: purpose,
         isProcessing: isProcessing,
         onSubmit: onSubmit
       )
@@ -230,57 +275,84 @@ private struct CreationComposerCompactInputBar<MenuContent: View>: View {
 }
 
 /// Expanded composer shared by large visual, link, and audio previews.
-private struct CreationComposerExpandedPreviewInputBar: View {
+private struct CreationComposerExpandedPreviewInputBar<MenuContent: View>: View {
 
   @Environment(\.verticalSizeClass) private var verticalSizeClass
 
   let draft: CardEditDraft
-  let placement: CreationComposerPlacement
-  let isPostDestinationAvailable: Bool
+  let purpose: EntryComposerPurpose
+  let isSubmissionAvailable: Bool
   let isProcessing: Bool
   let onOpenDraft: @MainActor @Sendable () -> Void
-  let onDiscardDraft: @MainActor @Sendable () -> Void
+  let onRemoveContent: @MainActor @Sendable () -> Void
   let onSubmit: @MainActor @Sendable () -> Void
+  let menuContent: MenuContent
+
+  init(
+    draft: CardEditDraft,
+    purpose: EntryComposerPurpose,
+    isSubmissionAvailable: Bool,
+    isProcessing: Bool,
+    onOpenDraft: @escaping @MainActor @Sendable () -> Void,
+    onRemoveContent: @escaping @MainActor @Sendable () -> Void,
+    onSubmit: @escaping @MainActor @Sendable () -> Void,
+    @ViewBuilder menuContent: () -> MenuContent
+  ) {
+    self.draft = draft
+    self.purpose = purpose
+    self.isSubmissionAvailable = isSubmissionAvailable
+    self.isProcessing = isProcessing
+    self.onOpenDraft = onOpenDraft
+    self.onRemoveContent = onRemoveContent
+    self.onSubmit = onSubmit
+    self.menuContent = menuContent()
+  }
 
   var body: some View {
     HStack(alignment: .bottom, spacing: 10) {
-      CreationComposerLeadingAction(
-        showsAddMenu: false,
-        isProcessing: isProcessing,
-        onDiscardDraft: onDiscardDraft
-      ) {
-        EmptyView()
+      EntryComposerAddMenuButton(isProcessing: isProcessing) {
+        menuContent
       }
 
-      switch draft.composerPreviewInteraction {
-      case .opensDetailEditor:
-        Button(action: onOpenDraft) {
+      ZStack(alignment: .topTrailing) {
+        switch draft.composerPreviewInteraction {
+        case .opensDetailEditor:
+          Button(action: onOpenDraft) {
+            CreationComposerExpandedPreviewCanvas {
+              expandedContent
+            }
+          }
+          .buttonStyle(.plain)
+          .frame(maxWidth: .infinity)
+          .disabled(isProcessing)
+          .accessibilityLabel("Edit Entry")
+          .accessibilityValue(Text(draft.kind.displayTitle))
+        case .playsInPlace:
+          CreationComposerExpandedPreviewCanvas(isContentInteractive: true) {
+            expandedContent
+          }
+          .frame(maxWidth: .infinity)
+        case .inert:
           CreationComposerExpandedPreviewCanvas {
             expandedContent
           }
+          .frame(maxWidth: .infinity)
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel(Text(draft.kind.displayTitle))
         }
-        .buttonStyle(.plain)
-        .frame(maxWidth: .infinity)
-        .disabled(isProcessing)
-        .accessibilityLabel("Edit Entry")
-        .accessibilityValue(Text(draft.kind.displayTitle))
-      case .playsInPlace:
-        CreationComposerExpandedPreviewCanvas(isContentInteractive: true) {
-          expandedContent
-        }
-        .frame(maxWidth: .infinity)
-      case .inert:
-        CreationComposerExpandedPreviewCanvas {
-          expandedContent
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(draft.kind.displayTitle))
-      }
 
-      CreationComposerPostButton(
-        canPost: draft.canSave && isPostDestinationAvailable,
-        placement: placement,
+        EntryComposerRemoveContentButton(
+          kind: draft.kind,
+          isProcessing: isProcessing,
+          onRemoveContent: onRemoveContent
+        )
+        .padding(4)
+      }
+      .frame(maxWidth: .infinity)
+
+      EntryComposerSubmitButton(
+        canSubmit: draft.canSave && isSubmissionAvailable,
+        purpose: purpose,
         isProcessing: isProcessing,
         onSubmit: onSubmit
       )
@@ -371,56 +443,65 @@ private struct CreationComposerExpandedPreviewCanvas<Content: View>: View {
   }
 }
 
-/// Leading composer action: add while empty, explicit discard once authored.
-private struct CreationComposerLeadingAction<MenuContent: View>: View {
+/// Stable leading action for adding or changing entry content.
+private struct EntryComposerAddMenuButton<MenuContent: View>: View {
 
-  let showsAddMenu: Bool
   let isProcessing: Bool
-  let onDiscardDraft: @MainActor @Sendable () -> Void
   let menuContent: MenuContent
 
   init(
-    showsAddMenu: Bool,
     isProcessing: Bool,
-    onDiscardDraft: @escaping @MainActor @Sendable () -> Void,
     @ViewBuilder menuContent: () -> MenuContent
   ) {
-    self.showsAddMenu = showsAddMenu
     self.isProcessing = isProcessing
-    self.onDiscardDraft = onDiscardDraft
     self.menuContent = menuContent()
   }
 
   var body: some View {
-    ZStack {
-      if showsAddMenu {
-        Menu {
-          menuContent
-        } label: {
-          Image(systemName: "plus")
-            .resizable()
-            .aspectRatio(contentMode: .fit)
-            .frame(width: 18, height: 18)
-            .frame(width: 32, height: 32)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(isProcessing)
-        .accessibilityLabel("Add Content")
-      } else {
-        Button(action: onDiscardDraft) {
-          Image(systemName: "xmark")
-            .resizable()
-            .aspectRatio(contentMode: .fit)
-            .frame(width: 15, height: 15)
-            .frame(width: 32, height: 32)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(isProcessing)
-        .accessibilityLabel("Discard Entry")
-      }
+    Menu {
+      menuContent
+    } label: {
+      Image(systemName: "plus")
+        .resizable()
+        .aspectRatio(contentMode: .fit)
+        .frame(width: 18, height: 18)
+        .frame(width: 32, height: 32)
+        .contentShape(Rectangle())
     }
+    .buttonStyle(.plain)
+    .disabled(isProcessing)
+    .accessibilityLabel("Add or Change Content")
+  }
+}
+
+/// Removal control owned by the non-text content currently on screen.
+private struct EntryComposerRemoveContentButton: View {
+
+  let kind: Card.Kind
+  let isProcessing: Bool
+  let onRemoveContent: @MainActor @Sendable () -> Void
+
+  var body: some View {
+    Button(action: onRemoveContent) {
+      ZStack {
+        Circle()
+          .fill(.regularMaterial)
+          .frame(width: 30, height: 30)
+
+        Image(systemName: "xmark")
+          .font(.system(size: 12, weight: .semibold))
+      }
+      .frame(width: 44, height: 44)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .disabled(isProcessing)
+    .accessibilityLabel(
+      Text(
+        "Remove \(String(localized: kind.displayTitle))",
+        comment: "Button that removes the visible non-text content from an entry draft."
+      )
+    )
   }
 }
 
@@ -452,18 +533,19 @@ private struct CreationComposerDraftContent: View {
 
   @Bindable var draft: CardEditDraft
   @FocusState.Binding var focusedField: CreationComposerInputField?
-  let placement: CreationComposerPlacement
+  let purpose: EntryComposerPurpose
   let focusRequestID: UUID?
   let onConsumeFocusRequest: @MainActor @Sendable (UUID) -> Bool
   let isProcessing: Bool
   let onOpenDraft: @MainActor @Sendable () -> Void
+  let onRemoveContent: @MainActor @Sendable () -> Void
 
   var body: some View {
     switch draft.kind {
     case .text:
       GrowingTextEditor(
         text: $draft.composerText,
-        placeholder: placement.prompt,
+        placeholder: purpose.prompt,
         configuration: GrowingTextEditorConfiguration(
           minLines: 1,
           maxLines: 5,
@@ -502,27 +584,19 @@ private struct CreationComposerDraftContent: View {
       }
     case .link, .file, .photo, .video, .livePhoto, .audio, .suggestion, .doodle, .bauhaus,
       .unknown:
-      preview
+      CreationComposerCompactPreview(
+        draft: draft,
+        isProcessing: isProcessing,
+        onOpenDraft: onOpenDraft,
+        onRemoveContent: onRemoveContent
+      )
     @unknown default:
-      preview
-    }
-  }
-
-  /// Compact previews never carry in-place controls: the 40pt thumbnail is too
-  /// small to operate, and every kind that owns a transport is drawn expanded.
-  @ViewBuilder
-  private var preview: some View {
-    switch draft.composerPreviewInteraction {
-    case .opensDetailEditor:
-      Button(action: onOpenDraft) {
-        CreationComposerDraftPreview(draft: draft, showsDisclosure: true)
-      }
-      .buttonStyle(.plain)
-      .disabled(isProcessing)
-      .accessibilityLabel("Edit Entry")
-      .accessibilityValue(Text(draft.kind.displayTitle))
-    case .playsInPlace, .inert:
-      CreationComposerDraftPreview(draft: draft, showsDisclosure: false)
+      CreationComposerCompactPreview(
+        draft: draft,
+        isProcessing: isProcessing,
+        onOpenDraft: onOpenDraft,
+        onRemoveContent: onRemoveContent
+      )
     }
   }
 
@@ -536,6 +610,41 @@ private struct CreationComposerDraftContent: View {
     }
     await Task.yield()
     focusedField = field
+  }
+}
+
+/// Compact non-text preview plus the removal control owned by that content.
+private struct CreationComposerCompactPreview: View {
+
+  let draft: CardEditDraft
+  let isProcessing: Bool
+  let onOpenDraft: @MainActor @Sendable () -> Void
+  let onRemoveContent: @MainActor @Sendable () -> Void
+
+  var body: some View {
+    HStack(spacing: 4) {
+      switch draft.composerPreviewInteraction {
+      case .opensDetailEditor:
+        Button(action: onOpenDraft) {
+          CreationComposerDraftPreview(draft: draft, showsDisclosure: true)
+        }
+        .buttonStyle(.plain)
+        .disabled(isProcessing)
+        .accessibilityLabel("Edit Entry")
+        .accessibilityValue(Text(draft.kind.displayTitle))
+      case .playsInPlace, .inert:
+        CreationComposerDraftPreview(draft: draft, showsDisclosure: false)
+      }
+
+      if draft.supportsComposerContentRemoval {
+        EntryComposerRemoveContentButton(
+          kind: draft.kind,
+          isProcessing: isProcessing,
+          onRemoveContent: onRemoveContent
+        )
+      }
+    }
+    .frame(maxWidth: .infinity)
   }
 }
 
@@ -595,13 +704,13 @@ private struct CreationComposerDraftLabel: View {
   }
 }
 
-/// Posts the current entry while keeping progress in the same geometry.
-private struct CreationComposerPostButton: View {
+/// Posts or saves the current entry while keeping progress in the same geometry.
+private struct EntryComposerSubmitButton: View {
 
   @Environment(\.appPalette) private var palette
 
-  let canPost: Bool
-  let placement: CreationComposerPlacement
+  let canSubmit: Bool
+  let purpose: EntryComposerPurpose
   let isProcessing: Bool
   let onSubmit: @MainActor @Sendable () -> Void
 
@@ -617,7 +726,7 @@ private struct CreationComposerPostButton: View {
             .controlSize(.small)
             .tint(palette.onTint)
         } else {
-          Image(systemName: "arrow.up")
+          Image(systemName: purpose.submitSymbolName)
             .font(.system(size: 20, weight: .semibold))
             .foregroundStyle(.appOnTint)
         }
@@ -625,8 +734,8 @@ private struct CreationComposerPostButton: View {
       .frame(width: 44, height: 44)
     }
     .buttonStyle(.plain)
-    .disabled(canPost == false || isProcessing)
-    .accessibilityLabel(placement.postAccessibilityLabel)
+    .disabled(canSubmit == false || isProcessing)
+    .accessibilityLabel(purpose.submitAccessibilityLabel)
     .keyboardShortcut(.return, modifiers: .command)
   }
 
@@ -814,12 +923,13 @@ private struct CreationComposerInputBarPreviewRow: View {
         .foregroundStyle(.appOnPrimaryContainer.opacity(0.68))
         .padding(.horizontal, 6)
 
-      CreationComposerInputBar(
-        composerState: composerState,
+      EntryComposerInputBar(
+        draft: composerState.activeDraft,
         isProcessing: isProcessing,
+        onToggleTodoMode: composerState.toggleActiveComposerMode,
         onOpenDraft: {},
-        onDiscardDraft: {},
-        onSubmit: { _ in }
+        onRemoveContent: {},
+        onSubmit: {}
       ) {
         Button(action: {}) {
           Label {
@@ -1012,13 +1122,25 @@ private enum CreationComposerPreviewInteraction {
 
 extension CardEditDraft {
 
+  /// Whether the visible non-text payload can safely return to Text.
+  fileprivate var supportsComposerContentRemoval: Bool {
+    switch kind {
+    case .link, .photo, .video, .livePhoto, .audio, .suggestion, .doodle, .bauhaus:
+      true
+    case .text, .todo, .file, .unknown:
+      false
+    @unknown default:
+      false
+    }
+  }
+
   /// How this draft's composer preview answers a touch.
   ///
   /// Only canvas-authored artwork earns an editor: a doodle or a Bauhaus grid
-  /// holds work worth revising stroke by stroke, while every other capture is
-  /// one-shot and a mistake is corrected by discarding the draft and capturing
-  /// again. Audio needs no editor but is still not flat — its preview draws a
-  /// transport, so the recording can be heard before posting.
+  /// holds work worth revising stroke by stroke. Other captures are replaced
+  /// from the stable plus menu or removed by their preview-owned control. Audio
+  /// needs no editor but is still not flat — its preview draws a transport, so
+  /// the recording can be heard before posting or saving.
   fileprivate var composerPreviewInteraction: CreationComposerPreviewInteraction {
     switch kind {
     case .doodle, .bauhaus:

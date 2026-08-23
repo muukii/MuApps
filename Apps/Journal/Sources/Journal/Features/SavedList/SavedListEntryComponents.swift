@@ -108,11 +108,11 @@ struct VaultSavedEntryTreeRows: View {
       )
     } else {
       cell
-      .id(edge.typedID)
-      .preference(
-        key: SavedListRenderedEdgeIDsPreferenceKey.self,
-        value: [edge.typedID]
-      )
+        .id(edge.typedID)
+        .preference(
+          key: SavedListRenderedEdgeIDsPreferenceKey.self,
+          value: [edge.typedID]
+        )
     }
   }
 }
@@ -165,39 +165,6 @@ private struct NestingContainer<Content: View>: View {
   }
 }
 
-/// Modal editor for an existing vault card.
-///
-/// The sheet owns cancellation chrome while `EntryDraftEditor` owns the
-/// card-specific editing controls. Saving is lifted to `SavedListView` so the
-/// selected vault, reload, and outbox refresh all happen at the screen boundary.
-struct VaultSavedEntryEditSheet: View {
-
-  @Bindable var draft: CardEditDraft
-  let isSaving: Bool
-  let onSave: @MainActor () -> Void
-  let onCancel: @MainActor () -> Void
-
-  var body: some View {
-    NavigationStack {
-      EntryDraftEditor(
-        draft: draft,
-        isSaving: isSaving,
-        confirmationTitle: "Save",
-        showsKindPicker: false,
-        onConfirm: onSave
-      )
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Cancel") {
-            onCancel()
-          }
-          .disabled(isSaving)
-        }
-      }
-    }
-  }
-}
-
 struct VaultSavedEntryRow: View {
 
   let content: EntryContent
@@ -241,7 +208,9 @@ struct VaultSavedEntryRow: View {
       } label: {
         Label("Edit", systemImage: "square.and.pencil")
       }
-      .disabled(isMutationDisabled || content.kind == .file)
+      .disabled(
+        isMutationDisabled || content.kind == .file || content.kind == .unknown
+      )
 
       Button(role: .destructive) {
         onRequestDelete()
