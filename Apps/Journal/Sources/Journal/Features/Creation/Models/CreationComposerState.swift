@@ -1,5 +1,6 @@
 import Foundation
 import JournalVault
+import TypedIdentifier
 
 /// Persistence destination frozen when posting begins.
 ///
@@ -20,7 +21,7 @@ struct CreationComposerSubmission: Sendable {
 
   let snapshot: CardEditDraftSnapshot
   let destination: CreationPostDestination
-  let sourceDraftID: UUID
+  let sourceDraftID: JournalVault.Card.TypedID
 }
 
 enum CreationPostError: Error {
@@ -205,7 +206,7 @@ final class CreationComposerSession {
   @discardableResult
   private func resetDraft(
     for destination: CreationPostDestination,
-    ifMatchingSourceID sourceDraftID: UUID
+    ifMatchingSourceID sourceDraftID: JournalVault.Card.TypedID
   ) -> Bool {
     switch destination {
     case .root:
@@ -238,7 +239,7 @@ final class CreationComposerSession {
   /// Stable draft ownership key for one Reply placement.
   private struct ReplyDraftKey: Hashable {
     let vaultID: VaultID
-    let parentEdgeID: UUID
+    let parentEdgeID: JournalVault.CardEdge.TypedID
 
     init(_ target: SavedListReplyTarget) {
       vaultID = target.vaultID

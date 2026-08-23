@@ -4,7 +4,9 @@ import CaptureBauhaus
 import CaptureDoodle
 import Foundation
 import ImageIO
+import JournalVault
 import Testing
+import TypedIdentifier
 import UIKit
 
 @testable import Tinycurve
@@ -61,9 +63,9 @@ struct EntryShareFrameTests {
   @MainActor
   @Test("PNG renderer keeps the 1080 by 1920 pixel contract")
   func rendersDefaultPixelDimensions() throws {
-    let snapshot = EntryShareSnapshot(
+    let snapshot = snapshot(
       id: UUID(uuidString: "E94F1C55-95B9-42F7-A8E9-72273FBB842C")!,
-      content: .text("Centered content")
+      body: .text("Centered content")
     )
     let image = try #require(EntryShareImageRenderer.image(for: snapshot))
     let pngData = try #require(image.pngData())
@@ -94,9 +96,9 @@ struct EntryShareFrameTests {
       canvasSize: CGSize(width: 40, height: 50),
       duration: 0.2
     )
-    let snapshot = EntryShareSnapshot(
+    let snapshot = snapshot(
       id: UUID(uuidString: "E5CF87D8-E850-4F72-B1D7-791A2BCE8197")!,
-      content: .doodle(DoodleContentSource(drawing: drawing))
+      body: .doodle(DoodleContentSource(drawing: drawing))
     )
 
     try await withTemporaryDirectory { directory in
@@ -128,9 +130,9 @@ struct EntryShareFrameTests {
       at: 0
     )
     let document = BauhausGridDocument(artwork: artwork, replay: replay)
-    let snapshot = EntryShareSnapshot(
+    let snapshot = snapshot(
       id: UUID(uuidString: "0B0EC8A2-23C9-458E-8BD9-5DD252BA8B0B")!,
-      content: .bauhaus(BauhausContentSource(document: document))
+      body: .bauhaus(BauhausContentSource(document: document))
     )
 
     try await withTemporaryDirectory { directory in
@@ -159,6 +161,20 @@ struct EntryShareFrameTests {
     let naturalSize = try await videoTrack.load(.naturalSize)
 
     #expect(naturalSize == expectedSize)
+  }
+
+  private func snapshot(
+    id: UUID,
+    body: EntryContent.Body
+  ) -> EntryShareSnapshot {
+    EntryShareSnapshot(
+      id: CardEdge.TypedID(id),
+      content: EntryContent(
+        id: Card.TypedID(id),
+        createdAt: Date(timeIntervalSince1970: 0),
+        body: body
+      )
+    )
   }
 
   private func withTemporaryDirectory(

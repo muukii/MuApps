@@ -2,6 +2,7 @@ import AppUIComponents
 import CoreTransferable
 import Foundation
 import JournalVault
+import TypedIdentifier
 import UniformTypeIdentifiers
 
 /// One external value materialized by the Home composer drop destination.
@@ -372,7 +373,7 @@ final class HomeDropTemporaryFile: @unchecked Sendable {
 struct HomeDropPostingResult: Equatable {
 
   /// Root edge identities returned by successful one-card transactions.
-  let postedEdgeIDs: [UUID]
+  let postedEdgeIDs: [JournalVault.CardEdge.TypedID]
 
   /// Original item positions that failed transfer conversion or persistence.
   let failedItemIndices: [Int]
@@ -389,10 +390,12 @@ enum HomeDropPostingCoordinator {
   /// corresponding local transaction succeeds or fails.
   static func post(
     items: [HomeDropItem],
-    postCard: @MainActor @Sendable (VaultContentStore.CardDraft) throws -> UUID,
+    postCard:
+      @MainActor @Sendable (VaultContentStore.CardDraft) throws
+      -> JournalVault.CardEdge.TypedID,
     onFailure: @MainActor @Sendable (Int, String) -> Void = { _, _ in }
   ) -> HomeDropPostingResult {
-    var postedEdgeIDs: [UUID] = []
+    var postedEdgeIDs: [JournalVault.CardEdge.TypedID] = []
     var failedItemIndices: [Int] = []
 
     for (index, item) in items.enumerated() {

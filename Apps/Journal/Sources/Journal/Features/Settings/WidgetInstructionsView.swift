@@ -33,29 +33,56 @@ private enum WidgetInstructionContent {
   static let introduction: LocalizedStringResource =
     "Add Tinycurve widgets for a quick view of the latest entry in a vault you choose."
 
-  static let instructions: [WidgetInstruction] = [
-    WidgetInstruction(
-      id: "home-screen",
-      eyebrow: "TYPE 1",
-      title: "Home Screen",
-      body: "Long-press the Home Screen, tap +, then add Tinycurve.",
-      symbolName: "square.grid.2x2"
-    ),
-    WidgetInstruction(
-      id: "lock-screen",
-      eyebrow: "TYPE 2",
-      title: "Lock Screen",
-      body: "Long-press the Lock Screen, tap Customize, then add Tinycurve below the clock.",
-      symbolName: "lock"
-    ),
-    WidgetInstruction(
-      id: "standby",
-      eyebrow: "TYPE 3",
-      title: "StandBy",
-      body: "Long-press the StandBy screen, tap +, then add Tinycurve.",
-      symbolName: "iphone.landscape"
-    ),
-  ]
+  #if os(macOS)
+    static let instructions: [WidgetInstruction] = [
+      WidgetInstruction(
+        id: "desktop",
+        eyebrow: "PLACE 1",
+        title: "Desktop",
+        body: "Control-click the wallpaper, choose Edit Widgets, then add Tinycurve.",
+        symbolName: "macwindow"
+      ),
+      WidgetInstruction(
+        id: "notification-center",
+        eyebrow: "PLACE 2",
+        title: "Notification Center",
+        body: "Click the date and time, choose Edit Widgets, then add Tinycurve.",
+        symbolName: "rectangle.topthird.inset.filled"
+      ),
+      WidgetInstruction(
+        id: "configure-vault",
+        eyebrow: "CUSTOMIZE",
+        title: "Choose a Vault",
+        body:
+          "Control-click a Tinycurve widget, choose Edit Tinycurve, then select the vault to show.",
+        symbolName: "slider.horizontal.3"
+      ),
+    ]
+  #else
+    static let instructions: [WidgetInstruction] = [
+      WidgetInstruction(
+        id: "home-screen",
+        eyebrow: "TYPE 1",
+        title: "Home Screen",
+        body: "Long-press the Home Screen, tap +, then add Tinycurve.",
+        symbolName: "square.grid.2x2"
+      ),
+      WidgetInstruction(
+        id: "lock-screen",
+        eyebrow: "TYPE 2",
+        title: "Lock Screen",
+        body: "Long-press the Lock Screen, tap Customize, then add Tinycurve below the clock.",
+        symbolName: "lock"
+      ),
+      WidgetInstruction(
+        id: "standby",
+        eyebrow: "TYPE 3",
+        title: "StandBy",
+        body: "Long-press the StandBy screen, tap +, then add Tinycurve.",
+        symbolName: "iphone.landscape"
+      ),
+    ]
+  #endif
 }
 
 /// One OS surface where Tinycurve's widget can be added.

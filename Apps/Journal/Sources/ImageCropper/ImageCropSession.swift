@@ -22,9 +22,10 @@ public enum ImageCropError: Error, Equatable {
 ///
 /// This concrete type is the app-owned façade for the editor. Callers provide
 /// image data and receive a neutral JPEG result; pan/zoom state and rendering
-/// implementation details stay private to this module. A future
-/// Brightroom-backed editor can therefore replace the internals without
-/// exposing Brightroom types to Tinycurve's profile feature.
+/// implementation details stay private to this module. iOS and iPadOS use a
+/// Brightroom-backed interaction surface while native macOS keeps the local
+/// editor, without exposing either implementation to Tinycurve's profile
+/// feature.
 ///
 /// The initial implementation intentionally does not rotate the image or apply
 /// EXIF orientation metadata. The preview and output both use the encoded pixel
@@ -42,6 +43,21 @@ public final class ImageCropSession {
 
   @ObservationIgnored let sourceImage: CGImage
   @ObservationIgnored let sourcePixelSize: CGSize
+
+  #if os(iOS)
+    /// The single Brightroom document owner for this edit session.
+    ///
+    /// Keeping it on the session preserves the UIKit editing surface and its
+    /// gesture state across SwiftUI body evaluations.
+    @ObservationIgnored let brightroomDocument: BrightroomCropDocument
+  #endif
+
+  /// Whether the interactive editor has produced a crop that can be saved.
+  ///
+  /// Native macOS can render immediately from its session-owned geometry. On
+  /// iOS this becomes true only after Brightroom publishes a valid square crop,
+  /// preventing Save from racing the asynchronous document load.
+  public private(set) var isEditorReady = true
 
   private var zoomScale: CGFloat = 1
   private var normalizedOffset: CGSize = .zero
@@ -84,9 +100,20 @@ public final class ImageCropSession {
 
     self.sourceImage = sourceImage
     self.sourcePixelSize = sourcePixelSize
+
+    #if os(iOS)
+      brightroomDocument = BrightroomCropDocument(sourceImage: sourceImage)
+      isEditorReady = false
+      brightroomDocument.bind(to: self)
+    #endif
   }
 
-  /// Renders the current crop as a square JPEG.
+  /// Renders the current edit and encodes it as a square JPEG.
+  ///
+  /// On iOS and iPadOS, the current `EditingStack` document produces the crop
+  /// result before Tinycurve applies its delivery encoding. Native macOS first
+  /// materializes its local crop. The shared output step never interprets crop
+  /// geometry itself.
   ///
   /// - Parameters:
   ///   - pixelLength: Pixel width and height of the output. The default is the
@@ -96,15 +123,37 @@ public final class ImageCropSession {
   public func renderJPEG(
     pixelLength: Int = ImageCropSession.outputPixelLength,
     quality: Double = 0.9
-  ) throws -> Data {
-    let cropRect = ImageCropGeometry.cropRect(
-      sourcePixelSize: sourcePixelSize,
-      zoomScale: zoomScale,
-      normalizedOffset: normalizedOffset
-    )
-    return try ImageCropRenderer.makeJPEG(
-      from: sourceImage,
-      cropRect: cropRect,
+  ) async throws -> Data {
+    guard pixelLength > 0 else {
+      throw ImageCropError.outputRenderingFailed
+    }
+
+    let renderedImage: CGImage
+    #if os(iOS)
+      do {
+        renderedImage = try await brightroomDocument.renderCurrentImage(
+          maximumPixelLength: pixelLength
+        )
+      } catch is CancellationError {
+        throw CancellationError()
+      } catch {
+        // Keep Brightroom's concrete renderer errors behind the app-owned
+        // Data/JPEG façade used by Settings and CloudKit code.
+        throw ImageCropError.outputRenderingFailed
+      }
+    #else
+      let cropRect = ImageCropGeometry.cropRect(
+        sourcePixelSize: sourcePixelSize,
+        zoomScale: zoomScale,
+        normalizedOffset: normalizedOffset
+      )
+      renderedImage = try NativeImageCropRenderer.makeSquareImage(
+        from: sourceImage,
+        cropRect: cropRect
+      )
+    #endif
+    return try ImageCropOutputProcessor.makeJPEG(
+      from: renderedImage,
       outputPixelLength: pixelLength,
       compressionQuality: quality
     )
@@ -156,6 +205,13 @@ public final class ImageCropSession {
   var currentZoomScale: CGFloat {
     zoomScale
   }
+
+  #if os(iOS)
+    func markBrightroomEditorReady() {
+      guard isEditorReady == false else { return }
+      isEditorReady = true
+    }
+  #endif
 }
 
 extension Comparable {

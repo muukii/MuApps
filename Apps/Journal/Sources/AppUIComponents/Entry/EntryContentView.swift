@@ -1,4 +1,7 @@
+import Foundation
+import JournalVault
 import SwiftUI
+import TypedIdentifier
 
 /// Routes one authored entry content value to its content-specific view.
 ///
@@ -49,7 +52,7 @@ public struct EntryContentView: View {
 
   public var body: some View {
     ZStack {
-      switch content {
+      switch content.body {
       case .text(let text):
         TextContentView(
           text: text,
@@ -122,22 +125,99 @@ public enum EntryContentStyle: Hashable, Sendable {
   fileprivate var unknown: UnknownContentView.Style { .init(self) }
 }
 
-/// Persisted, draft, or export-ready authored content.
+/// Metadata and authored body for one persisted, draft, or export-ready entry.
 ///
-/// The value intentionally carries authored media values or file references,
-/// not SwiftData models. Saved-entry readers and draft editors can build this
-/// small value without leaking their storage boundary into the renderer.
-public enum EntryContent: Equatable, Sendable {
-  case text(String)
-  case todo(TodoContentSource)
-  case link(String)
-  case file(FileContentSource)
-  case photo(PhotoContentSource)
-  case video(VideoContentSource)
-  case livePhoto(LivePhotoContentSource)
-  case audio(AudioContentSource)
-  case suggestion(SuggestionContentSource)
-  case doodle(DoodleContentSource)
-  case bauhaus(BauhausContentSource)
-  case unknown
+/// The value carries the same typed identity as its `JournalVault.Card`, while
+/// media remains detached authored data or file references rather than live
+/// SwiftData models. Saved-entry readers and draft editors can therefore build
+/// this small value at their observation boundary.
+public struct EntryContent: Identifiable, Equatable, Sendable {
+
+  /// Authored payload rendered by `EntryContentView`.
+  public enum Body: Equatable, Sendable {
+    /// Plain written content.
+    case text(String)
+
+    /// One actionable item and its optional completion timestamp.
+    case todo(TodoContentSource)
+
+    /// A web address stored in its canonical string form.
+    case link(String)
+
+    /// A generic file and its available local metadata.
+    case file(FileContentSource)
+
+    /// A still-image resource or in-memory draft.
+    case photo(PhotoContentSource)
+
+    /// A video resource or temporary draft file.
+    case video(VideoContentSource)
+
+    /// A paired still image and motion resource.
+    case livePhoto(LivePhotoContentSource)
+
+    /// An audio resource with optional waveform and duration metadata.
+    case audio(AudioContentSource)
+
+    /// A detached Journaling Suggestion payload and its local resources.
+    case suggestion(SuggestionContentSource)
+
+    /// A vector drawing document.
+    case doodle(DoodleContentSource)
+
+    /// A geometric grid artwork document.
+    case bauhaus(BauhausContentSource)
+
+    /// Content authored by a newer app version that this build cannot decode.
+    case unknown
+  }
+
+  /// Stable identity of the logical entry represented by this value.
+  public let id: JournalVault.Card.TypedID
+
+  /// Time at which the entry was originally authored.
+  public let createdAt: Date
+
+  /// Content-specific authored payload.
+  public let body: Body
+
+  public init(
+    id: JournalVault.Card.TypedID,
+    createdAt: Date,
+    body: Body
+  ) {
+    self.id = id
+    self.createdAt = createdAt
+    self.body = body
+  }
+
+  /// Modality derived from `body`, avoiding duplicated kind state.
+  public var kind: JournalVault.Card.Kind {
+    switch body {
+    case .text:
+      .text
+    case .todo:
+      .todo
+    case .link:
+      .link
+    case .file:
+      .file
+    case .photo:
+      .photo
+    case .video:
+      .video
+    case .livePhoto:
+      .livePhoto
+    case .audio:
+      .audio
+    case .suggestion:
+      .suggestion
+    case .doodle:
+      .doodle
+    case .bauhaus:
+      .bauhaus
+    case .unknown:
+      .unknown
+    }
+  }
 }

@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import TypedIdentifier
 
 /// Placement of one `Card` in a vault's content tree.
 ///
@@ -16,10 +17,21 @@ import SwiftData
 /// - cycles are forbidden
 /// - a linear post is a root edge plus children ordered by `sortIndex`
 @Model
-public final class CardEdge {
+public final class CardEdge: TypedIdentifiable {
+
+  /// Raw identifier representation persisted by SwiftData and CloudKit.
+  public typealias TypedIdentifierRawValue = UUID
 
   @Attribute(.unique)
   public var id: UUID
+
+  /// Type-safe identity of this tree placement.
+  ///
+  /// This identity must not be substituted for the `Card.TypedID` of the
+  /// content placed by this edge.
+  public var typedID: TypedID {
+    .init(id)
+  }
 
   /// Card placed by this edge once the local graph has been repaired.
   public var card: Card?
@@ -56,18 +68,18 @@ public final class CardEdge {
   public var deletedAt: Date?
 
   public init(
-    id: UUID = UUID(),
-    cardID: UUID,
-    parentEdgeID: UUID? = nil,
+    id: TypedID = .init(UUID()),
+    cardID: Card.TypedID,
+    parentEdgeID: TypedID? = nil,
     sortIndex: Int = 0,
     layout: Data? = nil,
     createdAt: Date = Date(),
     updatedAt: Date = Date(),
     deletedAt: Date? = nil
   ) {
-    self.id = id
-    self.cardReferenceID = cardID
-    self.parentEdgeReferenceID = parentEdgeID
+    self.id = id.raw
+    self.cardReferenceID = cardID.raw
+    self.parentEdgeReferenceID = parentEdgeID?.raw
     self.sortIndex = sortIndex
     self.layout = layout
     self.createdAt = createdAt
@@ -84,36 +96,36 @@ extension CardEdge {
   ///
   /// Reads from the repaired relationship when available and falls back to the
   /// sync reference while imports are still out of order.
-  public var cardID: UUID {
-    card?.id ?? cardReferenceID
+  public var cardID: Card.TypedID {
+    card?.typedID ?? .init(cardReferenceID)
   }
 
   /// Stable id of the parent edge, if this edge is currently a child.
-  public var parentEdgeID: UUID? {
-    parent?.id ?? parentEdgeReferenceID
+  public var parentEdgeID: TypedID? {
+    parent?.typedID ?? parentEdgeReferenceID.map(TypedID.init)
   }
 
-  func setCardReferenceID(_ id: UUID) {
-    cardReferenceID = id
-    if card?.id != id {
+  func setCardReferenceID(_ id: Card.TypedID) {
+    cardReferenceID = id.raw
+    if card?.typedID != id {
       card = nil
     }
   }
 
   func connect(to card: Card) {
-    cardReferenceID = card.id
+    cardReferenceID = card.typedID.raw
     self.card = card
   }
 
-  func setParentEdgeReferenceID(_ id: UUID?) {
-    parentEdgeReferenceID = id
-    if parent?.id != id {
+  func setParentEdgeReferenceID(_ id: TypedID?) {
+    parentEdgeReferenceID = id?.raw
+    if parent?.typedID != id {
       parent = nil
     }
   }
 
   func connect(parent: CardEdge?) {
-    parentEdgeReferenceID = parent?.id
+    parentEdgeReferenceID = parent?.typedID.raw
     self.parent = parent
   }
 }

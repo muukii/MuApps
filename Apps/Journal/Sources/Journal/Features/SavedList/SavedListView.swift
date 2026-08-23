@@ -3,6 +3,7 @@ import JournalVault
 import MuColor
 import SwiftData
 import SwiftUI
+import TypedIdentifier
 import WidgetKit
 
 /// Value-based destinations retained outside Home's tree interaction.
@@ -15,8 +16,8 @@ enum SavedListNavigationRoute: Hashable {
 /// The dialog deliberately does not keep SwiftData models alive after the row's
 /// context menu closes. The selected vault resolves the mutation from these IDs.
 private struct VaultSavedEntryDeleteCandidate {
-  let edgeID: UUID
-  let cardID: UUID
+  let edgeID: JournalVault.CardEdge.TypedID
+  let cardID: JournalVault.Card.TypedID
 }
 
 /// Vault-backed entries list.
@@ -101,12 +102,13 @@ private struct VaultSavedListContentView: View {
   @Query
   private var edges: [JournalVault.CardEdge]
 
+  @Namespace private var namespace
   @State private var sharePreviewPresentation: EntrySharePreviewPresentation?
   @State private var editPresentation: VaultSavedEntryEditPresentation?
   @State private var isEditDraftLoading = false
   @State private var isSavingEdit = false
   @State private var isDeletingEntry = false
-  @State private var todoCompletionMutationCardIDs: Set<UUID> = []
+  @State private var todoCompletionMutationCardIDs: Set<JournalVault.Card.TypedID> = []
   @State private var editErrorMessage: String?
   @State private var deleteErrorMessage: String?
   @State private var todoCompletionErrorMessage: String?
@@ -140,6 +142,7 @@ private struct VaultSavedListContentView: View {
 
   var body: some View {
     VaultSavedListTreeSurface(
+      namespace: namespace,
       vault: vault,
       edges: edges,
       selectedContentKind: $selectedContentKind,
@@ -150,8 +153,8 @@ private struct VaultSavedListContentView: View {
       onEdit: presentEditDraft,
       onRequestDelete: { edge, card in
         deleteCandidate = VaultSavedEntryDeleteCandidate(
-          edgeID: edge.id,
-          cardID: card.id
+          edgeID: edge.typedID,
+          cardID: card.typedID
         )
       },
       onToggleTodoCompletion: toggleTodoCompletion,
@@ -253,12 +256,13 @@ private struct VaultSavedListContentView: View {
   private func selectReplyTarget(
     edge: JournalVault.CardEdge,
     card: JournalVault.Card,
-    ownerRootEdgeID: UUID
+    ownerRootEdgeID: JournalVault.CardEdge.TypedID
   ) {
     onSelectReplyTarget(
       SavedListReplyTarget(
         vaultID: vault.vaultID,
-        parentEdgeID: edge.id,
+        parentEdgeID: edge.typedID,
+        cardID: card.typedID,
         ownerRootEdgeID: ownerRootEdgeID,
         displaySummary: card.replyDisplaySummary
       )
@@ -303,7 +307,7 @@ private struct VaultSavedListContentView: View {
     }
 
     isEditDraftLoading = true
-    let cardID = card.id
+    let cardID = card.typedID
     let contentStore = vault.contentStore
 
     Task { @MainActor in
@@ -327,7 +331,7 @@ private struct VaultSavedListContentView: View {
     sharePreviewPresentation = EntrySharePreviewPresentation(
       snapshot: EntryShareSnapshot(
         source: card.shareSource(
-          edgeID: edge.id,
+          edgeID: edge.typedID,
           store: vault.contentStore
         )
       ),
@@ -370,7 +374,7 @@ private struct VaultSavedListContentView: View {
   /// mutation boundary. SwiftData drives the visible row update; the explicit
   /// widget reload keeps the read-only latest-entry projection aligned.
   private func toggleTodoCompletion(_ card: JournalVault.Card) {
-    let cardID = card.id
+    let cardID = card.typedID
     guard card.kind == .todo,
       todoCompletionMutationCardIDs.contains(cardID) == false
     else {
@@ -444,12 +448,18 @@ private struct VaultSavedListContentView: View {
 /// does not require the parent `body` to rebuild a detached content tree.
 private struct VaultSavedListTreeSurface: View {
 
+  let namespace: Namespace.ID
   let vault: VaultInstance
   let edges: [JournalVault.CardEdge]
   @Binding var selectedContentKind: JournalVault.Card.Kind?
   let replyTarget: SavedListReplyTarget?
   @Binding var scrollRequest: SavedListScrollRequest?
-  let onSelectReplyTarget: @MainActor (JournalVault.CardEdge, JournalVault.Card, UUID) -> Void
+  let onSelectReplyTarget:
+    @MainActor (
+      JournalVault.CardEdge,
+      JournalVault.Card,
+      JournalVault.CardEdge.TypedID
+    ) -> Void
   let onShare: @MainActor (JournalVault.CardEdge, JournalVault.Card) -> Void
   let onEdit: @MainActor (JournalVault.Card) -> Void
   let onRequestDelete: @MainActor (JournalVault.CardEdge, JournalVault.Card) -> Void
@@ -473,7 +483,7 @@ private struct VaultSavedListTreeSurface: View {
     let allEdgeIDs = VaultSavedListTreeTraversal.activeResolvedEdgeIDs(
       from: edges
     )
-    let visibleRootEdgeIDs = Set(visibleRootEdges.map(\.id))
+    let visibleRootEdgeIDs = Set(visibleRootEdges.map(\.typedID))
     let locationPins = Self.savedLocationPins(
       for: VaultSavedListTreeTraversal.visiblePlacements(
         in: visibleRootEdges,
@@ -520,6 +530,19 @@ private struct VaultSavedListTreeSurface: View {
         )
       }
     }
+    .overlay {
+      #if DEBUG
+      if let replyTarget {
+        Rectangle()
+          .opacity(0.3)
+          .matchedGeometryEffect(
+            id: replyTarget.cardID,
+            in: namespace,
+            isSource: false
+          )
+      }
+      #endif
+    }
     .background {
       SavedListReplyTargetAvailabilityReporter(
         replyTarget: replyTarget,
@@ -564,21 +587,22 @@ private struct VaultSavedListTreeSurface: View {
       ) {
         ForEach(sections) { section in
           Section {
-            ForEach(section.roots, id: \.id) { root in
+            ForEach(section.roots, id: \.typedID) { root in
               VaultSavedEntryTreeRows(
+                namespace: namespace,
                 edge: root,
                 store: vault.contentStore,
                 depth: 0,
                 selectedContentKind: selectedContentKind,
                 ancestorEdgeIDs: [],
-                ownerRootEdgeID: root.id,
+                ownerRootEdgeID: root.typedID,
                 onReply: onSelectReplyTarget,
                 onShare: onShare,
                 onEdit: onEdit,
                 onRequestDelete: onRequestDelete,
                 onToggleTodoCompletion: onToggleTodoCompletion
               )
-              .id(root.id)
+              .id(root.typedID)
             }
           } header: {
             StickyContainer { isSticked in
@@ -601,14 +625,14 @@ private struct VaultSavedListTreeSurface: View {
   private static func savedLocationPins(
     for edges: [JournalVault.CardEdge]
   ) -> [VaultSavedLocationPin] {
-    var pinsByCardID: [UUID: VaultSavedLocationPin] = [:]
+    var pinsByCardID: [JournalVault.Card.TypedID: VaultSavedLocationPin] = [:]
 
     for edge in edges {
       guard let card = edge.card, let coordinate = card.location else {
         continue
       }
-      pinsByCardID[card.id] = VaultSavedLocationPin(
-        id: card.id,
+      pinsByCardID[card.typedID] = VaultSavedLocationPin(
+        id: card.typedID,
         coordinate: coordinate,
         createdAt: card.createdAt
       )
@@ -618,18 +642,18 @@ private struct VaultSavedListTreeSurface: View {
       if lhs.createdAt != rhs.createdAt {
         return lhs.createdAt > rhs.createdAt
       }
-      return lhs.id.uuidString > rhs.id.uuidString
+      return lhs.id.raw.uuidString > rhs.id.raw.uuidString
     }
   }
 }
 
 /// Collects the active Home rows currently materialized by the lazy stack.
 struct SavedListRenderedEdgeIDsPreferenceKey: PreferenceKey {
-  static var defaultValue: Set<UUID> { [] }
+  static var defaultValue: Set<JournalVault.CardEdge.TypedID> { [] }
 
   static func reduce(
-    value: inout Set<UUID>,
-    nextValue: () -> Set<UUID>
+    value: inout Set<JournalVault.CardEdge.TypedID>,
+    nextValue: () -> Set<JournalVault.CardEdge.TypedID>
   ) {
     value.formUnion(nextValue())
   }
@@ -660,11 +684,11 @@ private struct StickyContainer<Content: View>: View {
 private struct SavedListScrollCoordinator: View {
 
   @Binding var request: SavedListScrollRequest?
-  let allEdgeIDs: Set<UUID>
+  let allEdgeIDs: Set<JournalVault.CardEdge.TypedID>
   let rootEdges: [JournalVault.CardEdge]
-  let visibleRootEdgeIDs: Set<UUID>
+  let visibleRootEdgeIDs: Set<JournalVault.CardEdge.TypedID>
   let selectedContentKind: JournalVault.Card.Kind?
-  let renderedEdgeIDs: Set<UUID>
+  let renderedEdgeIDs: Set<JournalVault.CardEdge.TypedID>
   let proxy: ScrollViewProxy
 
   var body: some View {
@@ -686,7 +710,7 @@ private struct SavedListScrollCoordinator: View {
     guard let request else { return nil }
     let targetIsVisibleInOwnerRoot =
       rootEdges.first {
-        $0.id == request.ownerRootEdgeID
+        $0.typedID == request.ownerRootEdgeID
       }.map { root in
         VaultSavedListTreeTraversal.containsVisiblePlacement(
           edgeID: request.targetEdgeID,
@@ -745,7 +769,7 @@ private struct SavedListReplyTargetAvailabilityReporter: View {
 
   let replyTarget: SavedListReplyTarget?
   let currentVaultID: VaultID
-  let allEdgeIDs: Set<UUID>
+  let allEdgeIDs: Set<JournalVault.CardEdge.TypedID>
   let onAvailabilityChange: @MainActor (Bool) -> Void
 
   var body: some View {
@@ -773,7 +797,7 @@ private struct SavedListReplyTargetAvailabilityObservation: Equatable {
 
   let replyTarget: SavedListReplyTarget?
   let currentVaultID: VaultID
-  let allEdgeIDs: Set<UUID>
+  let allEdgeIDs: Set<JournalVault.CardEdge.TypedID>
 
   var isAvailable: Bool {
     guard let replyTarget else { return true }
@@ -887,7 +911,7 @@ extension JournalVault.Card.Kind {
 /// edited payload back to the selected vault store.
 private struct VaultSavedEntryEditPresentation: Identifiable {
   let id = UUID()
-  let cardID: UUID
+  let cardID: JournalVault.Card.TypedID
   let draft: CardEditDraft
 }
 

@@ -1,6 +1,7 @@
 import CloudKit
 import Foundation
 import Testing
+import TypedIdentifier
 
 @testable import JournalVault
 
@@ -25,7 +26,7 @@ struct VaultRecordMapperTests {
     let record = makeRecord(type: .card, recordName: card.id.uuidString)
     VaultRecordMapper.applyFields(of: card, to: record)
 
-    let imported = Card(id: card.id)
+    let imported = Card(id: card.typedID)
     VaultRecordMapper.update(imported, from: record)
 
     #expect(imported.kind == .todo)
@@ -47,7 +48,7 @@ struct VaultRecordMapperTests {
     let record = makeRecord(type: .card, recordName: card.id.uuidString)
     VaultRecordMapper.applyFields(of: card, to: record)
 
-    let imported = Card(id: card.id)
+    let imported = Card(id: card.typedID)
     VaultRecordMapper.update(imported, from: record)
 
     #expect(imported.kindRawValue == "spatialVideo")
@@ -60,7 +61,7 @@ struct VaultRecordMapperTests {
     let record = makeRecord(type: .card, recordName: card.id.uuidString)
     VaultRecordMapper.applyFields(of: card, to: record)
 
-    let imported = Card(id: card.id)
+    let imported = Card(id: card.typedID)
     VaultRecordMapper.update(imported, from: record)
 
     #expect(imported.kind == .link)
@@ -93,9 +94,9 @@ struct VaultRecordMapperTests {
 
   @Test
   func cardEdgeFields_roundTrip() {
-    let parentID = UUID()
+    let parentID = CardEdge.TypedID(UUID())
     let edge = CardEdge(
-      cardID: UUID(),
+      cardID: .init(UUID()),
       parentEdgeID: parentID,
       sortIndex: 4,
       layout: Data([0x01])
@@ -103,7 +104,7 @@ struct VaultRecordMapperTests {
     let record = makeRecord(type: .cardEdge, recordName: edge.id.uuidString)
     VaultRecordMapper.applyFields(of: edge, to: record)
 
-    let imported = CardEdge(id: edge.id, cardID: UUID())
+    let imported = CardEdge(id: edge.typedID, cardID: .init(UUID()))
     VaultRecordMapper.update(imported, from: record)
 
     #expect(imported.cardID == edge.cardID)
@@ -114,12 +115,16 @@ struct VaultRecordMapperTests {
 
   @Test
   func cardEdgeFields_nilParentImportsAsRoot() {
-    let edge = CardEdge(cardID: UUID(), parentEdgeID: nil)
+    let edge = CardEdge(cardID: .init(UUID()), parentEdgeID: nil)
     let record = makeRecord(type: .cardEdge, recordName: edge.id.uuidString)
     VaultRecordMapper.applyFields(of: edge, to: record)
 
     // Start from a non-nil parent to prove import clears it.
-    let imported = CardEdge(id: edge.id, cardID: UUID(), parentEdgeID: UUID())
+    let imported = CardEdge(
+      id: edge.typedID,
+      cardID: .init(UUID()),
+      parentEdgeID: .init(UUID())
+    )
     VaultRecordMapper.update(imported, from: record)
 
     #expect(imported.parentEdgeID == nil)
@@ -127,8 +132,8 @@ struct VaultRecordMapperTests {
 
   @Test
   func cardEdgeImport_missingFieldsKeepsTolerantFallbacks() {
-    let cardID = UUID()
-    let parentID = UUID()
+    let cardID = Card.TypedID(UUID())
+    let parentID = CardEdge.TypedID(UUID())
     let createdAt = Date(timeIntervalSince1970: 1_700_000_000)
     let updatedAt = Date(timeIntervalSince1970: 1_700_000_060)
     let edge = CardEdge(

@@ -2,6 +2,7 @@ import AppUIComponents
 import JournalVault
 import MuColor
 import SwiftUI
+import TypedIdentifier
 
 private struct SavedListMutationDisabledKey: EnvironmentKey {
   static let defaultValue = false
@@ -30,13 +31,19 @@ struct VaultSavedEntryTreeMetrics {
 /// semantic depth and participate in the surrounding Home `LazyVStack`.
 struct VaultSavedEntryTreeRows: View {
 
+  let namespace: Namespace.ID
   let edge: JournalVault.CardEdge
   let store: VaultContentStore
   let depth: Int
   let selectedContentKind: JournalVault.Card.Kind?
-  let ancestorEdgeIDs: Set<UUID>
-  let ownerRootEdgeID: UUID
-  let onReply: @MainActor (JournalVault.CardEdge, JournalVault.Card, UUID) -> Void
+  let ancestorEdgeIDs: Set<JournalVault.CardEdge.TypedID>
+  let ownerRootEdgeID: JournalVault.CardEdge.TypedID
+  let onReply:
+    @MainActor (
+      JournalVault.CardEdge,
+      JournalVault.Card,
+      JournalVault.CardEdge.TypedID
+    ) -> Void
   let onShare: @MainActor (JournalVault.CardEdge, JournalVault.Card) -> Void
   let onEdit: @MainActor (JournalVault.Card) -> Void
   let onRequestDelete: @MainActor (JournalVault.CardEdge, JournalVault.Card) -> Void
@@ -53,13 +60,14 @@ struct VaultSavedEntryTreeRows: View {
       row(for: card)
     }
 
-    ForEach(children, id: \.id) { child in
+    ForEach(children, id: \.typedID) { child in
       VaultSavedEntryTreeRows(
+        namespace: namespace,
         edge: child,
         store: store,
         depth: depth + 1,
         selectedContentKind: selectedContentKind,
-        ancestorEdgeIDs: ancestorEdgeIDs.union([edge.id]),
+        ancestorEdgeIDs: ancestorEdgeIDs.union([edge.typedID]),
         ownerRootEdgeID: ownerRootEdgeID,
         onReply: onReply,
         onShare: onShare,
@@ -74,17 +82,17 @@ struct VaultSavedEntryTreeRows: View {
   private var children: [JournalVault.CardEdge] {
     VaultSavedListTreeTraversal.orderedActiveChildren(
       of: edge,
-      pathEdgeIDs: ancestorEdgeIDs.union([edge.id])
+      pathEdgeIDs: ancestorEdgeIDs.union([edge.typedID])
     )
   }
 
   @ViewBuilder
   private func row(for card: JournalVault.Card) -> some View {
     let cell = VaultSavedEntryTreeCell(
+      namespace: namespace,
       depth: depth,
-      content: EntryContent(card: card, store: store),
-      kind: card.kind,
-      createdAt: card.createdAt,
+      card: card,
+      store: store,
       isMutationDisabled: isMutationDisabled,
       onReply: { onReply(edge, card, ownerRootEdgeID) },
       onShare: { onShare(edge, card) },
@@ -96,16 +104,64 @@ struct VaultSavedEntryTreeRows: View {
     if depth == 0 {
       cell.preference(
         key: SavedListRenderedEdgeIDsPreferenceKey.self,
-        value: [edge.id]
+        value: [edge.typedID]
       )
     } else {
       cell
-        .id(edge.id)
-        .preference(
-          key: SavedListRenderedEdgeIDsPreferenceKey.self,
-          value: [edge.id]
-        )
+      .id(edge.typedID)
+      .preference(
+        key: SavedListRenderedEdgeIDsPreferenceKey.self,
+        value: [edge.typedID]
+      )
     }
+  }
+}
+
+private struct NestingContainer<Content: View>: View {
+
+  let depth: Int
+  let content: Content
+  @State private var offsetX: CGFloat = 0
+
+  init(
+    depth: Int,
+    @ViewBuilder content: () -> Content
+  ) {
+    self.depth = depth
+    self.content = content()
+  }
+
+  var body: some View {
+    content
+      .offset(x: offsetX)
+      .onGeometryChange(for: CGFloat.self) { [depth] proxy in
+
+        Self.horizontalOffset(
+          depth: depth,
+          minY: proxy.frame(in: .scrollView).minY
+        )
+
+      } action: { newValue in
+
+        offsetX = newValue
+      }
+  }
+
+  /// 行がスクロール上端へ近づくにつれて、ネストのインデントを解消する。
+  private nonisolated static func horizontalOffset(
+    depth: Int,
+    minY: CGFloat
+  ) -> CGFloat {
+    let maximumOffset = CGFloat(depth) * 16
+
+    let fullyIndentedY: CGFloat = 400
+    let flattenedY: CGFloat = 200
+
+    let remaining =
+      (minY - flattenedY) / (fullyIndentedY - flattenedY)
+    let clampedRemaining = min(max(remaining, 0), 1)
+
+    return maximumOffset * clampedRemaining
   }
 }
 
@@ -145,7 +201,6 @@ struct VaultSavedEntryEditSheet: View {
 struct VaultSavedEntryRow: View {
 
   let content: EntryContent
-  let kind: JournalVault.Card.Kind
   let isMutationDisabled: Bool
   let onReply: @MainActor () -> Void
   let onShare: @MainActor () -> Void
@@ -186,7 +241,7 @@ struct VaultSavedEntryRow: View {
       } label: {
         Label("Edit", systemImage: "square.and.pencil")
       }
-      .disabled(isMutationDisabled || kind == .file)
+      .disabled(isMutationDisabled || content.kind == .file)
 
       Button(role: .destructive) {
         onRequestDelete()
@@ -214,10 +269,10 @@ struct VaultSavedEntryRow: View {
 /// their semantic depth without progressively narrowing deeply nested cards.
 struct VaultSavedEntryTreeCell: View {
 
+  let namespace: Namespace.ID
   let depth: Int
-  let content: EntryContent
-  let kind: JournalVault.Card.Kind
-  let createdAt: Date
+  let card: JournalVault.Card
+  let store: VaultContentStore
   let isMutationDisabled: Bool
   let onReply: @MainActor () -> Void
   let onShare: @MainActor () -> Void
@@ -226,34 +281,36 @@ struct VaultSavedEntryTreeCell: View {
   let onToggleTodoCompletion: @MainActor () -> Void
 
   var body: some View {
-    HStack {
+    let content = EntryContent(card: card, store: store)
 
+    VStack(spacing: 1) {
       SwipeCell {
-        VStack {
-          if depth > 0 {
-            DepthIndicator(depth: depth)
-              .frame(
-                maxWidth: .infinity,
-                alignment: .init(horizontal: .leading, vertical: .center)
-              )
-          }
-          VaultSavedEntryRow(
-            content: content,
-            kind: kind,
-            isMutationDisabled: isMutationDisabled,
-            onReply: onReply,
-            onShare: onShare,
-            onEdit: onEdit,
-            onRequestDelete: onRequestDelete,
-            onToggleTodoCompletion: onToggleTodoCompletion
-          )
-        }
+
+        VaultSavedEntryRow(
+          content: content,
+          isMutationDisabled: isMutationDisabled,
+          onReply: onReply,
+          onShare: onShare,
+          onEdit: onEdit,
+          onRequestDelete: onRequestDelete,
+          onToggleTodoCompletion: onToggleTodoCompletion
+        )
         .background(.appSecondaryContainer)
         .clipShape(.rect(cornerRadius: 24))
+        .matchedGeometryEffect(id: content.id, in: namespace, isSource: true)
+
       } info: {
-        VaultSavedEntryCreatedAtInfo(createdAt: createdAt)
+        VaultSavedEntryCreatedAtInfo(createdAt: content.createdAt)
       } onTrigger: {
         onReply()
+      }
+      if depth > 0 {
+        DepthIndicator(depth: depth)
+          .frame(
+            maxWidth: .infinity,
+            alignment: .init(horizontal: .leading, vertical: .center)
+          )
+          .padding(.leading, 20)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -296,12 +353,12 @@ struct VaultSavedDayHeader: View {
       .font(.headline)
       .foregroundStyle(.appOnPrimaryContainer.opacity(0.72))
       .accessibilityAddTraits(.isHeader)
-      .frame(maxWidth: .infinity, alignment: .center)
       .padding(.horizontal, 16)
       .padding(.vertical, 12)
       .animation(.smooth) {
         $0.glassEffect(isSticked ? .regular : .identity)
       }
       .padding(.horizontal, 16)
+      .frame(maxWidth: .infinity, alignment: .center)
   }
 }

@@ -165,7 +165,12 @@ struct TinycurveApp: App {
         // development configuration that exposes its Settings destination.
         .environment(userProfile)
       #endif
-      .frame(minWidth: 520, minHeight: 520)
+      .frame(
+        minWidth: 760,
+        idealWidth: 860,
+        minHeight: 540,
+        idealHeight: 620
+      )
     }
   }
 #endif
@@ -324,13 +329,18 @@ private struct RootView: View {
     .environment(systemSharingCoordinator)
     .task {
       await startRootRouting()
-      await sharedWithYouNoticeDeliveryCoordinator.start(
-        sceneID: sceneID,
-        isSceneActive: scenePhase == .active
-      )
-      claimSystemNotificationPrimerIfAvailable()
+      if JournalFeatureFlags.isVaultCollaborationEnabled {
+        await sharedWithYouNoticeDeliveryCoordinator.start(
+          sceneID: sceneID,
+          isSceneActive: scenePhase == .active
+        )
+        claimSystemNotificationPrimerIfAvailable()
+      }
     }
-    .task { await systemNotificationAuthorization.refreshSettings() }
+    .task {
+      guard JournalFeatureFlags.isVaultCollaborationEnabled else { return }
+      await systemNotificationAuthorization.refreshSettings()
+    }
     .task { await acceptIncomingCloudKitShares() }
     .task { await acceptSystemCaptureRequests() }
     .task(id: systemNotificationAuthorization.primerPresentationRevision) {
@@ -338,15 +348,21 @@ private struct RootView: View {
     }
     .onChange(of: scenePhase) { _, phase in
       guard phase == .active else {
-        sharedWithYouNoticeDeliveryCoordinator.sceneDidBecomeInactive(sceneID)
-        releaseSystemNotificationPrimerIfNeeded()
+        if JournalFeatureFlags.isVaultCollaborationEnabled {
+          sharedWithYouNoticeDeliveryCoordinator.sceneDidBecomeInactive(sceneID)
+          releaseSystemNotificationPrimerIfNeeded()
+        }
         return
       }
       Task {
-        await sharedWithYouNoticeDeliveryCoordinator.sceneDidBecomeActive(sceneID)
+        if JournalFeatureFlags.isVaultCollaborationEnabled {
+          await sharedWithYouNoticeDeliveryCoordinator.sceneDidBecomeActive(sceneID)
+        }
         await resumeAfterSceneActivation()
-        await systemNotificationAuthorization.refresh()
-        claimSystemNotificationPrimerIfAvailable()
+        if JournalFeatureFlags.isVaultCollaborationEnabled {
+          await systemNotificationAuthorization.refresh()
+          claimSystemNotificationPrimerIfAvailable()
+        }
       }
     }
     .onChange(of: initialVaultActivationState) { _, state in
@@ -387,8 +403,10 @@ private struct RootView: View {
       )
     }
     .onDisappear {
-      sharedWithYouNoticeDeliveryCoordinator.sceneDidBecomeInactive(sceneID)
-      releaseSystemNotificationPrimerIfNeeded()
+      if JournalFeatureFlags.isVaultCollaborationEnabled {
+        sharedWithYouNoticeDeliveryCoordinator.sceneDidBecomeInactive(sceneID)
+        releaseSystemNotificationPrimerIfNeeded()
+      }
     }
   }
 
@@ -433,7 +451,10 @@ private struct RootView: View {
   /// serializes the claim so this view's local alert binding never mirrors into
   /// a second window.
   private func claimSystemNotificationPrimerIfAvailable() {
-    guard scenePhase == .active, isSystemNotificationPrimerPresented == false else {
+    guard JournalFeatureFlags.isVaultCollaborationEnabled,
+      scenePhase == .active,
+      isSystemNotificationPrimerPresented == false
+    else {
       return
     }
     isSystemNotificationPrimerPresented = systemNotificationAuthorization.claimPrimer(
@@ -574,7 +595,9 @@ private struct RootView: View {
   private func acceptCloudKitShare(_ metadata: CKShare.Metadata) async {
     do {
       try await vaultRuntime.acceptShare(metadata: metadata)
-      await systemNotificationAuthorization.offerPrimer(after: .participantInitialImportCompleted)
+      if JournalFeatureFlags.isVaultCollaborationEnabled {
+        await systemNotificationAuthorization.offerPrimer(after: .participantInitialImportCompleted)
+      }
       notificationCenter.post(.vaultInviteAccepted)
 
       if vaultRuntime.selectedVaultState != .active,
@@ -786,6 +809,8 @@ private struct JournalHomeView: View {
   /// collaboration, and a transient refresh failure is not evidence that an
   /// old participant count remains authoritative.
   private func offerSystemNotificationPrimerAfterCollaborativeVaultOpen() async {
+    guard JournalFeatureFlags.isVaultCollaborationEnabled else { return }
+
     switch vaultRuntime.selectedVaultState {
     case .active:
       break

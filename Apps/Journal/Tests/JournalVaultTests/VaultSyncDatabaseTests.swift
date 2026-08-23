@@ -2,6 +2,7 @@ import CloudKit
 import Foundation
 import SwiftData
 import Testing
+import TypedIdentifier
 
 @testable import JournalVault
 
@@ -11,7 +12,7 @@ struct VaultSyncDatabaseTests {
   private func makeStoreWithCard() throws -> (store: VaultContentStore, cardID: UUID) {
     let store = try VaultContentStore.open(vaultID: VaultID(), layout: makeTemporaryLayout())
     let edges = try store.createPost(cards: [.init(kind: .text, text: "hello")])
-    return (store, edges[0].cardID)
+    return (store, edges[0].cardID.raw)
   }
 
   @MainActor
@@ -109,7 +110,7 @@ struct VaultSyncDatabaseTests {
 
     // The user edits while the upload is in flight: the row re-arms.
     try await MainActor.run {
-      try store.updateCardBody(cardID: cardID, body: "edited mid-flight")
+      try store.updateCardBody(cardID: Card.TypedID(cardID), body: "edited mid-flight")
     }
 
     try await database.handleSavedRecord(record)
@@ -616,7 +617,7 @@ struct VaultSyncDatabaseTests {
     }
 
     try await MainActor.run {
-      try store.deleteCardEdge(edgeID: edgeID)
+      try store.deleteCardEdge(edgeID: CardEdge.TypedID(edgeID))
     }
     try await database.handleCompletedDelete(recordName: edgeID.uuidString)
     try await database.handleCompletedDelete(recordName: cardID.uuidString)
@@ -652,7 +653,7 @@ struct VaultSyncDatabaseTests {
         context.delete(pending)
       }
       try context.save()
-      try store.deleteCardEdge(edgeID: rootEdgeID)
+      try store.deleteCardEdge(edgeID: CardEdge.TypedID(rootEdgeID))
     }
 
     let database = VaultSyncDatabase(store: store)
@@ -1022,7 +1023,7 @@ struct VaultSyncDatabaseTests {
     let context = ModelContext(store.container)
     #expect(try context.fetch(FetchDescriptor<Card>()).contains { $0.id == cardID })
     let edge = try #require(
-      try context.fetch(FetchDescriptor<CardEdge>()).first { $0.cardID == cardID }
+      try context.fetch(FetchDescriptor<CardEdge>()).first { $0.cardID == Card.TypedID(cardID) }
     )
     #expect(edge.deletedAt != nil)
     #expect(
@@ -1223,7 +1224,7 @@ struct VaultSyncDatabaseTests {
       try context.fetch(FetchDescriptor<CardEdge>()).first { $0.id == edgeID }
     )
     #expect(edge.parentEdgeID == nil)
-    #expect(edge.cardID == cardID)
+    #expect(edge.cardID == Card.TypedID(cardID))
   }
 
   @Test

@@ -7,6 +7,7 @@ import CapturePhoto
 import Foundation
 import JournalVault
 import SwiftUI
+import TypedIdentifier
 
 #if canImport(UIKit)
   import UIKit
@@ -73,16 +74,30 @@ extension JournalVault.Card {
 
     switch kind {
     case .text:
-      return CardEditDraft(kind: .text, text: body, location: location)
+      return CardEditDraft(
+        displayID: typedID,
+        createdAt: createdAt,
+        kind: .text,
+        text: body,
+        location: location
+      )
     case .todo:
       return CardEditDraft(
+        displayID: typedID,
+        createdAt: createdAt,
         kind: .todo,
         text: body,
         completedAt: completedAt,
         location: location
       )
     case .link:
-      return CardEditDraft(kind: .link, text: body, location: location)
+      return CardEditDraft(
+        displayID: typedID,
+        createdAt: createdAt,
+        kind: .link,
+        text: body,
+        location: location
+      )
     case .file:
       // Generic file cards preserve arbitrary bytes and metadata, but the
       // composer does not yet expose a lossless file-replacement editor.
@@ -96,6 +111,8 @@ extension JournalVault.Card {
         throw VaultSavedEntryEditDraftError.mediaDecodeFailed
       }
       return CardEditDraft(
+        displayID: typedID,
+        createdAt: createdAt,
         kind: .photo,
         photo: CapturedPhoto(imageData: data, pixelSize: image.pixelSize),
         location: location
@@ -111,6 +128,8 @@ extension JournalVault.Card {
       )
       let resource = attachment?.primaryResource
       return CardEditDraft(
+        displayID: typedID,
+        createdAt: createdAt,
         kind: .video,
         video: CapturedVideo(
           fileURL: editableURL,
@@ -144,6 +163,8 @@ extension JournalVault.Card {
         attachment: attachment
       )
       return CardEditDraft(
+        displayID: typedID,
+        createdAt: createdAt,
         kind: .livePhoto,
         livePhoto: CapturedLivePhoto(
           stillImageData: stillData,
@@ -169,6 +190,8 @@ extension JournalVault.Card {
         AudioWaveform.decode(from: $0)
       }
       return CardEditDraft(
+        displayID: typedID,
+        createdAt: createdAt,
         kind: .audio,
         audio: AudioRecording(
           fileURL: editableURL,
@@ -189,6 +212,8 @@ extension JournalVault.Card {
         throw VaultSavedEntryEditDraftError.mediaDecodeFailed
       }
       return CardEditDraft(
+        displayID: typedID,
+        createdAt: createdAt,
         kind: .suggestion,
         suggestion: suggestion,
         suggestionMediaFileURLsByResourceID:
@@ -208,7 +233,13 @@ extension JournalVault.Card {
       else {
         throw VaultSavedEntryEditDraftError.mediaDecodeFailed
       }
-      return CardEditDraft(kind: .doodle, doodle: drawing, location: location)
+      return CardEditDraft(
+        displayID: typedID,
+        createdAt: createdAt,
+        kind: .doodle,
+        doodle: drawing,
+        location: location
+      )
     case .bauhaus:
       let data = try await mediaData(
         matching: .bauhaus,
@@ -223,6 +254,8 @@ extension JournalVault.Card {
         throw VaultSavedEntryEditDraftError.mediaDecodeFailed
       }
       return CardEditDraft(
+        displayID: typedID,
+        createdAt: createdAt,
         kind: .bauhaus,
         bauhaus: document,
         location: location
@@ -510,19 +543,20 @@ extension EntryContent {
   /// only to resolve each attachment resource's local file URL at render time.
   init(card: JournalVault.Card, store: VaultContentStore) {
     let attachment = card.resolvedSavedAttachment(in: store)
+    let body: Body
 
     switch card.kind {
     case .text:
-      self = .text(card.body)
+      body = .text(card.body)
     case .todo:
-      self = .todo(
+      body = .todo(
         TodoContentSource(text: card.body, completedAt: card.completedAt)
       )
     case .link:
-      self = .link(card.body)
+      body = .link(card.body)
     case .file:
       let fileAttachment = attachment?.kind == .file ? attachment : nil
-      self = .file(
+      body = .file(
         FileContentSource(
           displayName: card.body,
           fileURL: fileAttachment?.fileURL,
@@ -532,7 +566,7 @@ extension EntryContent {
       )
     case .photo:
       let photoAttachment = attachment?.kind == .photo ? attachment : nil
-      self = .photo(
+      body = .photo(
         PhotoContentSource(
           fileURL: photoAttachment?.fileURL,
           fileRevision: photoAttachment?.fileRevision ?? 0,
@@ -541,7 +575,7 @@ extension EntryContent {
       )
     case .video:
       let videoAttachment = attachment?.kind == .video ? attachment : nil
-      self = .video(
+      body = .video(
         VideoContentSource(
           fileURL: videoAttachment?.fileURL,
           fileRevision: videoAttachment?.fileRevision ?? 0,
@@ -551,7 +585,7 @@ extension EntryContent {
     case .livePhoto:
       let livePhotoAttachment =
         attachment?.kind == .livePhoto ? attachment : nil
-      self = .livePhoto(
+      body = .livePhoto(
         LivePhotoContentSource(
           fileURL: livePhotoAttachment?.fileURL,
           pairedVideoFileURL: livePhotoAttachment?.pairedVideoFileURL,
@@ -561,7 +595,7 @@ extension EntryContent {
       )
     case .audio:
       let audioAttachment = attachment?.kind == .audio ? attachment : nil
-      self = .audio(
+      body = .audio(
         AudioContentSource(
           fileURL: audioAttachment?.fileURL,
           waveformLevels: audioAttachment?.waveformLevels,
@@ -571,7 +605,7 @@ extension EntryContent {
     case .suggestion:
       let suggestionAttachment =
         attachment?.kind == .suggestion ? attachment : nil
-      self = .suggestion(
+      body = .suggestion(
         SuggestionContentSource(
           fileURL: suggestionAttachment?.fileURL,
           fileRevision: suggestionAttachment?.fileRevision ?? 0,
@@ -581,7 +615,7 @@ extension EntryContent {
       )
     case .doodle:
       let doodleAttachment = attachment?.kind == .doodle ? attachment : nil
-      self = .doodle(
+      body = .doodle(
         DoodleContentSource(
           fileURL: doodleAttachment?.fileURL,
           fileRevision: doodleAttachment?.fileRevision ?? 0,
@@ -590,17 +624,23 @@ extension EntryContent {
       )
     case .bauhaus:
       let bauhausAttachment = attachment?.kind == .bauhaus ? attachment : nil
-      self = .bauhaus(
+      body = .bauhaus(
         BauhausContentSource(
           fileURL: bauhausAttachment?.fileURL,
           fileRevision: bauhausAttachment?.fileRevision ?? 0
         )
       )
     case .unknown:
-      self = .unknown
+      body = .unknown
     @unknown default:
-      self = .unknown
+      body = .unknown
     }
+
+    self.init(
+      id: card.typedID,
+      createdAt: card.createdAt,
+      body: body
+    )
   }
 }
 
@@ -611,11 +651,13 @@ extension JournalVault.Card {
   /// The share sheet renders temporary files from this value copy, so it never
   /// holds a live SwiftData model or reaches back into the selected vault.
   func shareSource(
-    edgeID: UUID,
+    edgeID: JournalVault.CardEdge.TypedID,
     store: VaultContentStore
   ) -> EntryShareSource {
     EntryShareSource(
-      id: edgeID,
+      edgeID: edgeID,
+      cardID: typedID,
+      createdAt: createdAt,
       kind: kind,
       body: body,
       completedAt: completedAt,

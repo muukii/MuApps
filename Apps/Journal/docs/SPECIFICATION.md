@@ -112,11 +112,19 @@ enabled, the current user's optional profile image is app-global identity data,
 not Vault content. `JournalUserProfile` reads and writes the custom
 `profileImage` CKAsset field on CloudKit's public system `Users` record and is
 injected independently from `JournalVault`. `ImageCropper` accepts encoded image
-`Data` and returns a neutral square JPEG, keeping its pan/zoom geometry and any
-future Brightroom implementation private to that module. The condition is set
-only by the normal `Debug` configuration; `DebugProduction`, `Release`,
-TestFlight, and App Store builds do not construct the profile model or expose its
-UI while the feature remains under review.
+`Data` and returns a neutral square JPEG. Its iOS and iPadOS interaction is
+backed by Brightroom v5, while native macOS retains the app-local pan/zoom
+surface because Brightroom's crop UI is UIKit-only. Brightroom types and both
+platforms' crop geometry remain private to `ImageCropper`. On iOS and iPadOS,
+the same Brightroom `EditingStack` owns both crop authoring and the rendered
+crop result; Tinycurve then enforces exact 512 x 512 sizing, a white alpha
+underlay, sRGB rasterization, and JPEG encoding. Native macOS materializes its
+local crop before the same output processing. The condition is set only by the
+normal `Debug` configuration; `DebugProduction`, `Release`, TestFlight, and App
+Store builds do not construct the profile model or expose its UI while the
+feature remains under review. Brightroom products remain in the iOS dependency
+graph for every configuration; the flag gates feature reachability, not binary
+inclusion.
 
 ### Localization
 
@@ -882,7 +890,17 @@ the gallery's **Lab** section).
   **Done** and **New Vault** actions. Creating a vault calls
   `JournalVaultRuntime.createVault(title:icon:)`, seeds the local vault store,
   reloads the catalog, opens the new vault, and then dismisses the Vault sheet.
-  Vault rows show at most one inline sharing action. Until a live zone-wide
+  Vault collaboration reachability is gated by the
+  `TINYCURVE_VAULT_COLLABORATION` compilation condition. No current build
+  configuration defines it. While disabled, the Vault picker and Home expose no
+  invite or collaboration-management action, Settings omits collaboration-only
+  notification authorization, and Root does not present its notification primer
+  or deliver Shared with You notices. Existing accepted shared Vaults remain
+  selectable and synchronized, incoming CloudKit share URLs are still accepted,
+  and participant ownership/deletion semantics remain visible. Entry export and
+  the iOS Share Extension are separate features and remain available.
+  When the condition is enabled, Vault rows show at most one inline sharing
+  action. Until a live zone-wide
   share has been fetched, owned vault rows show an explicit share button whose
   icon carries the catalog sharing state: an unshared vault uses
   `person.fill.badge.plus`, while a catalog-known shared vault uses
@@ -996,8 +1014,8 @@ the gallery's **Lab** section).
   a root edge and brings that new root into view; tapping a placement does not
   push a second saved-entry surface. Every visible placement instead exposes
   **Reply** from its context menu so a continuation can be authored in place.
-  When the selected vault is shared — owned or joined as a participant — the
-  navigation toolbar also
+  When Vault collaboration is enabled and the selected vault is shared — owned
+  or joined as a participant — the navigation toolbar also
   shows the same system `SWCollaborationView` control used by the vault picker,
   keeping collaboration management available from Home. The control registers
   the runtime's fetched zone-wide `CKShare` and appears once that share is
@@ -1355,7 +1373,8 @@ the gallery's **Lab** section).
   toggle for automatic location attachment, a **Storage** section with **Cloud
   Storage** estimates, a **Widgets** section with an **Add Widgets** guide,
   optional Debug-only **Vault Runtime** and Lab links, and About actions.
-  Its **Notifications** row reflects the app-scoped system authorization state:
+  When Vault collaboration is enabled, its **Notifications** row reflects the
+  app-scoped system authorization state:
   **Enable** is available while not determined, **On** means alert-enabled,
   **Quiet** means provisional authorization, and an alert-disabled state directs
   the user to settings instead of issuing another request. iOS opens Apple's
@@ -1364,9 +1383,11 @@ the gallery's **Lab** section).
   The same controller is explicitly injected into the native macOS Settings
   scene. Choosing **Not Now** from a contextual primer suppresses automatic
   re-presentation for the rest of that install.
-  Settings is a grouped `Form`, but every cell background opts into the
-  neutral `MuColor` secondary container because SwiftUI form rows do not inherit
-  the app surface automatically. Selecting an accent writes
+  On iPhone and iPad, Settings remains a grouped `Form`; every cell background
+  opts into the neutral `MuColor` secondary container because SwiftUI form rows
+  do not inherit the app surface automatically. Native macOS instead keeps the
+  system grouped-form material for platform spacing and contrast. Selecting an
+  accent writes
   `JournalDefaults.accentColorID` (animated) and triggers selection haptic feedback.
   When `TINYCURVE_PROFILE_IMAGE` is enabled, **Profile** loads the current user's
   optional public profile image from the CloudKit system `Users` record. On
@@ -1375,11 +1396,20 @@ the gallery's **Lab** section).
   crop preview, and explicitly **Save** a 512 x 512 square JPEG. Save updates only
   the `profileImage` field with changed-keys semantics; **Remove Photo** clears
   that field without deleting the system user record. Selection and crop cancel
-  never upload data. The first editor deliberately does not expose rotation or
-  normalize EXIF orientation metadata. Loading, saving, refresh, general failure,
-  and unavailable-iCloud states remain visible in the Profile screen. The image
-  is Tinycurve-wide public identity that may later identify authors in
-  collaborative features; it is not stored per Vault and is not journal content.
+  never upload data. iPhone and iPad use Brightroom v5 for the crop interaction;
+  native macOS keeps the local crop surface. On iOS, Save applies the live crop
+  to the same `EditingStack`, renders that document, and only then performs the
+  exact-size, white-background, sRGB JPEG output processing; it does not pass a
+  copied crop rectangle to a second renderer. Neither path exposes rotation or
+  normalizes EXIF orientation metadata. On iOS, **Save** remains disabled until
+  Brightroom has loaded and published a valid square crop, and rendering itself
+  also disables Save, Cancel, and interactive dismissal. Brightroom v5 does not
+  expose a public programmatic zoom action, so the former explicit VoiceOver
+  adjustable zoom remains an iOS release gate; native macOS retains that action
+  in its local crop surface. Loading, saving, refresh, general failure, and
+  unavailable-iCloud states remain visible in the Profile screen. The image is
+  Tinycurve-wide public identity that may later identify authors in collaborative
+  features; it is not stored per Vault and is not journal content.
   The Appearance segmented picker writes
   `JournalDefaults.appearancePreferenceID`; **System** follows the device
   setting, while **Light** and **Dark** request a fixed scene color scheme for
@@ -1394,10 +1424,10 @@ the gallery's **Lab** section).
   media file bytes, audio-waveform bytes, record counts, and media kind totals. It is
   labeled as an estimate because CloudKit does not expose exact iCloud usage or
   server overhead to the app. **Add Widgets** opens a Settings detail screen with
-  an illustrated header and
-  step-by-step instructions for adding Tinycurve to the Home Screen, Lock Screen
-  below the clock, and StandBy. The guide frames the widget as showing the
-  latest entry in a chosen vault.
+  an illustrated header and step-by-step instructions. iOS covers the Home
+  Screen, Lock Screen below the clock, and StandBy. Native macOS covers the
+  Desktop, Notification Center, and editing the widget to choose a Vault. The
+  guide frames the widget as showing the latest entry in a chosen vault.
   On iPhone and iPad, the toolbar action continues to present
   `SettingsScreen` as the existing dismissible sheet, including its zoom
   transition from Creation. The sheet uses form presentation sizing so SwiftUI
@@ -1406,13 +1436,20 @@ the gallery's **Lab** section).
   `Settings` scene instead: the application menu and Command-comma open one
   system-managed Settings window, toolbar actions target that same window, and
   the window's standard close control replaces an in-content dismiss button.
-  The independent scene receives the same `JournalVaultRuntime`, theme, and
-  appearance preference as the main window, plus `JournalUserProfile` only when
-  its development flag is enabled. Its size remains stable while navigating
-  between Settings pages rather than resizing around each detail.
-  Capture demos are intentionally hidden from Settings. In Debug builds, **Lab**
-  links to Haptics and Haptic Doodle so those tools can be tried from the current
-  app root; Release builds omit the Lab section. An **About** section has
+  The macOS root is a `TabView` with `.sidebarAdaptable` style, which renders
+  persistent General, Appearance, Storage, Widgets, and About peer destinations
+  in a native sidebar. Debug builds add Developer as a sixth destination. Each
+  pane owns a `NavigationStack` for its detail routes, and the selected pane is
+  restored from a local raw-value preference. The independent scene receives the
+  same `JournalVaultRuntime`, theme, and appearance preference as the main
+  window, plus `JournalUserProfile` only when its development flag is enabled.
+  It uses a 760 x 540 minimum and 860 x 620 ideal content size, remains stable
+  while navigating, and scrolls long pane content instead of expanding
+  vertically.
+  Capture demos are intentionally hidden from Settings. In Debug builds, the
+  **Developer** pane contains **Vault Runtime**, Haptics, and Haptic Doodle;
+  Release builds omit the entire pane. The iOS-only **Lab** section exposes the
+  same haptic tools. The **About** destination has
   **Help**, which opens a practical support screen for iCloud sync, deleting
   owned versus shared vault data, Cloud Storage estimates, widgets, privacy, and
   Debug-only development/production CloudKit environment guidance; **Privacy

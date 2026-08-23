@@ -1,5 +1,6 @@
 import Foundation
 import JournalVault
+import TypedIdentifier
 
 /// Structural traversal rules shared by the live Home tree and its focused
 /// scroll/location queries.
@@ -30,11 +31,11 @@ enum VaultSavedListTreeTraversal {
   /// the first stage of post-success scroll resolution.
   static func activeResolvedEdgeIDs(
     from edges: [JournalVault.CardEdge]
-  ) -> Set<UUID> {
+  ) -> Set<JournalVault.CardEdge.TypedID> {
     Set(
       edges.compactMap { edge in
         guard edge.deletedAt == nil, edge.card != nil else { return nil }
-        return edge.id
+        return edge.typedID
       }
     )
   }
@@ -61,13 +62,13 @@ enum VaultSavedListTreeTraversal {
   /// such a placement cannot be rendered or safely used as a tree boundary.
   static func orderedActiveChildren(
     of edge: JournalVault.CardEdge,
-    pathEdgeIDs: Set<UUID>
+    pathEdgeIDs: Set<JournalVault.CardEdge.TypedID>
   ) -> [JournalVault.CardEdge] {
     edge.children
       .filter { child in
         child.deletedAt == nil
           && child.card != nil
-          && pathEdgeIDs.contains(child.id) == false
+          && pathEdgeIDs.contains(child.typedID) == false
       }
       .sorted(by: isOrderedBeforeSibling)
   }
@@ -77,12 +78,12 @@ enum VaultSavedListTreeTraversal {
   static func containsVisiblePlacement(
     in edge: JournalVault.CardEdge,
     selectedContentKind: JournalVault.Card.Kind?,
-    pathEdgeIDs: Set<UUID> = []
+    pathEdgeIDs: Set<JournalVault.CardEdge.TypedID> = []
   ) -> Bool {
     guard edge.deletedAt == nil, edge.card != nil else { return false }
 
     var pathEdgeIDs = pathEdgeIDs
-    guard pathEdgeIDs.insert(edge.id).inserted else { return false }
+    guard pathEdgeIDs.insert(edge.typedID).inserted else { return false }
 
     if selectedContentKind == nil || edge.card?.kind == selectedContentKind {
       return true
@@ -102,17 +103,17 @@ enum VaultSavedListTreeTraversal {
   /// Scroll resolution uses this focused search instead of materializing every
   /// node in the root subtree merely to find one newly created edge.
   static func containsVisiblePlacement(
-    edgeID targetEdgeID: UUID,
+    edgeID targetEdgeID: JournalVault.CardEdge.TypedID,
     in edge: JournalVault.CardEdge,
     selectedContentKind: JournalVault.Card.Kind?,
-    pathEdgeIDs: Set<UUID> = []
+    pathEdgeIDs: Set<JournalVault.CardEdge.TypedID> = []
   ) -> Bool {
     guard edge.deletedAt == nil, let card = edge.card else { return false }
 
     var pathEdgeIDs = pathEdgeIDs
-    guard pathEdgeIDs.insert(edge.id).inserted else { return false }
+    guard pathEdgeIDs.insert(edge.typedID).inserted else { return false }
 
-    if edge.id == targetEdgeID,
+    if edge.typedID == targetEdgeID,
       selectedContentKind == nil || card.kind == selectedContentKind
     {
       return true
@@ -147,12 +148,12 @@ enum VaultSavedListTreeTraversal {
   private static func visiblePlacements(
     in edge: JournalVault.CardEdge,
     selectedContentKind: JournalVault.Card.Kind?,
-    pathEdgeIDs: Set<UUID> = []
+    pathEdgeIDs: Set<JournalVault.CardEdge.TypedID> = []
   ) -> [JournalVault.CardEdge] {
     guard edge.deletedAt == nil, let card = edge.card else { return [] }
 
     var pathEdgeIDs = pathEdgeIDs
-    guard pathEdgeIDs.insert(edge.id).inserted else { return [] }
+    guard pathEdgeIDs.insert(edge.typedID).inserted else { return [] }
 
     var result: [JournalVault.CardEdge] = []
     if selectedContentKind == nil || card.kind == selectedContentKind {

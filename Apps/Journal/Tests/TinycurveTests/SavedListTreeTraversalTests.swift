@@ -1,6 +1,7 @@
 import Foundation
 import JournalVault
 import Testing
+import TypedIdentifier
 
 @testable import Tinycurve
 
@@ -28,11 +29,11 @@ struct SavedListTreeTraversalTests {
       selectedContentKind: .todo
     )
 
-    #expect(visibleRoots.map(\.id) == [root.id])
-    #expect(visiblePlacements.map(\.id) == [match.id])
+    #expect(visibleRoots.map(\.typedID) == [root.typedID])
+    #expect(visiblePlacements.map(\.typedID) == [match.typedID])
     #expect(
       VaultSavedListTreeTraversal.containsVisiblePlacement(
-        edgeID: match.id,
+        edgeID: match.typedID,
         in: root,
         selectedContentKind: .todo
       )
@@ -46,9 +47,9 @@ struct SavedListTreeTraversalTests {
     let earlier = edge(id: 3, kind: .link, sortIndex: 1)
     let deleted = edge(id: 4, kind: .text, sortIndex: 3, deletedAt: Date())
     let unresolved = JournalVault.CardEdge(
-      id: id(5),
-      cardID: id(500),
-      parentEdgeID: root.id,
+      id: edgeID(5),
+      cardID: cardID(500),
+      parentEdgeID: root.typedID,
       sortIndex: 4
     )
     connect(later, to: root)
@@ -61,13 +62,15 @@ struct SavedListTreeTraversalTests {
       selectedContentKind: nil
     )
 
-    #expect(placements.map(\.id) == [root.id, earlier.id, later.id])
+    #expect(
+      placements.map(\.typedID) == [root.typedID, earlier.typedID, later.typedID]
+    )
   }
 
   @Test("Orphans and rootless cycles stay outside rooted traversal")
   func omitsOrphansAndRootlessCycles() {
     let root = edge(id: 1, kind: .text)
-    let orphan = edge(id: 2, kind: .todo, parentEdgeID: id(99))
+    let orphan = edge(id: 2, kind: .todo, parentEdgeID: edgeID(99))
     let orphanChild = edge(id: 3, kind: .todo)
     connect(orphanChild, to: orphan)
 
@@ -86,8 +89,8 @@ struct SavedListTreeTraversalTests {
       selectedContentKind: nil
     )
 
-    #expect(roots.map(\.id) == [root.id])
-    #expect(placements.map(\.id) == [root.id])
+    #expect(roots.map(\.typedID) == [root.typedID])
+    #expect(placements.map(\.typedID) == [root.typedID])
   }
 
   @Test("A cycle guard is local to each path and does not hide valid siblings")
@@ -104,20 +107,20 @@ struct SavedListTreeTraversalTests {
       selectedContentKind: .todo
     )
 
-    #expect(placements.map(\.id) == [matchingSibling.id])
+    #expect(placements.map(\.typedID) == [matchingSibling.typedID])
   }
 
   private func edge(
     id suffix: Int,
     kind: JournalVault.Card.Kind,
     sortIndex: Int = 0,
-    parentEdgeID: UUID? = nil,
+    parentEdgeID: CardEdge.TypedID? = nil,
     deletedAt: Date? = nil
   ) -> JournalVault.CardEdge {
-    let card = JournalVault.Card(id: id(suffix * 100), kind: kind)
+    let card = JournalVault.Card(id: cardID(suffix * 100), kind: kind)
     let edge = JournalVault.CardEdge(
-      id: id(suffix),
-      cardID: card.id,
+      id: edgeID(suffix),
+      cardID: card.typedID,
       parentEdgeID: parentEdgeID,
       sortIndex: sortIndex,
       deletedAt: deletedAt
@@ -138,9 +141,17 @@ struct SavedListTreeTraversalTests {
     parent.children.append(child)
   }
 
-  private func id(_ suffix: Int) -> UUID {
+  private func rawID(_ suffix: Int) -> UUID {
     UUID(
       uuidString: String(format: "00000000-0000-0000-0000-%012d", suffix)
     )!
+  }
+
+  private func cardID(_ suffix: Int) -> Card.TypedID {
+    .init(rawID(suffix))
+  }
+
+  private func edgeID(_ suffix: Int) -> CardEdge.TypedID {
+    .init(rawID(suffix))
   }
 }

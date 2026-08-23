@@ -1,6 +1,7 @@
 import Foundation
 import JournalVault
 import Testing
+import TypedIdentifier
 
 @testable import Tinycurve
 
@@ -71,6 +72,52 @@ struct CreationComposerStateTests {
     #expect(submission.snapshot.kind == .text)
     #expect(submission.destination == .root)
     #expect(submission.sourceDraftID == draft.displayID)
+  }
+
+  @Test("Reply submission preserves the selected logical card identity")
+  func preservesReplyTargetCardIdentity() throws {
+    let state = CreationComposerSession()
+    let expectedCardID = cardID(42)
+    let replyTarget = SavedListReplyTarget(
+      vaultID: VaultID(),
+      parentEdgeID: id(1),
+      cardID: expectedCardID,
+      ownerRootEdgeID: id(100),
+      displaySummary: "Selected entry"
+    )
+
+    state.selectReplyTarget(replyTarget)
+    state.activeDraft.text = "Reply"
+
+    let submission = try #require(state.makeSubmission())
+    guard case .reply(let frozenTarget) = submission.destination else {
+      Issue.record("Expected a frozen Reply destination")
+      return
+    }
+
+    #expect(frozenTarget.cardID == expectedCardID)
+    #expect(frozenTarget.parentEdgeID == replyTarget.parentEdgeID)
+  }
+
+  @Test("Submission carries typed identity and authored time to the model draft")
+  func preservesEntryMetadataAtPersistenceBoundary() throws {
+    let cardID = Card.TypedID(UUID())
+    let createdAt = Date(timeIntervalSinceReferenceDate: 4_321)
+    let snapshot = CardEditDraft(
+      displayID: cardID,
+      createdAt: createdAt,
+      kind: .text,
+      text: "Metadata"
+    ).savingSnapshot()
+
+    let encoded = try JSONEncoder().encode(snapshot)
+    let decoded = try JSONDecoder().decode(CardEditDraftSnapshot.self, from: encoded)
+    let vaultDraft = try decoded.vaultDraft()
+
+    #expect(decoded.id == cardID)
+    #expect(decoded.createdAt == createdAt)
+    #expect(vaultDraft.id == cardID)
+    #expect(vaultDraft.createdAt == createdAt)
   }
 
   @Test("Successful Todo post keeps Todo mode for consecutive capture")
@@ -204,12 +251,14 @@ struct CreationComposerStateTests {
     let firstTarget = SavedListReplyTarget(
       vaultID: VaultID(),
       parentEdgeID: parentEdgeID,
+      cardID: cardID(10),
       ownerRootEdgeID: id(2),
       displaySummary: "First Vault"
     )
     let secondTarget = SavedListReplyTarget(
       vaultID: VaultID(),
       parentEdgeID: parentEdgeID,
+      cardID: cardID(10),
       ownerRootEdgeID: id(3),
       displaySummary: "Second Vault"
     )
@@ -296,14 +345,25 @@ struct CreationComposerStateTests {
     SavedListReplyTarget(
       vaultID: vaultID,
       parentEdgeID: id(parentSuffix),
+      cardID: cardID(parentSuffix + 1_000),
       ownerRootEdgeID: id(100),
       displaySummary: "Entry \(parentSuffix)"
     )
   }
 
-  private func id(_ suffix: Int) -> UUID {
-    UUID(
-      uuidString: String(format: "00000000-0000-0000-0000-%012d", suffix)
-    )!
+  private func cardID(_ suffix: Int) -> Card.TypedID {
+    .init(
+      UUID(
+        uuidString: String(format: "10000000-0000-0000-0000-%012d", suffix)
+      )!
+    )
+  }
+
+  private func id(_ suffix: Int) -> CardEdge.TypedID {
+    .init(
+      UUID(
+        uuidString: String(format: "00000000-0000-0000-0000-%012d", suffix)
+      )!
+    )
   }
 }

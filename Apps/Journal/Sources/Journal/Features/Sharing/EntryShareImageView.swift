@@ -1,6 +1,7 @@
 import AppUIComponents
 import MuColor
 import SwiftUI
+import TypedIdentifier
 
 /// Export-only composition for one detached entry snapshot.
 ///
@@ -163,10 +164,16 @@ enum EntryShareFrameLayout {
 }
 
 #Preview("Entry Share Text") {
+  let rawID = UUID(uuidString: "D86B20CE-D183-47D8-9795-552F6B00C40B")!
+
   EntryShareImageView(
     snapshot: EntryShareSnapshot(
-      id: UUID(uuidString: "D86B20CE-D183-47D8-9795-552F6B00C40B")!,
-      content: .text("A quiet morning, warm light, and a thought worth keeping.")
+      id: .init(rawID),
+      content: EntryContent(
+        id: .init(rawID),
+        createdAt: Date(timeIntervalSinceReferenceDate: 0),
+        body: .text("A quiet morning, warm light, and a thought worth keeping.")
+      )
     )
   )
   .frame(

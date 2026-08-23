@@ -91,6 +91,9 @@ jobs:
         run: tuist install
 
       - name: Generate Xcode workspace with Tuist
+        env:
+          # Reveal is present only in developer-generated Tinycurve projects.
+          TUIST_TINYCURVE_INCLUDE_REVEAL: "false"
         run: tuist generate --no-open
 
       - name: Setup App Store Connect API Key

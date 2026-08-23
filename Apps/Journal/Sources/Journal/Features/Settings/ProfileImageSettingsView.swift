@@ -237,6 +237,7 @@
     let onCancel: @MainActor @Sendable () -> Void
     let onSaved: @MainActor @Sendable () -> Void
 
+    @State private var isRenderingCrop = false
     @State private var renderingFailureMessage: String?
 
     var body: some View {
@@ -248,7 +249,7 @@
           ImageCropEditor(session: session)
             .padding(24)
 
-          if profile.mutation == .saving {
+          if isRenderingCrop || profile.mutation == .saving {
             Color.black.opacity(0.24)
               .ignoresSafeArea()
             ProgressView("Saving")
@@ -263,19 +264,22 @@
         .toolbar {
           ToolbarItem(placement: .cancellationAction) {
             Button("Cancel", action: onCancel)
-              .disabled(profile.isBusy)
+              .disabled(profile.isBusy || isRenderingCrop)
           }
 
           ToolbarItem(placement: .confirmationAction) {
             Button("Save") {
               Task { await saveCrop() }
             }
-            .disabled(profile.isBusy)
+            // Brightroom loads its document asynchronously on iOS. Keep the
+            // public CloudKit action unavailable until a valid square crop has
+            // reached the app-owned session; native macOS is ready immediately.
+            .disabled(profile.isBusy || isRenderingCrop || !session.isEditorReady)
           }
         }
       }
       .frame(minWidth: 420, minHeight: 520)
-      .interactiveDismissDisabled(profile.isBusy)
+      .interactiveDismissDisabled(profile.isBusy || isRenderingCrop)
       .alert(
         "Could Not Save Profile Image",
         isPresented: cropFailureIsPresented
@@ -303,10 +307,15 @@
 
     @MainActor
     private func saveCrop() async {
+      guard isRenderingCrop == false else { return }
+
+      isRenderingCrop = true
+      defer { isRenderingCrop = false }
+
       do {
         // Rendering and CloudKit upload happen only after this explicit Save.
         // Cancelling PhotosPicker or this editor never publishes public data.
-        let jpegData = try session.renderJPEG(pixelLength: 512, quality: 0.9)
+        let jpegData = try await session.renderJPEG(pixelLength: 512, quality: 0.9)
         if await profile.save(imageData: jpegData) {
           onSaved()
         }

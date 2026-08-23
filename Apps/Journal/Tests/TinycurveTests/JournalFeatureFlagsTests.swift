@@ -14,4 +14,13 @@ struct JournalFeatureFlagsTests {
       #expect(!JournalFeatureFlags.isProfileImageEnabled)
     #endif
   }
+
+  @Test("Vault collaboration follows the named compilation condition")
+  func vaultCollaborationMatchesBuildConfiguration() {
+    #if TINYCURVE_VAULT_COLLABORATION
+      #expect(JournalFeatureFlags.isVaultCollaborationEnabled)
+    #else
+      #expect(!JournalFeatureFlags.isVaultCollaborationEnabled)
+    #endif
+  }
 }

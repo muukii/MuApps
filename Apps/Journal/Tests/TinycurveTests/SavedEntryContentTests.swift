@@ -3,6 +3,7 @@ import CaptureAudio
 import Foundation
 import JournalVault
 import Testing
+import TypedIdentifier
 
 @testable import Tinycurve
 
@@ -14,13 +15,19 @@ struct SavedEntryContentTests {
   func bodyBackedCardsConvertDirectly() throws {
     let store = try makeStore()
     let completedAt = Date(timeIntervalSince1970: 42)
-
-    #expect(
-      EntryContent(
-        card: JournalVault.Card(kind: .text, body: "A note"),
-        store: store
-      ) == .text("A note")
+    let createdAt = Date(timeIntervalSince1970: 21)
+    let textCard = JournalVault.Card(
+      id: .init(UUID()),
+      kind: .text,
+      body: "A note",
+      createdAt: createdAt
     )
+    let textContent = EntryContent(card: textCard, store: store)
+
+    #expect(textContent.id == textCard.typedID)
+    #expect(textContent.createdAt == createdAt)
+    #expect(textContent.kind == .text)
+    #expect(textContent.body == .text("A note"))
     #expect(
       EntryContent(
         card: JournalVault.Card(
@@ -29,7 +36,7 @@ struct SavedEntryContentTests {
           completedAt: completedAt
         ),
         store: store
-      )
+      ).body
         == .todo(
           TodoContentSource(text: "Call home", completedAt: completedAt)
         )
@@ -38,13 +45,13 @@ struct SavedEntryContentTests {
       EntryContent(
         card: JournalVault.Card(kind: .link, body: "https://example.com"),
         store: store
-      ) == .link("https://example.com")
+      ).body == .link("https://example.com")
     )
     #expect(
       EntryContent(
         card: JournalVault.Card(kind: .unknown),
         store: store
-      ) == .unknown
+      ).body == .unknown
     )
   }
 
@@ -68,7 +75,7 @@ struct SavedEntryContentTests {
       primaryResource: fileResource
     )
 
-    guard case .file(let file) = EntryContent(card: fileCard, store: store)
+    guard case .file(let file) = EntryContent(card: fileCard, store: store).body
     else {
       Issue.record("Expected file content")
       return
@@ -94,7 +101,7 @@ struct SavedEntryContentTests {
       primaryResource: photoResource
     )
 
-    guard case .photo(let photo) = EntryContent(card: photoCard, store: store)
+    guard case .photo(let photo) = EntryContent(card: photoCard, store: store).body
     else {
       Issue.record("Expected photo content")
       return
@@ -119,7 +126,7 @@ struct SavedEntryContentTests {
       primaryResource: videoResource
     )
 
-    guard case .video(let video) = EntryContent(card: videoCard, store: store)
+    guard case .video(let video) = EntryContent(card: videoCard, store: store).body
     else {
       Issue.record("Expected video content")
       return
@@ -155,7 +162,7 @@ struct SavedEntryContentTests {
       resources: [pairedVideo, still]
     )
 
-    guard case .livePhoto(let livePhoto) = EntryContent(card: card, store: store)
+    guard case .livePhoto(let livePhoto) = EntryContent(card: card, store: store).body
     else {
       Issue.record("Expected Live Photo content")
       return
@@ -190,7 +197,7 @@ struct SavedEntryContentTests {
       primaryResource: audioResource
     )
 
-    guard case .audio(let audio) = EntryContent(card: audioCard, store: store)
+    guard case .audio(let audio) = EntryContent(card: audioCard, store: store).body
     else {
       Issue.record("Expected audio content")
       return
@@ -228,7 +235,7 @@ struct SavedEntryContentTests {
       case .suggestion(let suggestion) = EntryContent(
         card: suggestionCard,
         store: store
-      )
+      ).body
     else {
       Issue.record("Expected suggestion content")
       return
@@ -266,7 +273,7 @@ struct SavedEntryContentTests {
       case .doodle(let doodle) = EntryContent(
         card: doodleCard,
         store: store
-      )
+      ).body
     else {
       Issue.record("Expected doodle content")
       return
@@ -293,7 +300,7 @@ struct SavedEntryContentTests {
       case .bauhaus(let bauhaus) = EntryContent(
         card: bauhausCard,
         store: store
-      )
+      ).body
     else {
       Issue.record("Expected Bauhaus content")
       return
@@ -319,7 +326,7 @@ struct SavedEntryContentTests {
       primaryResource: videoResource
     )
 
-    guard case .photo(let photo) = EntryContent(card: photoCard, store: store)
+    guard case .photo(let photo) = EntryContent(card: photoCard, store: store).body
     else {
       Issue.record("Expected a typed photo placeholder")
       return
@@ -332,7 +339,7 @@ struct SavedEntryContentTests {
       case .file(let file) = EntryContent(
         card: JournalVault.Card(kind: .file, body: "Missing.dat"),
         store: store
-      )
+      ).body
     else {
       Issue.record("Expected a typed file placeholder")
       return

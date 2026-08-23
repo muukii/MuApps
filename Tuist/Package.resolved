@@ -1,5 +1,5 @@
 {
-  "originHash" : "cf2aeff572b3f17034a4641dcf01298cae2d44fb896fcac4d994bbd59cd78fc7",
+  "originHash" : "4599476c05b6b3ea71facef2247fa55fb21f3998eb43cb4323852ff723ffbf74",
   "pins" : [
     {
       "identity" : "alamofire",
@@ -97,6 +97,15 @@
       "state" : {
         "revision" : "0ead44350d2737db384908569c012fe67c421e4d",
         "version" : "12.8.0"
+      }
+    },
+    {
+      "identity" : "reveal-sdk-spm",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/muukii/reveal-sdk-spm",
+      "state" : {
+        "revision" : "0b24a4652a8da28d03a33a378d60cd8256aacd32",
+        "version" : "59.0.0"
       }
     },
     {

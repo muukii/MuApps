@@ -1,6 +1,7 @@
 import CloudKit
 import Foundation
 import SwiftData
+import TypedIdentifier
 
 /// A remote record deletion to apply locally.
 struct RecordDeletion: Hashable, Sendable {
@@ -646,7 +647,7 @@ actor VaultSyncDatabase: ModelActor {
         if let existing = try fetchCard(id) {
           card = existing
         } else {
-          card = Card(id: id)
+          card = Card(id: .init(id))
           modelContext.insert(card)
         }
         VaultRecordMapper.update(card, from: record)
@@ -659,7 +660,7 @@ actor VaultSyncDatabase: ModelActor {
         if let existing = try fetchCardEdge(id) {
           edge = existing
         } else {
-          edge = CardEdge(id: id, cardID: id)
+          edge = CardEdge(id: .init(id), cardID: .init(id))
           modelContext.insert(edge)
         }
         VaultRecordMapper.update(edge, from: record)
@@ -864,12 +865,12 @@ actor VaultSyncDatabase: ModelActor {
     let subtree = edgeSubtree(root: root, allEdges: allEdges)
     let cardIDs = Set(subtree.map(\.cardID))
     let attachments = try modelContext.fetch(FetchDescriptor<Attachment>())
-      .filter { cardIDs.contains($0.cardID) }
+      .filter { cardIDs.contains(.init($0.cardID)) }
     let attachmentIDs = Set(attachments.map(\.id))
     let resources = try modelContext.fetch(FetchDescriptor<AttachmentResource>())
       .filter { attachmentIDs.contains($0.attachmentID) }
     let cards = try modelContext.fetch(FetchDescriptor<Card>())
-      .filter { cardIDs.contains($0.id) }
+      .filter { cardIDs.contains($0.typedID) }
 
     for resource in resources {
       try removeSyncState(recordName: resource.id.uuidString)
@@ -889,7 +890,7 @@ actor VaultSyncDatabase: ModelActor {
   }
 
   private func edgeSubtree(root: CardEdge, allEdges: [CardEdge]) -> [CardEdge] {
-    var childrenByParent: [UUID: [CardEdge]] = [:]
+    var childrenByParent: [CardEdge.TypedID: [CardEdge]] = [:]
     for edge in allEdges {
       if let parentEdgeID = edge.parentEdgeID {
         childrenByParent[parentEdgeID, default: []].append(edge)
@@ -897,19 +898,19 @@ actor VaultSyncDatabase: ModelActor {
     }
 
     var subtree: [CardEdge] = []
-    var visited = Set<UUID>()
+    var visited = Set<CardEdge.TypedID>()
     var stack = [root]
     while let edge = stack.popLast() {
-      guard visited.insert(edge.id).inserted else { continue }
+      guard visited.insert(edge.typedID).inserted else { continue }
       subtree.append(edge)
-      stack.append(contentsOf: childrenByParent[edge.id] ?? [])
+      stack.append(contentsOf: childrenByParent[edge.typedID] ?? [])
     }
     return subtree
   }
 
   private func deleteImportedCard(cardID: UUID, deletedAt: Date) throws {
     let allEdges = try modelContext.fetch(FetchDescriptor<CardEdge>())
-    let edges = allEdges.filter { $0.cardID == cardID }
+    let edges = allEdges.filter { $0.cardID.raw == cardID }
     if edges.isEmpty == false {
       for edge in edges {
         try deleteImportedEdgeSubtree(edgeID: edge.id, deletedAt: deletedAt)
@@ -979,7 +980,7 @@ actor VaultSyncDatabase: ModelActor {
   private func isCardLogicallyDeleted(_ cardID: UUID) throws -> Bool {
     let edges = try modelContext.fetch(FetchDescriptor<CardEdge>())
     return edges.contains { edge in
-      edge.cardID == cardID && edge.deletedAt != nil
+      edge.cardID.raw == cardID && edge.deletedAt != nil
     }
   }
 
@@ -1058,7 +1059,7 @@ actor VaultSyncDatabase: ModelActor {
   /// but an already-materialized cycle must not enter the recursive UI tree.
   private func repairInvalidCardEdgeCycles() throws -> Int {
     let edges = try modelContext.fetch(FetchDescriptor<CardEdge>())
-    let edgesByID = Dictionary(uniqueKeysWithValues: edges.map { ($0.id, $0) })
+    let edgesByID = Dictionary(uniqueKeysWithValues: edges.map { ($0.typedID, $0) })
     var repairedCount = 0
 
     for edge in edges where edge.parentEdgeID != nil {
@@ -1073,9 +1074,9 @@ actor VaultSyncDatabase: ModelActor {
 
   private func parentChainContainsCycle(
     startingAt edge: CardEdge,
-    edgesByID: [UUID: CardEdge]
+    edgesByID: [CardEdge.TypedID: CardEdge]
   ) -> Bool {
-    var visited = Set([edge.id])
+    var visited = Set([edge.typedID])
     var nextParentID = edge.parentEdgeID
 
     while let parentID = nextParentID {

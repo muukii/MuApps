@@ -3,25 +3,27 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-enum ImageCropRenderer {
+/// Applies Tinycurve's delivery contract to an already-rendered square image.
+///
+/// This type does not select or interpret a crop. iOS and iPadOS provide the
+/// result rendered by Brightroom's `EditingStack`; native macOS provides the
+/// result from its platform-local crop implementation. The only responsibilities
+/// here are exact output sizing, alpha flattening, sRGB conversion, and JPEG
+/// encoding.
+enum ImageCropOutputProcessor {
 
   static func makeJPEG(
-    from sourceImage: CGImage,
-    cropRect: CGRect,
+    from renderedImage: CGImage,
     outputPixelLength: Int,
     compressionQuality: Double
   ) throws -> Data {
-    guard outputPixelLength > 0 else {
-      throw ImageCropError.outputRenderingFailed
-    }
-
-    let integralCropRect = squareIntegralCropRect(
-      cropRect,
-      sourcePixelSize: CGSize(width: sourceImage.width, height: sourceImage.height)
-    )
-    guard integralCropRect.isNull == false,
-      let croppedImage = sourceImage.cropping(to: integralCropRect)
+    guard
+      outputPixelLength > 0,
+      renderedImage.width > 0,
+      renderedImage.width == renderedImage.height
     else {
+      // Rejecting a non-square render prevents this delivery step from hiding
+      // an editor/export mismatch by stretching it into the avatar contract.
       throw ImageCropError.outputRenderingFailed
     }
 
@@ -51,14 +53,14 @@ enum ImageCropRenderer {
       width: outputPixelLength,
       height: outputPixelLength
     )
-    // JPEG cannot represent alpha. White makes a transparent source predictable
+    // JPEG cannot represent alpha. White makes a transparent render predictable
     // instead of allowing its RGB underlay to become an arbitrary dark fringe.
     context.setFillColor(CGColor(gray: 1, alpha: 1))
     context.fill(outputRect)
     context.interpolationQuality = .high
-    context.draw(croppedImage, in: outputRect)
+    context.draw(renderedImage, in: outputRect)
 
-    guard let renderedImage = context.makeImage() else {
+    guard let outputImage = context.makeImage() else {
       throw ImageCropError.outputRenderingFailed
     }
 
@@ -78,39 +80,13 @@ enum ImageCropRenderer {
       kCGImageDestinationLossyCompressionQuality:
         compressionQuality.clamped(to: 0...1)
     ]
-    CGImageDestinationAddImage(destination, renderedImage, properties as CFDictionary)
+    CGImageDestinationAddImage(destination, outputImage, properties as CFDictionary)
 
     guard CGImageDestinationFinalize(destination) else {
       throw ImageCropError.jpegEncodingFailed
     }
 
     return outputData as Data
-  }
-
-  private static func squareIntegralCropRect(
-    _ cropRect: CGRect,
-    sourcePixelSize: CGSize
-  ) -> CGRect {
-    guard cropRect.isNull == false,
-      cropRect.width.isFinite,
-      cropRect.height.isFinite,
-      sourcePixelSize.width > 0,
-      sourcePixelSize.height > 0
-    else {
-      return .null
-    }
-
-    // `CGImage.cropping(to:)` ultimately selects whole pixels. Rounding one
-    // square around the intended center avoids a one-pixel width/height mismatch
-    // that could otherwise stretch the final avatar.
-    let maximumSide = floor(min(sourcePixelSize.width, sourcePixelSize.height))
-    let side = min(max(floor(min(cropRect.width, cropRect.height)), 1), maximumSide)
-    let maximumX = sourcePixelSize.width - side
-    let maximumY = sourcePixelSize.height - side
-    let originX = floor(cropRect.midX - side / 2).clamped(to: 0...maximumX)
-    let originY = floor(cropRect.midY - side / 2).clamped(to: 0...maximumY)
-
-    return CGRect(x: originX, y: originY, width: side, height: side)
   }
 }
 

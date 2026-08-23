@@ -16,6 +16,7 @@ import Photos
 import PhotosUI
 import ScrollEdgeEffect
 import SwiftUI
+import TypedIdentifier
 import UniformTypeIdentifiers
 import WidgetKit
 
@@ -438,7 +439,8 @@ struct CreationView: View {
   }
 
   private var selectedCollaborationVault: VaultDescriptor? {
-    guard let descriptor = selectedVaultDescriptor,
+    guard JournalFeatureFlags.isVaultCollaborationEnabled,
+      let descriptor = selectedVaultDescriptor,
       descriptor.isShared
     else {
       return nil
@@ -831,14 +833,14 @@ struct CreationView: View {
           }
           createdEdge = rootEdge
           savedListScrollRequest = SavedListScrollRequest(
-            ownerRootEdgeID: createdEdge.id,
-            targetEdgeID: createdEdge.id
+            ownerRootEdgeID: createdEdge.typedID,
+            targetEdgeID: createdEdge.typedID
           )
         case .reply(let replyTarget):
           createdEdge = try vault.appendCard(vaultDraft, to: replyTarget.parentEdgeID)
           savedListScrollRequest = SavedListScrollRequest(
             ownerRootEdgeID: replyTarget.ownerRootEdgeID,
-            targetEdgeID: createdEdge.id
+            targetEdgeID: createdEdge.typedID
           )
         }
         composerState.completePost(submission)
@@ -857,7 +859,7 @@ struct CreationView: View {
   /// Dismisses only editors that still belong to the draft that was posted.
   /// A user may select another Reply while persistence is running; a successful
   /// older post must not close an editor that now belongs to the newer target.
-  private func dismissPresentations(ownedBy sourceDraftID: UUID) {
+  private func dismissPresentations(ownedBy sourceDraftID: JournalVault.Card.TypedID) {
     if composerDraftEditorPresentation?.target.displayID == sourceDraftID {
       composerDraftEditorPresentation = nil
     }
@@ -913,7 +915,7 @@ struct CreationView: View {
           guard let rootEdge = try vault.createPost(cards: [draft]).first else {
             throw CreationPostError.missingCreatedEdge
           }
-          return rootEdge.id
+          return rootEdge.typedID
         },
         onFailure: { index, diagnostic in
           homeDropImportLog.error(

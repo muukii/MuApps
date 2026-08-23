@@ -2,6 +2,7 @@ import CloudKit
 import Foundation
 import SwiftData
 import Testing
+import TypedIdentifier
 
 @testable import JournalVault
 
@@ -30,7 +31,7 @@ struct VaultAuthoredMutationAcknowledgementTests {
     let syncDatabase = VaultSyncDatabase(store: syncStore)
     let oldRecord = try #require(
       try await syncDatabase.makeRecord(
-        recordName: root.cardID.uuidString,
+        recordName: root.cardID.raw.uuidString,
         zoneID: vaultID.zoneID()
       )
     )
@@ -52,11 +53,13 @@ struct VaultAuthoredMutationAcknowledgementTests {
 
     let verificationContext = ModelContext(writerStore.container)
     let card = try #require(
-      try verificationContext.fetch(FetchDescriptor<Card>()).first { $0.id == root.cardID }
+      try verificationContext.fetch(FetchDescriptor<Card>()).first {
+        $0.typedID == root.cardID
+      }
     )
     let pending = try #require(
       try verificationContext.fetch(FetchDescriptor<PendingMutation>()).first {
-        $0.recordName == root.cardID.uuidString
+        $0.recordName == root.cardID.raw.uuidString
       }
     )
 
@@ -80,7 +83,7 @@ struct VaultAuthoredMutationAcknowledgementTests {
     let syncDatabase = VaultSyncDatabase(store: syncStore)
     let oldRecord = try #require(
       try await syncDatabase.makeRecord(
-        recordName: root.cardID.uuidString,
+        recordName: root.cardID.raw.uuidString,
         zoneID: vaultID.zoneID()
       )
     )
@@ -90,17 +93,19 @@ struct VaultAuthoredMutationAcknowledgementTests {
       layout: layout,
       recoveryPolicy: .failWithoutReset
     )
-    try writerStore.deleteCardEdge(edgeID: root.id)
+    try writerStore.deleteCardEdge(edgeID: root.typedID)
 
     try await syncDatabase.handleSavedRecord(oldRecord)
 
     let verificationContext = ModelContext(writerStore.container)
     let edge = try #require(
-      try verificationContext.fetch(FetchDescriptor<CardEdge>()).first { $0.id == root.id }
+      try verificationContext.fetch(FetchDescriptor<CardEdge>()).first {
+        $0.typedID == root.typedID
+      }
     )
     let pending = try #require(
       try verificationContext.fetch(FetchDescriptor<PendingMutation>()).first {
-        $0.recordName == root.cardID.uuidString
+        $0.recordName == root.cardID.raw.uuidString
       }
     )
 

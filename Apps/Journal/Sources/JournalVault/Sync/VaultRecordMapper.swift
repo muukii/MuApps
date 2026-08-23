@@ -1,5 +1,6 @@
 import CloudKit
 import Foundation
+import TypedIdentifier
 
 /// Field-level mapping between vault store rows and their CloudKit records.
 ///
@@ -97,10 +98,10 @@ enum VaultRecordMapper {
 
   static func applyFields(of edge: CardEdge, to record: CKRecord) {
     let edgeRecord = CardEdgeRecord(record: record)
-    edgeRecord.cardIDRawValue = edge.cardID.uuidString
+    edgeRecord.cardIDRawValue = edge.cardID.raw.uuidString
     // A plain field, not CKRecord.parent: the sharing boundary is the zone, and
     // tree semantics (cycles, cascades) are domain rules, not record hierarchy.
-    edgeRecord.parentEdgeIDRawValue = edge.parentEdgeID?.uuidString
+    edgeRecord.parentEdgeIDRawValue = edge.parentEdgeID?.raw.uuidString
     edgeRecord.sortIndex = edge.sortIndex
     edgeRecord.layout = edge.layout
     edgeRecord.createdAt = edge.createdAt
@@ -211,10 +212,12 @@ enum VaultRecordMapper {
     if record[CardEdgeKey.cardID] != nil,
       let cardID = UUID(uuidString: edgeRecord.cardIDRawValue)
     {
-      edge.setCardReferenceID(cardID)
+      edge.setCardReferenceID(.init(cardID))
     }
     edge.setParentEdgeReferenceID(
-      edgeRecord.parentEdgeIDRawValue.flatMap(UUID.init(uuidString:))
+      edgeRecord.parentEdgeIDRawValue
+        .flatMap(UUID.init(uuidString:))
+        .map(CardEdge.TypedID.init)
     )
     edge.sortIndex = edgeRecord.sortIndex
     edge.layout = edgeRecord.layout

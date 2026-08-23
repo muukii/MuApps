@@ -3,13 +3,16 @@ import CaptureBauhaus
 import CaptureDoodle
 import Foundation
 import JournalVault
+import TypedIdentifier
 
 /// Feature-local source values needed to create a share snapshot.
 ///
 /// `SavedListView` builds this directly from the selected live `Card` at the
 /// share action boundary, so the sharing layer never retains SwiftData models.
-struct EntryShareSource: Sendable, Equatable {
-  let id: UUID
+nonisolated struct EntryShareSource: Sendable, Equatable {
+  let edgeID: JournalVault.CardEdge.TypedID
+  let cardID: JournalVault.Card.TypedID
+  let createdAt: Date
   let kind: JournalVault.Card.Kind
   let body: String
   let completedAt: Date?
@@ -17,7 +20,7 @@ struct EntryShareSource: Sendable, Equatable {
 }
 
 /// File-backed attachment values used by the share/export boundary.
-struct EntryShareAttachmentSource: Sendable, Equatable {
+nonisolated struct EntryShareAttachmentSource: Sendable, Equatable {
   let kind: JournalVault.Attachment.Kind
   let fileURL: URL
   let contentType: String?
@@ -31,10 +34,10 @@ struct EntryShareAttachmentSource: Sendable, Equatable {
 /// Sharing should not hold a live SwiftData model while rendering images or
 /// videos. This snapshot receives the card's already-resolved operation values
 /// once and carries only detached data into the export layer.
-struct EntryShareSnapshot: Identifiable, Sendable, Equatable {
+nonisolated struct EntryShareSnapshot: Identifiable, Sendable, Equatable {
 
   /// Stable entry identity, reused for temporary export file names.
-  var id: UUID
+  var id: JournalVault.CardEdge.TypedID
 
   /// Authored-content value reused by Home Cell and export rendering.
   var content: EntryContent
@@ -44,7 +47,7 @@ struct EntryShareSnapshot: Identifiable, Sendable, Equatable {
   /// This initializer keeps previews and renderer tests independent from the
   /// vault's file-backed attachment resolution path.
   init(
-    id: UUID,
+    id: JournalVault.CardEdge.TypedID,
     content: EntryContent
   ) {
     self.id = id
@@ -59,21 +62,25 @@ struct EntryShareSnapshot: Identifiable, Sendable, Equatable {
   init(source: EntryShareSource) {
     let body = source.body.trimmingCharacters(in: .whitespacesAndNewlines)
 
-    self.id = source.id
-    self.content = Self.makeContent(
-      kind: source.kind,
-      body: body,
-      completedAt: source.completedAt,
-      attachment: source.attachment
+    self.id = source.edgeID
+    self.content = EntryContent(
+      id: source.cardID,
+      createdAt: source.createdAt,
+      body: Self.makeBody(
+        kind: source.kind,
+        body: body,
+        completedAt: source.completedAt,
+        attachment: source.attachment
+      )
     )
   }
 
-  private static func makeContent(
+  private static func makeBody(
     kind: JournalVault.Card.Kind,
     body: String,
     completedAt: Date?,
     attachment: EntryShareAttachmentSource?
-  ) -> EntryContent {
+  ) -> EntryContent.Body {
     switch kind {
     case .text, .link:
       return .text(body)
@@ -167,7 +174,7 @@ struct EntryShareSnapshot: Identifiable, Sendable, Equatable {
   }
 }
 
-private enum SuggestionShareTextFormatter {
+nonisolated private enum SuggestionShareTextFormatter {
 
   static func text(from data: Data?) -> String {
     guard let data,
@@ -189,7 +196,7 @@ private enum SuggestionShareTextFormatter {
   }
 }
 
-extension SuggestionCardElement {
+nonisolated extension SuggestionCardElement {
 
   fileprivate var shareSummary: String {
     switch self {
@@ -261,7 +268,7 @@ extension SuggestionCardElement {
   }
 }
 
-extension SuggestionCardWorkout {
+nonisolated extension SuggestionCardWorkout {
 
   fileprivate var shareSummary: String? {
     let values = [
@@ -284,7 +291,7 @@ extension SuggestionCardWorkout {
   }
 }
 
-extension TimeInterval {
+nonisolated extension TimeInterval {
 
   fileprivate var formattedDuration: String {
     let minutes = Int((self / 60).rounded())

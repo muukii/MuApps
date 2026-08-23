@@ -1,5 +1,7 @@
 import Foundation
+import JournalVault
 import Testing
+import TypedIdentifier
 
 @testable import Tinycurve
 
@@ -177,16 +179,21 @@ struct SavedListScrollRequestTests {
     )
   }
 
-  private func request(ownerRootID: UUID, targetID: UUID) -> SavedListScrollRequest {
+  private func request(
+    ownerRootID: CardEdge.TypedID,
+    targetID: CardEdge.TypedID
+  ) -> SavedListScrollRequest {
     SavedListScrollRequest(
       ownerRootEdgeID: ownerRootID,
       targetEdgeID: targetID
     )
   }
 
-  private func id(_ suffix: Int) -> UUID {
-    UUID(
-      uuidString: String(format: "00000000-0000-0000-0000-%012d", suffix)
-    )!
+  private func id(_ suffix: Int) -> CardEdge.TypedID {
+    .init(
+      UUID(
+        uuidString: String(format: "00000000-0000-0000-0000-%012d", suffix)
+      )!
+    )
   }
 }

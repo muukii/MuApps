@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import TypedIdentifier
 
 /// A local estimate of the CloudKit payload Journal owns for one vault.
 ///
@@ -133,11 +134,11 @@ extension VaultContentStore {
         .map(\.cardID)
     )
     let cards = try context.fetch(FetchDescriptor<Card>())
-      .filter { logicallyDeletedCardIDs.contains($0.id) == false }
+      .filter { logicallyDeletedCardIDs.contains($0.typedID) == false }
     let allAttachments = try context.fetch(FetchDescriptor<Attachment>())
     let logicallyDeletedAttachmentIDs = Set(
       allAttachments.lazy
-        .filter { logicallyDeletedCardIDs.contains($0.cardID) }
+        .filter { logicallyDeletedCardIDs.contains(.init($0.cardID)) }
         .map(\.id)
     )
     let attachments =

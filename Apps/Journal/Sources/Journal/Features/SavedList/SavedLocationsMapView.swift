@@ -3,6 +3,7 @@ import JournalVault
 import MapKit
 import MuColor
 import SwiftUI
+import TypedIdentifier
 
 #if canImport(UIKit)
   import UIKit
@@ -20,7 +21,7 @@ private let savedLocationsMapPreviewPadding: CGFloat = 16
 /// models. The selected-vault query owns observation; map rendering only needs a
 /// card identity, coordinate, and creation time.
 struct VaultSavedLocationPin: Identifiable, Hashable {
-  let id: UUID
+  let id: JournalVault.Card.TypedID
   let coordinate: JournalVault.Coordinate
   let createdAt: Date
 }
@@ -223,7 +224,7 @@ private final class VaultSavedLocationsMapCoordinator: NSObject,
   private static let clusteringIdentifier = "VaultSavedLocation"
   private static let overviewEdgePadding: CGFloat = 48
 
-  private var annotationsByID: [UUID: VaultSavedLocationMapPoint] = [:]
+  private var annotationsByID: [JournalVault.Card.TypedID: VaultSavedLocationMapPoint] = [:]
   private var hasFittedInitialPins = false
   private var lastHeaderFocus: HeaderFocus?
   private var markerColor: VaultSavedLocationsMapPlatformColor
@@ -466,7 +467,7 @@ private final class VaultSavedLocationsMapCoordinator: NSObject,
 
   /// Header camera input that changes only when its visible newest pin changes.
   private struct HeaderFocus: Equatable {
-    let id: UUID
+    let id: JournalVault.Card.TypedID
     let latitude: CLLocationDegrees
     let longitude: CLLocationDegrees
 
@@ -481,7 +482,7 @@ private final class VaultSavedLocationsMapCoordinator: NSObject,
 /// Mutable MapKit annotation retained across SwiftUI representable updates.
 private nonisolated final class VaultSavedLocationMapPoint: MKPointAnnotation {
 
-  let id: UUID
+  let id: JournalVault.Card.TypedID
   private(set) var createdAt: Date
 
   init(pin: VaultSavedLocationPin) {
@@ -650,17 +651,17 @@ private enum VaultSavedLocationsMapPreviewFixtures {
 
   static let pins: [VaultSavedLocationPin] = [
     VaultSavedLocationPin(
-      id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!,
+      id: .init(UUID(uuidString: "00000000-0000-0000-0000-000000000001")!),
       coordinate: Coordinate(latitude: 35.6812, longitude: 139.7671),
       createdAt: Date(timeIntervalSinceReferenceDate: 800_000_000)
     ),
     VaultSavedLocationPin(
-      id: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!,
+      id: .init(UUID(uuidString: "00000000-0000-0000-0000-000000000002")!),
       coordinate: Coordinate(latitude: 35.6830, longitude: 139.7650),
       createdAt: Date(timeIntervalSinceReferenceDate: 799_996_400)
     ),
     VaultSavedLocationPin(
-      id: UUID(uuidString: "00000000-0000-0000-0000-000000000003")!,
+      id: .init(UUID(uuidString: "00000000-0000-0000-0000-000000000003")!),
       coordinate: Coordinate(latitude: 35.7148, longitude: 139.7745),
       createdAt: Date(timeIntervalSinceReferenceDate: 799_992_800)
     ),
@@ -670,17 +671,17 @@ private enum VaultSavedLocationsMapPreviewFixtures {
   /// Preview happens to render the MapKit surface; this is not runtime proof.
   static let densePins: [VaultSavedLocationPin] = [
     VaultSavedLocationPin(
-      id: UUID(uuidString: "00000000-0000-0000-0000-000000000011")!,
+      id: .init(UUID(uuidString: "00000000-0000-0000-0000-000000000011")!),
       coordinate: Coordinate(latitude: 35.6812, longitude: 139.7671),
       createdAt: Date(timeIntervalSinceReferenceDate: 800_000_000)
     ),
     VaultSavedLocationPin(
-      id: UUID(uuidString: "00000000-0000-0000-0000-000000000012")!,
+      id: .init(UUID(uuidString: "00000000-0000-0000-0000-000000000012")!),
       coordinate: Coordinate(latitude: 35.6812, longitude: 139.7671),
       createdAt: Date(timeIntervalSinceReferenceDate: 799_996_400)
     ),
     VaultSavedLocationPin(
-      id: UUID(uuidString: "00000000-0000-0000-0000-000000000013")!,
+      id: .init(UUID(uuidString: "00000000-0000-0000-0000-000000000013")!),
       coordinate: Coordinate(latitude: 35.6813, longitude: 139.7672),
       createdAt: Date(timeIntervalSinceReferenceDate: 799_992_800)
     ),

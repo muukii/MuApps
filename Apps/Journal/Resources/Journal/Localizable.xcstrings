@@ -4436,6 +4436,9 @@
         }
       }
     },
+    "System follows the Mac setting. Light and Dark override it for Tinycurve." : {
+
+    },
     "Take a photo to attach to an entry." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -5412,7 +5415,7 @@
         }
       }
     },
-    "When enabled, new entries attach your current location automatically if iOS allows Tinycurve to access it." : {
+    "When enabled, new entries attach your current location automatically when Tinycurve has permission." : {
 
     },
     "When iCloud is available, Tinycurve uses Apple's CloudKit private database to sync your cards and media across devices signed in to your Apple Account. The developer does not receive a copy of your journal content from this sync." : {

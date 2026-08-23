@@ -28,6 +28,12 @@ enum JournalDefaults {
   /// coordinate when system location permission allows it.
   static let shouldAttachLocationToNewCards = "journal.creation.attachLocation"
 
+  /// Last settings pane selected in the macOS sidebar.
+  ///
+  /// This is a presentation preference for the independent Settings scene. It
+  /// is intentionally local to the Mac and does not belong in vault data.
+  static let macOSSettingsPaneID = "journal.macos.settings.pane.id"
+
   /// Whether first-run onboarding has been completed.
   ///
   /// `RootView` uses this only after launch-time vault recovery has determined
@@ -96,9 +102,13 @@ enum JournalAppearancePreference: String, CaseIterable, Identifiable, Sendable {
 struct SettingsScreen: View {
 
   var body: some View {
-    NavigationStack {
-      SettingsView()
-    }
+    #if os(macOS)
+      MacSettingsScreen()
+    #else
+      NavigationStack {
+        SettingsView()
+      }
+    #endif
   }
 }
 
@@ -157,7 +167,9 @@ struct SettingsView: View {
 
       AppearanceSection(selectionID: $appearancePreferenceID)
       LocationSection(isEnabled: $shouldAttachLocationToNewCards)
-      SystemNotificationSettingsSection()
+      if JournalFeatureFlags.isVaultCollaborationEnabled {
+        SystemNotificationSettingsSection()
+      }
       CloudStorageEstimateSection(runtime: vaultRuntime)
       WidgetInstructionsSection()
 
@@ -210,6 +222,304 @@ struct SettingsView: View {
     }
   }
 }
+
+#if os(macOS)
+  /// Stable destinations presented as peer tabs in the macOS Settings sidebar.
+  ///
+  /// The persisted raw value restores navigation state without coupling the
+  /// view hierarchy to an index whose meaning could change as panes evolve.
+  private enum MacSettingsPane: String, Hashable {
+    case general
+    case appearance
+    case storage
+    case widgets
+    case about
+    #if DEBUG
+      case developer
+    #endif
+  }
+
+  /// Native macOS Settings shell that adapts peer tabs into a sidebar.
+  private struct MacSettingsScreen: View {
+
+    @AppStorage(JournalDefaults.macOSSettingsPaneID)
+    private var selectedPane = MacSettingsPane.general
+
+    var body: some View {
+      TabView(selection: $selectedPane) {
+        Tab("General", systemImage: "gearshape", value: .general) {
+          NavigationStack {
+            MacGeneralSettingsPane()
+          }
+        }
+
+        Tab("Appearance", systemImage: "circle.lefthalf.filled", value: .appearance) {
+          NavigationStack {
+            MacAppearanceSettingsPane()
+          }
+        }
+
+        Tab("Storage", systemImage: "externaldrive", value: .storage) {
+          NavigationStack {
+            MacStorageSettingsPane()
+          }
+        }
+
+        Tab("Widgets", systemImage: "square.grid.2x2", value: .widgets) {
+          NavigationStack {
+            WidgetInstructionsView()
+          }
+        }
+
+        Tab("About", systemImage: "info.circle", value: .about) {
+          NavigationStack {
+            MacAboutSettingsPane()
+          }
+        }
+
+        #if DEBUG
+          Tab("Developer", systemImage: "hammer", value: .developer) {
+            NavigationStack {
+              MacDeveloperSettingsPane()
+            }
+          }
+        #endif
+      }
+      .tabViewStyle(.sidebarAdaptable)
+    }
+  }
+
+  /// General preferences that affect authored entries and system integration.
+  private struct MacGeneralSettingsPane: View {
+
+    @AppStorage(JournalDefaults.shouldAttachLocationToNewCards)
+    private var shouldAttachLocationToNewCards = true
+
+    var body: some View {
+      Form {
+        MacSettingsPaneHeader(
+          title: "General",
+          description: "Manage preferences for new entries and system integrations.",
+          systemImage: "gearshape"
+        )
+
+        #if TINYCURVE_PROFILE_IMAGE
+          if JournalFeatureFlags.isProfileImageEnabled {
+            ProfileSettingsSection()
+          }
+        #endif
+
+        LocationSection(isEnabled: $shouldAttachLocationToNewCards)
+        if JournalFeatureFlags.isVaultCollaborationEnabled {
+          SystemNotificationSettingsSection()
+        }
+      }
+      .macSettingsFormStyle()
+      .navigationTitle("General")
+      .sensoryFeedback(.selection, trigger: shouldAttachLocationToNewCards)
+    }
+  }
+
+  /// Visual preferences shared by Tinycurve's app windows.
+  private struct MacAppearanceSettingsPane: View {
+
+    @AppStorage(JournalDefaults.accentColorID)
+    private var accentColorID = AccentColor.default.id
+    @AppStorage(JournalDefaults.appearancePreferenceID)
+    private var appearancePreferenceID = JournalAppearancePreference.system.rawValue
+
+    var body: some View {
+      Form {
+        MacSettingsPaneHeader(
+          title: "Appearance",
+          description: "Choose how Tinycurve looks across every window.",
+          systemImage: "circle.lefthalf.filled"
+        )
+
+        Section("Accent Color") {
+          NavigationLink {
+            AccentColorSelectionView()
+          } label: {
+            HStack {
+              Label("Accent Color", systemImage: "paintpalette")
+
+              Spacer(minLength: 0)
+
+              Text(AccentColor.with(id: accentColorID).name)
+                .foregroundStyle(.secondary)
+            }
+          }
+        }
+
+        Section {
+          Picker("Appearance", selection: $appearancePreferenceID) {
+            ForEach(JournalAppearancePreference.allCases) { preference in
+              Text(preference.title)
+                .tag(preference.rawValue)
+            }
+          }
+          .labelsHidden()
+          .pickerStyle(.segmented)
+        } header: {
+          Text("Appearance")
+        } footer: {
+          Text("System follows the Mac setting. Light and Dark override it for Tinycurve.")
+        }
+      }
+      .macSettingsFormStyle()
+      .navigationTitle("Appearance")
+      .sensoryFeedback(.selection, trigger: appearancePreferenceID)
+    }
+  }
+
+  /// CloudKit payload estimates for the app and each vault.
+  private struct MacStorageSettingsPane: View {
+
+    @Environment(JournalVaultRuntime.self) private var vaultRuntime
+
+    var body: some View {
+      CloudStorageEstimateView(
+        runtime: vaultRuntime,
+        presentsAsSettingsPane: true
+      )
+    }
+  }
+
+  /// Support, legal information, and the reusable onboarding entry point.
+  private struct MacAboutSettingsPane: View {
+
+    @State private var isShowingOnboarding = false
+
+    var body: some View {
+      Form {
+        MacSettingsPaneHeader(
+          title: "About",
+          description: "Find help, review privacy information, or replay the introduction.",
+          systemImage: "info.circle"
+        )
+
+        Section("Support") {
+          NavigationLink {
+            JournalHelpView()
+          } label: {
+            Label("Help", systemImage: "questionmark.circle")
+          }
+        }
+
+        Section("Privacy") {
+          NavigationLink {
+            PrivacyPolicyView()
+          } label: {
+            Label("Privacy Policy", systemImage: "hand.raised")
+          }
+        }
+
+        Section("Introduction") {
+          Button {
+            isShowingOnboarding = true
+          } label: {
+            Label("Show Onboarding", systemImage: "sparkles")
+          }
+        }
+      }
+      .macSettingsFormStyle()
+      .navigationTitle("About")
+      .appFullScreenCover(isPresented: $isShowingOnboarding) {
+        OnboardingView(onComplete: { isShowingOnboarding = false })
+      }
+    }
+  }
+
+  #if DEBUG
+    /// Debug-only runtime inspection and experimental haptic tools.
+    private struct MacDeveloperSettingsPane: View {
+
+      @Environment(JournalVaultRuntime.self) private var vaultRuntime
+
+      var body: some View {
+        Form {
+          MacSettingsPaneHeader(
+            title: "Developer",
+            description: "Inspect the active vault runtime and experimental tools.",
+            systemImage: "hammer"
+          )
+
+          Section {
+            NavigationLink {
+              VaultRuntimeDebugView(runtime: vaultRuntime)
+            } label: {
+              VaultRuntimeSummaryRow(runtime: vaultRuntime)
+            }
+          } header: {
+            Text("Vault Runtime")
+          } footer: {
+            Text("Debug surface for the selected vault instance and explicit sync runtime.")
+          }
+
+          Section("Lab") {
+            NavigationLink {
+              HapticEditorView()
+            } label: {
+              Label("Haptics", systemImage: "iphone.radiowaves.left.and.right")
+            }
+
+            NavigationLink {
+              HapticTapSequencerView()
+            } label: {
+              Label("Haptic Doodle", systemImage: "hand.tap")
+            }
+          }
+        }
+        .macSettingsFormStyle()
+        .navigationTitle("Developer")
+      }
+    }
+  #endif
+
+  /// Centered identity card at the top of a macOS Settings pane.
+  private struct MacSettingsPaneHeader: View {
+
+    let title: LocalizedStringResource
+    let description: LocalizedStringResource
+    let systemImage: String
+
+    var body: some View {
+      VStack(spacing: 12) {
+        Image(systemName: systemImage)
+          .font(.system(size: 34, weight: .semibold))
+          .foregroundStyle(.tint)
+          .frame(width: 64, height: 64)
+          .background(
+            RoundedRectangle(cornerRadius: 15, style: .continuous)
+              .fill(.tint.opacity(0.12))
+          )
+
+        Text(title)
+          .font(.largeTitle.bold())
+
+        Text(description)
+          .font(.body)
+          .foregroundStyle(.secondary)
+          .multilineTextAlignment(.center)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      .frame(maxWidth: .infinity)
+      .padding(.horizontal, 24)
+      .padding(.vertical, 26)
+      .accessibilityElement(children: .combine)
+    }
+  }
+
+  extension View {
+
+    /// Applies the shared native grouped presentation used by macOS panes.
+    fileprivate func macSettingsFormStyle() -> some View {
+      formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+        .background(.background)
+    }
+  }
+#endif
 
 // MARK: - Fileprivate Views
 
@@ -307,7 +617,7 @@ private struct LocationSection: View {
       Text("Location")
     } footer: {
       Text(
-        "When enabled, new entries attach your current location automatically if iOS allows Tinycurve to access it."
+        "When enabled, new entries attach your current location automatically when Tinycurve has permission."
       )
     }
     .settingsListRowBackground()
@@ -403,11 +713,11 @@ private struct SystemNotificationSettingsSection: View {
   }
 }
 
-private extension SystemNotificationAuthorization.Status.Delivery {
+extension SystemNotificationAuthorization.Status.Delivery {
 
   /// Short status text for the Settings row without exposing authorization
   /// mechanics as a product concept.
-  var settingsStatusTitle: LocalizedStringResource {
+  fileprivate var settingsStatusTitle: LocalizedStringResource {
     switch self {
     case .immediate:
       "On"
@@ -456,11 +766,30 @@ private struct CloudStorageEstimateSection: View {
 private struct CloudStorageEstimateView: View {
 
   let runtime: JournalVaultRuntime
+  let presentsAsSettingsPane: Bool
 
   @State private var loadState = CloudStorageEstimateLoadState.loading
 
+  init(
+    runtime: JournalVaultRuntime,
+    presentsAsSettingsPane: Bool = false
+  ) {
+    self.runtime = runtime
+    self.presentsAsSettingsPane = presentsAsSettingsPane
+  }
+
   var body: some View {
     Form {
+      #if os(macOS)
+        if presentsAsSettingsPane {
+          MacSettingsPaneHeader(
+            title: "Storage",
+            description: "Review estimated CloudKit payloads by type and vault.",
+            systemImage: "externaldrive"
+          )
+        }
+      #endif
+
       switch loadState {
       case .loading:
         CloudStorageEstimateLoadingSection()
@@ -474,6 +803,9 @@ private struct CloudStorageEstimateView: View {
         CloudStorageEstimateFailureSection(message: message)
       }
     }
+    #if os(macOS)
+      .formStyle(.grouped)
+    #endif
     .scrollContentBackground(.hidden)
     .background(.background)
     .navigationTitle("Cloud Storage")
@@ -910,12 +1242,17 @@ extension Int {
 
 extension View {
 
-  /// Gives `Form` rows the same themed surface as Journal's custom list cells.
+  /// Gives iOS `Form` rows the same themed surface as Journal's custom list cells.
   ///
-  /// SwiftUI's grouped `Form` row background does not inherit the app palette
-  /// automatically, so each Settings row/section opts into the theme explicitly.
+  /// macOS keeps the native grouped material so the independent Settings scene
+  /// matches platform spacing and contrast rather than inheriting iOS row fills.
+  @ViewBuilder
   func settingsListRowBackground() -> some View {
-    listRowBackground(Rectangle().fill(.appSecondaryContainer))
+    #if os(macOS)
+      self
+    #else
+      listRowBackground(Rectangle().fill(.appSecondaryContainer))
+    #endif
   }
 }
 

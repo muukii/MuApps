@@ -14,33 +14,35 @@ extension CardEditDraft {
   /// does not depend back on the app target.
   @MainActor
   var entryContent: EntryContent {
+    let body: EntryContent.Body
+
     switch kind {
     case .text:
-      return .text(text)
+      body = .text(text)
     case .todo:
-      return .todo(
+      body = .todo(
         TodoContentSource(text: text, completedAt: completedAt)
       )
     case .link:
-      return .link(text)
+      body = .link(text)
     case .file:
-      return .file(FileContentSource(displayName: text))
+      body = .file(FileContentSource(displayName: text))
     case .photo:
-      return .photo(
+      body = .photo(
         PhotoContentSource(
           imageData: photo?.imageData,
           pixelSize: photo?.pixelSize
         )
       )
     case .video:
-      return .video(
+      body = .video(
         VideoContentSource(
           fileURL: video?.fileURL,
           pixelSize: video?.pixelSize
         )
       )
     case .livePhoto:
-      return .livePhoto(
+      body = .livePhoto(
         LivePhotoContentSource(
           stillImageData: livePhoto?.stillImageData,
           pairedVideoFileURL: livePhoto?.pairedVideoFileURL,
@@ -48,7 +50,7 @@ extension CardEditDraft {
         )
       )
     case .audio:
-      return .audio(
+      body = .audio(
         AudioContentSource(
           fileURL: audio?.fileURL,
           waveformLevels: audio?.waveform?.levels,
@@ -56,20 +58,26 @@ extension CardEditDraft {
         )
       )
     case .suggestion:
-      return .suggestion(
+      body = .suggestion(
         SuggestionContentSource(
           suggestion: suggestion,
           mediaFileURLsByResourceID: suggestionMediaFileURLsByResourceID
         )
       )
     case .doodle:
-      return .doodle(DoodleContentSource(drawing: doodle))
+      body = .doodle(DoodleContentSource(drawing: doodle))
     case .bauhaus:
-      return .bauhaus(BauhausContentSource(document: bauhaus))
+      body = .bauhaus(BauhausContentSource(document: bauhaus))
     case .unknown:
-      return .unknown
+      body = .unknown
     @unknown default:
-      return .unknown
+      body = .unknown
     }
+
+    return EntryContent(
+      id: displayID,
+      createdAt: createdAt,
+      body: body
+    )
   }
 }

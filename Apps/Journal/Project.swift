@@ -1,6 +1,23 @@
 import ProjectDescription
 import ProjectDescriptionHelpers
 
+/// Whether the generated Tinycurve project contains the development-only
+/// Reveal package, embedded product, and Bonjour service declaration.
+///
+/// Ordinary developer generation enables Reveal. Distribution generation must
+/// set `TUIST_TINYCURVE_INCLUDE_REVEAL=false` so the generated project has no
+/// dependency on the package product or its runtime framework.
+let isTinycurveRevealEnabled = Environment.tinycurveIncludeReveal.getBoolean(default: true)
+
+/// External package products linked only by a Reveal-enabled Tinycurve app.
+/// The package version and resolution remain centralized in `Tuist/Package.swift`.
+let journalDevelopmentDependencies: [TargetDependency] =
+  isTinycurveRevealEnabled
+  ? [
+    .external(name: "RevealSDK")
+  ]
+  : []
+
 // MARK: - Info.plist
 
 /// User-facing app name embedded in the archive and shown under the app icon.
@@ -116,7 +133,7 @@ let journalVersionInfoPlistKeys: [String: Plist.Value] = [
   "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)",
 ]
 
-let journalInfoPlist: InfoPlist = .extendingDefault(with: journalVersionInfoPlistKeys.merging([
+var journalInfoPlistKeys = journalVersionInfoPlistKeys.merging([
   "CFBundleDisplayName": journalBundleDisplayName,
   "CFBundleName": journalBundleName,
   "ITSAppUsesNonExemptEncryption": false,
@@ -137,7 +154,15 @@ let journalInfoPlist: InfoPlist = .extendingDefault(with: journalVersionInfoPlis
   // Optional authored-card location: when the Journal setting is enabled, new
   // cards record where they were written (LocationManager → Card.location).
   "NSLocationWhenInUseUsageDescription": "Attach where you are to a journal entry.",
-]) { _, new in new })
+]) { _, new in new }
+
+if isTinycurveRevealEnabled {
+  // Reveal's device server advertises this Bonjour service. Keeping it behind
+  // the same generation flag prevents development metadata from shipping.
+  journalInfoPlistKeys["NSBonjourServices"] = ["_reveal._tcp"]
+}
+
+let journalInfoPlist: InfoPlist = .extendingDefault(with: journalInfoPlistKeys)
 
 // MARK: - Journal-local frameworks
 
@@ -240,6 +265,7 @@ let project = Project(
         ),
         .external(name: "NextGrowingTextViewSwiftUI"),
         .external(name: "Algorithms"),
+        .external(name: "TypedIdentifier"),
         .target(name: "AppUIComponents"),
         .target(name: "JournalIntents"),
         .target(name: "JournalVault"),
@@ -258,7 +284,7 @@ let project = Project(
         .target(name: "CaptureBauhaus"),
         .target(name: "CaptureAudio"),
         .target(name: "CaptureSuggestions"),
-      ],
+      ] + journalDevelopmentDependencies,
       settings: .settings(
         base: .appTarget.merging([
           "ASSETCATALOG_COMPILER_APPICON_NAME": "Icon",
@@ -296,6 +322,7 @@ let project = Project(
       dependencies: [
         .sdk(name: "CloudKit", type: .framework),
         .external(name: "CloudKitSupport"),
+        .external(name: "TypedIdentifier"),
       ],
       settings: .settings(
         base: .frameworkTarget.merging([
@@ -315,6 +342,7 @@ let project = Project(
       buildableFolders: ["Tests/JournalVaultTests"],
       dependencies: [
         .external(name: "CloudKitSupport"),
+        .external(name: "TypedIdentifier"),
         .target(name: "JournalVault"),
       ],
       settings: .settings(
@@ -332,6 +360,8 @@ let project = Project(
       infoPlist: .default,
       buildableFolders: ["Tests/TinycurveTests"],
       dependencies: [
+        .external(name: "TypedIdentifier"),
+        .target(name: "JournalVault"),
         .target(name: "Tinycurve"),
       ],
       settings: .settings(
@@ -569,6 +599,7 @@ let project = Project(
         .sdk(name: "SharedWithYou", type: .framework),
         .sdk(name: "SwiftData", type: .framework),
         .external(name: "SwiftUIIntrospect"),
+        .external(name: "TypedIdentifier"),
         .target(name: "CaptureBauhaus"),
         .target(name: "CaptureDoodle"),
         .target(name: "JournalVault"),
@@ -630,13 +661,18 @@ let project = Project(
         configurations: journalConfigurations
       )
     ),
-    // App-owned profile-image crop façade. The current editor is pure SwiftUI;
-    // keeping its public input/output neutral allows its internal engine to be
-    // replaced without introducing that engine's types into the app target.
+    // App-owned profile-image crop façade. Brightroom owns iOS interaction and
+    // crop rendering, while native macOS retains the local editor; neither
+    // implementation leaks engine-specific types into the app target.
     journalFramework(
       name: "ImageCropper",
       resources: ["Resources/ImageCropper/**"],
       dependencies: [
+        // BrightroomEngine/UI currently import UIKit unconditionally, so their
+        // package-level macOS declaration is not a usable native-Mac boundary.
+        .external(name: "BrightroomEngine", condition: .when([.ios])),
+        .external(name: "BrightroomParametric", condition: .when([.ios])),
+        .external(name: "BrightroomUI", condition: .when([.ios])),
         .sdk(name: "ImageIO", type: .framework),
         .sdk(name: "UniformTypeIdentifiers", type: .framework),
       ]
@@ -715,6 +751,16 @@ let project = Project(
     ),
   ],
   schemes: [
+    .scheme(
+      name: "JournalVaultTests",
+      buildAction: .buildAction(targets: ["JournalVaultTests"]),
+      testAction: .targets([
+        .testableTarget(
+          target: "JournalVaultTests",
+          parallelization: .swiftTestingOnly
+        ),
+      ])
+    ),
     .scheme(
       name: "Tinycurve Production",
       shared: true,

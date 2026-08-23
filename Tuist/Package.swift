@@ -61,6 +61,12 @@ let package = Package(
     // Image and video feature-graph rendering
     .package(path: "../submodules/Brightroom"),
 
+    // Development inspection
+    .package(
+      url: "https://github.com/muukii/reveal-sdk-spm",
+      exact: "59.0.0"
+    ),
+
     // YouTube related
     .package(url: "https://github.com/alexeichhorn/YouTubeKit", from: "0.4.8"),
     .package(url: "https://github.com/apple/swift-algorithms", from: "1.2.1"),

@@ -6,6 +6,7 @@ import CaptureDoodle
 import Foundation
 import MuColor
 import SwiftUI
+import TypedIdentifier
 
 #if canImport(UIKit)
   import UIKit
@@ -127,7 +128,7 @@ struct EntrySharePreviewScreen: View {
     for mode: EntrySharePreviewMode
   ) -> EntrySharePreviewRenderRequest {
     EntrySharePreviewRenderRequest(
-      snapshotID: snapshot.id,
+      snapshotID: snapshot.id.raw,
       mode: mode,
       usesDarkAppearance: colorScheme == .dark
     )
@@ -319,7 +320,7 @@ private enum EntryShareVideoContent: Sendable {
   case bauhaus(BauhausGridDocument)
 
   init?(snapshot: EntryShareSnapshot) {
-    switch snapshot.content {
+    switch snapshot.content.body {
     case .doodle(let source):
       guard let drawing = source.drawing else {
         return nil
@@ -867,7 +868,7 @@ enum EntryShareVideoRenderer {
     frameRate: Int32 = EntryShareVideoRecipe.defaultFrameRate,
     directory: URL = FileManager.default.temporaryDirectory
   ) async throws -> URL {
-    guard case .doodle(let source) = snapshot.content,
+    guard case .doodle(let source) = snapshot.content.body,
       let drawing = source.drawing
     else {
       throw EntryShareVideoRendererError.missingDoodleDrawing
@@ -910,7 +911,7 @@ enum EntryShareVideoRenderer {
       frameRate: frameRate
     )
     let request = EntryShareVideoRenderRequest(
-      snapshotID: snapshot.id,
+      snapshotID: snapshot.id.raw,
       baseFrame: EntryShareVideoBaseFrame(image: baseFrameImage),
       drawing: drawing,
       recipe: recipe,
@@ -951,7 +952,7 @@ enum EntryShareVideoRenderer {
       eventInterval: BauhausGridReplayRecipe.eventInterval
     )
     let request = EntryShareBauhausVideoRenderRequest(
-      snapshotID: snapshot.id,
+      snapshotID: snapshot.id.raw,
       baseFrame: EntryShareVideoBaseFrame(image: baseFrameImage),
       replay: playbackReplay,
       recipe: EntryShareBauhausVideoRecipe(

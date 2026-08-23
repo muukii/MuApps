@@ -1,5 +1,6 @@
 import MuColor
 import SwiftUI
+import TypedIdentifier
 
 #if canImport(UIKit)
   import UIKit
@@ -80,7 +81,7 @@ enum EntryShareImageRenderer {
       throw EntryShareImageRendererError.renderingFailed
     }
 
-    let url = directory.appending(path: "Journal-\(snapshot.id.uuidString).png")
+    let url = directory.appending(path: "Journal-\(snapshot.id.raw.uuidString).png")
     try data.write(to: url, options: [.atomic])
     return url
   }

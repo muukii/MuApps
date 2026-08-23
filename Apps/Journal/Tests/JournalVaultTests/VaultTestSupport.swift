@@ -1,4 +1,5 @@
 import Foundation
+import TypedIdentifier
 @testable import JournalVault
 
 /// A fresh, isolated on-disk layout per test, rooted in the temporary
@@ -23,7 +24,10 @@ extension VaultContentStore {
     try createPost(cards: drafts, deliveryPolicy: .historyOnly)
   }
 
-  func appendCard(_ draft: CardDraft, to parentEdgeID: UUID) throws -> CardEdge {
+  func appendCard(
+    _ draft: CardDraft,
+    to parentEdgeID: CardEdge.TypedID
+  ) throws -> CardEdge {
     try appendCard(draft, to: parentEdgeID, deliveryPolicy: .historyOnly)
   }
 }

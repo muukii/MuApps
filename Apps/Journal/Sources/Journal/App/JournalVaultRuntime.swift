@@ -3,6 +3,7 @@ import Foundation
 import JournalVault
 import Observation
 import SwiftData
+import TypedIdentifier
 import WidgetKit
 
 /// App-process owner for the target vault persistence stack.
@@ -845,7 +846,7 @@ final class VaultInstance {
   @discardableResult
   func appendCard(
     _ draft: VaultContentStore.CardDraft,
-    to parentEdgeID: UUID
+    to parentEdgeID: CardEdge.TypedID
   ) throws -> CardEdge {
     let edge = try contentStore.appendCard(
       draft,

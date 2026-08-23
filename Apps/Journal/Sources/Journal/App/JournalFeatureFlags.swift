@@ -1,4 +1,4 @@
-/// Compile-time gates for platform-specific Journal capabilities.
+/// Compile-time gates for user-facing Journal capabilities.
 ///
 /// Keep these flags close to the app target: they control user-facing entry
 /// points, while lower-level models and renderers may still need to decode data
@@ -12,6 +12,19 @@ enum JournalFeatureFlags {
   /// cannot read or mutate the public Users record in CloudKit Production.
   static var isProfileImageEnabled: Bool {
     #if TINYCURVE_PROFILE_IMAGE
+      true
+    #else
+      false
+    #endif
+  }
+
+  /// Shows user-facing Vault collaboration entry points and notifications.
+  ///
+  /// Keep the lower-level CloudKit share acceptance and sync paths available so
+  /// an existing participant Vault remains usable while collaboration UI is
+  /// temporarily hidden from current builds.
+  static var isVaultCollaborationEnabled: Bool {
+    #if TINYCURVE_VAULT_COLLABORATION
       true
     #else
       false

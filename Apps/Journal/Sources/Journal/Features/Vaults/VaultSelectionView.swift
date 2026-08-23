@@ -54,7 +54,8 @@ struct VaultSelectionView: View {
         runtimeState: vaultRuntime.state,
         initialAvailabilityResolution: vaultRuntime.lastInitialAvailabilityResolution,
         vaults: vaultRuntime.vaults,
-        collaborationShares: vaultRuntime.collaborationShares,
+        collaborationShares: JournalFeatureFlags.isVaultCollaborationEnabled
+          ? vaultRuntime.collaborationShares : [:],
         selectedVaultID: vaultRuntime.selectedVault?.vaultID,
         selectingVaultID: selectingVaultID,
         preparingShareVaultID: preparingShareVaultID,
@@ -91,7 +92,11 @@ struct VaultSelectionView: View {
       }
     }
     .task(id: sharedVaultIDs) {
-      guard sharedVaultIDs.isEmpty == false else { return }
+      guard JournalFeatureFlags.isVaultCollaborationEnabled,
+        sharedVaultIDs.isEmpty == false
+      else {
+        return
+      }
       await vaultRuntime.refreshCollaborationShares()
     }
     .sheet(isPresented: $isVaultCreationPresented) {
@@ -196,7 +201,8 @@ struct VaultSelectionView: View {
   /// Task identity for the collaboration-share refresh: re-fetch when the set
   /// of shared vaults changes (a vault became shared, or one was removed).
   private var sharedVaultIDs: [VaultID] {
-    vaultRuntime.vaults.filter(\.isShared).map(\.vaultID)
+    guard JournalFeatureFlags.isVaultCollaborationEnabled else { return [] }
+    return vaultRuntime.vaults.filter(\.isShared).map(\.vaultID)
   }
 
   private func selectVault(_ descriptor: VaultDescriptor) {
@@ -237,7 +243,11 @@ struct VaultSelectionView: View {
   }
 
   private func shareVault(_ descriptor: VaultDescriptor) {
-    guard preparingShareVaultID == nil, renamingVaultID == nil, deletingVaultID == nil else {
+    guard JournalFeatureFlags.isVaultCollaborationEnabled,
+      preparingShareVaultID == nil,
+      renamingVaultID == nil,
+      deletingVaultID == nil
+    else {
       return
     }
     preparingShareVaultID = descriptor.vaultID
@@ -479,8 +489,10 @@ private struct VaultSelectionList: View {
             isRenaming: isRenaming,
             isDeleting: isDeleting,
             isShared: vault.isShared,
-            collaborationShare: vault.isShared ? collaborationShares[vault.vaultID] : nil,
-            canShare: vault.ownership == .owned,
+            collaborationShare: JournalFeatureFlags.isVaultCollaborationEnabled && vault.isShared
+              ? collaborationShares[vault.vaultID] : nil,
+            canShare:
+              JournalFeatureFlags.isVaultCollaborationEnabled && vault.ownership == .owned,
             onSelect: { onSelectVault(vault) },
             onShare: { onShareVault(vault) },
             onCollaborationShareUpdated: onCollaborationShareUpdated,
@@ -502,7 +514,9 @@ private struct VaultSelectionList: View {
               Label("Change Icon", systemImage: "face.smiling")
             }
 
-            if vault.ownership == .owned {
+            if JournalFeatureFlags.isVaultCollaborationEnabled,
+              vault.ownership == .owned
+            {
               Button {
                 onShareVault(vault)
               } label: {

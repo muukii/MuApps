@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import TypedIdentifier
 
 /// A content atom: one captured thing (a note, a link, a photo, a video, a doodle...).
 ///
@@ -11,10 +12,22 @@ import SwiftData
 /// CloudKit record ids stay as stable UUIDs, while SwiftData relationships keep
 /// the app UI on the local object graph instead of manual CloudKit-shaped joins.
 @Model
-public final class Card {
+public final class Card: TypedIdentifiable {
+
+  /// Raw identifier representation persisted by SwiftData and CloudKit.
+  public typealias TypedIdentifierRawValue = UUID
 
   @Attribute(.unique)
   public var id: UUID
+
+  /// Type-safe domain identity for this authored entry.
+  ///
+  /// `id` remains UUID-backed to preserve the existing SwiftData schema. App
+  /// and domain APIs should carry this value when an identifier leaves the
+  /// persistence or transport boundary.
+  public var typedID: TypedID {
+    .init(id)
+  }
 
   /// Raw modality string as stored and synced. Kept as a string (not the
   /// `Kind` enum) so a card kind introduced by a newer app version survives a
@@ -56,7 +69,7 @@ public final class Card {
   public var placements: [CardEdge] = []
 
   public init(
-    id: UUID = UUID(),
+    id: TypedID = .init(UUID()),
     kind: Kind = .text,
     body: String = "",
     completedAt: Date? = nil,
@@ -64,7 +77,7 @@ public final class Card {
     updatedAt: Date = Date(),
     location: Coordinate? = nil
   ) {
-    self.id = id
+    self.id = id.raw
     self.kindRawValue = kind.rawValue
     self.body = body
     self.completedAt = kind == .todo ? completedAt : nil

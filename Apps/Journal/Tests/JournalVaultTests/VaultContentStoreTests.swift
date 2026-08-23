@@ -2,6 +2,7 @@ import Foundation
 import SwiftData
 import Synchronization
 import Testing
+import TypedIdentifier
 
 @testable import JournalVault
 
@@ -117,7 +118,7 @@ struct VaultContentStoreTests {
     let cards = try context.fetch(FetchDescriptor<Card>())
     #expect(cards.count == 1)
     #expect(cards.first?.body == "hello")
-    #expect(cards.first?.id == root.cardID)
+    #expect(cards.first?.typedID == root.cardID)
 
     // The write and its pending uploads are one transaction: card + edge + Activity.
     let outbox = try context.fetch(FetchDescriptor<PendingMutation>())
@@ -142,6 +143,31 @@ struct VaultContentStoreTests {
     // while Shared with You intent and the participant-only Pulse stay absent.
     #expect(try context.fetchCount(FetchDescriptor<PendingSharedWithYouNotice>()) == 0)
     #expect(try context.fetchCount(FetchDescriptor<VaultNotificationPulse>()) == 0)
+  }
+
+  @Test
+  func createPost_preservesTypedCardIdentityAndAuthoredCreationDate() throws {
+    let store = try makeStore()
+    let cardID = Card.TypedID(UUID())
+    let createdAt = Date(timeIntervalSinceReferenceDate: 1_234)
+
+    let edge = try #require(
+      try store.createPost(cards: [
+        .init(
+          id: cardID,
+          createdAt: createdAt,
+          kind: .text,
+          text: "identity"
+        )
+      ]).first
+    )
+
+    let card = try #require(edge.card)
+    #expect(card.id == cardID.raw)
+    #expect(card.typedID == cardID)
+    #expect(card.createdAt == createdAt)
+    #expect(edge.cardID == cardID)
+    #expect(edge.typedID.raw == edge.id)
   }
 
   @Test
@@ -287,7 +313,7 @@ struct VaultContentStoreTests {
 
     let context = store.container.mainContext
     let card = try #require(
-      try context.fetch(FetchDescriptor<Card>()).first { $0.id == root.cardID }
+      try context.fetch(FetchDescriptor<Card>()).first { $0.typedID == root.cardID }
     )
     #expect(card.kind == .todo)
     #expect(card.body == "Book the train")
@@ -309,9 +335,9 @@ struct VaultContentStoreTests {
     #expect(edges.count == 3)
     let root = edges[0]
     #expect(root.parentEdgeID == nil)
-    #expect(edges[1].parentEdgeID == root.id)
+    #expect(edges[1].parentEdgeID == root.typedID)
     #expect(edges[1].sortIndex == 0)
-    #expect(edges[2].parentEdgeID == root.id)
+    #expect(edges[2].parentEdgeID == root.typedID)
     #expect(edges[2].sortIndex == 1)
 
     // Authored order also holds for date-sorted readers.
@@ -336,28 +362,28 @@ struct VaultContentStoreTests {
 
     let firstChild = try store.appendCard(
       .init(kind: .text, text: "first child"),
-      to: root.id
+      to: root.typedID
     )
     let secondChild = try store.appendCard(
       .init(kind: .text, text: "second child"),
-      to: root.id
+      to: root.typedID
     )
     let grandchild = try store.appendCard(
       .init(kind: .text, text: "grandchild"),
-      to: firstChild.id
+      to: firstChild.typedID
     )
 
-    #expect(firstChild.parentEdgeID == root.id)
+    #expect(firstChild.parentEdgeID == root.typedID)
     #expect(firstChild.sortIndex == 0)
-    #expect(secondChild.parentEdgeID == root.id)
+    #expect(secondChild.parentEdgeID == root.typedID)
     #expect(secondChild.sortIndex == 1)
-    #expect(grandchild.parentEdgeID == firstChild.id)
+    #expect(grandchild.parentEdgeID == firstChild.typedID)
     #expect(grandchild.sortIndex == 0)
 
     let context = store.container.mainContext
     let cards = try context.fetch(FetchDescriptor<Card>())
     #expect(cards.count == 4)
-    #expect(cards.first(where: { $0.id == grandchild.cardID })?.body == "grandchild")
+    #expect(cards.first(where: { $0.typedID == grandchild.cardID })?.body == "grandchild")
 
     // Every authored action contributes card + edge + immutable Activity saves.
     let outbox = try context.fetch(FetchDescriptor<PendingMutation>())
@@ -374,7 +400,7 @@ struct VaultContentStoreTests {
   @Test
   func appendCard_missingParent_rollsBackWithoutRows() throws {
     let store = try makeStore()
-    let missingParentID = UUID()
+    let missingParentID = CardEdge.TypedID(UUID())
 
     #expect(throws: VaultContentStore.Error.self) {
       try store.appendCard(
@@ -402,7 +428,7 @@ struct VaultContentStoreTests {
 
     let child = try store.appendCard(
       .init(kind: .photo, mediaData: bytes),
-      to: root.id
+      to: root.typedID
     )
 
     let context = store.container.mainContext
@@ -412,8 +438,8 @@ struct VaultContentStoreTests {
     let resource = try #require(
       try context.fetch(FetchDescriptor<JournalVault.AttachmentResource>()).first
     )
-    #expect(child.parentEdgeID == root.id)
-    #expect(attachment.cardID == child.cardID)
+    #expect(child.parentEdgeID == root.typedID)
+    #expect(attachment.cardID == child.cardID.raw)
     #expect(resource.attachmentID == attachment.id)
     #expect(try Data(contentsOf: store.fileURL(for: resource)) == bytes)
     #expect(try context.fetchCount(FetchDescriptor<PendingMutation>()) == 8)
@@ -477,12 +503,12 @@ struct VaultContentStoreTests {
     try store.container.mainContext.save()
     _ = try store.appendCard(
       .init(kind: .text, text: "newest authored child"),
-      to: olderRoot.id
+      to: olderRoot.typedID
     )
 
     let latestRoot = try #require(try store.latestRootCard())
 
-    #expect(latestRoot.id == newestRoot.cardID)
+    #expect(latestRoot.typedID == newestRoot.cardID)
     #expect(latestRoot.body == "newest root")
   }
 
@@ -891,7 +917,7 @@ struct VaultContentStoreTests {
     )
     let context = store.container.mainContext
     let card = try #require(
-      try context.fetch(FetchDescriptor<Card>()).first { $0.id == root.cardID }
+      try context.fetch(FetchDescriptor<Card>()).first { $0.typedID == root.cardID }
     )
     let initialUpdatedAt = card.updatedAt
 
@@ -925,7 +951,7 @@ struct VaultContentStoreTests {
     #expect(mutationCount.withLock { $0 } == 3)
 
     let cardMutations = try context.fetch(FetchDescriptor<PendingMutation>())
-      .filter { $0.recordName == root.cardID.uuidString }
+      .filter { $0.recordName == root.cardID.raw.uuidString }
     #expect(cardMutations.count == 1)
     #expect(cardMutations.first?.kind == .save)
   }
@@ -942,7 +968,7 @@ struct VaultContentStoreTests {
 
     let context = store.container.mainContext
     let card = try #require(
-      try context.fetch(FetchDescriptor<Card>()).first { $0.id == root.cardID }
+      try context.fetch(FetchDescriptor<Card>()).first { $0.typedID == root.cardID }
     )
     let completedAt = try #require(card.completedAt)
 
@@ -984,7 +1010,7 @@ struct VaultContentStoreTests {
     let cards = try context.fetch(FetchDescriptor<Card>())
     #expect(cards.first?.body == "v2")
 
-    let cardRecordName = root.cardID.uuidString
+    let cardRecordName = root.cardID.raw.uuidString
     let cardMutations = try context.fetch(FetchDescriptor<PendingMutation>())
       .filter { $0.recordName == cardRecordName }
     #expect(cardMutations.count == 1)
@@ -1042,7 +1068,7 @@ struct VaultContentStoreTests {
     #expect(FileManager.default.fileExists(atPath: oldFileURL.path) == false)
 
     let outbox = try context.fetch(FetchDescriptor<PendingMutation>())
-    #expect(outbox.contains { $0.recordName == root.cardID.uuidString && $0.kind == .save })
+    #expect(outbox.contains { $0.recordName == root.cardID.raw.uuidString && $0.kind == .save })
     #expect(outbox.contains { $0.recordName == attachment.id.uuidString && $0.kind == .save })
     #expect(outbox.contains { $0.recordName == resource.id.uuidString && $0.kind == .save })
     #expect(outbox.contains { $0.recordName == oldAttachmentID.uuidString } == false)
@@ -1092,7 +1118,7 @@ struct VaultContentStoreTests {
       ]).first
     )
 
-    try store.deleteCardEdge(edgeID: root.id)
+    try store.deleteCardEdge(edgeID: root.typedID)
 
     let context = store.container.mainContext
     #expect(try context.fetchCount(FetchDescriptor<Card>()) == 2)
@@ -1124,7 +1150,7 @@ struct VaultContentStoreTests {
     }
     try context.save()
 
-    try store.deleteCardEdge(edgeID: root.id)
+    try store.deleteCardEdge(edgeID: root.typedID)
 
     let outbox = try context.fetch(FetchDescriptor<PendingMutation>())
     #expect(outbox.count == 2)  // card + edge tombstones
@@ -1154,7 +1180,7 @@ struct VaultContentStoreTests {
     #expect(attachment.primaryResourceID == resource.id)
     #expect(FileManager.default.fileExists(atPath: fileURL.path))
 
-    try store.deleteCardEdge(edgeID: root.id)
+    try store.deleteCardEdge(edgeID: root.typedID)
 
     let retainedEdges = try context.fetch(FetchDescriptor<CardEdge>())
     #expect(retainedEdges.count == 2)
@@ -1184,13 +1210,13 @@ struct VaultContentStoreTests {
     let root = try #require(try store.createPost(cards: [.init(kind: .text, text: "a")]).first)
     #expect(mutationCount.withLock { $0 } == 1)
 
-    let child = try store.appendCard(.init(kind: .text, text: "child"), to: root.id)
+    let child = try store.appendCard(.init(kind: .text, text: "child"), to: root.typedID)
     #expect(mutationCount.withLock { $0 } == 2)
 
     try store.updateCardBody(cardID: root.cardID, body: "b")
     #expect(mutationCount.withLock { $0 } == 3)
 
-    try store.deleteCardEdge(edgeID: child.id)
+    try store.deleteCardEdge(edgeID: child.typedID)
     #expect(mutationCount.withLock { $0 } == 4)
   }
 }

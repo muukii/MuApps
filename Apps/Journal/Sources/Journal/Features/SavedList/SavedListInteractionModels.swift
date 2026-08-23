@@ -1,7 +1,8 @@
 import Foundation
 import JournalVault
+import TypedIdentifier
 
-/// A detached placement selected as the parent of one Reply.
+/// A detached Reply target selected from one live card placement.
 ///
 /// Reply selection is explicit UI state. It never retains a live SwiftData
 /// model and is never inferred from navigation or from whichever tree node is
@@ -12,10 +13,16 @@ nonisolated struct SavedListReplyTarget: Equatable, Sendable {
   let vaultID: VaultID
 
   /// Stable placement identity passed to `appendCard(_:to:)` as the parent.
-  let parentEdgeID: UUID
+  let parentEdgeID: JournalVault.CardEdge.TypedID
+
+  /// Logical card referenced by the selected parent placement.
+  ///
+  /// Reply persistence still targets `parentEdgeID`; this identity preserves
+  /// which authored entry was visible when the user chose Reply.
+  let cardID: JournalVault.Card.TypedID
 
   /// Home root whose rendered subtree contains the selected parent.
-  let ownerRootEdgeID: UUID
+  let ownerRootEdgeID: JournalVault.CardEdge.TypedID
 
   /// Detached, already-localized text shown above the composer.
   let displaySummary: String
@@ -25,18 +32,18 @@ nonisolated struct SavedListReplyTarget: Equatable, Sendable {
 nonisolated struct SavedListScrollRequest: Equatable, Sendable {
 
   /// Root row that Home must materialize before a descendant can be revealed.
-  let ownerRootEdgeID: UUID
+  let ownerRootEdgeID: JournalVault.CardEdge.TypedID
 
   /// Newly created root or Reply child that should become visible.
-  let targetEdgeID: UUID
+  let targetEdgeID: JournalVault.CardEdge.TypedID
 
   /// Resolves the next deterministic step from query, live-tree reachability,
   /// and layout availability without performing a SwiftUI side effect itself.
   func resolution(
-    allEdgeIDs: Set<UUID>,
-    visibleRootEdgeIDs: Set<UUID>,
+    allEdgeIDs: Set<JournalVault.CardEdge.TypedID>,
+    visibleRootEdgeIDs: Set<JournalVault.CardEdge.TypedID>,
     targetIsVisibleInOwnerRoot: Bool,
-    renderedEdgeIDs: Set<UUID>
+    renderedEdgeIDs: Set<JournalVault.CardEdge.TypedID>
   ) -> SavedListScrollResolution {
     guard allEdgeIDs.contains(targetEdgeID) else {
       return .waitForQuery
@@ -61,8 +68,8 @@ nonisolated struct SavedListScrollRequest: Equatable, Sendable {
 /// A pure scroll decision consumed by the Home `ScrollViewReader` coordinator.
 nonisolated enum SavedListScrollResolution: Equatable, Sendable {
   case waitForQuery
-  case materializeOwnerRoot(UUID)
-  case revealRoot(UUID)
-  case revealReply(UUID)
+  case materializeOwnerRoot(JournalVault.CardEdge.TypedID)
+  case revealRoot(JournalVault.CardEdge.TypedID)
+  case revealReply(JournalVault.CardEdge.TypedID)
   case consumeWithoutScrolling
 }

@@ -5,7 +5,7 @@ struct DepthIndicator: View {
   let depth: Int
   
   var body: some View {
-    let height: CGFloat = 8
+    let height: CGFloat = 3
     let radiusForEnd: CGFloat = height / 2
     VStack {
       HStack(spacing: 1) {
@@ -53,7 +53,7 @@ struct DepthIndicator: View {
             EmptyView()
           }
         }
-        .frame(width: 16)
+        .frame(width: 8)
       }
       .frame(height: height)    
     }

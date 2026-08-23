@@ -7,6 +7,7 @@ import CoreGraphics
 import Foundation
 import JournalVault
 import Observation
+import TypedIdentifier
 import UniformTypeIdentifiers
 
 /// A selected video kept in a temporary file until the vault save commits a
@@ -150,7 +151,7 @@ final class CardEditDraft: Hashable, Sendable, Identifiable, Codable {
   /// SwiftUI editing flows use object identity (`id`) so bindings stay attached
   /// to this reference, while entry-style display components need a value id
   /// like persisted `Card` rows have.
-  let displayID: UUID
+  let displayID: Card.TypedID
 
   /// Creation time shown by entry-style card chrome before the draft is saved.
   let createdAt: Date
@@ -351,7 +352,7 @@ final class CardEditDraft: Hashable, Sendable, Identifiable, Codable {
   }
 
   init(
-    displayID: UUID = UUID(),
+    displayID: Card.TypedID = .init(UUID()),
     createdAt: Date = Date(),
     kind: Card.Kind = .text,
     text: String = "",
@@ -384,7 +385,9 @@ final class CardEditDraft: Hashable, Sendable, Identifiable, Codable {
 
   required init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
-    self.displayID = try container.decodeIfPresent(UUID.self, forKey: .displayID) ?? UUID()
+    self.displayID = .init(
+      try container.decodeIfPresent(UUID.self, forKey: .displayID) ?? UUID()
+    )
     self.createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
     let decodedKind = try container.decode(Card.Kind.self, forKey: .kind)
     self.kind = decodedKind
@@ -408,7 +411,7 @@ final class CardEditDraft: Hashable, Sendable, Identifiable, Codable {
 
   func encode(to encoder: any Encoder) throws {
     var container = encoder.container(keyedBy: CodingKeys.self)
-    try container.encode(displayID, forKey: .displayID)
+    try container.encode(displayID.raw, forKey: .displayID)
     try container.encode(createdAt, forKey: .createdAt)
     try container.encode(kind, forKey: .kind)
     try container.encode(text, forKey: .text)
@@ -432,6 +435,8 @@ final class CardEditDraft: Hashable, Sendable, Identifiable, Codable {
   /// snapshot instead of live view state.
   func savingSnapshot() -> CardEditDraftSnapshot {
     CardEditDraftSnapshot(
+      id: displayID,
+      createdAt: createdAt,
       kind: kind,
       text: text,
       completedAt: completedAt,
@@ -574,8 +579,13 @@ final class CardEditDraft: Hashable, Sendable, Identifiable, Codable {
 ///
 /// The snapshot freezes capture values and any already-attached coordinate,
 /// then converts them into vault persistence input immediately before the write.
-struct CardEditDraftSnapshot: Sendable, Codable {
+struct CardEditDraftSnapshot: Sendable {
 
+  /// Stable identity carried from the composer into the persisted card.
+  var id: Card.TypedID = .init(UUID())
+
+  /// Time at which the draft was first authored.
+  var createdAt: Date = Date()
   var kind: Card.Kind
   var text: String
   var completedAt: Date?
@@ -594,12 +604,16 @@ struct CardEditDraftSnapshot: Sendable, Codable {
     switch kind {
     case .text:
       return VaultContentStore.CardDraft(
+        id: id,
+        createdAt: createdAt,
         kind: .text,
         text: text,
         location: location
       )
     case .todo:
       return VaultContentStore.CardDraft(
+        id: id,
+        createdAt: createdAt,
         kind: .todo,
         text: text,
         completedAt: completedAt,
@@ -610,6 +624,8 @@ struct CardEditDraftSnapshot: Sendable, Codable {
         throw CardEditDraftSnapshotError.invalidLinkURL
       }
       return VaultContentStore.CardDraft(
+        id: id,
+        createdAt: createdAt,
         kind: .link,
         text: linkURL.storageString,
         location: location
@@ -621,6 +637,8 @@ struct CardEditDraftSnapshot: Sendable, Codable {
       // Keep display dimensions on the original resource so list placeholders
       // and CloudKit peers know the photo geometry before decoding its JPEG.
       return VaultContentStore.CardDraft(
+        id: id,
+        createdAt: createdAt,
         kind: .photo,
         mediaResources: [
           VaultContentStore.AttachmentResourceDraft(
@@ -637,6 +655,8 @@ struct CardEditDraftSnapshot: Sendable, Codable {
     case .video:
       guard let video else { throw CardEditDraftSnapshotError.missingMediaPayload }
       return VaultContentStore.CardDraft(
+        id: id,
+        createdAt: createdAt,
         kind: .video,
         mediaResources: [
           VaultContentStore.AttachmentResourceDraft(
@@ -654,6 +674,8 @@ struct CardEditDraftSnapshot: Sendable, Codable {
     case .livePhoto:
       guard let livePhoto else { throw CardEditDraftSnapshotError.missingMediaPayload }
       return VaultContentStore.CardDraft(
+        id: id,
+        createdAt: createdAt,
         kind: .livePhoto,
         mediaResources: [
           VaultContentStore.AttachmentResourceDraft(
@@ -680,6 +702,8 @@ struct CardEditDraftSnapshot: Sendable, Codable {
       guard let audio else { throw CardEditDraftSnapshotError.missingMediaPayload }
       let waveformData = try audio.waveform?.encodedData()
       return VaultContentStore.CardDraft(
+        id: id,
+        createdAt: createdAt,
         kind: .audio,
         mediaResources: [
           VaultContentStore.AttachmentResourceDraft(
@@ -699,6 +723,8 @@ struct CardEditDraftSnapshot: Sendable, Codable {
         sourceFilesByResourceID: suggestionMediaFileURLsByResourceID
       )
       return VaultContentStore.CardDraft(
+        id: id,
+        createdAt: createdAt,
         kind: .suggestion,
         mediaResources: resourceDrafts,
         location: location
@@ -709,6 +735,8 @@ struct CardEditDraftSnapshot: Sendable, Codable {
       // Keep the authored canvas size on the resource so saved-list placeholders
       // know the drawing's geometry before its JSON decodes.
       return VaultContentStore.CardDraft(
+        id: id,
+        createdAt: createdAt,
         kind: .doodle,
         mediaResources: [
           VaultContentStore.AttachmentResourceDraft(
@@ -727,6 +755,8 @@ struct CardEditDraftSnapshot: Sendable, Codable {
         throw CardEditDraftSnapshotError.missingMediaPayload
       }
       return VaultContentStore.CardDraft(
+        id: id,
+        createdAt: createdAt,
         kind: .bauhaus,
         mediaData: try JSONEncoder().encode(bauhaus),
         location: location
@@ -754,6 +784,70 @@ struct CardEditDraftSnapshot: Sendable, Codable {
     for fileURL in fileURLs {
       try? FileManager.default.removeItem(at: fileURL)
     }
+  }
+}
+
+// MARK: - Codable
+
+extension CardEditDraftSnapshot: Codable {
+
+  private enum CodingKeys: String, CodingKey {
+    case id
+    case createdAt
+    case kind
+    case text
+    case completedAt
+    case photo
+    case video
+    case livePhoto
+    case audio
+    case suggestion
+    case suggestionMediaFileURLsByResourceID
+    case doodle
+    case bauhaus
+    case location
+  }
+
+  init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    self.id = Card.TypedID(
+      try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+    )
+    self.createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+    self.kind = try container.decode(Card.Kind.self, forKey: .kind)
+    self.text = try container.decode(String.self, forKey: .text)
+    self.completedAt = try container.decodeIfPresent(Date.self, forKey: .completedAt)
+    self.photo = try container.decodeIfPresent(CapturedPhoto.self, forKey: .photo)
+    self.video = try container.decodeIfPresent(CapturedVideo.self, forKey: .video)
+    self.livePhoto = try container.decodeIfPresent(CapturedLivePhoto.self, forKey: .livePhoto)
+    self.audio = try container.decodeIfPresent(AudioRecording.self, forKey: .audio)
+    self.suggestion = try container.decodeIfPresent(SuggestionCardPayload.self, forKey: .suggestion)
+    self.suggestionMediaFileURLsByResourceID =
+      try container.decode([UUID: URL].self, forKey: .suggestionMediaFileURLsByResourceID)
+    self.doodle = try container.decodeIfPresent(DoodleDrawing.self, forKey: .doodle)
+    self.bauhaus = try container.decodeIfPresent(BauhausGridDocument.self, forKey: .bauhaus)
+    self.location = try container.decodeIfPresent(Coordinate.self, forKey: .location)
+  }
+
+  func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(id.raw, forKey: .id)
+    try container.encode(createdAt, forKey: .createdAt)
+    try container.encode(kind, forKey: .kind)
+    try container.encode(text, forKey: .text)
+    try container.encodeIfPresent(completedAt, forKey: .completedAt)
+    try container.encodeIfPresent(photo, forKey: .photo)
+    try container.encodeIfPresent(video, forKey: .video)
+    try container.encodeIfPresent(livePhoto, forKey: .livePhoto)
+    try container.encodeIfPresent(audio, forKey: .audio)
+    try container.encodeIfPresent(suggestion, forKey: .suggestion)
+    try container.encode(
+      suggestionMediaFileURLsByResourceID,
+      forKey: .suggestionMediaFileURLsByResourceID
+    )
+    try container.encodeIfPresent(doodle, forKey: .doodle)
+    try container.encodeIfPresent(bauhaus, forKey: .bauhaus)
+    try container.encodeIfPresent(location, forKey: .location)
   }
 }
 

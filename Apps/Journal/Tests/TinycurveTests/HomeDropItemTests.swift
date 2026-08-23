@@ -2,6 +2,7 @@ import CoreTransferable
 import Foundation
 import JournalVault
 import Testing
+import TypedIdentifier
 
 @testable import Tinycurve
 
@@ -249,12 +250,12 @@ extension HomeDropItemTests {
       self.rejectedText = rejectedText
     }
 
-    func post(_ draft: VaultContentStore.CardDraft) throws -> UUID {
+    func post(_ draft: VaultContentStore.CardDraft) throws -> CardEdge.TypedID {
       drafts.append(draft)
       if draft.text == rejectedText {
         throw TestError.rejected
       }
-      return UUID()
+      return .init(UUID())
     }
   }
 

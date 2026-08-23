@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import TypedIdentifier
 
 /// One vault's content store: the local truth SwiftUI observes.
 ///
@@ -115,10 +116,10 @@ public struct VaultContentStore: Sendable {
 extension VaultContentStore {
 
   public enum Error: Swift.Error {
-    case cardNotFound(UUID)
-    case cardEdgeNotFound(UUID)
-    case invalidCardEdgeTopology(UUID)
-    case cardIsNotTodo(UUID)
+    case cardNotFound(Card.TypedID)
+    case cardEdgeNotFound(CardEdge.TypedID)
+    case invalidCardEdgeTopology(CardEdge.TypedID)
+    case cardIsNotTodo(Card.TypedID)
     case missingMediaPayload(Card.Kind)
   }
 }
@@ -131,6 +132,12 @@ extension VaultContentStore {
   /// capture-component values into these primitives at the write boundary, so
   /// capture frameworks stay persistence-agnostic.
   public struct CardDraft: Sendable {
+
+    /// Stable identity to persist for the authored card.
+    public var id: Card.TypedID
+
+    /// Time at which this authored value was first created.
+    public var createdAt: Date
 
     /// Primary modality of the card to create.
     public var kind: Card.Kind
@@ -164,6 +171,8 @@ extension VaultContentStore {
     public var location: Coordinate?
 
     public init(
+      id: Card.TypedID = .init(UUID()),
+      createdAt: Date = Date(),
       kind: Card.Kind,
       text: String = "",
       completedAt: Date? = nil,
@@ -172,6 +181,8 @@ extension VaultContentStore {
       mediaResources: [AttachmentResourceDraft] = [],
       location: Coordinate? = nil
     ) {
+      self.id = id
+      self.createdAt = createdAt
       self.kind = kind
       self.text = text
       self.completedAt = kind == .todo ? completedAt : nil
@@ -455,8 +466,8 @@ extension VaultContentStore {
           preconditionFailure("A non-empty post must create its root CardEdge.")
         }
         try stageAuthoredActivity(
-          subjectEdgeID: rootEdge.id,
-          rootEdgeID: rootEdge.id,
+          subjectEdgeID: rootEdge.typedID,
+          rootEdgeID: rootEdge.typedID,
           createdAt: postCreatedAt,
           deliveryPolicy: deliveryPolicy,
           in: context
@@ -493,7 +504,7 @@ extension VaultContentStore {
   @discardableResult
   public func appendCard(
     _ draft: CardDraft,
-    to parentEdgeID: UUID,
+    to parentEdgeID: CardEdge.TypedID,
     deliveryPolicy: VaultActivityDeliveryPolicy
   ) throws -> CardEdge {
     try validateAttachmentPayloadIfNeeded(draft)
@@ -502,7 +513,7 @@ extension VaultContentStore {
       context -> (edge: CardEdge, sourceFileURLsToDeleteAfterCommit: [URL]) in
       let allEdges = try context.fetch(FetchDescriptor<CardEdge>())
       guard
-        let parentEdge = allEdges.first(where: { $0.id == parentEdgeID }),
+        let parentEdge = allEdges.first(where: { $0.typedID == parentEdgeID }),
         parentEdge.deletedAt == nil
       else {
         throw Error.cardEdgeNotFound(parentEdgeID)
@@ -532,7 +543,7 @@ extension VaultContentStore {
         )
         destinationFileURLs = stagedCardEdge.destinationFileURLs
         try stageAuthoredActivity(
-          subjectEdgeID: stagedCardEdge.edge.id,
+          subjectEdgeID: stagedCardEdge.edge.typedID,
           rootEdgeID: rootEdgeID,
           createdAt: createdAt,
           deliveryPolicy: deliveryPolicy,
@@ -577,7 +588,7 @@ extension VaultContentStore {
     )
 
     for edge in edges where edge.parentEdgeID == nil && edge.deletedAt == nil {
-      if let card = edge.card, card.id == edge.cardID {
+      if let card = edge.card, card.typedID == edge.cardID {
         return card
       }
       if let card = try fetchCard(id: edge.cardID, in: context) {
@@ -594,7 +605,7 @@ extension VaultContentStore {
   /// new row in the same transaction keeps CloudKit outbox state aligned with
   /// the visible card; old files are deleted only after the transaction commits.
   @MainActor
-  public func updateCard(cardID: UUID, with draft: CardDraft) throws {
+  public func updateCard(cardID: Card.TypedID, with draft: CardDraft) throws {
     try validateAttachmentPayloadIfNeeded(draft)
 
     let committed = try withFreshAuthoredWrite {
@@ -608,7 +619,7 @@ extension VaultContentStore {
       var sourceFileURLsToDeleteAfterCommit: [URL] = []
 
       do {
-        deletedMediaFileURLs = try deleteAttachments(for: card.id, in: context)
+        deletedMediaFileURLs = try deleteAttachments(for: card.typedID, in: context)
 
         card.kind = draft.kind
         card.body = Self.body(for: draft)
@@ -649,7 +660,7 @@ extension VaultContentStore {
 
   /// Replaces a text card's body.
   @MainActor
-  public func updateCardBody(cardID: UUID, body: String) throws {
+  public func updateCardBody(cardID: Card.TypedID, body: String) throws {
     try withFreshAuthoredWrite { context in
       guard let card = try fetchCard(id: cardID, in: context) else {
         throw Error.cardNotFound(cardID)
@@ -678,7 +689,7 @@ extension VaultContentStore {
   ///   Todo already matched `isCompleted`.
   @MainActor
   @discardableResult
-  public func setTodoCompletion(cardID: UUID, isCompleted: Bool) throws -> Bool {
+  public func setTodoCompletion(cardID: Card.TypedID, isCompleted: Bool) throws -> Bool {
     let didChange = try withFreshAuthoredWrite { context in
       guard let card = try fetchCard(id: cardID, in: context) else {
         throw Error.cardNotFound(cardID)
@@ -716,17 +727,17 @@ extension VaultContentStore {
   /// CloudKit record deletes are enqueued in the same transaction so remote
   /// deletion begins immediately without detaching live SwiftData models.
   @MainActor
-  public func deleteCardEdge(edgeID: UUID) throws {
+  public func deleteCardEdge(edgeID: CardEdge.TypedID) throws {
     let didDelete = try withFreshAuthoredWrite { context in
       let allEdges = try context.fetch(FetchDescriptor<CardEdge>())
       guard
-        let root = allEdges.first(where: { $0.id == edgeID }),
+        let root = allEdges.first(where: { $0.typedID == edgeID }),
         root.deletedAt == nil
       else {
         return false
       }
 
-      var childrenByParent: [UUID: [CardEdge]] = [:]
+      var childrenByParent: [CardEdge.TypedID: [CardEdge]] = [:]
       for edge in allEdges {
         if let parent = edge.parentEdgeID {
           childrenByParent[parent, default: []].append(edge)
@@ -737,13 +748,15 @@ extension VaultContentStore {
       var stack = [root]
       while let edge = stack.popLast() {
         subtree.append(edge)
-        stack.append(contentsOf: childrenByParent[edge.id] ?? [])
+        stack.append(contentsOf: childrenByParent[edge.typedID] ?? [])
       }
 
       let cardIDs = Set(subtree.map(\.cardID))
-      let cards = try context.fetch(FetchDescriptor<Card>()).filter { cardIDs.contains($0.id) }
+      let cards = try context.fetch(FetchDescriptor<Card>()).filter {
+        cardIDs.contains($0.typedID)
+      }
       let attachments = try context.fetch(FetchDescriptor<Attachment>()).filter {
-        cardIDs.contains($0.cardID)
+        cardIDs.contains(.init($0.cardID))
       }
       let attachmentIDs = Set(attachments.map(\.id))
       let resources = try context.fetch(FetchDescriptor<AttachmentResource>())
@@ -821,15 +834,15 @@ extension VaultContentStore {
   /// edits, Todo changes, deletes, and sync retries are not new Activity.
   @MainActor
   private func stageAuthoredActivity(
-    subjectEdgeID: UUID,
-    rootEdgeID: UUID,
+    subjectEdgeID: CardEdge.TypedID,
+    rootEdgeID: CardEdge.TypedID,
     createdAt: Date,
     deliveryPolicy: VaultActivityDeliveryPolicy,
     in context: ModelContext
   ) throws {
     let activity = VaultActivity(
-      subjectEdgeID: subjectEdgeID,
-      rootEdgeID: rootEdgeID,
+      subjectEdgeID: subjectEdgeID.raw,
+      rootEdgeID: rootEdgeID.raw,
       createdAt: createdAt
     )
     context.insert(activity)
@@ -893,10 +906,11 @@ extension VaultContentStore {
     in context: ModelContext
   ) throws -> StagedCardEdge {
     let card = Card(
+      id: draft.id,
       kind: draft.kind,
       body: Self.body(for: draft),
       completedAt: Self.completedAt(for: draft),
-      createdAt: createdAt,
+      createdAt: draft.createdAt,
       updatedAt: createdAt,
       location: draft.location
     )
@@ -904,8 +918,8 @@ extension VaultContentStore {
     try noteSave(.card, recordName: card.id.uuidString, in: context)
 
     let edge = CardEdge(
-      cardID: card.id,
-      parentEdgeID: parent?.id,
+      cardID: card.typedID,
+      parentEdgeID: parent?.typedID,
       sortIndex: sortIndex,
       createdAt: createdAt,
       updatedAt: createdAt
@@ -959,7 +973,7 @@ extension VaultContentStore {
 
     let primaryResourceID = resourceDrafts[0].id ?? UUID()
     let attachment = Attachment(
-      cardID: card.id,
+      cardID: card.typedID.raw,
       kind: attachmentKind,
       byteSize: Self.byteSize(for: resourceDrafts[0]),
       primaryResourceID: primaryResourceID
@@ -1057,11 +1071,11 @@ extension VaultContentStore {
 
   @MainActor
   private func deleteAttachments(
-    for cardID: UUID,
+    for cardID: Card.TypedID,
     in context: ModelContext
   ) throws -> [URL] {
     let attachments = try context.fetch(FetchDescriptor<Attachment>())
-      .filter { $0.cardID == cardID }
+      .filter { $0.cardID == cardID.raw }
     let attachmentIDs = Set(attachments.map(\.id))
     let resources = try context.fetch(FetchDescriptor<AttachmentResource>())
       .filter { attachmentIDs.contains($0.attachmentID) }
@@ -1217,8 +1231,9 @@ extension VaultContentStore {
   }
 
   @MainActor
-  private func fetchCard(id: UUID, in context: ModelContext) throws -> Card? {
-    var descriptor = FetchDescriptor<Card>(predicate: #Predicate { $0.id == id })
+  private func fetchCard(id: Card.TypedID, in context: ModelContext) throws -> Card? {
+    let rawID = id.raw
+    var descriptor = FetchDescriptor<Card>(predicate: #Predicate { $0.id == rawID })
     descriptor.fetchLimit = 1
     return try context.fetch(descriptor).first
   }
@@ -1252,22 +1267,22 @@ extension VaultContentStore {
   private func resolvedRootEdgeID(
     startingAt edge: CardEdge,
     allEdges: [CardEdge]
-  ) throws -> UUID {
-    let edgesByID = Dictionary(uniqueKeysWithValues: allEdges.map { ($0.id, $0) })
+  ) throws -> CardEdge.TypedID {
+    let edgesByID = Dictionary(uniqueKeysWithValues: allEdges.map { ($0.typedID, $0) })
     var current = edge
-    var resolvedRootID = edge.id
-    var visited = Set<UUID>()
+    var resolvedRootID = edge.typedID
+    var visited = Set<CardEdge.TypedID>()
 
     while true {
-      guard visited.insert(current.id).inserted else {
-        throw Error.invalidCardEdgeTopology(current.id)
+      guard visited.insert(current.typedID).inserted else {
+        throw Error.invalidCardEdgeTopology(current.typedID)
       }
-      resolvedRootID = current.id
+      resolvedRootID = current.typedID
       guard let parentID = current.parentEdgeID else {
         return resolvedRootID
       }
       guard let parent = edgesByID[parentID] else {
-        throw Error.invalidCardEdgeTopology(current.id)
+        throw Error.invalidCardEdgeTopology(current.typedID)
       }
       current = parent
     }
