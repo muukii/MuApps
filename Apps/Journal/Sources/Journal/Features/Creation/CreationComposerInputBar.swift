@@ -314,6 +314,7 @@ private struct CreationComposerExpandedPreviewInputBar<MenuContent: View>: View 
         menuContent
       }
 
+      // Size the overlay to the visible preview before the outer frame centers it.
       ZStack(alignment: .topTrailing) {
         switch draft.composerPreviewInteraction {
         case .opensDetailEditor:
@@ -323,7 +324,6 @@ private struct CreationComposerExpandedPreviewInputBar<MenuContent: View>: View 
             }
           }
           .buttonStyle(.plain)
-          .frame(maxWidth: .infinity)
           .disabled(isProcessing)
           .accessibilityLabel("Edit Entry")
           .accessibilityValue(Text(draft.kind.displayTitle))
@@ -331,12 +331,10 @@ private struct CreationComposerExpandedPreviewInputBar<MenuContent: View>: View 
           CreationComposerExpandedPreviewCanvas(isContentInteractive: true) {
             expandedContent
           }
-          .frame(maxWidth: .infinity)
         case .inert:
           CreationComposerExpandedPreviewCanvas {
             expandedContent
           }
-          .frame(maxWidth: .infinity)
           .accessibilityElement(children: .ignore)
           .accessibilityLabel(Text(draft.kind.displayTitle))
         }
@@ -764,7 +762,7 @@ private struct CreationComposerInputBarPreviewGallery: View {
   var body: some View {
     PrimaryContainer(accentColor: .default) {
       ScrollView {
-        LazyVStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: 24) {
           CreationComposerInputBarPreviewRow(
             title: "Text · Empty",
             draft: CreationComposerInputBarPreviewFixtures.emptyText
@@ -845,7 +843,7 @@ private struct CreationComposerExpandedVisualsPreviewGallery: View {
   var body: some View {
     PrimaryContainer(accentColor: .default) {
       ScrollView {
-        LazyVStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: 24) {
           CreationComposerInputBarPreviewRow(
             title: "Doodle · Expanded",
             draft: CreationComposerInputBarPreviewFixtures.doodle
@@ -881,7 +879,7 @@ private struct CreationComposerLinkAndAudioPreviewGallery: View {
   var body: some View {
     PrimaryContainer(accentColor: .default) {
       ScrollView {
-        LazyVStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: 24) {
           CreationComposerInputBarPreviewRow(
             title: "Link · Expanded",
             draft: CreationComposerInputBarPreviewFixtures.link
