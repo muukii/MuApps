@@ -220,7 +220,8 @@ private func makeVaultShareItemProvider(
 
       func sharingService(_ sharingService: NSSharingService, didSave share: CKShare) {
         // The app-lifetime `CKSystemSharingUIObserver` owns durable refresh and
-        // primer eligibility. This delegate remains only as immediate UI feedback.
+        // authorization eligibility. This delegate remains only as immediate UI
+        // feedback.
       }
 
       func sharingService(_ sharingService: NSSharingService, didStopSharing share: CKShare) {

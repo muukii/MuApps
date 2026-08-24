@@ -10,7 +10,7 @@ import Observation
 /// a sharing service can finish after its presenting SwiftUI view has changed.
 /// This type funnels successful system save and stop callbacks through
 /// ``JournalVaultRuntime`` while separately tracking an initial owner-invite
-/// session for the contextual notification primer.
+/// session for contextual system-notification authorization.
 @MainActor
 @Observable
 final class VaultSystemSharingCoordinator {
@@ -19,15 +19,15 @@ final class VaultSystemSharingCoordinator {
   @ObservationIgnored private let systemNotificationAuthorization: SystemNotificationAuthorization
   @ObservationIgnored private let observer: CKSystemSharingUIObserver
 
-  /// Only the currently presented initial owner-invite sheet can earn a
-  /// notification primer. Existing collaboration controls still refresh their
-  /// UI through the system observer, but never create this session.
+  /// Only the currently presented initial owner-invite sheet can request
+  /// notification authorization. Existing collaboration controls still refresh
+  /// their UI through the system observer, but never create this session.
   @ObservationIgnored private var ownerSharePresentation: VaultOwnerSharePresentationLifecycle?
 
   /// A catalog refresh is in flight for this session. Keeping the session live
   /// until that refresh returns lets a late cancellation or stop callback win
-  /// the race and suppress the primer.
-  @ObservationIgnored private var pendingPrimerSessionID: UUID?
+  /// the race and suppress the system permission request.
+  @ObservationIgnored private var pendingAuthorizationSessionID: UUID?
 
   /// Creates the app-scoped bridge for the Tinycurve CloudKit container.
   ///
@@ -62,12 +62,14 @@ final class VaultSystemSharingCoordinator {
   /// Starts tracking one initial owner-invite presentation.
   ///
   /// Starting a newer presentation replaces any unfinished one. Subsequent
-  /// callbacks carry this ID from the SwiftUI presentation, so a delayed
-  /// callback from the old sheet cannot prompt for notifications.
+  /// SwiftUI activity and dismissal callbacks carry this ID, so callbacks from
+  /// the replaced presentation cannot complete the new session. CloudKit's
+  /// process-wide observer is scoped only by Vault and therefore still requires
+  /// the current session facts plus an authoritative catalog refresh.
   func beginOwnerSharePresentation(for vaultID: VaultID) -> UUID {
     let presentation = VaultOwnerSharePresentationLifecycle(vaultID: vaultID)
     ownerSharePresentation = presentation
-    pendingPrimerSessionID = nil
+    pendingAuthorizationSessionID = nil
     return presentation.id
   }
 
@@ -87,7 +89,7 @@ final class VaultSystemSharingCoordinator {
     }
 
     ownerSharePresentation = presentation
-    requestPrimerIfReady()
+    requestNotificationAuthorizationIfReady()
   }
 
   /// Records that the SwiftUI share presentation has been dismissed.
@@ -95,7 +97,7 @@ final class VaultSystemSharingCoordinator {
   /// Dismissal and activity completion arrive in either order across platforms,
   /// so dismissal alone is intentionally non-terminal. A later explicit
   /// cancellation still clears the session; a later successful completion can
-  /// combine with a confirmed system save to earn a primer.
+  /// combine with a confirmed system save to earn a permission request.
   func notePresentationDismissed(for presentationID: UUID) {
     guard var presentation = matchingOwnerSharePresentation(id: presentationID) else {
       return
@@ -103,13 +105,13 @@ final class VaultSystemSharingCoordinator {
 
     presentation.recordPresentationDismissal()
     ownerSharePresentation = presentation
-    requestPrimerIfReady()
+    requestNotificationAuthorizationIfReady()
   }
 
   /// Discards an initial owner-invite presentation after a UI-level error.
   ///
   /// The system observer may still refresh collaboration state later, but this
-  /// terminal session cannot create a notification primer.
+  /// terminal session cannot request notification authorization.
   func cancelOwnerSharePresentation(for presentationID: UUID) {
     clearOwnerSharePresentation(id: presentationID)
   }
@@ -139,7 +141,7 @@ final class VaultSystemSharingCoordinator {
 
     presentation.recordSystemShareSave()
     ownerSharePresentation = presentation
-    requestPrimerIfReady()
+    requestNotificationAuthorizationIfReady()
   }
 
   private func receiveSystemSharingStop(
@@ -162,47 +164,43 @@ final class VaultSystemSharingCoordinator {
     }
   }
 
-  private func requestPrimerIfReady() {
+  private func requestNotificationAuthorizationIfReady() {
     guard let presentation = ownerSharePresentation,
-      presentation.isReadyForPrimer,
-      pendingPrimerSessionID == nil
+      presentation.isReadyForNotificationAuthorization,
+      pendingAuthorizationSessionID == nil
     else {
       return
     }
 
     let presentationID = presentation.id
     let vaultID = presentation.vaultID
-    pendingPrimerSessionID = presentationID
+    pendingAuthorizationSessionID = presentationID
 
     Task { @MainActor [weak self] in
       guard let self else { return }
 
-      guard case .refreshed = await vaultRuntime.refreshCollaborationShares() else {
-        if pendingPrimerSessionID == presentationID {
-          clearOwnerSharePresentation(id: presentationID)
-        }
-        return
-      }
+      let refreshResult = await vaultRuntime.refreshCollaborationShares()
 
       guard
-        pendingPrimerSessionID == presentationID,
-        let currentPresentation = matchingOwnerSharePresentation(id: presentationID),
-        currentPresentation.isReadyForPrimer,
-        let descriptor = vaultRuntime.vaults.first(where: { $0.vaultID == vaultID }),
-        descriptor.ownership == .owned,
-        descriptor.participantCount > 1
+        pendingAuthorizationSessionID == presentationID,
+        let currentPresentation = matchingOwnerSharePresentation(id: presentationID)
       else {
-        if pendingPrimerSessionID == presentationID {
+        if pendingAuthorizationSessionID == presentationID {
           clearOwnerSharePresentation(id: presentationID)
         }
         return
       }
 
-      // Consume the session before presenting the primer, making all late
+      // Consume the session before invoking the system request, making all late
       // system/UI callbacks no-ops for notification authorization.
       clearOwnerSharePresentation(id: presentationID)
-      await systemNotificationAuthorization.offerPrimer(
-        after: .ownerShareSavedAndDismissed(.init(descriptor: descriptor))
+      await VaultOwnerNotificationAuthorizationRequest.performIfEligible(
+        after: refreshResult,
+        presentation: currentPresentation,
+        descriptor: vaultRuntime.vaults.first(where: { $0.vaultID == vaultID }),
+        requestAuthorization: {
+          await systemNotificationAuthorization.requestAuthorization()
+        }
       )
     }
   }
@@ -217,14 +215,76 @@ final class VaultSystemSharingCoordinator {
   private func clearOwnerSharePresentation(id: UUID?) {
     guard let id, ownerSharePresentation?.id == id else { return }
     ownerSharePresentation = nil
-    if pendingPrimerSessionID == id {
-      pendingPrimerSessionID = nil
+    if pendingAuthorizationSessionID == id {
+      pendingAuthorizationSessionID = nil
     }
   }
 }
 
+/// Applies authoritative owner-share facts before invoking notification
+/// authorization.
+///
+/// Keeping this final decision independent from CloudKit callbacks makes the
+/// success, refresh-failure, owner-only, and participant rejection contract
+/// deterministic to test. The caller remains responsible for session identity
+/// and consumes its presentation before invoking this operation.
+enum VaultOwnerNotificationAuthorizationRequest {
+
+  /// Invokes `requestAuthorization` only for a completed initial owner share
+  /// whose refreshed catalog row proves another participant exists.
+  ///
+  /// - Returns: `true` when the authorization operation was invoked.
+  @MainActor
+  @discardableResult
+  static func performIfEligible(
+    after refreshResult: JournalVaultRuntime.CollaborationShareRefreshResult,
+    presentation: VaultOwnerSharePresentationLifecycle,
+    descriptor: VaultDescriptor?,
+    requestAuthorization: @MainActor () async -> Void
+  ) async -> Bool {
+    guard case .refreshed = refreshResult,
+      presentation.isReadyForNotificationAuthorization,
+      let descriptor,
+      descriptor.vaultID == presentation.vaultID,
+      descriptor.ownership == .owned,
+      descriptor.participantCount > 1
+    else {
+      return false
+    }
+
+    await requestAuthorization()
+    return true
+  }
+}
+
+/// Orders participant share acceptance before notification authorization.
+///
+/// `acceptShare` must return only after the accepted shared zone's initial
+/// import is complete. This boundary keeps acceptance available when the
+/// collaboration UI flag is disabled while making the enabled success and
+/// failure ordering deterministic to test.
+enum VaultParticipantNotificationAuthorizationRequest {
+
+  /// Accepts a participant share and then invokes notification authorization
+  /// when collaboration UI is enabled.
+  ///
+  /// - Returns: `true` when the authorization operation was invoked.
+  @MainActor
+  @discardableResult
+  static func acceptShare(
+    isCollaborationEnabled: Bool,
+    acceptShare: @MainActor () async throws -> Void,
+    requestAuthorization: @MainActor () async -> Void
+  ) async throws -> Bool {
+    try await acceptShare()
+    guard isCollaborationEnabled else { return false }
+    await requestAuthorization()
+    return true
+  }
+}
+
 /// The order-independent lifecycle facts required before an owner share can
-/// request Tinycurve's contextual notification primer.
+/// request Tinycurve's system notification authorization.
 ///
 /// This is intentionally a value type without CloudKit or UI dependencies so
 /// tests can lock the cancellation and late-callback contract independently of
@@ -268,8 +328,8 @@ struct VaultOwnerSharePresentationLifecycle: Equatable {
     activityResult == .cancelled
   }
 
-  /// Whether all independent system/UI facts required for a primer are known.
-  var isReadyForPrimer: Bool {
+  /// Whether every independent system/UI fact required for authorization is known.
+  var isReadyForNotificationAuthorization: Bool {
     activityResult == .completed
       && didDismissPresentation
       && didObserveSystemShareSave

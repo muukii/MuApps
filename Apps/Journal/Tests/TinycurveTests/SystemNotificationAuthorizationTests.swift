@@ -49,93 +49,104 @@ struct SystemNotificationAuthorizationTests {
     )
   }
 
-  @Test("Only actual collaboration is eligible for an automatic primer")
-  func checksPrimerEligibility() {
-    let ownerOnly = SystemNotificationPrimerEligibility(
-      isParticipant: false,
-      participantCount: 1
+  @Test("Requests the system prompt only while authorization is not determined")
+  func requestsAuthorizationOnlyWhenNotDetermined() async {
+    let state = SystemNotificationAuthorizationTestState(
+      snapshot: .init(
+        authorization: .notDetermined,
+        alert: .disabled,
+        sound: .disabled
+      )
     )
-    let collaborativeOwner = SystemNotificationPrimerEligibility(
-      isParticipant: false,
-      participantCount: 2
-    )
-    let participant = SystemNotificationPrimerEligibility(
-      isParticipant: true,
-      participantCount: 1
+    let authorization = SystemNotificationAuthorization(
+      notificationSettingsSnapshot: { state.snapshot },
+      authorizationRequest: {
+        state.requestCount += 1
+        state.snapshot = .init(
+          authorization: .authorized,
+          alert: .enabled,
+          sound: .enabled
+        )
+        return true
+      },
+      remoteRegistration: {}
     )
 
-    #expect(
-      !SystemNotificationPrimerPolicy.shouldOfferPrimer(
-        for: .notDetermined,
-        trigger: .ownerShareSavedAndDismissed(ownerOnly),
-        hasDeferredForInstall: false
-      )
+    await authorization.requestAuthorization()
+    await authorization.requestAuthorization()
+
+    #expect(state.requestCount == 1)
+    #expect(authorization.status == .enabled(.immediate(alert: true, sound: true)))
+
+    let deniedAuthorization = SystemNotificationAuthorization(
+      notificationSettingsSnapshot: {
+        .init(
+          authorization: .denied,
+          alert: .disabled,
+          sound: .disabled
+        )
+      },
+      authorizationRequest: {
+        state.requestCount += 1
+        return false
+      },
+      remoteRegistration: {}
     )
-    #expect(
-      SystemNotificationPrimerPolicy.shouldOfferPrimer(
-        for: .notDetermined,
-        trigger: .ownerShareSavedAndDismissed(collaborativeOwner),
-        hasDeferredForInstall: false
-      )
-    )
-    #expect(
-      SystemNotificationPrimerPolicy.shouldOfferPrimer(
-        for: .notDetermined,
-        trigger: .existingCollaborativeVaultOpened(participant),
-        hasDeferredForInstall: false
-      )
-    )
-    #expect(
-      SystemNotificationPrimerPolicy.shouldEvaluateExistingVault(after: .refreshed)
-    )
-    #expect(
-      !SystemNotificationPrimerPolicy.shouldEvaluateExistingVault(after: .failed)
-    )
+
+    await deniedAuthorization.requestAuthorization()
+
+    #expect(state.requestCount == 1)
+    #expect(deniedAuthorization.status == .denied)
   }
 
-  @Test("Only one active scene can claim a contextual primer")
-  func claimsPrimerForASingleActiveScene() {
-    var presentation = SystemNotificationPrimerPresentation()
-    let firstSceneID = UUID()
-    let secondSceneID = UUID()
-
-    let didEnqueue = presentation.enqueue()
-    let didRejectInactiveScene = presentation.claim(for: firstSceneID, whenSceneIsActive: false)
-    let didClaimFirstScene = presentation.claim(for: firstSceneID, whenSceneIsActive: true)
-    let didRejectSecondScene = presentation.claim(for: secondSceneID, whenSceneIsActive: true)
-    let didReleaseFirstScene = presentation.releaseClaim(for: firstSceneID)
-    let didClaimSecondScene = presentation.claim(for: secondSceneID, whenSceneIsActive: true)
-    let didResolveSecondScene = presentation.resolve(claimedBy: secondSceneID)
-
-    #expect(didEnqueue)
-    #expect(!didRejectInactiveScene)
-    #expect(didClaimFirstScene)
-    #expect(!didRejectSecondScene)
-    #expect(didReleaseFirstScene)
-    #expect(didClaimSecondScene)
-    #expect(didResolveSecondScene)
-    #expect(presentation.requestID == nil)
-  }
-
-  @Test("Not Now defers automatic primers for the current install")
-  func recordsPrimerDeferral() throws {
-    let suiteName = "SystemNotificationAuthorizationTests.\(UUID().uuidString)"
-    let defaults = try #require(UserDefaults(suiteName: suiteName))
-    defer { defaults.removePersistentDomain(forName: suiteName) }
-
-    let authorization = SystemNotificationAuthorization(defaults: defaults)
-    #expect(!authorization.hasDeferredPrimerForInstall)
-
-    authorization.deferPrimer()
-
-    #expect(authorization.hasDeferredPrimerForInstall)
-    #expect(
-      !SystemNotificationPrimerPolicy.shouldOfferPrimer(
-        for: .notDetermined,
-        trigger: .participantInitialImportCompleted,
-        hasDeferredForInstall: authorization.hasDeferredPrimerForInstall
+  @Test("Concurrent contextual requests are coalesced")
+  func coalescesConcurrentAuthorizationRequests() async {
+    let state = SystemNotificationAuthorizationTestState(
+      snapshot: .init(
+        authorization: .notDetermined,
+        alert: .disabled,
+        sound: .disabled
       )
     )
+    let authorization = SystemNotificationAuthorization(
+      notificationSettingsSnapshot: { state.snapshot },
+      authorizationRequest: {
+        state.requestCount += 1
+        return await withCheckedContinuation { continuation in
+          state.requestContinuation = continuation
+        }
+      },
+      remoteRegistration: {}
+    )
+
+    let firstRequest = Task { @MainActor in
+      await authorization.requestAuthorization()
+    }
+    while state.requestContinuation == nil {
+      await Task.yield()
+    }
+
+    let overlappingRequest = Task { @MainActor in
+      await authorization.requestAuthorization()
+      state.didFinishOverlappingRequest = true
+    }
+    while state.didFinishOverlappingRequest == false {
+      await Task.yield()
+    }
+
+    #expect(state.requestCount == 1)
+    state.snapshot = .init(
+      authorization: .authorized,
+      alert: .enabled,
+      sound: .enabled
+    )
+    state.requestContinuation?.resume(returning: true)
+    state.requestContinuation = nil
+    _ = await firstRequest.value
+    _ = await overlappingRequest.value
+
+    #expect(state.requestCount == 1)
+    #expect(authorization.status == .enabled(.immediate(alert: true, sound: true)))
   }
 
   @Test("Denied alerts do not disable APNs registration")
@@ -253,5 +264,22 @@ struct SystemNotificationAuthorizationTests {
         ) == expected.body
       )
     }
+  }
+}
+
+/// Main-actor storage for deterministic permission-request tests.
+///
+/// Reference semantics avoid mutable local captures in closures that Xcode may
+/// treat as concurrently executing while preserving the production actor
+/// boundary used by ``SystemNotificationAuthorization``.
+@MainActor
+private final class SystemNotificationAuthorizationTestState {
+  var snapshot: SystemNotificationAuthorizationSnapshot
+  var requestCount = 0
+  var requestContinuation: CheckedContinuation<Bool, Never>?
+  var didFinishOverlappingRequest = false
+
+  init(snapshot: SystemNotificationAuthorizationSnapshot) {
+    self.snapshot = snapshot
   }
 }

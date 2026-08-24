@@ -2492,16 +2492,6 @@
         }
       }
     },
-    "Get notified when someone adds to a shared Vault. You can change this anytime in Settings." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "共有Vaultに誰かが追加したときに通知を受け取れます。いつでもSettingsで変更できます。"
-          }
-        }
-      }
-    },
     "Get Started" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3372,16 +3362,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vaultがありません"
-          }
-        }
-      }
-    },
-    "Not Now" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "今はしない"
           }
         }
       }
@@ -4544,16 +4524,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ステータス"
-          }
-        }
-      }
-    },
-    "Stay updated with a shared Vault" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "共有Vaultの更新を受け取る"
           }
         }
       }

@@ -280,7 +280,6 @@ private struct RootView: View {
   @State private var systemCaptureRequest: JournalCaptureRequest?
   @State private var systemCaptureRoutingError: SystemCaptureRoutingError?
   @State private var sceneID = UUID()
-  @State private var isSystemNotificationPrimerPresented = false
 
   init(
     vaultRuntime: JournalVaultRuntime,
@@ -334,7 +333,6 @@ private struct RootView: View {
           sceneID: sceneID,
           isSceneActive: scenePhase == .active
         )
-        claimSystemNotificationPrimerIfAvailable()
       }
     }
     .task {
@@ -343,14 +341,10 @@ private struct RootView: View {
     }
     .task { await acceptIncomingCloudKitShares() }
     .task { await acceptSystemCaptureRequests() }
-    .task(id: systemNotificationAuthorization.primerPresentationRevision) {
-      claimSystemNotificationPrimerIfAvailable()
-    }
     .onChange(of: scenePhase) { _, phase in
       guard phase == .active else {
         if JournalFeatureFlags.isVaultCollaborationEnabled {
           sharedWithYouNoticeDeliveryCoordinator.sceneDidBecomeInactive(sceneID)
-          releaseSystemNotificationPrimerIfNeeded()
         }
         return
       }
@@ -361,7 +355,6 @@ private struct RootView: View {
         await resumeAfterSceneActivation()
         if JournalFeatureFlags.isVaultCollaborationEnabled {
           await systemNotificationAuthorization.refresh()
-          claimSystemNotificationPrimerIfAvailable()
         }
       }
     }
@@ -376,36 +369,9 @@ private struct RootView: View {
         dismissButton: .default(Text("OK"))
       )
     }
-    .alert(
-      "Stay updated with a shared Vault",
-      isPresented: Binding(
-        get: { isSystemNotificationPrimerPresented },
-        set: { isPresented in
-          if isPresented == false {
-            isSystemNotificationPrimerPresented = false
-            systemNotificationAuthorization.dismissPrimer(from: sceneID)
-          }
-        }
-      )
-    ) {
-      Button("Not Now", role: .cancel) {
-        isSystemNotificationPrimerPresented = false
-        systemNotificationAuthorization.deferPrimer(from: sceneID)
-      }
-
-      Button("Enable Notifications") {
-        isSystemNotificationPrimerPresented = false
-        Task { await systemNotificationAuthorization.requestAuthorizationFromPrimer(from: sceneID) }
-      }
-    } message: {
-      Text(
-        "Get notified when someone adds to a shared Vault. You can change this anytime in Settings."
-      )
-    }
     .onDisappear {
       if JournalFeatureFlags.isVaultCollaborationEnabled {
         sharedWithYouNoticeDeliveryCoordinator.sceneDidBecomeInactive(sceneID)
-        releaseSystemNotificationPrimerIfNeeded()
       }
     }
   }
@@ -443,32 +409,6 @@ private struct RootView: View {
     }
 
     await vaultRuntime.resumeAfterExternalCapture()
-  }
-
-  /// Claims the app-scoped primer only from this active scene.
-  ///
-  /// macOS can keep multiple windows active. The authorization controller
-  /// serializes the claim so this view's local alert binding never mirrors into
-  /// a second window.
-  private func claimSystemNotificationPrimerIfAvailable() {
-    guard JournalFeatureFlags.isVaultCollaborationEnabled,
-      scenePhase == .active,
-      isSystemNotificationPrimerPresented == false
-    else {
-      return
-    }
-    isSystemNotificationPrimerPresented = systemNotificationAuthorization.claimPrimer(
-      for: sceneID,
-      whenSceneIsActive: true
-    )
-  }
-
-  /// Releases a claim if this scene disappears before a user action resolves
-  /// it, allowing another active scene to become the single presenter.
-  private func releaseSystemNotificationPrimerIfNeeded() {
-    guard isSystemNotificationPrimerPresented else { return }
-    isSystemNotificationPrimerPresented = false
-    systemNotificationAuthorization.releasePrimerClaim(for: sceneID)
   }
 
   /// Applies a CloudKit availability resolution to app routing and activates
@@ -594,10 +534,17 @@ private struct RootView: View {
 
   private func acceptCloudKitShare(_ metadata: CKShare.Metadata) async {
     do {
-      try await vaultRuntime.acceptShare(metadata: metadata)
-      if JournalFeatureFlags.isVaultCollaborationEnabled {
-        await systemNotificationAuthorization.offerPrimer(after: .participantInitialImportCompleted)
-      }
+      try await VaultParticipantNotificationAuthorizationRequest.acceptShare(
+        isCollaborationEnabled: JournalFeatureFlags.isVaultCollaborationEnabled,
+        acceptShare: {
+          // Runtime acceptance returns only after the initial shared-zone import,
+          // which is the participant's contextual permission boundary.
+          try await vaultRuntime.acceptShare(metadata: metadata)
+        },
+        requestAuthorization: {
+          await systemNotificationAuthorization.requestAuthorization()
+        }
+      )
       notificationCenter.post(.vaultInviteAccepted)
 
       if vaultRuntime.selectedVaultState != .active,
@@ -636,7 +583,6 @@ private struct JournalHomeView: View {
   private let onActiveVaultChanged: @MainActor @Sendable () -> Void
 
   @Environment(JournalVaultRuntime.self) private var vaultRuntime
-  @Environment(SystemNotificationAuthorization.self) private var systemNotificationAuthorization
   #if os(macOS)
     @Environment(\.openSettings) private var openSettings
   #endif
@@ -676,14 +622,6 @@ private struct JournalHomeView: View {
       onRetryVaultActivation: retryVaultActivation,
       onOpenSettings: presentSettings
     )
-    .task(
-      id: SystemNotificationPrimerOpenIdentity(
-        vaultID: vaultRuntime.selectedVault?.vaultID,
-        selectedVaultState: vaultRuntime.selectedVaultState
-      )
-    ) {
-      await offerSystemNotificationPrimerAfterCollaborativeVaultOpen()
-    }
     .sheet(isPresented: $isVaultSelectionPresented) {
       VaultSelectionView(
         onVaultSelected: finishVaultSelection,
@@ -800,57 +738,6 @@ private struct JournalHomeView: View {
     await vaultRuntime.selectVault(firstVaultID)
     onActiveVaultChanged()
   }
-
-  /// Offers the existing-user primer only after a Vault is actually open and a
-  /// fresh CloudKit collaboration-share refresh confirms participant facts.
-  ///
-  /// It does not use a cached descriptor or the broader `isShared` presentation
-  /// flag: an owner-only prepared share is not notification-worthy
-  /// collaboration, and a transient refresh failure is not evidence that an
-  /// old participant count remains authoritative.
-  private func offerSystemNotificationPrimerAfterCollaborativeVaultOpen() async {
-    guard JournalFeatureFlags.isVaultCollaborationEnabled else { return }
-
-    switch vaultRuntime.selectedVaultState {
-    case .active:
-      break
-    case .inactive, .opening, .failed:
-      return
-    }
-
-    guard let selectedVaultID = vaultRuntime.selectedVault?.vaultID else {
-      return
-    }
-
-    let refreshResult = await vaultRuntime.refreshCollaborationShares()
-    guard SystemNotificationPrimerPolicy.shouldEvaluateExistingVault(after: refreshResult) else {
-      return
-    }
-
-    guard
-      vaultRuntime.selectedVaultState == .active,
-      vaultRuntime.selectedVault?.vaultID == selectedVaultID,
-      let descriptor = vaultRuntime.vaults.first(where: {
-        $0.vaultID == selectedVaultID
-      })
-    else {
-      return
-    }
-
-    await systemNotificationAuthorization.offerPrimer(
-      after: .existingCollaborativeVaultOpened(
-        .init(descriptor: descriptor)
-      )
-    )
-  }
-}
-
-/// Identity for the first-open contextual notification check. A vault switch
-/// may keep the runtime in `.active`, so the vault ID and lifecycle state both
-/// participate in the task identity.
-private struct SystemNotificationPrimerOpenIdentity: Equatable {
-  let vaultID: VaultID?
-  let selectedVaultState: JournalVaultRuntime.SelectedVaultState
 }
 
 /// Render states for the persistent Journal home.

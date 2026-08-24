@@ -619,15 +619,16 @@ subscription ID の notification を foreground で受けた場合も `.banner`�
 を返す。現在開いている Vault や scene state による app 独自の抑止は入れない。
 
 system authorization は `[.alert, .sound]` を request し、badge は要求しない。初回 onboarding
-では request せず、次の contextual boundary で app 内 primer を提示する。
+や既存の shared Vault を開いただけでは request せず、次の contextual boundary から system
+permission dialog を直接提示する。app 独自の permission primer は持たない。
 
-- owner: system sharing UI が share を実際に save し、UI が dismiss した後。
+- owner: system sharing UI が share を実際に save し、platform sharing activity が成功し、UI が
+  dismiss した後に catalog refresh で owner かつ `participantCount > 1` を確認できた場合。
 - participant: share acceptance と initial shared-zone import が成功した後。
-- existing user: `authorizationStatus == .notDetermined` で、participant vault または
-  `participantCount > 1` の owner vault を初めて開いた後。
 
-primer の「あとで」は system prompt を出さず、同じ install で自動再提示しない。
-`.denied` では再 request せず Settings へ案内する。app が active に戻るたびに system settings
+controller は同時に到達した contextual request を1回へ coalesceし、system status が
+`.notDetermined` の場合だけ request する。`.denied` では再 request せず Settings へ案内する。
+app が active に戻るたびに system settings
 を再読込する。iOS は documented notification Settings URL を開く。macOS は private URL scheme
 に依存せず System Settings を開き、`Notifications > Tinycurve` という手順を表示する。
 native macOS Settings scene にも authorization state を明示的に注入する。
@@ -762,10 +763,10 @@ macOS は `NSPreviewRepresentingActivityItem` を持つ `NSSharingServicePicker`
 `JournalVaultRuntime` の refresh / stop seam へ渡し、個々の view delegate は即時の UI feedback
 だけを担う。
 
-初回 owner invite からの notification primer は、system observer の成功 save、platform sharing
-activity の成功、sheet dismissal の3条件を順不同で待つ。cancel / error は session を terminal に
-して遅延 callback を無視し、3条件後も catalog を refresh して owner かつ
-`participantCount > 1` を確認できたときだけ提示する。
+初回 owner invite からの system notification authorization は、system observer の成功 save、
+platform sharing activity の成功、sheet dismissal の3条件を順不同で待つ。cancel / error は
+session を terminal にして遅延 callback を無視し、3条件後も catalog を refresh して owner かつ
+`participantCount > 1` を確認できたときだけ system permission dialog を直接要求する。
 
 Messages Collaboration と Shared with You の source entitlement contract は
 `com.apple.developer.shared-with-you.collaboration = true` と

@@ -857,13 +857,14 @@ the gallery's **Lab** section).
   when alert permission is denied, and never sends the device token to an app
   server. A CloudKit visible Pulse notification is allowed to use the system
   UI in foreground (`banner`, `list`, and `sound`) without rebuilding it as a
-  local notification or suppressing it for the current Vault. A contextual
-  primer requests only alert and sound after a confirmed collaboration boundary:
-  owner share save plus dismissal, participant acceptance plus initial import,
-  or the first open of an already collaborative Vault. Permission state remains
-  app-scoped, while only one active scene at a time claims the primer
-  presentation so multiple macOS windows cannot show duplicate alerts. The root
-  also starts `SharedWithYouNoticeDeliveryCoordinator` and drains every local
+  local notification or suppressing it for the current Vault. Tinycurve has no
+  app-specific notification primer. It requests the system alert-and-sound
+  permission directly after a confirmed owner share (observer save, successful
+  platform activity, sheet dismissal, and authoritative participant refresh) or
+  after participant acceptance plus initial import. Opening an existing
+  collaborative Vault alone never requests permission. Authorization state and
+  in-flight request coalescing remain app-scoped. The root also starts
+  `SharedWithYouNoticeDeliveryCoordinator` and drains every local
   Vault on launch and when a scene becomes active, recovering ready notices
   authored by extensions or App Intents that never reached this process's
   in-memory event stream.
@@ -897,11 +898,12 @@ the gallery's **Lab** section).
   `TINYCURVE_VAULT_COLLABORATION` compilation condition. No current build
   configuration defines it. While disabled, the Vault picker and Home expose no
   invite or collaboration-management action, Settings omits collaboration-only
-  notification authorization, and Root does not present its notification primer
-  or deliver Shared with You notices. Existing accepted shared Vaults remain
-  selectable and synchronized, incoming CloudKit share URLs are still accepted,
-  and participant ownership/deletion semantics remain visible. Entry export and
-  the iOS Share Extension are separate features and remain available.
+  notification authorization, and Root does not automatically request system
+  notification permission or deliver Shared with You notices. Existing accepted
+  shared Vaults remain selectable and synchronized, incoming CloudKit share URLs
+  are still accepted, and participant ownership/deletion semantics remain
+  visible. Entry export and the iOS Share Extension are separate features and
+  remain available.
   When the condition is enabled, Vault rows show at most one inline sharing
   action. Until a live zone-wide
   share has been fetched, owned vault rows show an explicit share button whose
@@ -1421,8 +1423,8 @@ the gallery's **Lab** section).
   documented notification Settings URL; native macOS opens System Settings and
   explains `Notifications > Tinycurve` without relying on a private URL scheme.
   The same controller is explicitly injected into the native macOS Settings
-  scene. Choosing **Not Now** from a contextual primer suppresses automatic
-  re-presentation for the rest of that install.
+  scene. Once permission is denied, Tinycurve does not issue another system
+  request and keeps only the operating-system Settings route.
   On iPhone and iPad, Settings remains a grouped `Form`; every cell background
   opts into the neutral `MuColor` secondary container because SwiftUI form rows
   do not inherit the app surface automatically. Native macOS instead keeps the

@@ -282,8 +282,9 @@ struct VaultSelectionView: View {
   }
 
   /// Passes the SwiftUI sheet boundary to the app-lifetime system-sharing
-  /// coordinator. Dismissal alone is insufficient for a primer; the
-  /// coordinator also requires a successful activity and observer save.
+  /// coordinator. Dismissal alone is insufficient for notification
+  /// authorization; the coordinator also requires a successful activity and
+  /// observer save.
   private func noteOwnerSharePresentationDismissal() {
     guard let presentationID = ownerSharePresentationID else { return }
     ownerSharePresentationID = nil

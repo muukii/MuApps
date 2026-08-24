@@ -50,7 +50,7 @@ final class JournalVaultRuntime {
   /// A caller that needs participant eligibility for a user-facing decision
   /// must proceed only on ``refreshed``. The cached catalog remains useful for
   /// rendering an existing collaboration control after a transient failure,
-  /// but it is not authoritative enough to earn a notification primer.
+  /// but it is not authoritative enough to request notification permission.
   enum CollaborationShareRefreshResult: Equatable {
     /// Every known shared vault was fetched and the catalog reloaded.
     case refreshed
