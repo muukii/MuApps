@@ -1105,18 +1105,19 @@ the gallery's **Lab** section).
   input was not changed.
 
   The leading `+` always remains a standard SwiftUI `Menu`, regardless of whether
-  the active draft already contains content. It contains Text, Todo, Link,
-  Camera, Photos, Bauhaus, Doodle, Voice, and feature-flagged Suggestions; the
-  fixed Todo button remains the direct Text/Todo shortcut. The system owns menu
-  placement, interaction, accessibility, and dismissal. Opening the menu is
-  side-effect free. When a selected action would replace the existing payload,
-  Tinycurve confirms that concrete destination after selection and before the
-  replacement flow begins. Switching among Text, Todo, and Link keeps the same
-  body and does not require replacement confirmation. Camera, Photos, Voice, and
-  Suggestions express a new capture even when their kind matches; Doodle and
-  Bauhaus reopen their existing editor when selected again. Picker cancellation,
-  capture cancellation, or capture failure leaves the previous payload in place;
-  the draft changes only when a new payload succeeds.
+  the active draft already contains content. It contains Link, Camera, Photos,
+  Bauhaus, Doodle, Voice, and feature-flagged Suggestions. Text and Todo are not
+  menu items: Text is the direct input state, and the fixed Todo button is the
+  sole Text/Todo mode switch. The system owns menu placement, interaction,
+  accessibility, and dismissal. Opening the menu is side-effect free. When a
+  selected action would replace the existing payload, Tinycurve confirms that
+  concrete destination after selection and before the replacement flow begins.
+  Choosing Link from Text or Todo keeps the same body and does not require
+  replacement confirmation. Camera, Photos, Voice, and Suggestions express a
+  new capture even when their kind matches; Doodle and Bauhaus reopen their
+  existing editor when selected again. Picker cancellation, capture cancellation,
+  or capture failure leaves the previous payload in place; the draft changes
+  only when a new payload succeeds.
 
   Text and Todo remove characters through their inline editor and never replace
   the leading `+` with an `xmark`. An unpublished Text/Todo entry can instead use
@@ -1127,8 +1128,10 @@ the gallery's **Lab** section).
   is confirmed first, releases app-owned temporary media, and returns any
   retained body to Text. During saved-entry Edit these operations mutate only the
   detached draft; the persisted Card remains unchanged until Save succeeds, and
-  **Cancel Editing** restores the saved content. An empty Todo mode does not count
-  as unpublished content for Vault-change or system-capture confirmation.
+  **Cancel Editing** restores the saved content. After returning to Text, the
+  fixed Todo button can change the draft to Todo without adding a second mode
+  control to the `+` menu. An empty Todo mode does not count as unpublished
+  content for Vault-change or system-capture confirmation.
   Changing vaults requires confirmation while any root or Reply draft contains
   an unpublished entry or a detached saved-entry edit is active.
 

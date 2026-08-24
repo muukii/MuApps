@@ -219,12 +219,9 @@ struct CreationView: View {
       }
     } menuContent: {
       CreationAddMenuContent(
-        currentKind: activeInputDraft.kind,
         canDiscardTextDraft: canDiscardActiveTextDraft,
         isSuggestionCaptureEnabled:
           JournalFeatureFlags.isJournalingSuggestionsCaptureEnabled,
-        onChooseText: { requestContentAction(.text) },
-        onChooseTodo: { requestContentAction(.todo) },
         onComposeLink: { requestContentAction(.link) },
         onCapturePhoto: { requestContentAction(.camera) },
         onChooseMediaFromLibrary: { requestContentAction(.photoLibrary) },
@@ -795,16 +792,6 @@ struct CreationView: View {
     target: CardEditDraft
   ) {
     switch action {
-    case .text:
-      target.setComposerMode(
-        .text,
-        preservesLocation: savedEntryEditSession?.draft === target
-      )
-    case .todo:
-      target.setComposerMode(
-        .todo,
-        preservesLocation: savedEntryEditSession?.draft === target
-      )
     case .link:
       if target.kind != .link {
         target.setLinkURLString(target.text)
@@ -1304,8 +1291,6 @@ private struct CollaborationErrorMessage: Identifiable {
 
 /// Concrete content destination selected from the shared composer's plus menu.
 private enum ComposerContentAction {
-  case text
-  case todo
   case link
   case camera
   case photoLibrary
@@ -1317,10 +1302,6 @@ private enum ComposerContentAction {
   /// User-facing destination included in replacement confirmation chrome.
   var destinationName: String {
     switch self {
-    case .text:
-      String(localized: "Text")
-    case .todo:
-      String(localized: "Todo")
     case .link:
       String(localized: "Link")
     case .camera:
@@ -1345,7 +1326,7 @@ private enum ComposerContentAction {
     guard draft.isEmptyComposerDraft == false else { return false }
 
     switch self {
-    case .text, .todo, .link:
+    case .link:
       switch draft.kind {
       case .text, .todo, .link:
         return false
@@ -1791,11 +1772,8 @@ extension CMTime {
 /// Concrete Journal actions shown inside the standard SwiftUI add menu.
 private struct CreationAddMenuContent: View {
 
-  let currentKind: JournalVault.Card.Kind
   let canDiscardTextDraft: Bool
   let isSuggestionCaptureEnabled: Bool
-  let onChooseText: @MainActor @Sendable () -> Void
-  let onChooseTodo: @MainActor @Sendable () -> Void
   let onComposeLink: @MainActor @Sendable () -> Void
   let onCapturePhoto: @MainActor @Sendable () -> Void
   let onChooseMediaFromLibrary: @MainActor @Sendable () -> Void
@@ -1806,18 +1784,6 @@ private struct CreationAddMenuContent: View {
   let onDiscardDraft: @MainActor @Sendable () -> Void
 
   var body: some View {
-    Button(action: onChooseText) {
-      Label("Text", systemImage: "text.alignleft")
-    }
-    .disabled(currentKind == .text)
-
-    Button(action: onChooseTodo) {
-      Label("Todo", systemImage: "checkmark.circle")
-    }
-    .disabled(currentKind == .todo)
-
-    Divider()
-
     Button(action: onComposeLink) {
       Label("Link", systemImage: "link")
     }
