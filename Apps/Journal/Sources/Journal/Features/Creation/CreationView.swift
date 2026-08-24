@@ -34,6 +34,8 @@ private let homeDropImportLog = Logger(
 
 struct CreationView: View {
 
+  /// Stable Vault identity that owns the local unpublished-draft archive.
+  private let vaultID: VaultID?
   @Binding private var systemCaptureRequest: JournalCaptureRequest?
   @Binding private var selectedHomeContentKind: JournalVault.Card.Kind?
   private let onChangeVault: (@MainActor @Sendable () -> Void)?
@@ -42,8 +44,10 @@ struct CreationView: View {
 
   @Environment(JournalNotificationCenter.self) private var notifications
   @Environment(JournalVaultRuntime.self) private var vaultRuntime
+  @Environment(\.scenePhase) private var scenePhase
 
   init(
+    vaultID: VaultID? = nil,
     systemCaptureRequest: Binding<JournalCaptureRequest?> = .constant(nil),
     selectedHomeContentKind: Binding<JournalVault.Card.Kind?> = .constant(nil),
     onChangeVault: (@MainActor @Sendable () -> Void)? = nil,
@@ -52,8 +56,10 @@ struct CreationView: View {
     },
     onSystemCaptureFailure: @escaping @MainActor @Sendable (String) -> Void = { _ in }
   ) {
+    self.vaultID = vaultID
     _systemCaptureRequest = systemCaptureRequest
     _selectedHomeContentKind = selectedHomeContentKind
+    _isRestoringComposerDrafts = State(initialValue: vaultID != nil)
     self.onChangeVault = onChangeVault
     self.onSelectVaultForSystemCapture = onSelectVaultForSystemCapture
     self.onSystemCaptureFailure = onSystemCaptureFailure
@@ -63,6 +69,8 @@ struct CreationView: View {
   private var shouldAttachLocationToNewCards: Bool = true
 
   @State private var composerState = CreationComposerSession()
+  @State private var composerDraftAutosaver = CreationComposerDraftAutosaver()
+  @State private var isRestoringComposerDrafts = false
   @State private var savedEntryEditSession: SavedEntryEditSession?
   @State private var composerDraftEditorPresentation: ComposerDraftEditorPresentation?
   @State private var linkEditorPresentation: LinkEditorPresentation?
@@ -132,7 +140,9 @@ struct CreationView: View {
       isSubmissionAvailable: isActiveSubmissionAvailable,
       focusRequestID: activeFocusRequestID,
       onConsumeFocusRequest: consumeActiveFocusRequest,
-      isProcessing: isSaving || isSavingEdit || isImportingMediaFromLibrary || isPostingHomeDrop,
+      isProcessing:
+        isRestoringComposerDrafts || isSaving || isSavingEdit || isImportingMediaFromLibrary
+        || isPostingHomeDrop,
       onToggleTodoMode: toggleActiveComposerMode,
       onOpenDraft: presentActiveDraftEditor,
       onRemoveContent: requestActiveContentRemoval,
@@ -420,6 +430,16 @@ struct CreationView: View {
     .task(id: systemCaptureRequest?.id) {
       await routeSystemCaptureRequestIfNeeded()
     }
+    .task(id: vaultID) {
+      guard let vaultID else { return }
+      isRestoringComposerDrafts = true
+      await composerDraftAutosaver.restoreAndBegin(
+        session: composerState,
+        vaultID: vaultID
+      )
+      guard Task.isCancelled == false else { return }
+      isRestoringComposerDrafts = false
+    }
     .task(id: selectedCollaborationVault?.vaultID) {
       // The toolbar collaboration control needs the live zone-wide share; this
       // also runs when a sync/catalog correction newly marks the vault shared.
@@ -443,6 +463,12 @@ struct CreationView: View {
     .onChange(of: composerDraft.text) { _, _ in
       updateComposerLocationForTextChange()
     }
+    .onChange(of: scenePhase) { _, newPhase in
+      guard newPhase != .active else { return }
+      Task {
+        await composerDraftAutosaver.flush(composerState)
+      }
+    }
     .onChange(of: locationManager.authorizationStatus) { _, status in
       // System access can be revoked after a coordinate was attached. Clear
       // draft coordinates so the UI never claims location metadata it can no
@@ -456,6 +482,12 @@ struct CreationView: View {
         break
       @unknown default:
         break
+      }
+    }
+    .onDisappear {
+      Task {
+        await composerDraftAutosaver.flush(composerState)
+        composerDraftAutosaver.stop()
       }
     }
 
@@ -478,6 +510,7 @@ struct CreationView: View {
   }
 
   private var isActiveSubmissionAvailable: Bool {
+    guard isRestoringComposerDrafts == false else { return false }
     guard let editSession = savedEntryEditSession else {
       return activePostVault != nil
     }
@@ -720,6 +753,9 @@ struct CreationView: View {
   private func resetComposerDraft() {
     composerState.discardActiveDraft()
     composerDraftEditorPresentation = nil
+    Task {
+      await composerDraftAutosaver.flush(composerState)
+    }
   }
 
   /// Starts one detached edit without disturbing the Root or Reply draft hidden
@@ -849,6 +885,9 @@ struct CreationView: View {
     suggestionCaptureTarget = nil
     isSuggestionCapturePresented = false
     composerState.discardAllDrafts()
+    Task {
+      await composerDraftAutosaver.discardPersistedState()
+    }
     navigationPath.removeAll(keepingCapacity: false)
     savedListScrollRequest = nil
     composerDraftEditorPresentation = nil
@@ -1126,6 +1165,7 @@ struct CreationView: View {
         }
         submission.snapshot.removeTemporaryMediaFiles()
         composerState.completePost(submission)
+        await composerDraftAutosaver.flush(composerState)
         dismissPresentations(ownedBy: submission.sourceDraftID)
         notifications.post(.cardPosted)
         await vaultRuntime.refresh()

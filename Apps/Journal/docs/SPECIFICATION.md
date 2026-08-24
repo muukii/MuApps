@@ -879,7 +879,8 @@ the gallery's **Lab** section).
   Settings scene, so changing or deleting a vault never replaces an active modal
   presenter.
   `CreationView` is keyed by the active `vaultID`, ensuring view-local drafts do
-  not cross into a newly selected vault.
+  not cross into a newly selected vault. Each replacement view restores only
+  that Vault's locally archived unpublished composer state.
   A system capture request for another Vault keeps its typed request alive while
   this key changes, then presents from the replacement Creation view.
 - **`VaultSelectionView`** — a medium/large sheet opened from the active vault
@@ -1039,6 +1040,17 @@ the gallery's **Lab** section).
   erasing or retargeting the root draft or another parent's draft. Cancelling
   Reply returns to the root draft, and selecting another placement restores that
   parent's existing draft.
+
+  Unposted Root and Reply drafts survive a relaunch locally within their owning
+  Vault. Creation briefly prevents editing while that Vault's archive is
+  restored, then resumes on Root; restored Reply drafts become visible only when
+  the user explicitly selects the still-live parent placement again. The archive
+  does not restore active Reply selection, keyboard focus, in-flight posting, or
+  a detached saved-entry Edit session. Capture-backed drafts copy their media
+  into a Vault-owned composer resource directory before the temporary source can
+  disappear. Explicit discard and successful post remove the corresponding
+  archive entry, while archive-owned files are reclaimed only after the updated
+  manifest no longer references them.
 
   Reply destination is explicit state, independent of navigation and visibility.
   The composer holds a detached target value containing the Vault id, parent

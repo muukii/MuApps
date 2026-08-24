@@ -110,12 +110,10 @@ struct CreationComposerStateTests {
       text: "Metadata"
     ).savingSnapshot()
 
-    let encoded = try JSONEncoder().encode(snapshot)
-    let decoded = try JSONDecoder().decode(CardEditDraftSnapshot.self, from: encoded)
-    let vaultDraft = try decoded.vaultDraft()
+    let vaultDraft = try snapshot.vaultDraft()
 
-    #expect(decoded.id == cardID)
-    #expect(decoded.createdAt == createdAt)
+    #expect(snapshot.id == cardID)
+    #expect(snapshot.createdAt == createdAt)
     #expect(vaultDraft.id == cardID)
     #expect(vaultDraft.createdAt == createdAt)
   }

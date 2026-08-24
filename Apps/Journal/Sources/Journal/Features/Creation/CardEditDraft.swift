@@ -12,7 +12,7 @@ import UniformTypeIdentifiers
 
 /// A selected video kept in a temporary file until the vault save commits a
 /// copy in the selected vault's media directory.
-struct CapturedVideo: Sendable, Equatable, Codable {
+nonisolated struct CapturedVideo: Sendable, Equatable, Codable {
   var fileURL: URL
   var pixelSize: CGSize
   var duration: TimeInterval
@@ -34,7 +34,7 @@ struct CapturedVideo: Sendable, Equatable, Codable {
   }
 }
 
-extension CapturedVideo {
+nonisolated extension CapturedVideo {
   fileprivate var pixelWidth: Int? { pixelSize.nonZeroPixelWidth }
   fileprivate var pixelHeight: Int? { pixelSize.nonZeroPixelHeight }
 }
@@ -45,7 +45,7 @@ extension CapturedVideo {
 /// `PHLivePhoto` itself is not persisted. The Photos import boundary extracts
 /// the durable resource files, then the vault save writes them as sibling
 /// `AttachmentResource` rows so CloudKit sync/export can reason about both.
-struct CapturedLivePhoto: Sendable, Equatable, Codable {
+nonisolated struct CapturedLivePhoto: Sendable, Equatable, Codable {
   var stillImageData: Data
   var pairedVideoFileURL: URL
   var pixelSize: CGSize
@@ -76,12 +76,12 @@ struct CapturedLivePhoto: Sendable, Equatable, Codable {
   }
 }
 
-extension CapturedLivePhoto {
+nonisolated extension CapturedLivePhoto {
   fileprivate var pixelWidth: Int? { pixelSize.nonZeroPixelWidth }
   fileprivate var pixelHeight: Int? { pixelSize.nonZeroPixelHeight }
 }
 
-extension CGSize {
+nonisolated extension CGSize {
   fileprivate var nonZeroPixelWidth: Int? {
     width > 0 ? Int(width.rounded()) : nil
   }
@@ -122,24 +122,7 @@ enum CreationComposerMode: Equatable {
 /// same model can drive creation, saved-entry editing, and previews.
 @MainActor
 @Observable
-final class CardEditDraft: Hashable, Sendable, Identifiable, Codable {
-
-  private enum CodingKeys: String, CodingKey {
-    case displayID
-    case createdAt
-    case kind
-    case text
-    case completedAt
-    case photo
-    case video
-    case livePhoto
-    case audio
-    case suggestion
-    case suggestionMediaFileURLsByResourceID
-    case doodle
-    case bauhaus
-    case location
-  }
+final class CardEditDraft: Hashable, Sendable, Identifiable {
 
   /// Stable object identity used by SwiftUI presentation and transition APIs.
   nonisolated var id: ObjectIdentifier {
@@ -383,51 +366,27 @@ final class CardEditDraft: Hashable, Sendable, Identifiable, Codable {
     self.location = location
   }
 
-  required init(from decoder: any Decoder) throws {
-    let container = try decoder.container(keyedBy: CodingKeys.self)
-    self.displayID = .init(
-      try container.decodeIfPresent(UUID.self, forKey: .displayID) ?? UUID()
+  /// Rehydrates an editable reference model from a detached persistence value.
+  ///
+  /// `CardEditDraftSnapshot` crosses runtime boundaries without making this
+  /// observable UI model itself a Codable storage contract.
+  convenience init(snapshot: CardEditDraftSnapshot) {
+    self.init(
+      displayID: snapshot.id,
+      createdAt: snapshot.createdAt,
+      kind: snapshot.kind,
+      text: snapshot.text,
+      completedAt: snapshot.completedAt,
+      photo: snapshot.photo,
+      video: snapshot.video,
+      livePhoto: snapshot.livePhoto,
+      audio: snapshot.audio,
+      suggestion: snapshot.suggestion,
+      suggestionMediaFileURLsByResourceID: snapshot.suggestionMediaFileURLsByResourceID,
+      doodle: snapshot.doodle,
+      bauhaus: snapshot.bauhaus,
+      location: snapshot.location
     )
-    self.createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
-    let decodedKind = try container.decode(Card.Kind.self, forKey: .kind)
-    self.kind = decodedKind
-    self.text = try container.decode(String.self, forKey: .text)
-    let decodedCompletedAt = try container.decodeIfPresent(Date.self, forKey: .completedAt)
-    self.completedAt = decodedKind == .todo ? decodedCompletedAt : nil
-    self.photo = try container.decodeIfPresent(CapturedPhoto.self, forKey: .photo)
-    self.video = try container.decodeIfPresent(CapturedVideo.self, forKey: .video)
-    self.livePhoto = try container.decodeIfPresent(CapturedLivePhoto.self, forKey: .livePhoto)
-    self.audio = try container.decodeIfPresent(AudioRecording.self, forKey: .audio)
-    self.suggestion = try container.decodeIfPresent(SuggestionCardPayload.self, forKey: .suggestion)
-    self.suggestionMediaFileURLsByResourceID =
-      try container.decodeIfPresent(
-        [UUID: URL].self,
-        forKey: .suggestionMediaFileURLsByResourceID
-      ) ?? [:]
-    self.doodle = try container.decodeIfPresent(DoodleDrawing.self, forKey: .doodle)
-    self.bauhaus = try container.decodeIfPresent(BauhausGridDocument.self, forKey: .bauhaus)
-    self.location = try container.decodeIfPresent(Coordinate.self, forKey: .location)
-  }
-
-  func encode(to encoder: any Encoder) throws {
-    var container = encoder.container(keyedBy: CodingKeys.self)
-    try container.encode(displayID.raw, forKey: .displayID)
-    try container.encode(createdAt, forKey: .createdAt)
-    try container.encode(kind, forKey: .kind)
-    try container.encode(text, forKey: .text)
-    try container.encodeIfPresent(completedAt, forKey: .completedAt)
-    try container.encodeIfPresent(photo, forKey: .photo)
-    try container.encodeIfPresent(video, forKey: .video)
-    try container.encodeIfPresent(livePhoto, forKey: .livePhoto)
-    try container.encodeIfPresent(audio, forKey: .audio)
-    try container.encodeIfPresent(suggestion, forKey: .suggestion)
-    if suggestionMediaFileURLsByResourceID.isEmpty == false {
-      try container.encode(
-        suggestionMediaFileURLsByResourceID, forKey: .suggestionMediaFileURLsByResourceID)
-    }
-    try container.encodeIfPresent(doodle, forKey: .doodle)
-    try container.encodeIfPresent(bauhaus, forKey: .bauhaus)
-    try container.encodeIfPresent(location, forKey: .location)
   }
 
   /// Returns a detached copy for saving. The composer stays editable while the
@@ -647,7 +606,7 @@ final class CardEditDraft: Hashable, Sendable, Identifiable, Codable {
 ///
 /// The snapshot freezes capture values and any already-attached coordinate,
 /// then converts them into vault persistence input immediately before the write.
-struct CardEditDraftSnapshot: Sendable {
+nonisolated struct CardEditDraftSnapshot: Sendable {
 
   /// Stable identity carried from the composer into the persisted card.
   var id: Card.TypedID = .init(UUID())
@@ -730,6 +689,7 @@ struct CardEditDraftSnapshot: Sendable {
           VaultContentStore.AttachmentResourceDraft(
             role: .originalVideo,
             fileURL: video.fileURL,
+            fileTransferMode: video.fileURL.isComposerDraftArchiveResource ? .copy : .move,
             byteSize: video.byteSize,
             contentType: video.contentTypeIdentifier ?? "public.mpeg-4",
             pixelWidth: video.pixelWidth,
@@ -757,6 +717,8 @@ struct CardEditDraftSnapshot: Sendable {
           VaultContentStore.AttachmentResourceDraft(
             role: .pairedVideo,
             fileURL: livePhoto.pairedVideoFileURL,
+            fileTransferMode:
+              livePhoto.pairedVideoFileURL.isComposerDraftArchiveResource ? .copy : .move,
             byteSize: livePhoto.pairedVideoByteSize,
             contentType: livePhoto.pairedVideoContentTypeIdentifier ?? "public.mpeg-4",
             pixelWidth: livePhoto.pixelWidth,
@@ -777,6 +739,7 @@ struct CardEditDraftSnapshot: Sendable {
           VaultContentStore.AttachmentResourceDraft(
             role: .audio,
             fileURL: audio.fileURL,
+            fileTransferMode: audio.fileURL.isComposerDraftArchiveResource ? .copy : .move,
             contentType: "public.mpeg-4-audio",
             duration: audio.duration,
             waveformData: waveformData
@@ -840,6 +803,9 @@ struct CardEditDraftSnapshot: Sendable {
   ///
   /// Vault persistence consumes these files only after its transaction commits;
   /// explicit discard uses this helper when no save will take ownership.
+  /// Composer-archive resources are intentionally left for
+  /// CreationComposerDraftStore to reclaim from its next manifest update:
+  /// a restored file can be shared by more than one unpublished draft.
   func removeTemporaryMediaFiles() {
     let fileURLs = Set(
       [
@@ -849,73 +815,9 @@ struct CardEditDraftSnapshot: Sendable {
       ].compactMap { $0 }
     )
 
-    for fileURL in fileURLs {
+    for fileURL in fileURLs where fileURL.isComposerDraftArchiveResource == false {
       try? FileManager.default.removeItem(at: fileURL)
     }
-  }
-}
-
-// MARK: - Codable
-
-extension CardEditDraftSnapshot: Codable {
-
-  private enum CodingKeys: String, CodingKey {
-    case id
-    case createdAt
-    case kind
-    case text
-    case completedAt
-    case photo
-    case video
-    case livePhoto
-    case audio
-    case suggestion
-    case suggestionMediaFileURLsByResourceID
-    case doodle
-    case bauhaus
-    case location
-  }
-
-  init(from decoder: any Decoder) throws {
-    let container = try decoder.container(keyedBy: CodingKeys.self)
-    self.id = Card.TypedID(
-      try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
-    )
-    self.createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
-    self.kind = try container.decode(Card.Kind.self, forKey: .kind)
-    self.text = try container.decode(String.self, forKey: .text)
-    self.completedAt = try container.decodeIfPresent(Date.self, forKey: .completedAt)
-    self.photo = try container.decodeIfPresent(CapturedPhoto.self, forKey: .photo)
-    self.video = try container.decodeIfPresent(CapturedVideo.self, forKey: .video)
-    self.livePhoto = try container.decodeIfPresent(CapturedLivePhoto.self, forKey: .livePhoto)
-    self.audio = try container.decodeIfPresent(AudioRecording.self, forKey: .audio)
-    self.suggestion = try container.decodeIfPresent(SuggestionCardPayload.self, forKey: .suggestion)
-    self.suggestionMediaFileURLsByResourceID =
-      try container.decode([UUID: URL].self, forKey: .suggestionMediaFileURLsByResourceID)
-    self.doodle = try container.decodeIfPresent(DoodleDrawing.self, forKey: .doodle)
-    self.bauhaus = try container.decodeIfPresent(BauhausGridDocument.self, forKey: .bauhaus)
-    self.location = try container.decodeIfPresent(Coordinate.self, forKey: .location)
-  }
-
-  func encode(to encoder: any Encoder) throws {
-    var container = encoder.container(keyedBy: CodingKeys.self)
-    try container.encode(id.raw, forKey: .id)
-    try container.encode(createdAt, forKey: .createdAt)
-    try container.encode(kind, forKey: .kind)
-    try container.encode(text, forKey: .text)
-    try container.encodeIfPresent(completedAt, forKey: .completedAt)
-    try container.encodeIfPresent(photo, forKey: .photo)
-    try container.encodeIfPresent(video, forKey: .video)
-    try container.encodeIfPresent(livePhoto, forKey: .livePhoto)
-    try container.encodeIfPresent(audio, forKey: .audio)
-    try container.encodeIfPresent(suggestion, forKey: .suggestion)
-    try container.encode(
-      suggestionMediaFileURLsByResourceID,
-      forKey: .suggestionMediaFileURLsByResourceID
-    )
-    try container.encodeIfPresent(doodle, forKey: .doodle)
-    try container.encodeIfPresent(bauhaus, forKey: .bauhaus)
-    try container.encodeIfPresent(location, forKey: .location)
   }
 }
 
@@ -971,7 +873,12 @@ private enum SuggestionCardResourceStager {
 
 extension SuggestionCardMediaResource {
 
-  fileprivate func sourceURL(
+  /// Resolves the local bytes used when this selected suggestion is posted.
+  ///
+  /// The composer draft archive invokes the same order while moving an
+  /// unpublished suggestion into its own resource directory, so an entry edit
+  /// or relaunch never needs to serialize a temporary picker URL.
+  nonisolated func sourceURL(
     in suggestion: SuggestionCardPayload,
     sourceFilesByResourceID: [UUID: URL]
   ) -> URL? {
@@ -1015,6 +922,25 @@ extension SuggestionCardMediaResource {
     default:
       return nil
     }
+  }
+}
+
+nonisolated extension URL {
+
+  /// Whether this file is managed by the explicit unpublished-draft archive.
+  ///
+  /// Such files are durable local copies, not source temporary files. The
+  /// archive store removes them only after it has written a manifest that no
+  /// longer references the resource.
+  fileprivate var isComposerDraftArchiveResource: Bool {
+    let pathComponents = standardizedFileURL.pathComponents
+    guard
+      let composerDraftsIndex = pathComponents.firstIndex(of: "composer-drafts"),
+      pathComponents.indices.contains(composerDraftsIndex + 1)
+    else {
+      return false
+    }
+    return pathComponents[composerDraftsIndex + 1] == "resources"
   }
 }
 

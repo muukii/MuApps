@@ -245,6 +245,53 @@ final class CreationComposerSession {
     cancelReply(requestFocus: false)
   }
 
+  /// Captures unpublished drafts owned by one selected Vault for local recovery.
+  ///
+  /// The returned values deliberately omit current Reply selection, focus, and
+  /// in-flight work. Those are presentation state tied to the live SavedList
+  /// query and cannot be trusted after a relaunch.
+  func draftPersistenceSnapshot(
+    for vaultID: VaultID
+  ) -> CreationComposerDraftPersistenceSnapshot {
+    let rootDraftSnapshot = rootDraft.isEmptyComposerDraft ? nil : rootDraft.savingSnapshot()
+    let replyDraftSnapshots = replyDrafts.compactMap {
+      key, draft -> CreationComposerDraftPersistenceSnapshot.ReplyDraft? in
+      guard key.vaultID == vaultID, draft.isEmptyComposerDraft == false else { return nil }
+      return .init(
+        vaultID: key.vaultID,
+        parentEdgeID: key.parentEdgeID,
+        draft: draft.savingSnapshot()
+      )
+    }
+
+    return CreationComposerDraftPersistenceSnapshot(
+      rootDraft: rootDraftSnapshot,
+      replyDrafts: replyDraftSnapshots
+    )
+  }
+
+  /// Recreates independently-owned Root and Reply editor models from local
+  /// recovery values. The next launch always opens Root; a Reply draft becomes
+  /// visible only if the user selects that still-live placement again.
+  func restoreDraftPersistenceSnapshot(
+    _ snapshot: CreationComposerDraftPersistenceSnapshot
+  ) {
+    rootDraft = snapshot.rootDraft.map(CardEditDraft.init(snapshot:)) ?? CardEditDraft()
+
+    var restoredReplyDrafts: [ReplyDraftKey: CardEditDraft] = [:]
+    for replyDraft in snapshot.replyDrafts {
+      let key = ReplyDraftKey(
+        vaultID: replyDraft.vaultID,
+        parentEdgeID: replyDraft.parentEdgeID
+      )
+      restoredReplyDrafts[key] = CardEditDraft(snapshot: replyDraft.draft)
+    }
+    replyDrafts = restoredReplyDrafts
+    replyTarget = nil
+    isReplyTargetAvailable = true
+    focusRequestID = nil
+  }
+
   /// Stable draft ownership key for one Reply placement.
   private struct ReplyDraftKey: Hashable {
     let vaultID: VaultID
@@ -253,6 +300,14 @@ final class CreationComposerSession {
     init(_ target: SavedListReplyTarget) {
       vaultID = target.vaultID
       parentEdgeID = target.parentEdgeID
+    }
+
+    init(
+      vaultID: VaultID,
+      parentEdgeID: JournalVault.CardEdge.TypedID
+    ) {
+      self.vaultID = vaultID
+      self.parentEdgeID = parentEdgeID
     }
   }
 }

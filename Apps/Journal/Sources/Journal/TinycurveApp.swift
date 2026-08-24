@@ -785,6 +785,7 @@ private struct JournalHomeContent: View {
 
     case .creation(let vaultID):
       CreationView(
+        vaultID: vaultID,
         systemCaptureRequest: $systemCaptureRequest,
         selectedHomeContentKind: $selectedHomeContentKind,
         onChangeVault: onOpenVaults,
