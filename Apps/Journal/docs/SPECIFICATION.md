@@ -232,19 +232,22 @@ not claim CloudKit upload is already complete.
 `JournalShareExtension` presents a custom SwiftUI review sheet for text, web and
 Maps URLs, images, movies, and individual files. The user can choose any writable
 Vault, add an optional comment, review skipped inputs, and post all accepted
-items in one `createPost(cards:)` transaction. The first shared item is always
-the root Card so the shared content owns the entry; the remaining items and the
-comment become its ordered children, which keeps the comment nested under the
-share instead of owning it. A segmented **Text / Todo** control chooses the
-comment's Card kind. Todo shows the same incomplete-circle marker as the app
-composer and posts a new, incomplete Todo; the other Card kinds are never
-authored here because they arrive as imported payloads. Generic files are real
-`.file` Cards with their original display name, bytes, content type, and size
-preserved. The Vault from the most recent successful Share post is preselected
-when it remains writable. The preference changes only after the local post
-transaction succeeds; cancellation and failed posting leave it unchanged. The
-extension never silently substitutes another destination when the remembered
-Vault is missing or read-only.
+items in one `createPost(cards:)` transaction. When a sharing host vends the
+same web URL more than once, the extension keeps the first exact URL string and
+removes later duplicates before rendering the review list or creating Cards;
+distinct URL strings and every non-link payload keep their original order. The
+first shared item is always the root Card so the shared content owns the entry;
+the remaining items and the comment become its ordered children, which keeps the
+comment nested under the share instead of owning it. A segmented **Text / Todo**
+control chooses the comment's Card kind. Todo shows the same incomplete-circle
+marker as the app composer and posts a new, incomplete Todo; the other Card
+kinds are never authored here because they arrive as imported payloads. Generic
+files are real `.file` Cards with their original display name, bytes, content
+type, and size preserved. The Vault from the most recent successful Share post
+is preselected when it remains writable. The preference changes only after the
+local post transaction succeeds; cancellation and failed posting leave it
+unchanged. The extension never silently substitutes another destination when the
+remembered Vault is missing or read-only.
 
 All system entry points share `JournalPostingService`. App extensions receive
 only the App Group entitlement, never start CKSyncEngine, and open shared stores

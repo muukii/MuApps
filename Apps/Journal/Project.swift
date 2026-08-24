@@ -361,6 +361,7 @@ let project = Project(
       buildableFolders: ["Tests/TinycurveTests"],
       dependencies: [
         .external(name: "TypedIdentifier"),
+        .target(name: "JournalShareUI"),
         .target(name: "JournalVault"),
         .target(name: "Tinycurve"),
       ],

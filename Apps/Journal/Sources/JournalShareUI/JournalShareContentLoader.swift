@@ -6,6 +6,24 @@ import UniformTypeIdentifiers
 struct JournalShareLoadResult: Sendable {
   var payloads: [JournalSharePayload]
   var warnings: [JournalShareLoadWarning]
+
+  /// Keeps the first occurrence of every exact web URL while preserving the
+  /// host's original ordering for all retained payloads.
+  ///
+  /// Some sharing hosts vend their primary URL through multiple providers. The
+  /// filtered result feeds both the review sheet and the post transaction, so
+  /// suppressing it here prevents a duplicate Link card rather than merely
+  /// hiding one row in the UI.
+  func removingDuplicateLinks() -> Self {
+    var includedLinkURLStrings: Set<String> = []
+    let uniquePayloads = payloads.filter { payload in
+      guard case .link(let url) = payload.content else {
+        return true
+      }
+      return includedLinkURLStrings.insert(url.absoluteString).inserted
+    }
+    return .init(payloads: uniquePayloads, warnings: warnings)
+  }
 }
 
 /// A visible warning for one provider that could not be imported.
@@ -54,7 +72,9 @@ struct JournalShareContentLoader {
         }
       }
     } catch {
-      payloads.forEach { $0.cleanUpTemporaryFiles() }
+      for payload in payloads {
+        payload.cleanUpTemporaryFiles()
+      }
       throw error
     }
 
@@ -62,6 +82,7 @@ struct JournalShareContentLoader {
       throw JournalShareImportError.noSupportedContent
     }
     return JournalShareLoadResult(payloads: payloads, warnings: warnings)
+      .removingDuplicateLinks()
   }
 
   private func load(from provider: NSItemProvider) async throws -> JournalSharePayload {
@@ -101,9 +122,12 @@ struct JournalShareContentLoader {
 
   private func loadMovie(from provider: NSItemProvider) async throws -> JournalSharePayload {
     let transferred = try await provider.journalLoadTransferable(ShareTransferredMovie.self)
-    let contentType = preferredContentType(in: provider, conformingTo: .movie)
+
+    let contentType =
+      preferredContentType(in: provider, conformingTo: .movie)
       ?? UTType(filenameExtension: transferred.file.fileURL.pathExtension)
       ?? .movie
+
     return JournalSharePayload(
       content: .video(
         file: transferred.file,
@@ -155,8 +179,11 @@ struct JournalShareContentLoader {
 
   private func loadGenericFile(from provider: NSItemProvider) async throws -> JournalSharePayload {
     let transferred = try await provider.journalLoadTransferable(ShareTransferredFile.self)
-    let contentType = preferredGenericContentType(in: provider)
+
+    let contentType =
+      preferredGenericContentType(in: provider)
       ?? UTType(filenameExtension: transferred.file.fileURL.pathExtension)
+
     return JournalSharePayload(
       content: .file(
         file: transferred.file,
@@ -293,9 +320,11 @@ nonisolated extension ShareTransferredFile: Transferable {
 // MARK: - Async NSItemProvider bridge
 
 @MainActor
-private extension NSItemProvider {
+extension NSItemProvider {
   /// Async bridge for CoreTransferable's `NSItemProvider` API.
-  func journalLoadTransferable<Value: Transferable>(_ type: Value.Type) async throws -> Value {
+  fileprivate func journalLoadTransferable<Value: Transferable>(
+    _ type: Value.Type
+  ) async throws -> Value {
     try await withCheckedThrowingContinuation { continuation in
       _ = loadTransferable(type: type) { result in
         continuation.resume(with: result)
