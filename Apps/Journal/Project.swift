@@ -121,7 +121,7 @@ let journalTinycurveTestConfigurations: [Configuration] = [
   .debug(
     name: "Debug",
     settings: [
-      "SWIFT_ACTIVE_COMPILATION_CONDITIONS": "$(inherited) TINYCURVE_PROFILE_IMAGE",
+      "SWIFT_ACTIVE_COMPILATION_CONDITIONS": "$(inherited) TINYCURVE_PROFILE_IMAGE"
     ]
   ),
   .debug(name: journalDebugProductionConfigurationName),
@@ -149,8 +149,10 @@ var journalInfoPlistKeys = journalVersionInfoPlistKeys.merging([
   // Capture components. Camera and microphone require direct permission; Photos
   // import uses the system picker and receives only the media the user selects.
   "NSCameraUsageDescription": "Take a photo to attach to a journal entry.",
-  "NSPhotoLibraryUsageDescription": "Choose a photo, Live Photo, or video to attach to a journal entry.",
-  "NSMicrophoneUsageDescription": "Record the ambient sound around you to attach to a journal entry.",
+  "NSPhotoLibraryUsageDescription":
+    "Choose a photo, Live Photo, or video to attach to a journal entry.",
+  "NSMicrophoneUsageDescription":
+    "Record the ambient sound around you to attach to a journal entry.",
   // Optional authored-card location: when the Journal setting is enabled, new
   // cards record where they were written (LocationManager → Card.location).
   "NSLocationWhenInUseUsageDescription": "Attach where you are to a journal entry.",
@@ -172,6 +174,8 @@ let journalInfoPlist: InfoPlist = .extendingDefault(with: journalInfoPlistKeys)
 /// stays compact while keeping these modules app-scoped instead of `Shared/`.
 func journalFramework(
   name: String,
+  destinations: Destinations = journalDestinations,
+  deploymentTargets: DeploymentTargets = journalDeploymentTargets,
   product: Product = .staticFramework,
   resources: ResourceFileElements? = nil,
   dependencies: [TargetDependency] = [],
@@ -179,10 +183,10 @@ func journalFramework(
 ) -> Target {
   .target(
     name: name,
-    destinations: journalDestinations,
+    destinations: destinations,
     product: product,
     bundleId: "app.muukii.journal.\(name)",
-    deploymentTargets: journalDeploymentTargets,
+    deploymentTargets: deploymentTargets,
     infoPlist: .default,
     resources: resources,
     buildableFolders: [BuildableFolder(stringLiteral: "Sources/\(name)")],
@@ -212,7 +216,7 @@ let project = Project(
       deploymentTargets: journalDeploymentTargets,
       infoPlist: journalInfoPlist,
       resources: [
-        "Resources/Journal/**",
+        "Resources/Journal/**"
       ],
       buildableFolders: ["Sources/Journal"],
       // iCloud + CloudKit for JournalVault's explicit vault sync. The container
@@ -279,7 +283,9 @@ let project = Project(
         .target(name: "MuHaptics"),
         .target(name: "CaptureText"),
         .target(name: "CapturePhoto"),
-        .target(name: "ImageCropper"),
+        // Profile-photo authoring is an iPhone/iPad-only development feature.
+        // Native macOS has no Profile destination or crop dependency.
+        .target(name: "ImageCropper", condition: .when([.ios])),
         .target(name: "CaptureDoodle"),
         .target(name: "CaptureBauhaus"),
         .target(name: "CaptureAudio"),
@@ -326,7 +332,7 @@ let project = Project(
       ],
       settings: .settings(
         base: .frameworkTarget.merging([
-          "APPLICATION_EXTENSION_API_ONLY": "YES",
+          "APPLICATION_EXTENSION_API_ONLY": "YES"
         ]),
         configurations: journalConfigurations
       )
@@ -391,7 +397,7 @@ let project = Project(
       ],
       settings: .settings(
         base: .frameworkTarget.merging([
-          "APPLICATION_EXTENSION_API_ONLY": "YES",
+          "APPLICATION_EXTENSION_API_ONLY": "YES"
         ]),
         configurations: journalConfigurations
       )
@@ -405,19 +411,20 @@ let project = Project(
       product: .extensionKitExtension,
       bundleId: "app.muukii.journal.AppIntentsExtension",
       deploymentTargets: .iOS("26.1"),
-      infoPlist: .extendingDefault(with: journalVersionInfoPlistKeys.merging([
-        "CFBundleDisplayName": journalAppIntentsBundleDisplayName,
-        "CFBundleExecutable": "$(EXECUTABLE_NAME)",
-        "CFBundleIdentifier": "$(PRODUCT_BUNDLE_IDENTIFIER)",
-        "CFBundleName": "TinycurveAct",
-        journalCloudKitEnvironmentInfoPlistKey: journalCloudKitEnvironmentBuildSetting,
-        "EXAppExtensionAttributes": .dictionary([
-          "EXExtensionPointIdentifier": "com.apple.appintents-extension",
-        ]),
-      ]) { _, new in new }),
+      infoPlist: .extendingDefault(
+        with: journalVersionInfoPlistKeys.merging([
+          "CFBundleDisplayName": journalAppIntentsBundleDisplayName,
+          "CFBundleExecutable": "$(EXECUTABLE_NAME)",
+          "CFBundleIdentifier": "$(PRODUCT_BUNDLE_IDENTIFIER)",
+          "CFBundleName": "TinycurveAct",
+          journalCloudKitEnvironmentInfoPlistKey: journalCloudKitEnvironmentBuildSetting,
+          "EXAppExtensionAttributes": .dictionary([
+            "EXExtensionPointIdentifier": "com.apple.appintents-extension"
+          ]),
+        ]) { _, new in new }),
       buildableFolders: ["Sources/JournalAppIntentsExtension"],
       entitlements: .dictionary([
-        "com.apple.security.application-groups": ["group.app.muukii.journal"],
+        "com.apple.security.application-groups": ["group.app.muukii.journal"]
       ]),
       dependencies: [
         .sdk(name: "AppIntents", type: .framework),
@@ -427,7 +434,7 @@ let project = Project(
       ],
       settings: .settings(
         base: .base.merging([
-          "APPLICATION_EXTENSION_API_ONLY": "YES",
+          "APPLICATION_EXTENSION_API_ONLY": "YES"
         ]),
         configurations: journalBundleConfigurations
       )
@@ -442,38 +449,39 @@ let project = Project(
       product: .appExtension,
       bundleId: "app.muukii.journal.ShareExtension",
       deploymentTargets: .iOS("26.1"),
-      infoPlist: .extendingDefault(with: journalVersionInfoPlistKeys.merging([
-        "CFBundleDisplayName": journalShareExtensionBundleDisplayName,
-        "CFBundleExecutable": "$(EXECUTABLE_NAME)",
-        "CFBundleIdentifier": "$(PRODUCT_BUNDLE_IDENTIFIER)",
-        "CFBundleName": "TinycurveShare",
-        journalCloudKitEnvironmentInfoPlistKey: journalCloudKitEnvironmentBuildSetting,
-        "NSExtension": .dictionary([
-          "NSExtensionAttributes": .dictionary([
-            "NSExtensionActivationRule": .dictionary([
-              "NSExtensionActivationDictionaryVersion": 2,
-              "NSExtensionActivationUsesStrictMatching": true,
-              "NSExtensionActivationSupportsText": true,
-              "NSExtensionActivationSupportsWebURLWithMaxCount": 1,
-              "NSExtensionActivationSupportsImageWithMaxCount": 10,
-              "NSExtensionActivationSupportsMovieWithMaxCount": 10,
-              "NSExtensionActivationSupportsFileWithMaxCount": 10,
+      infoPlist: .extendingDefault(
+        with: journalVersionInfoPlistKeys.merging([
+          "CFBundleDisplayName": journalShareExtensionBundleDisplayName,
+          "CFBundleExecutable": "$(EXECUTABLE_NAME)",
+          "CFBundleIdentifier": "$(PRODUCT_BUNDLE_IDENTIFIER)",
+          "CFBundleName": "TinycurveShare",
+          journalCloudKitEnvironmentInfoPlistKey: journalCloudKitEnvironmentBuildSetting,
+          "NSExtension": .dictionary([
+            "NSExtensionAttributes": .dictionary([
+              "NSExtensionActivationRule": .dictionary([
+                "NSExtensionActivationDictionaryVersion": 2,
+                "NSExtensionActivationUsesStrictMatching": true,
+                "NSExtensionActivationSupportsText": true,
+                "NSExtensionActivationSupportsWebURLWithMaxCount": 1,
+                "NSExtensionActivationSupportsImageWithMaxCount": 10,
+                "NSExtensionActivationSupportsMovieWithMaxCount": 10,
+                "NSExtensionActivationSupportsFileWithMaxCount": 10,
+              ])
             ]),
+            "NSExtensionPointIdentifier": "com.apple.share-services",
+            "NSExtensionPrincipalClass": "$(PRODUCT_MODULE_NAME).ShareViewController",
           ]),
-          "NSExtensionPointIdentifier": "com.apple.share-services",
-          "NSExtensionPrincipalClass": "$(PRODUCT_MODULE_NAME).ShareViewController",
-        ]),
-      ]) { _, new in new }),
+        ]) { _, new in new }),
       buildableFolders: ["Sources/JournalShareExtension"],
       entitlements: .dictionary([
-        "com.apple.security.application-groups": ["group.app.muukii.journal"],
+        "com.apple.security.application-groups": ["group.app.muukii.journal"]
       ]),
       dependencies: [
-        .target(name: "JournalShareUI"),
+        .target(name: "JournalShareUI")
       ],
       settings: .settings(
         base: .base.merging([
-          "APPLICATION_EXTENSION_API_ONLY": "YES",
+          "APPLICATION_EXTENSION_API_ONLY": "YES"
         ]),
         configurations: journalBundleConfigurations
       )
@@ -504,7 +512,7 @@ let project = Project(
         .target(name: "JournalVault"),
       ],
       additionalSettings: [
-        "APPLICATION_EXTENSION_API_ONLY": "YES",
+        "APPLICATION_EXTENSION_API_ONLY": "YES"
       ]
     ),
 
@@ -547,11 +555,11 @@ let project = Project(
         "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)",
         journalCloudKitEnvironmentInfoPlistKey: journalCloudKitEnvironmentBuildSetting,
         "NSExtension": .dictionary([
-          "NSExtensionPointIdentifier": "com.apple.widgetkit-extension",
+          "NSExtensionPointIdentifier": "com.apple.widgetkit-extension"
         ]),
       ]),
       resources: [
-        "Resources/JournalWidget/**",
+        "Resources/JournalWidget/**"
       ],
       buildableFolders: ["Sources/JournalWidget"],
       entitlements: .dictionary([
@@ -585,7 +593,7 @@ let project = Project(
       name: "MuColor",
       product: .framework,
       resources: [
-        "Resources/MuColor/Assets.xcassets",
+        "Resources/MuColor/Assets.xcassets"
       ]
     ),
     journalFramework(
@@ -621,7 +629,7 @@ let project = Project(
       infoPlist: .default,
       buildableFolders: ["Tests/AppUIComponentsTests"],
       dependencies: [
-        .target(name: "AppUIComponents"),
+        .target(name: "AppUIComponents")
       ],
       settings: .settings(
         base: [:],
@@ -635,7 +643,7 @@ let project = Project(
         .external(
           name: "NextGrowingTextViewSwiftUI",
           condition: .when([.ios])
-        ),
+        )
       ]
     ),
     journalFramework(
@@ -655,39 +663,38 @@ let project = Project(
       infoPlist: .default,
       buildableFolders: ["Tests/CapturePhotoTests"],
       dependencies: [
-        .target(name: "CapturePhoto"),
+        .target(name: "CapturePhoto")
       ],
       settings: .settings(
         base: [:],
         configurations: journalConfigurations
       )
     ),
-    // App-owned profile-image crop façade. Brightroom owns iOS interaction and
-    // crop rendering, while native macOS retains the local editor; neither
-    // implementation leaks engine-specific types into the app target.
+    // App-owned iPhone/iPad profile-image crop façade. Native macOS exposes no
+    // profile editing path and therefore does not compile this target.
     journalFramework(
       name: "ImageCropper",
+      destinations: [.iPhone, .iPad],
+      deploymentTargets: .iOS("26.1"),
       resources: ["Resources/ImageCropper/**"],
       dependencies: [
-        // BrightroomEngine/UI currently import UIKit unconditionally, so their
-        // package-level macOS declaration is not a usable native-Mac boundary.
-        .external(name: "BrightroomEngine", condition: .when([.ios])),
-        .external(name: "BrightroomParametric", condition: .when([.ios])),
-        .external(name: "BrightroomUI", condition: .when([.ios])),
+        .external(name: "BrightroomEngine"),
+        .external(name: "BrightroomParametric"),
+        .external(name: "BrightroomUI"),
         .sdk(name: "ImageIO", type: .framework),
         .sdk(name: "UniformTypeIdentifiers", type: .framework),
       ]
     ),
     .target(
       name: "ImageCropperTests",
-      destinations: journalDestinations,
+      destinations: [.iPhone, .iPad],
       product: .unitTests,
       bundleId: "app.muukii.journal.ImageCropperTests",
-      deploymentTargets: journalDeploymentTargets,
+      deploymentTargets: .iOS("26.1"),
       infoPlist: .default,
       buildableFolders: ["Tests/ImageCropperTests"],
       dependencies: [
-        .target(name: "ImageCropper"),
+        .target(name: "ImageCropper")
       ],
       settings: .settings(
         base: [:],
@@ -699,7 +706,7 @@ let project = Project(
       name: "CaptureDoodle",
       product: .framework,
       dependencies: [
-        .sdk(name: "CoreHaptics", type: .framework),
+        .sdk(name: "CoreHaptics", type: .framework)
       ]
     ),
     // Pure SwiftUI grid composer for Bauhaus-style geometric journal artwork.
@@ -707,7 +714,7 @@ let project = Project(
     journalFramework(
       name: "CaptureAudio",
       dependencies: [
-        .sdk(name: "AVFoundation", type: .framework),
+        .sdk(name: "AVFoundation", type: .framework)
       ]
     ),
     .target(
@@ -719,7 +726,7 @@ let project = Project(
       infoPlist: .default,
       buildableFolders: ["Tests/CaptureAudioTests"],
       dependencies: [
-        .target(name: "CaptureAudio"),
+        .target(name: "CaptureAudio")
       ],
       settings: .settings(
         base: [:],
@@ -743,7 +750,7 @@ let project = Project(
       infoPlist: .default,
       buildableFolders: ["Tests/JournalUITests"],
       dependencies: [
-        .target(name: "Tinycurve"),
+        .target(name: "Tinycurve")
       ],
       settings: .settings(
         base: [:],
@@ -759,7 +766,7 @@ let project = Project(
         .testableTarget(
           target: "JournalVaultTests",
           parallelization: .swiftTestingOnly
-        ),
+        )
       ])
     ),
     .scheme(
@@ -779,7 +786,7 @@ let project = Project(
         .testableTarget(
           target: "TinycurveTests",
           parallelization: .swiftTestingOnly
-        ),
+        )
       ])
     ),
     .scheme(
@@ -789,7 +796,7 @@ let project = Project(
         .testableTarget(
           target: "AppUIComponentsTests",
           parallelization: .swiftTestingOnly
-        ),
+        )
       ])
     ),
     .scheme(
@@ -799,7 +806,7 @@ let project = Project(
         .testableTarget(
           target: "JournalIntentsTests",
           parallelization: .swiftTestingOnly
-        ),
+        )
       ])
     ),
     .scheme(
@@ -809,7 +816,7 @@ let project = Project(
         .testableTarget(
           target: "CapturePhotoTests",
           parallelization: .swiftTestingOnly
-        ),
+        )
       ])
     ),
     .scheme(
@@ -819,7 +826,7 @@ let project = Project(
         .testableTarget(
           target: "CaptureAudioTests",
           parallelization: .swiftTestingOnly
-        ),
+        )
       ])
     ),
     .scheme(
@@ -829,7 +836,7 @@ let project = Project(
         .testableTarget(
           target: "ImageCropperTests",
           parallelization: .swiftTestingOnly
-        ),
+        )
       ])
     ),
   ]

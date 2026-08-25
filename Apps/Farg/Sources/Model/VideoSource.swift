@@ -98,6 +98,12 @@ final class VideoClip: Identifiable {
 
   let id: UUID
 
+  /// User-authored source interpretation for LUT evaluation.
+  ///
+  /// This remains clip-specific because one editor batch may mix cameras and
+  /// Log encodings while sharing its creative LUT and adjustment controls.
+  var lutInputColorProfile: LUTInputColorProfile
+
   private(set) var state: State
 
   @ObservationIgnored
@@ -133,9 +139,11 @@ final class VideoClip: Identifiable {
   init(
     source: VideoSource,
     displayName: String,
-    colorInfo: VideoColorInfo
+    colorInfo: VideoColorInfo,
+    lutInputColorProfile: LUTInputColorProfile = .asRecorded
   ) {
     self.id = source.id
+    self.lutInputColorProfile = lutInputColorProfile
     self.state = .ready(
       Content(
         source: source,
@@ -148,9 +156,11 @@ final class VideoClip: Identifiable {
   /// Creates a queued clip whose source will be resolved on demand.
   init(
     id: UUID = UUID(),
+    lutInputColorProfile: LUTInputColorProfile = .asRecorded,
     loadingOperation: @escaping LoadingOperation
   ) {
     self.id = id
+    self.lutInputColorProfile = lutInputColorProfile
     self.state = .queued
     self.loadingOperation = loadingOperation
   }

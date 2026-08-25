@@ -9,6 +9,9 @@ import SwiftUI
 /// The selectable effect modes displayed in the editor's persistent tab bar.
 enum EditorEffectTab: Equatable {
 
+  /// Per-video source interpretation used before a creative LUT.
+  case lutInput
+
   /// The LUT library and No LUT result.
   case lut
 
@@ -63,6 +66,15 @@ struct EditorEffectTabBar: View {
   var topMenuItems: some View {
 
     Container {
+      EditorEffectTabBar.EditorEffectTabButton(
+        title: "Input",
+        systemImage: "camera.aperture",
+        accessibilityIdentifier: "editor-effect-tab-lut-input",
+        isSelected: selection == .lutInput
+      ) { _ in
+        selection = .lutInput
+      }
+
       EditorEffectTabBar.EditorEffectTabButton(
         title: "Look",
         systemImage: "circlebadge.2",
@@ -143,7 +155,7 @@ struct EditorEffectTabBar: View {
     switch selection {
     case .whiteBalance, .exposure:
       return true
-    case .lut, .motionBlur, .grain:
+    case .lutInput, .lut, .motionBlur, .grain:
       return false
     }
   }

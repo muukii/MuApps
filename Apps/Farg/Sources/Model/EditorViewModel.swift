@@ -16,8 +16,8 @@ import StateGraph
 ///
 /// Application-scoped services are injected into the session but are not owned
 /// by it. Authored values are separate graph nodes so each consumer observes
-/// only the state it reads. `makeRenderRecipe()` is the single boundary that
-/// snapshots those values for preview and batch export.
+/// only the state it reads. `makeRenderRecipe(for:)` is the single boundary
+/// that combines shared authored values with one clip's input interpretation.
 @MainActor
 final class EditorViewModel: GraphObject, Identifiable {
 
@@ -45,7 +45,10 @@ final class EditorViewModel: GraphObject, Identifiable {
   /// The clip currently shown by the preview.
   @GraphStored private(set) var selectedClipID: VideoClip.ID? = nil
 
-  /// Stable identifier of the selected LUT. `nil` means no LUT.
+  /// Stable identifier of the batch-shared LUT. `nil` means no LUT.
+  ///
+  /// Per-clip LUT Input profiles change how this LUT is evaluated, but never
+  /// change its availability or authored selection.
   @GraphStored var selectedLUTID: LUT.ID? = nil
 
   /// LUT intensity, where zero is the original image and one is the full LUT.
@@ -163,38 +166,63 @@ final class EditorViewModel: GraphObject, Identifiable {
     }
   }
 
-  /// Snapshots the complete render recipe used by preview and export.
-  func makeRenderRecipe() throws -> FargVideoRenderRecipe {
-    let lutOutputColorSpace: FargLUTOutputColorSpace? =
-      selectedLUTID.flatMap(library.lut(id:)) != nil
-        && amount > Self.minimumAmount
-      ? .rec709
-      : nil
+  /// Snapshots the complete render recipe for one clip.
+  ///
+  /// Passing `nil` uses the selected clip, which keeps existing Preview callers
+  /// concise. Export passes each clip explicitly so a mixed-camera batch freezes
+  /// the correct source interpretation on every item.
+  func makeRenderRecipe(
+    for clip: VideoClip? = nil
+  ) throws -> FargVideoRenderRecipe {
+    let profile = (clip ?? selectedClip)?.lutInputColorProfile ?? .asRecorded
+    let activeLUT =
+      selectedLUTID
+      .flatMap(library.lut(id:))
+      .flatMap { amount > Self.minimumAmount ? $0 : nil }
+    let usesInputColorTransform =
+      profile.hasAnalyticTransform && activeLUT != nil
     return FargVideoRenderRecipe(
-      document: try makeDocument(),
+      document: try makeDocument(
+        profile: profile,
+        activeLUT: activeLUT
+      ),
       motionBlur: motionBlur,
-      lutOutputColorSpace: lutOutputColorSpace
+      lutOutputColorSpace: activeLUT == nil ? nil : .rec709,
+      lutInputColorProfile: profile,
+      usesInputColorTransform: usesInputColorTransform
     )
   }
 
   /// Compiles the current spatial adjustments in their evaluation order.
   ///
-  /// White Balance and Exposure are evaluated before the selected LUT so both
-  /// change its input response. The identity-stable film-grain feature follows.
-  private func makeDocument() throws -> EditingDocument {
-    var features: [MainFeature] = [
-      .effect(whiteBalance.feature),
-      .effect(exposure.feature),
-    ]
-    // A zero-strength LUT contributes nothing. Omitting it also avoids
-    // materializing and evaluating an otherwise null color cube.
-    if let selectedLUTID,
-      let lut = library.lut(id: selectedLUTID),
-      amount > Self.minimumAmount
-    {
-      let feature = try library.feature(for: lut, amount: amount)
-      features.append(.effect(feature))
+  /// An analytic profile decodes before the shared linear adjustments and
+  /// converts to DaVinci Wide Gamut / Intermediate only inside the selected
+  /// LUT stage. Without a LUT, the profile is intentionally inert because the
+  /// app has no implicit DWG/Intermediate display transform or delivery tag.
+  private func makeDocument(
+    profile: LUTInputColorProfile,
+    activeLUT: LUT?
+  ) throws -> EditingDocument {
+    var features: [MainFeature] = []
+    if profile.hasAnalyticTransform, activeLUT != nil {
+      features.append(.effect(CameraLogDecodeFeature(profile: profile)))
     }
+    features.append(.effect(whiteBalance.feature))
+    features.append(.effect(exposure.feature))
+
+    if let activeLUT {
+      let lut = try library.feature(for: activeLUT, amount: 1)
+      if profile.hasAnalyticTransform {
+        features.append(
+          .effect(
+            DaVinciIntermediateLUTFeature(lut: lut, amount: amount)
+          )
+        )
+      } else {
+        features.append(.effect(try library.feature(for: activeLUT, amount: amount)))
+      }
+    }
+
     features.append(.effect(grain))
     return EditingDocument(mainTree: MainTree(features: features))
   }

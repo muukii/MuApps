@@ -529,19 +529,6 @@ private struct VaultSavedListTreeSurface: View {
         )
       }
     }
-    .overlay {
-      #if DEBUG
-        if let replyTarget {
-          Rectangle()
-            .opacity(0.3)
-            .matchedGeometryEffect(
-              id: replyTarget.cardID,
-              in: namespace,
-              isSource: false
-            )
-        }
-      #endif
-    }
     .background {
       SavedListReplyTargetAvailabilityReporter(
         replyTarget: replyTarget,
@@ -600,6 +587,7 @@ private struct VaultSavedListTreeSurface: View {
                 selectedContentKind: selectedContentKind,
                 ancestorEdgeIDs: [],
                 ownerRootEdgeID: root.typedID,
+                replyTargetEdgeID: replyTarget?.parentEdgeID,
                 onReply: onSelectReplyTarget,
                 onShare: onShare,
                 onEdit: onEdit,

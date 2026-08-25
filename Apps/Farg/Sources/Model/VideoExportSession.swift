@@ -15,6 +15,8 @@ nonisolated struct VideoExportSessionItem: Identifiable, Sendable {
   /// Keeps Files authorization alive through detached/background rendering.
   let source: VideoSource
   let colorInfo: VideoColorInfo
+  /// Complete clip-specific recipe frozen when the user starts the session.
+  let recipe: FargVideoRenderRecipe
 
   var asset: AVAsset { source.asset }
 }
@@ -214,6 +216,7 @@ final class VideoExportItemModel: Identifiable {
   let displayName: String
   let source: VideoSource
   let colorInfo: VideoColorInfo
+  let recipe: FargVideoRenderRecipe
 
   private(set) var state: State = .queued
 
@@ -223,6 +226,7 @@ final class VideoExportItemModel: Identifiable {
     self.displayName = item.displayName
     self.source = item.source
     self.colorInfo = item.colorInfo
+    self.recipe = item.recipe
   }
 
   var isTerminal: Bool {
@@ -460,21 +464,18 @@ final class VideoExportSessionModel: Identifiable {
 
   let id: UUID
   let items: [VideoExportItemModel]
-  let recipe: FargVideoRenderRecipe
   private(set) var activeItemIDs: Set<VideoClip.ID>
   private(set) var manualPhotosSaveCount = 0
 
   init(
     id: UUID = UUID(),
-    items: [VideoExportSessionItem],
-    recipe: FargVideoRenderRecipe
+    items: [VideoExportSessionItem]
   ) {
     let itemModels = items.enumerated().map { index, item in
       VideoExportItemModel(item: item, position: index + 1)
     }
     self.id = id
     self.items = itemModels
-    self.recipe = recipe
     self.activeItemIDs = Set(itemModels.map(\.id))
   }
 

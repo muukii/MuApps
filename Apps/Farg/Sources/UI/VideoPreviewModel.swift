@@ -65,6 +65,12 @@ final class VideoPreviewModel {
 
   let player = AVPlayer()
 
+  #if targetEnvironment(simulator)
+    /// Current-frame renderer used only where iOS 27 Simulator playback rejects
+    /// every `AVPlayerItem.videoComposition` configuration.
+    let simulatorPreviewRenderer = SimulatorVideoPreviewRenderer()
+  #endif
+
   /// The fixed source frame used by visible editor LUT thumbnails.
   private(set) var lutPreviewSource: LUTPreviewSourceImage?
 
@@ -119,6 +125,11 @@ final class VideoPreviewModel {
   private var shouldResumePlaybackAfterSeeking = false
   private var preservedPlaybackPosition: CMTime?
   private var isRenderingSuspended = false
+  #if targetEnvironment(simulator)
+    private var simulatorPreviewSource: SimulatorVideoPreviewSource?
+    private var simulatorPreviewSourceID: VideoSource.ID?
+    private var preparingSimulatorSourceID: VideoSource.ID?
+  #endif
   // Mutated only on the main actor; read in the nonisolated deinit after the
   // last reference is gone, so unsynchronized access is safe.
   @ObservationIgnored
@@ -135,6 +146,11 @@ final class VideoPreviewModel {
   init() {
     player.actionAtItemEnd = .none
     player.isMuted = isMuted
+    #if targetEnvironment(simulator)
+      simulatorPreviewRenderer.onRenderingFailure = { [weak self] error in
+        self?.failRender(message: error.localizedDescription)
+      }
+    #endif
     observePlaybackStatus()
     observePlaybackTime()
   }
@@ -176,6 +192,12 @@ final class VideoPreviewModel {
     preservedPlaybackPosition = nil
     replacementSeekGeneration = nil
     pendingCompositionAfterReplacementSeek = nil
+    #if targetEnvironment(simulator)
+      simulatorPreviewSource = nil
+      simulatorPreviewSourceID = nil
+      preparingSimulatorSourceID = nil
+      simulatorPreviewRenderer.reset()
+    #endif
     player.currentItem?.cancelPendingSeeks()
     player.replaceCurrentItem(with: nil)
     stopObservingCurrentItem()
@@ -208,6 +230,12 @@ final class VideoPreviewModel {
     isRenderingSuspended = false
     replacementSeekGeneration = nil
     pendingCompositionAfterReplacementSeek = nil
+    #if targetEnvironment(simulator)
+      simulatorPreviewSource = nil
+      simulatorPreviewSourceID = nil
+      preparingSimulatorSourceID = nil
+      simulatorPreviewRenderer.reset()
+    #endif
     player.currentItem?.cancelPendingSeeks()
     player.replaceCurrentItem(with: nil)
     stopObservingCurrentItem()
@@ -232,6 +260,11 @@ final class VideoPreviewModel {
     )
     desiredRenderRequest = request
     guard isRenderingSuspended == false else { return }
+
+    #if targetEnvironment(simulator)
+      prepareSimulatorPreviewIfNeeded(for: request)
+      return
+    #endif
 
     guard
       let temporalPreviewState,
@@ -271,6 +304,181 @@ final class VideoPreviewModel {
 
     installLatestComposition()
   }
+
+  #if targetEnvironment(simulator)
+
+    /// Prepares a raw decoder item without installing `videoComposition`.
+    ///
+    /// Optical Flow is unavailable in Simulator independently of the iOS 27
+    /// playback regression. All supported current-frame features continue to
+    /// run in `SimulatorVideoPreviewRenderer` rather than being bypassed.
+    private func prepareSimulatorPreviewIfNeeded(
+      for request: DesiredRenderRequest
+    ) {
+      guard request.recipe.motionBlur.isEnabled == false else {
+        // A current-frame source preparation may still be in flight when the
+        // user enables the Simulator-unsupported temporal path. Invalidate it
+        // before surfacing the error so it cannot later reinstall a bypass
+        // Preview that silently ignores Motion Blur.
+        sourcePreparationTask?.cancel()
+        sourcePreparationTask = nil
+        preparingSimulatorSourceID = nil
+        sourceGeneration &+= 1
+        failRender(message: MotionBlurError.unavailable.localizedDescription)
+        return
+      }
+
+      if simulatorPreviewSourceID == request.source.id,
+        let simulatorPreviewSource
+      {
+        // Export suspension detaches the raw item but intentionally retains
+        // source geometry. Re-enter the installer so resume can create a new
+        // decoder/output pair instead of updating a detached renderer.
+        installSimulatorPreview(
+          request: request,
+          source: simulatorPreviewSource
+        )
+        return
+      }
+      guard preparingSimulatorSourceID != request.source.id else { return }
+
+      sourcePreparationTask?.cancel()
+      preparingSimulatorSourceID = request.source.id
+      renderState = .preparing
+      let generation = sourceGeneration
+      let source = request.source
+      sourcePreparationTask = Task { [weak self] in
+        do {
+          let preparedSource = try await SimulatorVideoPreviewSource.prepare(
+            asset: source.asset
+          )
+          try Task.checkCancellation()
+          guard
+            let self,
+            self.sourceGeneration == generation,
+            self.loadedSource?.id == source.id,
+            let latestRequest = self.desiredRenderRequest,
+            latestRequest.source.id == source.id,
+            latestRequest.recipe.motionBlur.isEnabled == false
+          else {
+            return
+          }
+
+          self.sourcePreparationTask = nil
+          self.preparingSimulatorSourceID = nil
+          self.simulatorPreviewSource = preparedSource
+          self.simulatorPreviewSourceID = source.id
+          self.updatePresentationAspectRatio(
+            from: preparedSource.displaySize
+          )
+          self.installSimulatorPreview(
+            request: latestRequest,
+            source: preparedSource
+          )
+        } catch is CancellationError {
+          guard
+            let self,
+            self.sourceGeneration == generation,
+            self.preparingSimulatorSourceID == source.id
+          else {
+            return
+          }
+          self.sourcePreparationTask = nil
+          self.preparingSimulatorSourceID = nil
+          return
+        } catch {
+          guard
+            let self,
+            self.sourceGeneration == generation,
+            self.loadedSource?.id == source.id
+          else {
+            return
+          }
+          self.sourcePreparationTask = nil
+          self.preparingSimulatorSourceID = nil
+          self.failRender(message: error.localizedDescription)
+        }
+      }
+    }
+
+    /// Installs one raw item and preserves the transport state across sources.
+    private func installSimulatorPreview(
+      request: DesiredRenderRequest,
+      source: SimulatorVideoPreviewSource
+    ) {
+      if let item = player.currentItem,
+        item.asset === request.source.asset
+      {
+        simulatorPreviewRenderer.update(
+          source: source,
+          recipe: request.recipe,
+          sourceColorInfo: request.colorInfo
+        )
+        if item.status == .readyToPlay {
+          renderState = .ready
+        }
+        return
+      }
+
+      let currentTime = player.currentTime()
+      let playbackPosition =
+        preservedPlaybackPosition
+        ?? (currentTime.seconds.isFinite && currentTime.seconds >= 0
+          ? currentTime
+          : .zero)
+      renderState = .preparing
+      player.pause()
+      isPlaying = false
+      itemGeneration &+= 1
+      let generation = itemGeneration
+      replacementSeekGeneration = generation
+      pendingCompositionAfterReplacementSeek = nil
+
+      let item = AVPlayerItem(asset: request.source.asset)
+      simulatorPreviewRenderer.install(
+        item: item,
+        source: source,
+        recipe: request.recipe,
+        sourceColorInfo: request.colorInfo
+      )
+      player.replaceCurrentItem(with: item)
+      observe(item: item, itemGeneration: generation)
+      player.seek(
+        to: playbackPosition,
+        toleranceBefore: .zero,
+        toleranceAfter: .zero
+      ) { [weak self] finished in
+        Task { @MainActor [weak self] in
+          guard
+            let self,
+            self.itemGeneration == generation,
+            self.replacementSeekGeneration == generation
+          else {
+            return
+          }
+          self.replacementSeekGeneration = nil
+          if finished {
+            self.preservedPlaybackPosition = nil
+            if let latestRequest = self.desiredRenderRequest,
+              latestRequest.source.id == request.source.id
+            {
+              self.simulatorPreviewRenderer.update(
+                source: source,
+                recipe: latestRequest.recipe,
+                sourceColorInfo: latestRequest.colorInfo
+              )
+            }
+            self.handleCurrentItemStatus(itemGeneration: generation)
+          } else {
+            self.failRender(
+              message: "Färg couldn't position the prepared preview."
+            )
+          }
+        }
+      }
+    }
+
+  #endif
 
   /// Builds the source-owned three-track asset exactly once per selected clip.
   private func prepareTemporalSourceIfNeeded(for source: VideoSource) {
@@ -381,6 +589,9 @@ final class VideoPreviewModel {
     sourcePreparationTask?.cancel()
     sourcePreparationTask = nil
     preparingTemporalSourceID = nil
+    #if targetEnvironment(simulator)
+      preparingSimulatorSourceID = nil
+    #endif
     sourceGeneration &+= 1
     desiredRenderRequest = nil
     replacementSeekGeneration = nil
@@ -412,6 +623,9 @@ final class VideoPreviewModel {
     sourcePreparationTask?.cancel()
     sourcePreparationTask = nil
     preparingTemporalSourceID = nil
+    #if targetEnvironment(simulator)
+      preparingSimulatorSourceID = nil
+    #endif
     sourceGeneration &+= 1
 
     isPlaybackRequested = false
@@ -527,6 +741,7 @@ final class VideoPreviewModel {
     at time: CMTime,
     debounce: Bool
   ) {
+    guard Self.canCaptureFrame(at: time) else { return }
     guard let source = loadedSource else { return }
     guard lastScheduledFrameTime != time else { return }
     lastScheduledFrameTime = time
@@ -539,6 +754,7 @@ final class VideoPreviewModel {
 
       let generator = AVAssetImageGenerator(asset: source.asset)
       generator.appliesPreferredTrackTransform = true
+      generator.dynamicRangePolicy = .matchSource
       let maximumPixelSize = CGFloat(
         LUTPreviewSourceImage.maximumPixelSize
       )
@@ -572,6 +788,14 @@ final class VideoPreviewModel {
     }
   }
 
+  /// Rejects player clock placeholders before they can replace a valid still
+  /// request with an `AVAssetImageGenerator` request at an invalid time.
+  static func canCaptureFrame(at time: CMTime) -> Bool {
+    time.isNumeric
+      && time.seconds.isFinite
+      && CMTimeCompare(time, .zero) >= 0
+  }
+
   private func observe(
     item: AVPlayerItem,
     itemGeneration: UInt
@@ -600,7 +824,7 @@ final class VideoPreviewModel {
     itemStatusObserver = item.observe(
       \.status,
       options: [.initial, .new]
-    ) { [weak self] _, _ in
+    ) { [weak self] item, _ in
       Task { @MainActor [weak self] in
         self?.handleCurrentItemStatus(itemGeneration: itemGeneration)
       }
@@ -654,7 +878,9 @@ final class VideoPreviewModel {
     case .unknown:
       break
     case .readyToPlay:
-      guard replacementSeekGeneration != itemGeneration else { return }
+      guard replacementSeekGeneration != itemGeneration else {
+        return
+      }
       renderState = .ready
       if isPlaybackRequested {
         player.play()
@@ -692,6 +918,9 @@ final class VideoPreviewModel {
     replacementSeekGeneration = nil
     pendingCompositionAfterReplacementSeek = nil
     player.pause()
+    #if targetEnvironment(simulator)
+      simulatorPreviewRenderer.reset()
+    #endif
     player.replaceCurrentItem(with: nil)
     stopObservingCurrentItem()
   }

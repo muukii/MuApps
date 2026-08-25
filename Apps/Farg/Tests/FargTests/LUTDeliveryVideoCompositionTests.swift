@@ -2,16 +2,379 @@ import AVFoundation
 import BrightroomParametric
 import CoreMedia
 import CoreVideo
-import FargMotionBlur
 import Foundation
+import QuartzCore
 import Testing
+import UIKit
 
 @testable import Farg
+@testable import FargMotionBlur
+
+#if targetEnvironment(simulator)
+  @preconcurrency import MetalKit
+#endif
 
 /// Exercises the final LUT delivery transform through Färg's real video
 /// composition path without depending on device-only Optical Flow.
 @Suite("LUT delivery video composition", .serialized)
 struct LUTDeliveryVideoCompositionTests {
+
+  #if targetEnvironment(simulator)
+
+    /// Exercises the exact iOS 27 compatibility boundary: the player item stays
+    /// composition-free while Färg's app-owned Metal surface evaluates frames.
+    @Test
+    @MainActor
+    func simulatorPreviewModelRendersWithoutVideoComposition() async throws {
+      let fixtureURL = try await NeutralRec709VideoFixture.make(
+        size: CGSize(width: 640, height: 360),
+        frameCount: 120
+      )
+      defer { try? FileManager.default.removeItem(at: fixtureURL) }
+
+      let scene = try #require(
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+          .first
+      )
+      let window = UIWindow(windowScene: scene)
+      let viewController = UIViewController()
+      let device = try #require(MTLCreateSystemDefaultDevice())
+      let metalView = MTKView(
+        frame: CGRect(x: 0, y: 0, width: 320, height: 180),
+        device: device
+      )
+      metalView.framebufferOnly = false
+      metalView.colorPixelFormat = .bgra8Unorm
+      metalView.enableSetNeedsDisplay = true
+      metalView.isPaused = true
+      viewController.view.addSubview(metalView)
+      window.rootViewController = viewController
+      window.makeKeyAndVisible()
+
+      let model = VideoPreviewModel()
+      let drawDelegate = SimulatorPreviewDrawDelegate(
+        renderer: model.simulatorPreviewRenderer
+      )
+      metalView.delegate = drawDelegate
+      defer {
+        model.clear()
+        window.isHidden = true
+      }
+      let source = VideoSource(
+        photoLibraryAsset: AVURLAsset(url: fixtureURL),
+        localIdentifier: "test-visible-photo-library-video"
+      )
+      model.load(source)
+      model.apply(
+        recipe: FargVideoRenderRecipe(
+          document: EditingDocument(),
+          motionBlur: .disabled
+        ),
+        for: source,
+        colorInfo: .sdrRec709
+      )
+
+      // Export can claim the renderer before the first track load completes.
+      // Resuming the same source must not be blocked by the cancelled prepare's
+      // duplicate-work marker.
+      model.suspendRendering()
+      #expect(model.player.currentItem == nil)
+      model.resumeRendering()
+      model.apply(
+        recipe: FargVideoRenderRecipe(
+          document: EditingDocument(),
+          motionBlur: .disabled
+        ),
+        for: source,
+        colorInfo: .sdrRec709
+      )
+      model.play()
+
+      var firstReadyPlaybackTime: CMTime?
+      var completedInitialPlayback = false
+      for _ in 0..<400 {
+        switch model.renderState {
+        case .ready:
+          let item = try #require(model.player.currentItem)
+          #expect(item.videoComposition == nil)
+          metalView.draw()
+          if let renderingError = drawDelegate.renderingError {
+            throw renderingError
+          }
+          let currentTime = model.player.currentTime()
+          if firstReadyPlaybackTime == nil {
+            firstReadyPlaybackTime = currentTime
+          }
+          if drawDelegate.renderedFrameCount >= 2,
+            model.lutPreviewSource != nil,
+            let firstReadyPlaybackTime,
+            currentTime.seconds >= firstReadyPlaybackTime.seconds + 0.2,
+            item.status == .readyToPlay
+          {
+            completedInitialPlayback = true
+            break
+          }
+        case .failed(let message):
+          throw FixtureError.previewModelFailed(message)
+        case .empty, .preparing:
+          break
+        }
+        try await Task.sleep(for: .milliseconds(20))
+      }
+      guard completedInitialPlayback else {
+        throw FixtureError.previewDidNotRenderFrame
+      }
+
+      let drawableUnavailableView = DrawableUnavailableMetalView(
+        frame: CGRect(x: 0, y: 0, width: 320, height: 180),
+        device: device
+      )
+      drawableUnavailableView.autoResizeDrawable = false
+      drawableUnavailableView.drawableSize = CGSize(width: 320, height: 180)
+      model.apply(
+        recipe: FargVideoRenderRecipe(
+          document: EditingDocument(),
+          motionBlur: .disabled
+        ),
+        for: source,
+        colorInfo: .sdrRec709
+      )
+      #expect(
+        try model.simulatorPreviewRenderer.draw(
+          in: drawableUnavailableView,
+          hostTime: CACurrentMediaTime() + (1 / 60)
+        ) == false
+      )
+      #expect(model.simulatorPreviewRenderer.needsDrawableRetry)
+      guard case .ready = model.renderState else {
+        throw FixtureError.previewEnteredUnknownState
+      }
+      let frameCountBeforeDrawableRecovery = drawDelegate.renderedFrameCount
+      metalView.draw()
+      if let renderingError = drawDelegate.renderingError {
+        throw renderingError
+      }
+      #expect(
+        drawDelegate.renderedFrameCount
+          == frameCountBeforeDrawableRecovery + 1
+      )
+      #expect(model.simulatorPreviewRenderer.needsDrawableRetry == false)
+
+      // Export temporarily detaches Preview. Reapplying the same source must
+      // reinstall a raw item/output pair rather than updating the old cache.
+      model.suspendRendering()
+      #expect(model.player.currentItem == nil)
+      model.resumeRendering()
+      model.apply(
+        recipe: FargVideoRenderRecipe(
+          document: EditingDocument(),
+          motionBlur: .disabled
+        ),
+        for: source,
+        colorInfo: .sdrRec709
+      )
+      for _ in 0..<200 {
+        switch model.renderState {
+        case .ready:
+          let resumedItem = try #require(model.player.currentItem)
+          #expect(resumedItem.videoComposition == nil)
+          return
+        case .failed(let message):
+          throw FixtureError.previewModelFailed(message)
+        case .empty, .preparing:
+          try await Task.sleep(for: .milliseconds(20))
+        }
+      }
+      throw FixtureError.previewTimedOut
+    }
+
+    /// A source task started for current-frame Preview must not revive the
+    /// unsupported recipe after Motion Blur is enabled during preparation.
+    @Test
+    @MainActor
+    func simulatorPreparationCannotSilentlyIgnoreMotionBlur() async throws {
+      let fixtureURL = try await NeutralRec709VideoFixture.make(
+        size: CGSize(width: 640, height: 360),
+        frameCount: 120
+      )
+      defer { try? FileManager.default.removeItem(at: fixtureURL) }
+
+      let source = VideoSource(
+        photoLibraryAsset: AVURLAsset(url: fixtureURL),
+        localIdentifier: "test-motion-blur-preparation-race"
+      )
+      let model = VideoPreviewModel()
+      defer { model.clear() }
+      model.load(source)
+      model.apply(
+        recipe: FargVideoRenderRecipe(
+          document: EditingDocument(),
+          motionBlur: .disabled
+        ),
+        for: source,
+        colorInfo: .sdrRec709
+      )
+      model.apply(
+        recipe: FargVideoRenderRecipe(
+          document: EditingDocument(),
+          motionBlur: MotionBlurSettings(isEnabled: true)
+        ),
+        for: source,
+        colorInfo: .sdrRec709
+      )
+
+      guard case .failed = model.renderState else {
+        throw FixtureError.previewDidNotRemainFailed
+      }
+      for _ in 0..<100 {
+        if case .ready = model.renderState {
+          throw FixtureError.previewDidNotRemainFailed
+        }
+        #expect(model.player.currentItem == nil)
+        try await Task.sleep(for: .milliseconds(20))
+      }
+
+      // Turning the unsupported feature back off must start a fresh prepare.
+      model.apply(
+        recipe: FargVideoRenderRecipe(
+          document: EditingDocument(),
+          motionBlur: .disabled
+        ),
+        for: source,
+        colorInfo: .sdrRec709
+      )
+      for _ in 0..<200 {
+        switch model.renderState {
+        case .ready:
+          let item = try #require(model.player.currentItem)
+          #expect(item.videoComposition == nil)
+          return
+        case .failed(let message):
+          throw FixtureError.previewModelFailed(message)
+        case .empty, .preparing:
+          try await Task.sleep(for: .milliseconds(20))
+        }
+      }
+      throw FixtureError.previewTimedOut
+    }
+
+  #endif
+
+  /// Covers the editor model's initial load sequence, including its concurrent
+  /// LUT-still request, replacement seek, item observation, and autoplay.
+  @Test
+  @MainActor
+  func photoLibraryPreviewModelBecomesReadyForPlayback() async throws {
+    let fixtureURL = try await NeutralRec709VideoFixture.make()
+    defer { try? FileManager.default.removeItem(at: fixtureURL) }
+
+    let source = VideoSource(
+      photoLibraryAsset: AVURLAsset(url: fixtureURL),
+      localIdentifier: "test-photo-library-video"
+    )
+    let model = VideoPreviewModel()
+    model.load(source)
+    model.apply(
+      recipe: FargVideoRenderRecipe(
+        document: EditingDocument(),
+        motionBlur: .disabled
+      ),
+      for: source,
+      colorInfo: .sdrRec709
+    )
+    defer { model.clear() }
+
+    var installedItem: AVPlayerItem?
+    for _ in 0..<200 {
+      if let item = model.player.currentItem {
+        installedItem = item
+        break
+      }
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    let item = try #require(installedItem)
+    let output = AVPlayerItemVideoOutput(
+      pixelBufferAttributes: [
+        kCVPixelBufferPixelFormatTypeKey as String:
+          Int(kCVPixelFormatType_32BGRA)
+      ]
+    )
+    item.add(output)
+
+    for _ in 0..<200 {
+      switch model.renderState {
+      case .ready:
+        #expect(model.player.currentItem != nil)
+        #expect(model.lutPreviewSource != nil)
+        for _ in 0..<200 {
+          let outputTime = output.itemTime(forHostTime: CACurrentMediaTime())
+          if output.hasNewPixelBuffer(forItemTime: outputTime),
+            output.copyPixelBuffer(
+              forItemTime: outputTime,
+              itemTimeForDisplay: nil
+            ) != nil
+          {
+            return
+          }
+          try await Task.sleep(for: .milliseconds(10))
+        }
+        throw FixtureError.previewDidNotRenderFrame
+      case .failed(let message):
+        throw FixtureError.previewModelFailed(message)
+      case .empty, .preparing:
+        try await Task.sleep(for: .milliseconds(25))
+      }
+    }
+    throw FixtureError.previewTimedOut
+  }
+
+  @Test
+  func previewAndExportPropagateInputSourceColorManagement() async throws {
+    let fixtureURL = try await NeutralRec709VideoFixture.make()
+    defer { try? FileManager.default.removeItem(at: fixtureURL) }
+
+    let pipeline = FargVideoRenderPipeline()
+    let asset = AVURLAsset(url: fixtureURL)
+    let previewSource = try await pipeline.prepareTemporalPreviewSource(
+      asset: asset
+    )
+    let recipes = [
+      FargVideoRenderRecipe(
+        document: EditingDocument(),
+        motionBlur: .disabled
+      ),
+      FargVideoRenderRecipe(
+        document: EditingDocument(),
+        motionBlur: .disabled,
+        lutOutputColorSpace: .rec709,
+        lutInputColorProfile: .appleLog,
+        usesInputColorTransform: true
+      ),
+    ]
+    let expectedPolicies: [MotionBlurSourceColorManagement] = [
+      .automatic,
+      .unmanaged,
+    ]
+
+    for (recipe, expectedPolicy) in zip(recipes, expectedPolicies) {
+      let preview = try pipeline.makeTemporalPreview(
+        source: previewSource,
+        recipe: recipe,
+        colorInfo: .sdrRec709,
+        strengthSource: MotionBlurStrengthSource(strength: 0),
+        documentSource: ParametricDocumentSource(document: recipe.document)
+      )
+      let export = try await pipeline.prepare(
+        asset: asset,
+        recipe: recipe,
+        colorInfo: .sdrRec709,
+        purpose: .export
+      )
+
+      #expect(try sourcePolicy(in: preview.videoComposition) == expectedPolicy)
+      #expect(try sourcePolicy(in: export.videoComposition) == expectedPolicy)
+    }
+  }
 
   @Test
   func previewAndExportApplyOneCoreMediaDeliveryTransform() async throws {
@@ -90,6 +453,8 @@ struct LUTDeliveryVideoCompositionTests {
       source: source,
       mode: .currentFrame,
       renderTarget: .source,
+      outputColorProperties:
+        VideoColorInfo.sdrRec709.motionBlurOutputColorProperties,
       outputColorSpace:
         FargLUTOutputColorSpace.rec709.lutResultColorSpace
     ) { image, renderExtent, compositionTime in
@@ -100,7 +465,6 @@ struct LUTDeliveryVideoCompositionTests {
         presentationTime: compositionTime
       )
     }
-    VideoColorInfo.sdrRec709.apply(to: composition)
     return PreparedFargVideoRender(
       asset: source.asset,
       videoComposition: composition,
@@ -120,7 +484,56 @@ struct LUTDeliveryVideoCompositionTests {
     )
     return 16 + normalizedDelivery * 219
   }
+
+  private func sourcePolicy(
+    in composition: AVVideoComposition
+  ) throws -> MotionBlurSourceColorManagement {
+    let instruction = try #require(
+      composition.instructions.first as? MotionBlurCompositionInstruction
+    )
+    return instruction.sourceColorManagement
+  }
 }
+
+#if targetEnvironment(simulator)
+
+  /// Drives the test through MTKView's drawable lifecycle, matching the editor
+  /// surface instead of presenting the same cached drawable more than once.
+  @MainActor
+  private final class SimulatorPreviewDrawDelegate: NSObject, MTKViewDelegate {
+
+    let renderer: SimulatorVideoPreviewRenderer
+    private(set) var renderedFrameCount = 0
+    private(set) var renderingError: (any Error)?
+
+    init(renderer: SimulatorVideoPreviewRenderer) {
+      self.renderer = renderer
+    }
+
+    func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
+
+    func draw(in view: MTKView) {
+      do {
+        if try renderer.draw(
+          in: view,
+          hostTime: CACurrentMediaTime() + (1 / 60)
+        ) {
+          renderedFrameCount += 1
+        }
+      } catch {
+        renderingError = error
+      }
+    }
+  }
+
+  /// Deterministically models an offscreen or drawable-starved Metal surface.
+  @MainActor
+  private final class DrawableUnavailableMetalView: MTKView {
+
+    override var currentDrawable: (any CAMetalDrawable)? { nil }
+  }
+
+#endif
 
 /// A short tagged Rec.709 movie whose neutral midtone makes zero, one, and two
 /// delivery transforms distinguishable at the encoder-facing pixel buffer.
@@ -130,7 +543,10 @@ private enum NeutralRec709VideoFixture {
   private static let frameDuration = CMTime(value: 1, timescale: 30)
   private static let frameCount = 4
 
-  static func make() async throws -> URL {
+  static func make(
+    size: CGSize = encodedSize,
+    frameCount: Int = frameCount
+  ) async throws -> URL {
     let outputURL = FileManager.default.temporaryDirectory
       .appendingPathComponent(UUID().uuidString)
       .appendingPathExtension("mov")
@@ -139,8 +555,8 @@ private enum NeutralRec709VideoFixture {
       mediaType: .video,
       outputSettings: [
         AVVideoCodecKey: AVVideoCodecType.h264,
-        AVVideoWidthKey: Int(encodedSize.width),
-        AVVideoHeightKey: Int(encodedSize.height),
+        AVVideoWidthKey: Int(size.width),
+        AVVideoHeightKey: Int(size.height),
         AVVideoColorPropertiesKey: VideoColorInfo.sdrRec709.avVideoColorProperties,
       ]
     )
@@ -150,8 +566,8 @@ private enum NeutralRec709VideoFixture {
       sourcePixelBufferAttributes: [
         kCVPixelBufferPixelFormatTypeKey as String:
           Int(kCVPixelFormatType_32BGRA),
-        kCVPixelBufferWidthKey as String: Int(encodedSize.width),
-        kCVPixelBufferHeightKey as String: Int(encodedSize.height),
+        kCVPixelBufferWidthKey as String: Int(size.width),
+        kCVPixelBufferHeightKey as String: Int(size.height),
         kCVPixelBufferIOSurfacePropertiesKey as String:
           [:] as [String: String],
       ]
@@ -170,7 +586,7 @@ private enum NeutralRec709VideoFixture {
       while input.isReadyForMoreMediaData == false {
         try await Task.sleep(for: .milliseconds(1))
       }
-      let pixelBuffer = try makePixelBuffer()
+      let pixelBuffer = try makePixelBuffer(size: size)
       let presentationTime = CMTimeMultiply(
         frameDuration,
         multiplier: Int32(frameIndex)
@@ -188,12 +604,12 @@ private enum NeutralRec709VideoFixture {
     return outputURL
   }
 
-  private static func makePixelBuffer() throws -> CVPixelBuffer {
+  private static func makePixelBuffer(size: CGSize) throws -> CVPixelBuffer {
     var pixelBuffer: CVPixelBuffer?
     let status = CVPixelBufferCreate(
       kCFAllocatorDefault,
-      Int(encodedSize.width),
-      Int(encodedSize.height),
+      Int(size.width),
+      Int(size.height),
       kCVPixelFormatType_32BGRA,
       [
         kCVPixelBufferIOSurfacePropertiesKey as String:
@@ -313,6 +729,12 @@ private enum FixtureError: Error {
   case cannotStartReading
   case missingDecodedPixelBuffer
   case unexpectedPixelFormat(OSType)
+  case previewFailedWithoutError
+  case previewDidNotRenderFrame
+  case previewDidNotRemainFailed
+  case previewEnteredUnknownState
+  case previewModelFailed(String)
+  case previewTimedOut
 }
 
 extension CVPixelBuffer {

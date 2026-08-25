@@ -47,11 +47,11 @@ public struct PreparedMotionBlurSource: @unchecked Sendable {
 /// that exist only in `asset`, so assigning it to the original asset is invalid.
 public struct PreparedMotionBlurVideo: @unchecked Sendable {
   public let asset: AVAsset
-  public let videoComposition: AVMutableVideoComposition
+  public let videoComposition: AVVideoComposition
 
   public init(
     asset: AVAsset,
-    videoComposition: AVMutableVideoComposition
+    videoComposition: AVVideoComposition
   ) {
     self.asset = asset
     self.videoComposition = videoComposition
@@ -70,6 +70,47 @@ public enum MotionBlurRenderTarget: Equatable, Sendable {
   /// Uniformly fit the display-oriented source inside a pixel size whose
   /// dimensions are both at least two.
   case fitWithin(CGSize)
+}
+
+/// Controls whether Core Image interprets decoded RGB values using source
+/// color attachments before Farg's frame post-processor evaluates them.
+///
+/// This policy affects only source and temporal working buffers. The final
+/// render destination remains independently controlled by `outputColorSpace`.
+public enum MotionBlurSourceColorManagement: Equatable, Sendable {
+
+  /// Uses the source buffer's ICC or NCLC attachments, preserving the existing
+  /// Core Image color-management behavior.
+  case automatic
+
+  /// Treats decoded RGB channels as unmanaged numeric values.
+  ///
+  /// Use this only when the first post-processing operation explicitly decodes
+  /// those values, such as an analytic camera-Log input transform. Geometry
+  /// intermediates also remain unmanaged so they cannot bake an implicit color
+  /// conversion before that operation runs.
+  case unmanaged
+}
+
+/// Color tags written onto frames produced by the video composition.
+///
+/// These values describe the post-processed output, not the camera encoding of
+/// the decoded source. Keeping them in the immutable configuration ensures the
+/// custom compositor and every consumer observe one atomic delivery contract.
+public struct MotionBlurOutputColorProperties: Equatable, Sendable {
+  public var colorPrimaries: String?
+  public var transferFunction: String?
+  public var yCbCrMatrix: String?
+
+  public init(
+    colorPrimaries: String? = nil,
+    transferFunction: String? = nil,
+    yCbCrMatrix: String? = nil
+  ) {
+    self.colorPrimaries = colorPrimaries
+    self.transferFunction = transferFunction
+    self.yCbCrMatrix = yCbCrMatrix
+  }
 }
 
 /// The buffer stage at which a frame-geometry contract failed.
@@ -92,6 +133,7 @@ public enum MotionBlurError: LocalizedError, Equatable, Sendable {
   case invalidFrameSize(CGSize)
   case unsupportedFrameSize(width: Int, height: Int)
   case cannotCreateCompositionTrack
+  case cannotSnapshotComposition
   case cannotCreateFrameProcessor
   case unsupportedPixelFormat(OSType)
   case cannotCreatePixelBuffer
@@ -123,6 +165,8 @@ public enum MotionBlurError: LocalizedError, Equatable, Sendable {
         + "4096×2160 in either orientation; this frame is \(width)×\(height)."
     case .cannotCreateCompositionTrack:
       return "Färg couldn't prepare the temporal video tracks."
+    case .cannotSnapshotComposition:
+      return "Färg couldn't finalize the temporal video tracks for playback."
     case .cannotCreateFrameProcessor:
       return "Färg couldn't start the Optical Flow motion-blur processor."
     case .unsupportedPixelFormat(let pixelFormat):
@@ -228,6 +272,7 @@ public struct MotionBlurVideoCompositionBuilder: Sendable {
     asset sourceAsset: AVAsset,
     settings: MotionBlurSettings,
     renderTarget: MotionBlurRenderTarget,
+    sourceColorManagement: MotionBlurSourceColorManagement = .automatic,
     outputColorSpace: CGColorSpace? = nil,
     postProcessor: @escaping PostProcessor
   ) async throws -> PreparedMotionBlurVideo {
@@ -244,6 +289,7 @@ public struct MotionBlurVideoCompositionBuilder: Sendable {
         strength: MotionBlurStrengthSource(strength: settings.strength)
       ),
       renderTarget: renderTarget,
+      sourceColorManagement: sourceColorManagement,
       outputColorSpace: outputColorSpace,
       postProcessor: postProcessor
     )
@@ -360,8 +406,16 @@ public struct MotionBlurVideoCompositionBuilder: Sendable {
     )
     composition.naturalSize = sourceGeometry.renderSize
 
+    // AVFoundation documents an immutable composition snapshot as the
+    // playback/inspection boundary. In particular, do not leave AVPlayer to
+    // resolve a mutable graph whose segments ultimately reference a
+    // PhotoKit-backed asset after this preparation scope has returned.
+    guard let playbackAsset = composition.copy() as? AVComposition else {
+      throw MotionBlurError.cannotSnapshotComposition
+    }
+
     return PreparedMotionBlurSource(
-      asset: composition,
+      asset: playbackAsset,
       sourceDisplaySize: sourceGeometry.renderSize,
       duration: sourceTimeRange.duration,
       frameDuration: frameDuration,
@@ -382,9 +436,11 @@ public struct MotionBlurVideoCompositionBuilder: Sendable {
     source: PreparedMotionBlurSource,
     mode: MotionBlurRenderingMode,
     renderTarget: MotionBlurRenderTarget,
+    sourceColorManagement: MotionBlurSourceColorManagement = .automatic,
+    outputColorProperties: MotionBlurOutputColorProperties = .init(),
     outputColorSpace: CGColorSpace? = nil,
     postProcessor: @escaping PostProcessor
-  ) throws -> AVMutableVideoComposition {
+  ) throws -> AVVideoComposition {
     if case .opticalFlow = mode {
       guard MotionBlurAvailability.isSupported else {
         throw MotionBlurError.unavailable
@@ -411,22 +467,26 @@ public struct MotionBlurVideoCompositionBuilder: Sendable {
       allowsRealtimeFrameDropping: allowsRealtimeFrameDropping,
       geometry: geometry,
       ciContext: ciContext,
+      sourceColorManagement: sourceColorManagement,
       outputColorSpace: outputColorSpace,
       postProcessor: postProcessor
     )
 
-    let videoComposition = AVMutableVideoComposition()
-    videoComposition.customVideoCompositorClass = MotionBlurVideoCompositor.self
-    videoComposition.instructions = instructions
-    videoComposition.frameDuration = source.frameDuration
-    videoComposition.sourceTrackIDForFrameTiming =
+    var configuration = AVVideoComposition.Configuration()
+    configuration.customVideoCompositorClass = MotionBlurVideoCompositor.self
+    configuration.instructions = instructions
+    configuration.frameDuration = source.frameDuration
+    configuration.sourceTrackIDForFrameTiming =
       Self.sourceTrackIDForFrameTiming(
         mode: mode,
         currentTrackID: source.currentTrackID
       )
-    videoComposition.renderSize = geometry.compositionRenderSize
-    videoComposition.renderScale = 1
-    return videoComposition
+    configuration.renderSize = geometry.compositionRenderSize
+    configuration.renderScale = 1
+    configuration.colorPrimaries = outputColorProperties.colorPrimaries
+    configuration.colorTransferFunction = outputColorProperties.transferFunction
+    configuration.colorYCbCrMatrix = outputColorProperties.yCbCrMatrix
+    return AVVideoComposition(configuration: configuration)
   }
 
   /// Selects source-authored timing only when temporal neighbors are unused.
@@ -747,6 +807,7 @@ public struct MotionBlurVideoCompositionBuilder: Sendable {
     allowsRealtimeFrameDropping: Bool,
     geometry: MotionBlurFrameGeometry,
     ciContext: CIContext,
+    sourceColorManagement: MotionBlurSourceColorManagement,
     outputColorSpace: CGColorSpace?,
     postProcessor: @escaping PostProcessor
   ) -> [MotionBlurCompositionInstruction] {
@@ -763,6 +824,7 @@ public struct MotionBlurVideoCompositionBuilder: Sendable {
           frameDuration: neighborOffset,
           geometry: geometry,
           ciContext: ciContext,
+          sourceColorManagement: sourceColorManagement,
           outputColorSpace: outputColorSpace,
           postProcessor: postProcessor
         )
@@ -795,6 +857,7 @@ public struct MotionBlurVideoCompositionBuilder: Sendable {
         frameDuration: neighborOffset,
         geometry: geometry,
         ciContext: ciContext,
+        sourceColorManagement: sourceColorManagement,
         outputColorSpace: outputColorSpace,
         postProcessor: postProcessor
       )

@@ -1,4 +1,4 @@
-#if TINYCURVE_PROFILE_IMAGE
+#if TINYCURVE_PROFILE_IMAGE && os(iOS)
   import Foundation
   import Testing
 

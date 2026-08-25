@@ -190,11 +190,16 @@ final class CreationComposerSession {
 
   /// Completes exactly the draft and destination captured when posting began.
   ///
-  /// The posted Reply draft is reset even if the user moved elsewhere while the
-  /// save ran. The visible target is cleared only when it still represents the
-  /// same parent, so a later selection is never clobbered by older work.
+  /// A successful Root can promote its newly-created placement into an explicit
+  /// Reply target, but only while Root is still visible. A successful Reply
+  /// keeps its selected parent, so each consecutive post remains a direct child
+  /// of that parent rather than becoming a deeper nested Reply. A later manual
+  /// selection is never clobbered by older asynchronous work.
   @discardableResult
-  func completePost(_ submission: CreationComposerSubmission) -> Bool {
+  func completePost(
+    _ submission: CreationComposerSubmission,
+    promotingRootTo promotedRootReplyTarget: SavedListReplyTarget? = nil
+  ) -> Bool {
     guard
       resetDraft(
         for: submission.destination,
@@ -204,10 +209,18 @@ final class CreationComposerSession {
       return false
     }
 
-    if case .reply(let postedTarget) = submission.destination,
-      replyTarget.map(ReplyDraftKey.init) == ReplyDraftKey(postedTarget)
-    {
-      cancelReply()
+    switch submission.destination {
+    case .root:
+      // A newer manual Reply selection has priority over a Root save that
+      // finishes later. Only the still-visible Root composer starts the
+      // continuous Reply run for this newly-created root.
+      if let promotedRootReplyTarget, replyTarget == nil {
+        selectReplyTarget(promotedRootReplyTarget)
+      }
+    case .reply:
+      // Keep this target active so the next post is another direct child of the
+      // same parent. The reset above replaced only this parent's draft.
+      break
     }
     return true
   }

@@ -12,16 +12,18 @@ import Foundation
 /// Brightroom.
 nonisolated enum FargCIContext {
 
+  /// Linear scene working space shared by video, LUT stills, and custom
+  /// analytic color transforms.
+  static let workingColorSpace =
+    CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)
+    ?? CGColorSpaceCreateDeviceRGB()
+
   static let shared: CIContext = make()
 
   private static func make() -> CIContext {
-    let workingColorSpace =
-      CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)
-      ?? CGColorSpaceCreateDeviceRGB()
-
     return CIContext(options: [
       .workingFormat: CIFormat.RGBAh,
-      .workingColorSpace: workingColorSpace,
+      .workingColorSpace: Self.workingColorSpace,
       .highQualityDownsample: true,
       .cacheIntermediates: false,
     ])

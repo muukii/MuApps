@@ -130,7 +130,7 @@ struct SettingsView: View {
 
   var body: some View {
     Form {
-      #if TINYCURVE_PROFILE_IMAGE
+      #if TINYCURVE_PROFILE_IMAGE && os(iOS)
         if JournalFeatureFlags.isProfileImageEnabled {
           ProfileSettingsSection()
         }
@@ -302,12 +302,6 @@ struct SettingsView: View {
           description: "Manage preferences for new entries and system integrations.",
           systemImage: "gearshape"
         )
-
-        #if TINYCURVE_PROFILE_IMAGE
-          if JournalFeatureFlags.isProfileImageEnabled {
-            ProfileSettingsSection()
-          }
-        #endif
 
         LocationSection(isEnabled: $shouldAttachLocationToNewCards)
         if JournalFeatureFlags.isVaultCollaborationEnabled {
@@ -547,8 +541,11 @@ private struct AppearanceSection: View {
   }
 }
 
-#if TINYCURVE_PROFILE_IMAGE
-  /// A Settings entry point for the app-global public profile image.
+#if TINYCURVE_PROFILE_IMAGE && os(iOS)
+  /// The iPhone and iPad Settings entry point for the app-global public profile image.
+  ///
+  /// Native macOS intentionally exposes no Profile destination and therefore
+  /// never resolves or mutates the public CloudKit user profile.
   private struct ProfileSettingsSection: View {
 
     @Environment(JournalUserProfile.self) private var profile
@@ -1421,7 +1418,7 @@ extension View {
     }
     .environment(vaultRuntime)
     .environment(SystemNotificationAuthorization())
-    #if TINYCURVE_PROFILE_IMAGE
+    #if TINYCURVE_PROFILE_IMAGE && os(iOS)
       .environment(JournalUserProfile(client: .preview()))
     #endif
   }

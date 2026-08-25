@@ -288,7 +288,11 @@ struct VideoExportItemIdentityTests {
         source: VideoSource(
           appOwnedURL: URL(filePath: "/tmp/input.mov")
         ),
-        colorInfo: .sdrRec709
+        colorInfo: .sdrRec709,
+        recipe: FargVideoRenderRecipe(
+          document: EditingDocument(),
+          motionBlur: .disabled
+        )
       ),
       position: 1
     )
@@ -355,7 +359,11 @@ struct VideoExportItemIdentityTests {
         source: VideoSource(
           appOwnedURL: URL(filePath: "/tmp/input.mov")
         ),
-        colorInfo: .sdrRec709
+        colorInfo: .sdrRec709,
+        recipe: FargVideoRenderRecipe(
+          document: EditingDocument(),
+          motionBlur: .disabled
+        )
       ),
       position: 1
     )

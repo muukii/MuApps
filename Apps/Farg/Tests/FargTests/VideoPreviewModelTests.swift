@@ -3,7 +3,7 @@ import Testing
 
 @testable import Farg
 
-/// Verifies transport state owned by the editor preview model.
+/// Verifies transport and still-capture state owned by the editor preview model.
 @Suite("Video preview playback")
 @MainActor
 struct VideoPreviewModelTests {
@@ -24,5 +24,23 @@ struct VideoPreviewModelTests {
 
     #expect(model.isMuted)
     #expect(model.player.isMuted)
+  }
+
+  @Test
+  func frameCaptureAcceptsOnlyFiniteNonnegativeTimes() {
+    #expect(VideoPreviewModel.canCaptureFrame(at: .zero))
+    #expect(
+      VideoPreviewModel.canCaptureFrame(
+        at: CMTime(seconds: 1.25, preferredTimescale: 600)
+      )
+    )
+
+    #expect(VideoPreviewModel.canCaptureFrame(at: .invalid) == false)
+    #expect(VideoPreviewModel.canCaptureFrame(at: .indefinite) == false)
+    #expect(
+      VideoPreviewModel.canCaptureFrame(
+        at: CMTime(seconds: -0.25, preferredTimescale: 600)
+      ) == false
+    )
   }
 }

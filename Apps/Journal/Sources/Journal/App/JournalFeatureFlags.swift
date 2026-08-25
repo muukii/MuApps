@@ -5,13 +5,15 @@
 /// that was created while a feature was enabled.
 enum JournalFeatureFlags {
 
-  /// Shows the in-development public profile-image flow.
+  /// Shows the in-development public profile-image editing flow.
   ///
   /// The named condition is intentionally enabled only by the normal Debug
-  /// configuration. DebugProduction and Release stay off so unfinished UI
-  /// cannot read or mutate the public Users record in CloudKit Production.
+  /// configuration, and the platform check keeps native macOS from constructing
+  /// a profile client or exposing an edit destination. DebugProduction and
+  /// Release stay off so unfinished UI cannot read or mutate the public Users
+  /// record in CloudKit Production.
   static var isProfileImageEnabled: Bool {
-    #if TINYCURVE_PROFILE_IMAGE
+    #if TINYCURVE_PROFILE_IMAGE && os(iOS)
       true
     #else
       false

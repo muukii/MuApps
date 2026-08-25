@@ -4,13 +4,14 @@
 
 import AVFoundation
 import CoreMedia
+import FargMotionBlur
 import Foundation
 
 /// The color characteristics of a source video, used to tag the rendered output
 /// so the exported file (and preview) are interpreted in the same color space
 /// the source was authored in.
 ///
-/// Without this the `AVMutableVideoComposition` output is untagged and a
+/// Without this the `AVVideoComposition` output is untagged and a
 /// Display-P3 source exports with shifted / desaturated color versus the preview.
 nonisolated struct VideoColorInfo: Sendable, Equatable {
 
@@ -70,18 +71,20 @@ nonisolated struct VideoColorInfo: Sendable, Equatable {
     )
   }
 
-  /// Tags the composition's output color.
+  /// Color tags installed in the composition's immutable configuration.
   ///
   /// Callers pass the already resolved output rather than the source metadata.
   /// This distinction matters for a LUT that consumes Apple Log or another
   /// source space but emits display-referred Rec.709.
-  func apply(to composition: AVMutableVideoComposition) {
-    composition.colorPrimaries =
-      colorPrimaries ?? AVVideoColorPrimaries_ITU_R_709_2
-    composition.colorTransferFunction =
-      transferFunction ?? AVVideoTransferFunction_ITU_R_709_2
-    composition.colorYCbCrMatrix =
-      yCbCrMatrix ?? AVVideoYCbCrMatrix_ITU_R_709_2
+  var motionBlurOutputColorProperties: MotionBlurOutputColorProperties {
+    MotionBlurOutputColorProperties(
+      colorPrimaries:
+        colorPrimaries ?? AVVideoColorPrimaries_ITU_R_709_2,
+      transferFunction:
+        transferFunction ?? AVVideoTransferFunction_ITU_R_709_2,
+      yCbCrMatrix:
+        yCbCrMatrix ?? AVVideoYCbCrMatrix_ITU_R_709_2
+    )
   }
 
   /// The concrete color-property dictionary shared by reader and writer.

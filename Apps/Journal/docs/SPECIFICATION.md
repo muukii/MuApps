@@ -92,7 +92,7 @@ Tinycurve (app, app.muukii.journal)
 ├── MuHaptics          — Core Haptics pattern editor, tap sequencer & engine (Lab)
 ├── CaptureText        — text note capture
 ├── CapturePhoto       — camera capture (AVFoundation)
-├── ImageCropper       — development-only profile-image pan/zoom and square JPEG export
+├── ImageCropper       — iOS-only development profile-image crop and square JPEG export
 ├── CaptureDoodle      — SwiftUI vector ink canvas (depends on CoreHaptics)
 ├── CaptureBauhaus     — 5 x 5 Bauhaus-style grid composer
 ├── CaptureAudio       — ambient sound recording (depends on AVFoundation)
@@ -108,23 +108,22 @@ reaches app UI. The legacy `JournalModel` module has been removed; product
 migration code is not kept in the app while Journal is still pre-release.
 
 When the development-only `TINYCURVE_PROFILE_IMAGE` compilation condition is
-enabled, the current user's optional profile image is app-global identity data,
-not Vault content. `JournalUserProfile` reads and writes the custom
-`profileImage` CKAsset field on CloudKit's public system `Users` record and is
-injected independently from `JournalVault`. `ImageCropper` accepts encoded image
-`Data` and returns a neutral square JPEG. Its iOS and iPadOS interaction is
-backed by Brightroom v5, while native macOS retains the app-local pan/zoom
-surface because Brightroom's crop UI is UIKit-only. Brightroom types and both
-platforms' crop geometry remain private to `ImageCropper`. On iOS and iPadOS,
-the same Brightroom `EditingStack` owns both crop authoring and the rendered
-crop result; Tinycurve then enforces exact 512 x 512 sizing, a white alpha
-underlay, sRGB rasterization, and JPEG encoding. Native macOS materializes its
-local crop before the same output processing. The condition is set only by the
-normal `Debug` configuration; `DebugProduction`, `Release`, TestFlight, and App
-Store builds do not construct the profile model or expose its UI while the
-feature remains under review. Brightroom products remain in the iOS dependency
-graph for every configuration; the flag gates feature reachability, not binary
-inclusion.
+enabled, profile-photo editing is available only on iPhone and iPad. The current
+user's optional profile image is app-global identity data, not Vault content.
+`JournalUserProfile` reads and writes the custom `profileImage` CKAsset field on
+CloudKit's public system `Users` record and is injected independently from
+`JournalVault`. `ImageCropper` accepts encoded image `Data` and returns a neutral
+square JPEG. Brightroom v5 owns crop interaction and the rendered crop through
+the same `EditingStack`; Brightroom types and crop geometry remain private to
+`ImageCropper`. Tinycurve then enforces exact 512 x 512 sizing, a white alpha
+underlay, sRGB rasterization, and JPEG encoding. Native macOS exposes no Profile
+destination and does not construct or inject `JournalUserProfile`, so it performs
+no profile-image fetch or mutation against the public `Users` record. The
+condition is set only by the normal `Debug` configuration; `DebugProduction`,
+`Release`, TestFlight, and App Store builds do not construct the profile model or
+expose its UI while the feature remains under review. Brightroom products remain
+in the iOS dependency graph for every configuration; the flag gates feature
+reachability, not binary inclusion.
 
 ### Localization
 
@@ -1055,13 +1054,22 @@ the gallery's **Lab** section).
   Reply destination is explicit state, independent of navigation and visibility.
   The composer holds a detached target value containing the Vault id, parent
   `CardEdge.edgeID`, owning root edge id, and a small display snapshot; it never
-  retains a live SwiftData model as the posting destination. While Reply is
-  active, a persistent target strip above the input identifies the destination
-  and provides **Cancel Reply**. If the selected parent becomes deleted,
-  unresolved, or otherwise inactive, posting is disabled and the strip explains
-  that the destination is unavailable. Missing targets never fall back to a new
-  root post. Choosing Reply also requests focus for the composer after the
-  context menu closes.
+  retains a live SwiftData model as the posting destination. While an available
+  Reply is active, a matched-geometry rounded outline marks that exact parent
+  placement and a non-interactive Bezier connector radiates upward from the
+  composer. The connector is drawn only when both layout anchors are
+  materialized; it never invents a position for a virtualized row. When the
+  selected card is above the composer endpoint, the ray reaches that card's
+  lower edge. When it passes below (or aligns with) the composer endpoint, the
+  ray remains a bounded upward input-originating stroke rather than looping or
+  returning downward; the matched outline and detached Reply state retain the
+  explicit target identity. A compact
+  **Cancel Reply** control sits at the composer endpoint and exposes that label
+  to accessibility. If the selected parent becomes deleted, unresolved, or
+  otherwise inactive, posting is disabled and the persistent target strip
+  explains that the destination is unavailable. Missing targets never fall back
+  to a new root post. Choosing Reply also requests focus for the composer after
+  the context menu closes.
 
   Saved-entry Edit reuses this same input bar presentation without joining the
   Root/Reply draft owner. Selecting **Edit** first rehydrates the saved Card into
@@ -1155,10 +1163,13 @@ the gallery's **Lab** section).
   A successful Text or Todo post replaces only the posted destination draft with
   an empty draft in the same mode. Todo therefore stays active after posting and
   supports consecutive Todo capture until its mode button is turned off. A
-  failed post or stale asynchronous completion preserves both body and mode.
-  Successful Reply posting keeps that Reply draft's mode but retains the existing
-  navigation behavior of returning the visible composer to its isolated Root
-  draft.
+  successful Root post also promotes that newly-created root placement to the
+  explicit Reply target, so the next entry is a Reply to the first post. A
+  successful Reply keeps its selected parent and mode active; each successive
+  Reply is another direct child of that same parent rather than a Reply to the
+  previously appended child. A failed post or stale asynchronous completion
+  preserves both body and mode without overriding a newer explicit Reply
+  selection.
 
   Quick Capture requests always return to Home and create a root card. They use
   the same draft-preservation rule. With every root and Reply draft empty,
@@ -1244,10 +1255,11 @@ the gallery's **Lab** section).
   new edge reaches the live query without scrolling, so a later filter change
   cannot cause a delayed jump. A matching nested placement can still reveal
   through a nonmatching owning root because that root remains the day-section
-  and materialization anchor. Success clears only the draft and Reply selection
-  that still match the frozen save destination; a target or draft selected while
-  the write was in flight remains untouched. Root posting follows the same
-  frozen match rule for its draft. Failure retains the Reply target and its draft.
+  and materialization anchor. Success clears only the draft that still matches
+  the frozen save destination. A Root success may then promote its newly-created
+  root to the active Reply target, while a Reply success retains its existing
+  target for another direct child. A target or draft selected while the write was
+  in flight remains untouched. Failure retains the Reply target and its draft.
   Photo, Video, and Live Photo write only their original attachment resources;
   Doodle, Bauhaus, and Suggestion retain authored payloads, with Suggestion
   media copied alongside its JSON when available.
@@ -1297,6 +1309,19 @@ the gallery's **Lab** section).
   deletion also performs its synchronous main-context mutation in a smooth
   SwiftUI transaction because live tree rows observe `CardEdge.deletedAt`
   before the query publishes its updated result set.
+
+  Each local-calendar day section uses a localized **Weekday Marker** header.
+  Its abbreviated weekday is the dominant reading-edge label. Only the current
+  local-calendar day's weekday is followed by the active palette tint dot; the
+  dot is a today marker and never represents unread, selection, or sync state.
+  The opposite edge stacks the locale-native month/day phrase over its year,
+  retaining each locale's ordering, literals, calendar, time zone, and numeral
+  system. Accessibility exposes the composition as one header labeled with the
+  full localized weekday/month/day/year date, adds a localized today value only
+  to the current-day header, and does not expose the circle as a separate
+  element. Accessibility Dynamic Type moves the two visual groups onto separate
+  rows to prevent overlap. The existing pinned section ownership and sticky
+  glass transition remain unchanged.
 
   Making Home the sole tree surface and selecting Reply targets are UI-state
   changes only. They add no SwiftData schema, migration, CloudKit record, or sync
@@ -1422,7 +1447,7 @@ the gallery's **Lab** section).
   rows and files. Deleting a Reply target makes that detached target unavailable;
   the view remains on Home and its draft is neither discarded nor posted as a
   root.
-- **`SettingsView`** — an optional development-only **Profile** destination, an
+- **`SettingsView`** — an optional iPhone/iPad development-only **Profile** destination, an
   **Accent Color** picker, an **Appearance** picker, a **Location**
   toggle for automatic location attachment, a **Storage** section with **Cloud
   Storage** estimates, a **Widgets** section with an **Add Widgets** guide,
@@ -1443,27 +1468,29 @@ the gallery's **Lab** section).
   system grouped-form material for platform spacing and contrast. Selecting an
   accent writes
   `JournalDefaults.accentColorID` (animated) and triggers selection haptic feedback.
-  When `TINYCURVE_PROFILE_IMAGE` is enabled, **Profile** loads the current user's
-  optional public profile image from the CloudKit system `Users` record. On
-  iPhone, iPad, and native macOS, the user can
-  choose one image with the system Photos picker, drag and zoom inside a circular
-  crop preview, and explicitly **Save** a 512 x 512 square JPEG. Save updates only
-  the `profileImage` field with changed-keys semantics; **Remove Photo** clears
-  that field without deleting the system user record. Selection and crop cancel
-  never upload data. iPhone and iPad use Brightroom v5 for the crop interaction;
-  native macOS keeps the local crop surface. On iOS, Save applies the live crop
-  to the same `EditingStack`, renders that document, and only then performs the
-  exact-size, white-background, sRGB JPEG output processing; it does not pass a
-  copied crop rectangle to a second renderer. Neither path exposes rotation or
-  normalizes EXIF orientation metadata. On iOS, **Save** remains disabled until
-  Brightroom has loaded and published a valid square crop, and rendering itself
-  also disables Save, Cancel, and interactive dismissal. Brightroom v5 does not
-  expose a public programmatic zoom action, so the former explicit VoiceOver
-  adjustable zoom remains an iOS release gate; native macOS retains that action
-  in its local crop surface. Loading, saving, refresh, general failure, and
-  unavailable-iCloud states remain visible in the Profile screen. The image is
-  Tinycurve-wide public identity that may later identify authors in collaborative
-  features; it is not stored per Vault and is not journal content.
+  When `TINYCURVE_PROFILE_IMAGE` is enabled, **Profile** on iPhone and iPad loads
+  the current user's optional public profile image from the CloudKit system
+  `Users` record. The user can choose one image with the system Photos picker,
+  drag and zoom inside a circular crop preview, and explicitly **Save** a 512 x
+  512 square JPEG. Save updates only the `profileImage` field with changed-keys
+  semantics; **Remove Photo** clears that field without deleting the system user
+  record. Selection and crop cancel never upload data. Brightroom v5 owns the
+  crop interaction: Save applies the live crop to the same `EditingStack`,
+  renders that document, and only then performs exact-size, white-background,
+  sRGB JPEG output processing; it does not pass a copied crop rectangle to a
+  second renderer. The editor exposes no rotation and does not normalize EXIF
+  orientation metadata. **Save** remains disabled until Brightroom has loaded
+  and published a valid square crop, and rendering itself also disables Save,
+  Cancel, and interactive dismissal. Brightroom v5 does not expose a public
+  programmatic zoom action, so the former explicit VoiceOver adjustable zoom
+  remains an iOS release gate. Loading, saving, refresh, general failure, and
+  unavailable-iCloud states remain visible in the Profile screen. Native macOS
+  exposes no Profile destination, constructs no profile client, and performs no
+  public profile-image fetch or mutation. This platform boundary does not change
+  the optional `Users.profileImage` schema or the iOS Save, reload, and Remove
+  Photo behavior. The image is Tinycurve-wide public identity that may later
+  identify authors in collaborative features; it is not stored per Vault and is
+  not journal content.
   The Appearance segmented picker writes
   `JournalDefaults.appearancePreferenceID`; **System** follows the device
   setting, while **Light** and **Dark** request a fixed scene color scheme for
@@ -1496,10 +1523,10 @@ the gallery's **Lab** section).
   pane owns a `NavigationStack` for its detail routes, and the selected pane is
   restored from a local raw-value preference. The independent scene receives the
   same `JournalVaultRuntime`, theme, and appearance preference as the main
-  window, plus `JournalUserProfile` only when its development flag is enabled.
-  It uses a 760 x 540 minimum and 860 x 620 ideal content size, remains stable
-  while navigating, and scrolls long pane content instead of expanding
-  vertically.
+  window. It does not receive `JournalUserProfile` and exposes no Profile
+  destination. It uses a 760 x 540 minimum and 860 x 620 ideal content size,
+  remains stable while navigating, and scrolls long pane content instead of
+  expanding vertically.
   Capture demos are intentionally hidden from Settings. In Debug builds, the
   **Developer** pane contains **Vault Runtime**, Haptics, and Haptic Doodle;
   Release builds omit the entire pane. The iOS-only **Lab** section exposes the

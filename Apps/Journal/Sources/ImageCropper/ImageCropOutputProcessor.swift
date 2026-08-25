@@ -5,11 +5,9 @@ import UniformTypeIdentifiers
 
 /// Applies Tinycurve's delivery contract to an already-rendered square image.
 ///
-/// This type does not select or interpret a crop. iOS and iPadOS provide the
-/// result rendered by Brightroom's `EditingStack`; native macOS provides the
-/// result from its platform-local crop implementation. The only responsibilities
-/// here are exact output sizing, alpha flattening, sRGB conversion, and JPEG
-/// encoding.
+/// This type does not select or interpret a crop. Brightroom's `EditingStack`
+/// provides the rendered result; the only responsibilities here are exact
+/// output sizing, alpha flattening, sRGB conversion, and JPEG encoding.
 enum ImageCropOutputProcessor {
 
   static func makeJPEG(

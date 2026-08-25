@@ -1,4 +1,4 @@
-#if TINYCURVE_PROFILE_IMAGE
+#if TINYCURVE_PROFILE_IMAGE && os(iOS)
   import ImageCropper
   import ImageIO
   import PhotosUI
@@ -228,7 +228,7 @@
     }
   }
 
-  /// Platform-adaptive crop presentation whose Save button performs the public upload.
+  /// iPhone and iPad crop presentation whose Save button performs the public upload.
   private struct ProfileImageCropScreen: View {
 
     @Environment(JournalUserProfile.self) private var profile
@@ -271,9 +271,9 @@
             Button("Save") {
               Task { await saveCrop() }
             }
-            // Brightroom loads its document asynchronously on iOS. Keep the
-            // public CloudKit action unavailable until a valid square crop has
-            // reached the app-owned session; native macOS is ready immediately.
+            // Brightroom loads its document asynchronously. Keep the public
+            // CloudKit action unavailable until a valid square crop has reached
+            // the app-owned session.
             .disabled(profile.isBusy || isRenderingCrop || !session.isEditorReady)
           }
         }
@@ -327,7 +327,7 @@
     }
   }
 
-  /// Cross-platform circular rendering of a saved square profile JPEG.
+  /// Circular rendering of a saved square profile JPEG.
   struct ProfileImageAvatar: View {
 
     let imageData: Data?

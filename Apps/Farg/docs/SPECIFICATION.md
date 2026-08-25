@@ -3,9 +3,9 @@
 ## Overview
 
 Färg is an iPhone video editor for applying one color lookup table (LUT) recipe
-to one or more videos. Preview and export evaluate the same Brightroom
-parametric feature document and temporal recipe for every video in the
-collection. Preview evaluates that recipe at a fixed orientation-aware 1080p
+to one or more videos. Preview and export evaluate the same shared adjustments
+and temporal recipe, combined with each clip's LUT Input interpretation.
+Preview evaluates that complete recipe at a fixed orientation-aware 1080p
 target, while export preserves each source's display resolution. The app uses
 its dedicated Färg icon and supports portrait orientation only.
 The visible app name remains **Färg**, while Spotlight can also find the app
@@ -98,8 +98,9 @@ when a person searches for **Farg** without the diacritic.
   Removing the last clip returns to the picker instead of showing an empty
   editor.
 - The selected video plays in the editor preview. White Balance, Exposure, LUT,
-  motion-blur, and grain settings remain shared across the collection; changing
-  the preview does not change the recipe.
+  motion-blur, and grain settings remain shared across the collection. LUT Input
+  is source interpretation and remains specific to each clip, so a batch may
+  correctly mix cameras and Log encodings.
 - The preview uses Färg-owned playback controls instead of the system video
   player interface. Preview audio starts muted. The controls provide play/pause,
   mute/unmute, current time, duration, and a timeline for seeking while keeping
@@ -114,13 +115,20 @@ when a person searches for **Farg** without the diacritic.
   even dimensions.
 - Preview resolution is independent of Editor bounds, display scale, effect-tab
   layout, and presentation transitions. Changing the visible player size cannot
-  replace the custom compositor's render context with a different spatial
-  target.
-- Preview prepares one temporal source topology per selected movie. LUT and
-  Motion Blur enablement changes replace only the video composition on the
-  existing player item. Strength updates its live temporal parameter, while
-  White Balance, Exposure, and Grain changes update the live parametric
-  document. These edits do not seek or reset the current playback position.
+  change the fixed Preview processing target.
+- On physical devices, Preview prepares one temporal source topology per selected
+  movie. LUT and Motion Blur enablement changes replace only the video
+  composition on the existing player item. Strength updates its live temporal
+  parameter, while White Balance, Exposure, and Grain changes update the live
+  parametric document. These edits do not seek or reset the current playback
+  position.
+- Simulator Live Preview keeps `AVPlayerItem.videoComposition` unset and pulls
+  decoded current frames through `AVPlayerItemVideoOutput` into a Färg-owned
+  Core Image / Metal surface. This compatibility path preserves orientation,
+  the fixed 1080p feature extent, LUT Input, LUT, adjustments, Grain, audio, and
+  transport without relying on the iOS 27 Simulator's failing video-composition
+  playback graph. Physical-device Preview and Export retain the custom
+  compositor; Simulator does not synthesize unavailable Optical Flow.
 - Preview audio mixes with music, podcasts, or other audio already playing
   outside Färg instead of interrupting it.
 - The editor navigation bar places its close menu and **Settings** at the
@@ -142,12 +150,13 @@ when a person searches for **Farg** without the diacritic.
   editing controls. **Videos** stays outside the editing controls' vertical
   scroll view while its own filmstrip remains horizontally scrollable.
 - Below **Videos**, a fixed bottom tab bar switches the editing controls among
-  **Look**, **Adjust**, **Motion**, and **Grain**. **Adjust** opens a nested
-  toolbar containing **White Balance** and **Exposure** while preserving the
-  active adjustment selection. Switching controls does not change the current
-  video or recipe. The editor reserves the bar's measured height as a bottom
-  inset, and the complete inset footprint prevents touches from reaching the
-  scrolling controls underneath it.
+  **Input**, **Look**, **Adjust**, **Motion**, and **Grain**. **Input** authors
+  LUT Input for the selected video only. **Adjust** opens a nested toolbar
+  containing **White Balance** and **Exposure** while preserving the active
+  adjustment selection. Switching controls does not change the current video.
+  The editor reserves the bar's measured height as a bottom inset, and the
+  complete inset footprint prevents touches from reaching the scrolling
+  controls underneath it.
 
 ## Shortcuts
 
@@ -169,9 +178,58 @@ when a person searches for **Farg** without the diacritic.
   long renders may be cancelled. The action's rendering boundary is prepared
   to adopt iOS 27 long-running intent execution when that SDK is used.
 
+## LUT Input color
+
+- Every clip starts with **As Recorded**, subtitled **No input color transform**.
+  This preserves the existing Core Image source-metadata path and exact legacy
+  feature order.
+- The selected clip can instead use one of four closed, specification-backed
+  camera profiles:
+  - **Leica L-Log (Rec.2020)** covers Leica's modern BT.2020 variant, not the
+    legacy SL (Typ 601) BT.709 encoding.
+  - **Insta360 I-Log (10-bit)** covers the transfer function Insta360 publishes
+    for its new 10-bit I-Log contract. It does not imply compatibility with
+    older undocumented I-Log variants.
+  - **Apple Log** uses the Apple Log transfer function and BT.2020 primaries.
+  - **Apple Log 2** uses the same transfer function and Apple Wide Gamut
+    primaries.
+- An analytic profile is active only while a LUT is selected. Färg converts
+  camera Log code values to scene-linear source RGB, converts source primaries
+  to the linear Display-P3 working space, evaluates White Balance and Exposure,
+  then converts to **DaVinci Wide Gamut / Intermediate** before the LUT. Film
+  Grain follows the LUT.
+- The input conversion is scene-referred and includes no OOTF, tone mapping, or
+  default display rendering. **No LUT** therefore keeps the profile inert;
+  emitting unrendered DWG/Intermediate would have neither a supported display
+  transform nor a truthful delivery tag in the current product.
+- All bundled, individually imported, and linked LUTs remain visible and
+  selectable with **As Recorded** and every analytic profile, including in a
+  mixed-camera batch. Changing LUT Input does not clear the selected LUT.
+- For an intended color-managed result, a LUT paired with an analytic profile
+  should be authored for DaVinci Wide Gamut / Intermediate input and
+  display-referred SDR Rec.709 output. `.cube` and image LUT files do not carry a
+  standardized input-color-space declaration, so Färg neither infers
+  compatibility nor filters or rejects a LUT selection.
+- Core Image source color management is disabled only for active analytic input
+  recipes, allowing the inverse-Log kernel to receive the recorded RGB code
+  values. **As Recorded** retains automatic source color management.
+- **AppleLog1 Example** consumes Apple Log code values directly and is not a
+  DWG/Intermediate LUT. It nevertheless remains available with every LUT Input
+  and is evaluated like any other LUT. Selecting it with an analytic profile
+  feeds DWG/Intermediate values into a LUT authored for Apple Log, so the result
+  may differ from that starter's intended look; Färg does not block the pairing.
+- Live Preview, LUT stills, and Export share the same analytic feature order.
+  LUT still capture requests source-matched dynamic range and includes the
+  clip's LUT Input in its cache identity. Exact code-value preservation by
+  `AVAssetImageGenerator` remains an Apple Log / Apple Log 2 real-file device
+  verification gate because a `CGImage` cannot retain Log-transfer metadata.
+  Leica's internal ProRes video-level mapping likewise remains a real-file
+  integration gate; scalar and Metal tests begin from normalized RGB values
+  after AVFoundation's nominal-range expansion.
+
 ## LUT editing
 
-- **Original** disables LUT processing.
+- **No LUT** disables LUT processing.
 - Färg currently supports LUTs whose final output is display-referred SDR
   Rec.709. Because supported LUT file formats do not provide a reliable
   standardized output-color-space declaration, every imported and bundled LUT
@@ -182,6 +240,13 @@ when a person searches for **Farg** without the diacritic.
   delivery color space. This compensates the final pixel values for standard
   Apple 1-1-1 playback without adding an Apple Log-specific processing branch
   or changing the LUT's source-input contract.
+- Settings exposes **Help > LUT Color Management**. The page explains the fixed
+  display-referred SDR Rec.709 LUT-output contract and its NCLC 1-1-1 export
+  metadata. Its Resolve comparison checklist requires a matching final Rec.709
+  output transform plus Rec.709 Color Space and Gamma tags, and identifies
+  1-2-1 unspecified-transfer output as a different delivery contract. The page
+  also separates metadata from pixel transforms and directs comparison toward
+  video playback because Photos thumbnails can differ from playback.
 - Färg installs **AppleLog1 Example** from its app bundle into the private LUT
   library on launch when that initial LUT record or stored copy is absent.
   The starter LUT uses the same validation and Application Support storage as

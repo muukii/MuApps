@@ -94,6 +94,7 @@ struct MotionBlurSettingsTests {
 
     #expect(instruction.previousTrackID == nil)
     #expect(instruction.nextTrackID == nil)
+    #expect(instruction.sourceColorManagement == .automatic)
     #expect(requiredTrackIDs == [currentTrackID])
   }
 

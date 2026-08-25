@@ -60,6 +60,7 @@ actor LUTPreviewRenderer {
     recipe: LUTPreviewRecipe?,
     whiteBalance: WhiteBalanceAdjustment = .neutral,
     exposure: ExposureAdjustment = .neutral,
+    lutInputColorProfile: LUTInputColorProfile = .asRecorded,
     libraryRevision: UInt
   ) async throws -> CGImage {
     guard
@@ -71,7 +72,7 @@ actor LUTPreviewRenderer {
     }
     let itemKey = recipe.map { "lut:\($0.lutID)" } ?? "original"
     let key =
-      "\(source.id)|\(itemKey)|\(libraryRevision)|\(whiteBalance.temperature.bitPattern)|\(whiteBalance.tint.bitPattern)|\(exposure.ev.bitPattern)"
+      "\(source.id)|\(itemKey)|\(libraryRevision)|\(whiteBalance.temperature.bitPattern)|\(whiteBalance.tint.bitPattern)|\(exposure.ev.bitPattern)|\(lutInputColorProfile.rawValue)"
     if let cached = imageCache.object(forKey: key as NSString) {
       return cached
     }
@@ -93,7 +94,8 @@ actor LUTPreviewRenderer {
         source: source,
         feature: lutFeature,
         whiteBalance: whiteBalance,
-        exposure: exposure
+        exposure: exposure,
+        lutInputColorProfile: lutInputColorProfile
       )
     }
     renderingTasks[key] = renderingTask
@@ -175,20 +177,41 @@ actor LUTPreviewRenderer {
     source: LUTPreviewSourceImage,
     feature: ColorCubeFeature?,
     whiteBalance: WhiteBalanceAdjustment,
-    exposure: ExposureAdjustment
+    exposure: ExposureAdjustment,
+    lutInputColorProfile: LUTInputColorProfile
   ) throws -> CGImage {
     try autoreleasepool {
-      var features: [MainFeature] = [
-        .effect(whiteBalance.feature),
-        .effect(exposure.feature),
-      ]
+      let usesInputColorTransform =
+        feature != nil && lutInputColorProfile.hasAnalyticTransform
+      var features: [MainFeature] = []
+      if usesInputColorTransform {
+        features.append(
+          .effect(CameraLogDecodeFeature(profile: lutInputColorProfile))
+        )
+      }
+      features.append(.effect(whiteBalance.feature))
+      features.append(.effect(exposure.feature))
       if let feature {
-        features.append(.effect(feature))
+        if usesInputColorTransform {
+          features.append(
+            .effect(
+              DaVinciIntermediateLUTFeature(lut: feature, amount: 1)
+            )
+          )
+        } else {
+          features.append(.effect(feature))
+        }
       }
       let document = EditingDocument(
         mainTree: MainTree(features: features)
       )
-      let sourceImage = CIImage(cgImage: source.image)
+      let sourceImage =
+        usesInputColorTransform
+        ? CIImage(
+          cgImage: source.image,
+          options: [.colorSpace: NSNull()]
+        )
+        : CIImage(cgImage: source.image)
       let output = try ParametricImageRenderer().makeImage(
         from: sourceImage,
         document: document

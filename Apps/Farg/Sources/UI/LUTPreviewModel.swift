@@ -36,6 +36,8 @@ nonisolated struct LUTPreviewRequestID: Hashable, Sendable {
   var whiteBalanceTemperature: Double = 0
   /// Invalidates every look when its shared white-balance tint changes.
   var whiteBalanceTint: Double = 0
+  /// Invalidates LUT results when this clip's source interpretation changes.
+  var lutInputColorProfile: LUTInputColorProfile = .asRecorded
 }
 
 /// The source and library state shared by every LUT model on one screen.
@@ -46,6 +48,7 @@ nonisolated struct LUTPreviewContextID: Hashable, Sendable {
   var exposureEV: Double = 0
   var whiteBalanceTemperature: Double = 0
   var whiteBalanceTint: Double = 0
+  var lutInputColorProfile: LUTInputColorProfile = .asRecorded
 }
 
 /// Holds one LUT's preview result independently of a lazy cell's lifetime.
@@ -105,7 +108,8 @@ final class LUTPreviewModel: Identifiable {
     source: LUTPreviewSourceImage,
     recipe: LUTPreviewRecipe?,
     whiteBalance: WhiteBalanceAdjustment,
-    exposure: ExposureAdjustment
+    exposure: ExposureAdjustment,
+    lutInputColorProfile: LUTInputColorProfile
   ) {
     isVisible = true
     Self.logger.debug(
@@ -136,6 +140,7 @@ final class LUTPreviewModel: Identifiable {
           recipe: recipe,
           whiteBalance: whiteBalance,
           exposure: exposure,
+          lutInputColorProfile: lutInputColorProfile,
           libraryRevision: requestID.libraryRevision
         )
         guard
@@ -220,7 +225,9 @@ final class LUTPreviewModel: Identifiable {
       contextID.exposureEV == activeRequestID.exposureEV,
       contextID.whiteBalanceTemperature
         == activeRequestID.whiteBalanceTemperature,
-      contextID.whiteBalanceTint == activeRequestID.whiteBalanceTint
+      contextID.whiteBalanceTint == activeRequestID.whiteBalanceTint,
+      contextID.lutInputColorProfile
+        == activeRequestID.lutInputColorProfile
     else {
       invalidate()
       return

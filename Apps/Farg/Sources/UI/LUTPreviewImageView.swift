@@ -12,6 +12,7 @@ struct LUTPreviewImageView: View {
   let library: LUTLibrary
   let whiteBalance: WhiteBalanceAdjustment
   let exposure: ExposureAdjustment
+  let lutInputColorProfile: LUTInputColorProfile
   @Environment(LUTPreviewModelStore.self) private var previewModels
 
   init(
@@ -19,13 +20,15 @@ struct LUTPreviewImageView: View {
     lut: LUT?,
     library: LUTLibrary,
     whiteBalance: WhiteBalanceAdjustment = .neutral,
-    exposure: ExposureAdjustment = .neutral
+    exposure: ExposureAdjustment = .neutral,
+    lutInputColorProfile: LUTInputColorProfile = .asRecorded
   ) {
     self.source = source
     self.lut = lut
     self.library = library
     self.whiteBalance = whiteBalance
     self.exposure = exposure
+    self.lutInputColorProfile = lutInputColorProfile
   }
 
   var body: some View {
@@ -79,7 +82,8 @@ struct LUTPreviewImageView: View {
       libraryRevision: library.revision,
       exposureEV: exposure.ev,
       whiteBalanceTemperature: whiteBalance.temperature,
-      whiteBalanceTint: whiteBalance.tint
+      whiteBalanceTint: whiteBalance.tint,
+      lutInputColorProfile: lutInputColorProfile
     )
   }
 
@@ -129,7 +133,8 @@ struct LUTPreviewImageView: View {
         source: source,
         recipe: recipe,
         whiteBalance: whiteBalance,
-        exposure: exposure
+        exposure: exposure,
+        lutInputColorProfile: lutInputColorProfile
       )
     } catch {
       previewModel.fail(requestID: requestID)

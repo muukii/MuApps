@@ -6,9 +6,9 @@ import Testing
 @MainActor
 struct JournalFeatureFlagsTests {
 
-  @Test("Profile images follow the named compilation condition")
+  @Test("Profile editing follows the named condition and iOS platform boundary")
   func profileImageMatchesBuildConfiguration() {
-    #if TINYCURVE_PROFILE_IMAGE
+    #if TINYCURVE_PROFILE_IMAGE && os(iOS)
       #expect(JournalFeatureFlags.isProfileImageEnabled)
     #else
       #expect(!JournalFeatureFlags.isProfileImageEnabled)

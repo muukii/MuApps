@@ -475,6 +475,15 @@ private struct FargSettingsList: View {
         onUnlink: onUnlinkFolder
       )
 
+      Section("Help") {
+        NavigationLink {
+          LUTColorManagementGuideView()
+        } label: {
+          Label("LUT Color Management", systemImage: "circle.lefthalf.filled")
+        }
+        .accessibilityIdentifier("lut-color-management-guide")
+      }
+
       Section("About") {
         Link(destination: FargExternalLinks.privacyPolicy) {
           Label("Privacy Policy", systemImage: "hand.raised")

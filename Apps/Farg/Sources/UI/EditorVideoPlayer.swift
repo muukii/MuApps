@@ -7,6 +7,10 @@ import Foundation
 import SwiftUI
 import UIKit
 
+#if targetEnvironment(simulator)
+  @preconcurrency import MetalKit
+#endif
+
 /// Displays the editor preview with transport controls owned entirely by Färg.
 ///
 /// The underlying `AVPlayerLayer` renders only video. Playback buttons and the
@@ -19,7 +23,7 @@ struct EditorVideoPlayer: View {
   var body: some View {
     ZStack {
       VStack(spacing: Self.controlsSpacing) {
-        PlayerLayerSurface(player: model.player)
+        previewSurface
           .aspectRatio(model.presentationAspectRatio, contentMode: .fit)
           .clipShape(.rect(cornerRadius: 8))
           .accessibilityHidden(true)
@@ -56,6 +60,15 @@ struct EditorVideoPlayer: View {
 
   private static let controlsSpacing: CGFloat = 8
   private static let controlsBottomPadding: CGFloat = 12
+
+  @ViewBuilder
+  private var previewSurface: some View {
+    #if targetEnvironment(simulator)
+      SimulatorPreviewSurface(renderer: model.simulatorPreviewRenderer)
+    #else
+      PlayerLayerSurface(player: model.player)
+    #endif
+  }
 
 }
 
@@ -300,3 +313,95 @@ private final class PlayerLayerContainerView: UIView {
     layer as! AVPlayerLayer
   }
 }
+
+#if targetEnvironment(simulator)
+
+  /// Bridges Färg's app-owned Simulator renderer into the editor surface.
+  private struct SimulatorPreviewSurface: UIViewRepresentable {
+
+    let renderer: SimulatorVideoPreviewRenderer
+
+    func makeUIView(context: Context) -> SimulatorPreviewMetalView {
+      SimulatorPreviewMetalView(renderer: renderer)
+    }
+
+    func updateUIView(
+      _ uiView: SimulatorPreviewMetalView,
+      context: Context
+    ) {
+      uiView.renderer = renderer
+    }
+
+    static func dismantleUIView(
+      _ uiView: SimulatorPreviewMetalView,
+      coordinator: Void
+    ) {
+      uiView.invalidateDisplayLink()
+    }
+  }
+
+  /// Drives decoded-frame pulls at the display cadence and presents CI output.
+  @MainActor
+  private final class SimulatorPreviewMetalView: MTKView, MTKViewDelegate {
+
+    var renderer: SimulatorVideoPreviewRenderer
+    private var displayLink: CADisplayLink?
+    private var nextHostTime = CACurrentMediaTime()
+
+    init(renderer: SimulatorVideoPreviewRenderer) {
+      guard let device = MTLCreateSystemDefaultDevice() else {
+        fatalError(SimulatorVideoPreviewError.cannotCreateMetalDevice.localizedDescription)
+      }
+      self.renderer = renderer
+      super.init(frame: .zero, device: device)
+      delegate = self
+      framebufferOnly = false
+      colorPixelFormat = .bgra8Unorm
+      clearColor = MTLClearColorMake(0, 0, 0, 1)
+      preferredFramesPerSecond = 60
+      enableSetNeedsDisplay = true
+      isPaused = true
+      autoResizeDrawable = true
+      backgroundColor = .black
+
+      let displayLink = CADisplayLink(
+        target: self,
+        selector: #selector(displayLinkDidFire(_:))
+      )
+      displayLink.add(to: .main, forMode: .common)
+      self.displayLink = displayLink
+    }
+
+    @available(*, unavailable)
+    required init(coder: NSCoder) {
+      fatalError("init(coder:) has not been implemented")
+    }
+
+    func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
+
+    func draw(in view: MTKView) {
+      do {
+        try renderer.draw(
+          in: view,
+          hostTime: nextHostTime
+        )
+      } catch {
+        renderer.reportRenderingFailure(error)
+      }
+    }
+
+    /// Uses Core Animation's exact upcoming presentation timestamp when
+    /// mapping the display refresh into the AVPlayer item's timebase.
+    @objc private func displayLinkDidFire(_ displayLink: CADisplayLink) {
+      nextHostTime = displayLink.targetTimestamp
+      draw()
+    }
+
+    /// Breaks CADisplayLink's strong target cycle when SwiftUI removes Preview.
+    func invalidateDisplayLink() {
+      displayLink?.invalidate()
+      displayLink = nil
+    }
+  }
+
+#endif

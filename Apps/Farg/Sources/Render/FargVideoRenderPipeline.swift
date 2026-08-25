@@ -62,14 +62,32 @@ nonisolated struct FargVideoRenderRecipe: Sendable {
   /// The color space produced by the recipe's LUT, or `nil` for pass-through.
   let lutOutputColorSpace: FargLUTOutputColorSpace?
 
+  /// Clip-specific source interpretation selected for LUT evaluation.
+  let lutInputColorProfile: LUTInputColorProfile
+
+  /// Whether this recipe actually evaluates the analytic input transform.
+  ///
+  /// A selected profile remains inert while there is no LUT because Färg does
+  /// not silently invent a DWG/Intermediate-to-display transform.
+  let usesInputColorTransform: Bool
+
+  /// Source wrapping policy required before the first document feature runs.
+  var sourceColorManagement: MotionBlurSourceColorManagement {
+    usesInputColorTransform ? .unmanaged : .automatic
+  }
+
   init(
     document: EditingDocument,
     motionBlur: MotionBlurSettings,
-    lutOutputColorSpace: FargLUTOutputColorSpace? = nil
+    lutOutputColorSpace: FargLUTOutputColorSpace? = nil,
+    lutInputColorProfile: LUTInputColorProfile = .asRecorded,
+    usesInputColorTransform: Bool = false
   ) {
     self.document = document
     self.motionBlur = motionBlur
     self.lutOutputColorSpace = lutOutputColorSpace
+    self.lutInputColorProfile = lutInputColorProfile
+    self.usesInputColorTransform = usesInputColorTransform
   }
 
   /// Resolves concrete output tags without reusing the source as LUT metadata.
@@ -84,7 +102,7 @@ nonisolated struct FargVideoRenderRecipe: Sendable {
 /// The asset/composition pair a player or asset reader must use together.
 nonisolated struct PreparedFargVideoRender: @unchecked Sendable {
   let asset: AVAsset
-  let videoComposition: AVMutableVideoComposition
+  let videoComposition: AVVideoComposition
   let outputColorInfo: VideoColorInfo
 }
 
@@ -181,14 +199,14 @@ nonisolated struct FargVideoRenderPipeline: Sendable {
       renderTarget: try FargVideoRenderPurpose.preview.motionBlurRenderTarget(
         sourceDisplaySize: source.sourceDisplaySize
       ),
+      sourceColorManagement: recipe.sourceColorManagement,
+      outputColorProperties: outputColorInfo.motionBlurOutputColorProperties,
       outputColorSpace:
         recipe.lutOutputColorSpace?.coreMediaDeliveryColorSpace,
       postProcessor: Self.makePostProcessor(
         documentSource: documentSource
       )
     )
-    outputColorInfo.apply(to: composition)
-
     return PreparedFargVideoRender(
       asset: source.asset,
       videoComposition: composition,
@@ -225,14 +243,14 @@ nonisolated struct FargVideoRenderPipeline: Sendable {
       renderTarget: try purpose.motionBlurRenderTarget(
         sourceDisplaySize: source.sourceDisplaySize
       ),
+      sourceColorManagement: recipe.sourceColorManagement,
+      outputColorProperties: outputColorInfo.motionBlurOutputColorProperties,
       outputColorSpace:
         recipe.lutOutputColorSpace?.coreMediaDeliveryColorSpace,
       postProcessor: Self.makePostProcessor(
         documentSource: ParametricDocumentSource(document: recipe.document)
       )
     )
-    outputColorInfo.apply(to: composition)
-
     return PreparedFargVideoRender(
       asset: source.asset,
       videoComposition: composition,

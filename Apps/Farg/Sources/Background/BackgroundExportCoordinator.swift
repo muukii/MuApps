@@ -387,7 +387,7 @@ final class BackgroundExportCoordinator {
       displayName: item.displayName,
       source: item.source,
       colorInfo: item.colorInfo,
-      recipe: session.recipe,
+      recipe: item.recipe,
       outputURL: attempt.outputURL,
       taskIdentifier: attempt.taskIdentifier
     )

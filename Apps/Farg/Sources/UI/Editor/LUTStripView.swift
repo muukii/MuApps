@@ -16,6 +16,7 @@ struct LUTStripView: View {
   let source: LUTPreviewSourceImage?
   let whiteBalance: WhiteBalanceAdjustment
   let exposure: ExposureAdjustment
+  var lutInputColorProfile: LUTInputColorProfile = .asRecorded
   let _selectedLUTID: Stored<LUT.ID?>
 
   private var selectedLUTID: LUT.ID? {
@@ -119,6 +120,7 @@ struct LUTStripView: View {
         library: library,
         whiteBalance: whiteBalance,
         exposure: exposure,
+        lutInputColorProfile: lutInputColorProfile,
         isSelected: selectedLUTID == nil
       ) {
         _selectedLUTID.wrappedValue = nil
@@ -133,6 +135,7 @@ struct LUTStripView: View {
         library: library,
         whiteBalance: whiteBalance,
         exposure: exposure,
+        lutInputColorProfile: lutInputColorProfile,
         isSelected: selectedLUTID == lut.id
       ) {
         _selectedLUTID.wrappedValue = lut.id
@@ -194,6 +197,7 @@ private struct OriginalCell: View {
   let library: LUTLibrary
   let whiteBalance: WhiteBalanceAdjustment
   let exposure: ExposureAdjustment
+  let lutInputColorProfile: LUTInputColorProfile
   let isSelected: Bool
   let action: @MainActor @Sendable () -> Void
 
@@ -205,7 +209,8 @@ private struct OriginalCell: View {
           lut: nil,
           library: library,
           whiteBalance: whiteBalance,
-          exposure: exposure
+          exposure: exposure,
+          lutInputColorProfile: lutInputColorProfile
         )
         .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         .selectionOverlay(isSelected: isSelected)
@@ -236,6 +241,7 @@ private struct LUTPreviewCell: View {
   let library: LUTLibrary
   let whiteBalance: WhiteBalanceAdjustment
   let exposure: ExposureAdjustment
+  let lutInputColorProfile: LUTInputColorProfile
   let isSelected: Bool
   let action: @MainActor @Sendable () -> Void
 
@@ -247,7 +253,8 @@ private struct LUTPreviewCell: View {
           lut: lut,
           library: library,
           whiteBalance: whiteBalance,
-          exposure: exposure
+          exposure: exposure,
+          lutInputColorProfile: lutInputColorProfile
         )
         .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         .selectionOverlay(isSelected: isSelected)

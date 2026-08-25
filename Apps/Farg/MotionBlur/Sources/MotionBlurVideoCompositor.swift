@@ -56,6 +56,10 @@ final class MotionBlurCompositionInstruction:
   let geometry: MotionBlurFrameGeometry
   let ciContext: CIContext
 
+  /// Whether decoded and temporal-intermediate RGB values are color managed
+  /// before the frame post-processor receives them.
+  let sourceColorManagement: MotionBlurSourceColorManagement
+
   /// The destination color space for materializing the final pixel buffer.
   ///
   /// This is intentionally independent of both the decoded source frame and
@@ -81,6 +85,7 @@ final class MotionBlurCompositionInstruction:
     frameDuration: CMTime,
     geometry: MotionBlurFrameGeometry,
     ciContext: CIContext,
+    sourceColorManagement: MotionBlurSourceColorManagement = .automatic,
     outputColorSpace: CGColorSpace? = nil,
     postProcessor: @escaping PostProcessor
   ) {
@@ -105,6 +110,7 @@ final class MotionBlurCompositionInstruction:
     self.frameDuration = frameDuration
     self.geometry = geometry
     self.ciContext = ciContext
+    self.sourceColorManagement = sourceColorManagement
     self.outputColorSpace = outputColorSpace
     self.postProcessor = postProcessor
     self.requiredSourceTrackIDs = [
@@ -519,7 +525,9 @@ public final class MotionBlurVideoCompositor:
       expected: instruction.geometry.compositionRenderSize,
       stage: .renderContext
     )
-    let sourceImage = CIImage(cvPixelBuffer: imageBuffer)
+    let sourceImage = instruction.sourceColorManagement.makeSourceImage(
+      from: imageBuffer
+    )
     let motionBlurredImage =
       sourceImage
       .transformed(by: imageTransform)
@@ -532,7 +540,9 @@ public final class MotionBlurVideoCompositor:
       instruction.outputColorSpace
       ?? CVImageBufferGetColorSpace(outputBuffer)?.takeUnretainedValue()
       ?? sourceImage.colorSpace
-      ?? CIImage(cvPixelBuffer: currentBuffer).colorSpace
+      ?? instruction.sourceColorManagement.makeSourceImage(
+        from: currentBuffer
+      ).colorSpace
       ?? CGColorSpace(name: CGColorSpace.itur_709)
     // Keep render-context geometry attachments intact; the composition's
     // color properties tag the final pixel buffer and encoded movie.
@@ -578,15 +588,26 @@ public final class MotionBlurVideoCompositor:
         origin: .zero,
         size: instruction.geometry.processorInputSize
       )
-      let sourceImage = CIImage(cvPixelBuffer: sourceBuffer)
+      let sourceImage = instruction.sourceColorManagement.makeSourceImage(
+        from: sourceBuffer
+      )
       let processorImage =
         sourceImage
         .transformed(by: instruction.geometry.sourceToProcessorTransform)
         .cropped(to: processorExtent)
-      let colorSpace =
-        CVImageBufferGetColorSpace(processorBuffer)?.takeUnretainedValue()
-        ?? sourceImage.colorSpace
-        ?? CGColorSpace(name: CGColorSpace.itur_709)
+      let colorSpace: CGColorSpace?
+      switch instruction.sourceColorManagement {
+      case .automatic:
+        colorSpace =
+          CVImageBufferGetColorSpace(processorBuffer)?.takeUnretainedValue()
+          ?? sourceImage.colorSpace
+          ?? CGColorSpace(name: CGColorSpace.itur_709)
+      case .unmanaged:
+        // Preserve camera-encoded channel values through geometry-only
+        // intermediates. The caller's first post-processing operation owns
+        // their explicit interpretation.
+        colorSpace = nil
+      }
       instruction.ciContext.render(
         processorImage,
         to: processorBuffer,
@@ -677,6 +698,25 @@ public final class MotionBlurVideoCompositor:
   #else
     private func scheduleProcessorSessionReset() {}
   #endif
+}
+
+extension MotionBlurSourceColorManagement {
+
+  /// Wraps one decoded or temporal buffer under this source interpretation.
+  ///
+  /// This remains internal so focused tests can protect the unmanaged numeric
+  /// contract without exposing Core Image construction as public API.
+  func makeSourceImage(from pixelBuffer: CVPixelBuffer) -> CIImage {
+    switch self {
+    case .automatic:
+      return CIImage(cvPixelBuffer: pixelBuffer)
+    case .unmanaged:
+      return CIImage(
+        cvPixelBuffer: pixelBuffer,
+        options: [.colorSpace: NSNull()]
+      )
+    }
+  }
 }
 
 /// Enforces AVFoundation, Core Image, and VideoToolbox's shared frame-size

@@ -1,4 +1,5 @@
 import AppUIComponents
+import Foundation
 import JournalVault
 import MuColor
 import SwiftUI
@@ -38,6 +39,7 @@ struct VaultSavedEntryTreeRows: View {
   let selectedContentKind: JournalVault.Card.Kind?
   let ancestorEdgeIDs: Set<JournalVault.CardEdge.TypedID>
   let ownerRootEdgeID: JournalVault.CardEdge.TypedID
+  let replyTargetEdgeID: JournalVault.CardEdge.TypedID?
   let onReply:
     @MainActor (
       JournalVault.CardEdge,
@@ -69,6 +71,7 @@ struct VaultSavedEntryTreeRows: View {
         selectedContentKind: selectedContentKind,
         ancestorEdgeIDs: ancestorEdgeIDs.union([edge.typedID]),
         ownerRootEdgeID: ownerRootEdgeID,
+        replyTargetEdgeID: replyTargetEdgeID,
         onReply: onReply,
         onShare: onShare,
         onEdit: onEdit,
@@ -90,10 +93,12 @@ struct VaultSavedEntryTreeRows: View {
   private func row(for card: JournalVault.Card) -> some View {
     let cell = VaultSavedEntryTreeCell(
       namespace: namespace,
+      edgeID: edge.typedID,
       depth: depth,
       card: card,
       store: store,
       isMutationDisabled: isMutationDisabled,
+      isReplyTarget: edge.typedID == replyTargetEdgeID,
       onReply: { onReply(edge, card, ownerRootEdgeID) },
       onShare: { onShare(edge, card) },
       onEdit: { onEdit(card) },
@@ -239,10 +244,12 @@ struct VaultSavedEntryRow: View {
 struct VaultSavedEntryTreeCell: View {
 
   let namespace: Namespace.ID
+  let edgeID: JournalVault.CardEdge.TypedID
   let depth: Int
   let card: JournalVault.Card
   let store: VaultContentStore
   let isMutationDisabled: Bool
+  let isReplyTarget: Bool
   let onReply: @MainActor () -> Void
   let onShare: @MainActor () -> Void
   let onEdit: @MainActor () -> Void
@@ -266,7 +273,22 @@ struct VaultSavedEntryTreeCell: View {
         )
         .background(.appSecondaryContainer)
         .clipShape(.rect(cornerRadius: 24))
-        .matchedGeometryEffect(id: content.id, in: namespace, isSource: true)
+        .matchedGeometryEffect(id: edgeID, in: namespace, isSource: true)
+        .anchorPreference(
+          key: CreationReplyConnectorAnchorPreferenceKey.self,
+          value: .bounds
+        ) { anchor in
+          if isReplyTarget {
+            [.target(edgeID): anchor]
+          } else {
+            [:]
+          }
+        }
+        .overlay {
+          if isReplyTarget {
+            CreationReplyTargetOutline(edgeID: edgeID, namespace: namespace)
+          }
+        }
 
       } info: {
         VaultSavedEntryCreatedAtInfo(createdAt: content.createdAt)
@@ -312,22 +334,110 @@ private struct VaultSavedEntryCreatedAtInfo: View {
   }
 }
 
+/// Localized Home section header that emphasizes the weekday and marks only
+/// the current local-calendar day with the active palette tint.
 struct VaultSavedDayHeader: View {
+
+  @Environment(\.appPalette) private var palette
+  @Environment(\.calendar) private var calendar
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  @Environment(\.locale) private var locale
+  @Environment(\.timeZone) private var timeZone
+
+  @ScaledMetric(relativeTo: .largeTitle) private var weekdayFontSize: CGFloat = 50
+  @ScaledMetric(relativeTo: .body) private var markerDiameter: CGFloat = 10
 
   let isSticked: Bool
   let day: Date
 
   var body: some View {
-    Text(day, format: .dateTime.weekday(.abbreviated).month(.wide).day().year())
-      .font(.headline)
-      .foregroundStyle(.appOnPrimaryContainer.opacity(0.72))
+    TimelineView(.everyMinute) { timeline in
+      let displayCalendar = {
+        var displayCalendar = calendar
+        displayCalendar.timeZone = timeZone
+        return displayCalendar
+      }()
+      let isToday = displayCalendar.isDate(day, inSameDayAs: timeline.date)
+      let dateFormatStyle = Date.FormatStyle(
+        date: .omitted,
+        time: .omitted,
+        locale: locale,
+        calendar: displayCalendar,
+        timeZone: timeZone
+      )
+      let todayFormatStyle = Date.RelativeFormatStyle(
+        allowedFields: [.day],
+        presentation: .named,
+        unitsStyle: .wide,
+        locale: locale,
+        calendar: displayCalendar
+      )
+      // Locale abbreviations can already end in punctuation. Normalizing the
+      // suffix keeps the separate tint dot exclusive to today's header.
+      let weekday = day.formatted(
+        dateFormatStyle.weekday(.abbreviated)
+      ).trimmingCharacters(in: CharacterSet(charactersIn: ".,،。"))
+      let headerLayout =
+        dynamicTypeSize.isAccessibilitySize
+        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+        : AnyLayout(HStackLayout(alignment: .center, spacing: 16))
+
+      headerLayout {
+        HStack(alignment: .top, spacing: 8) {
+          Text(verbatim: weekday)
+            .font(.system(size: weekdayFontSize, weight: .bold, design: .rounded))
+            .fontWidth(.condensed)
+            .lineLimit(1)
+            .minimumScaleFactor(0.64)
+            .allowsTightening(true)
+
+          if isToday {
+            // This marker identifies today, never unread, selection, or sync.
+            Circle()
+              .fill(palette.tint)
+              .frame(width: markerDiameter, height: markerDiameter)
+              .padding(.top, 2)
+              .accessibilityHidden(true)
+          }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+
+        VStack(alignment: .trailing, spacing: 4) {
+          Text(day, format: dateFormatStyle.month(.wide).day())
+            .font(.subheadline.weight(.semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .allowsTightening(true)
+            .foregroundStyle(.appOnPrimaryContainer.opacity(0.72))
+
+          Text(day, format: dateFormatStyle.year())
+            .font(.footnote.weight(.medium))
+            .monospacedDigit()
+            .foregroundStyle(.appOnPrimaryContainer.opacity(0.48))
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+      }
+      .foregroundStyle(.appOnPrimaryContainer)
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(
+        Text(
+          day,
+          format: dateFormatStyle.weekday(.wide).month(.wide).day().year()
+        )
+      )
+      .accessibilityValue(
+        Text(
+          verbatim: isToday ? day.formatted(todayFormatStyle) : ""
+        )
+      )
       .accessibilityAddTraits(.isHeader)
-      .padding(.horizontal, 16)
+      .padding(.horizontal, 18)
       .padding(.vertical, 12)
       .animation(.smooth) {
         $0.glassEffect(isSticked ? .regular : .identity)
       }
       .padding(.horizontal, 16)
       .frame(maxWidth: .infinity, alignment: .center)
+    }
   }
 }

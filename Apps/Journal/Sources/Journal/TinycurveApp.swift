@@ -22,7 +22,7 @@ struct TinycurveApp: App {
   private let systemSharingCoordinator: VaultSystemSharingCoordinator
   private let sharedWithYouNoticeDeliveryCoordinator: SharedWithYouNoticeDeliveryCoordinator
   private let hasCachedInitialVaultAvailability: Bool
-  #if TINYCURVE_PROFILE_IMAGE
+  #if TINYCURVE_PROFILE_IMAGE && os(iOS)
     @State private var userProfile: JournalUserProfile
   #endif
 
@@ -30,7 +30,7 @@ struct TinycurveApp: App {
     systemNotificationAuthorization = .shared
     VideoPlaybackObservationConfiguration.configure()
 
-    #if TINYCURVE_PROFILE_IMAGE
+    #if TINYCURVE_PROFILE_IMAGE && os(iOS)
       _userProfile = State(
         initialValue: JournalUserProfile(
           client: .live(containerIdentifier: VaultCloudKitContainer.identifier)
@@ -106,9 +106,10 @@ struct TinycurveApp: App {
           }
         #endif
       }
-      #if TINYCURVE_PROFILE_IMAGE
+      #if TINYCURVE_PROFILE_IMAGE && os(iOS)
         // The unfinished public-profile client exists only in the explicitly
-        // enabled development build; production configurations own no instance.
+        // enabled iPhone/iPad development build. Production configurations and
+        // native macOS own no instance and perform no profile CloudKit work.
         .environment(userProfile)
       #endif
     }
@@ -116,18 +117,10 @@ struct TinycurveApp: App {
     #if os(macOS)
       Settings {
         JournalSceneAppearanceHost {
-          #if TINYCURVE_PROFILE_IMAGE
-            TinycurveSettingsSceneRoot(
-              vaultRuntime: vaultRuntime,
-              systemNotificationAuthorization: systemNotificationAuthorization,
-              userProfile: userProfile
-            )
-          #else
-            TinycurveSettingsSceneRoot(
-              vaultRuntime: vaultRuntime,
-              systemNotificationAuthorization: systemNotificationAuthorization
-            )
-          #endif
+          TinycurveSettingsSceneRoot(
+            vaultRuntime: vaultRuntime,
+            systemNotificationAuthorization: systemNotificationAuthorization
+          )
         }
       }
     #endif
@@ -144,9 +137,6 @@ struct TinycurveApp: App {
 
     let vaultRuntime: JournalVaultRuntime
     let systemNotificationAuthorization: SystemNotificationAuthorization
-    #if TINYCURVE_PROFILE_IMAGE
-      let userProfile: JournalUserProfile
-    #endif
 
     @AppStorage(JournalDefaults.accentColorID)
     private var accentColorID: String = AccentColor.default.id
@@ -159,12 +149,6 @@ struct TinycurveApp: App {
       // Settings is an independent native macOS scene. Explicitly inject the
       // same app-lifetime system authorization owner as the main window.
       .environment(systemNotificationAuthorization)
-      #if TINYCURVE_PROFILE_IMAGE
-        // A macOS Settings scene does not inherit the main window's environment.
-        // Inject the same app-lifetime public profile model only for the
-        // development configuration that exposes its Settings destination.
-        .environment(userProfile)
-      #endif
       .frame(
         minWidth: 760,
         idealWidth: 860,

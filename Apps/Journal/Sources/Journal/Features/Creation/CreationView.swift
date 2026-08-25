@@ -1146,6 +1146,7 @@ struct CreationView: View {
       do {
         let vaultDraft = try submission.snapshot.vaultDraft()
         let createdEdge: CardEdge
+        let promotedRootReplyTarget: SavedListReplyTarget?
         switch destination {
         case .root:
           guard let rootEdge = try vault.createPost(cards: [vaultDraft]).first else {
@@ -1156,15 +1157,33 @@ struct CreationView: View {
             ownerRootEdgeID: createdEdge.typedID,
             targetEdgeID: createdEdge.typedID
           )
+          // A newly-created root begins one continuous direct-child run. Keep
+          // only detached values here; the composer must not retain this live
+          // SwiftData edge or card after the persistence boundary.
+          promotedRootReplyTarget = SavedListReplyTarget(
+            vaultID: vault.vaultID,
+            parentEdgeID: createdEdge.typedID,
+            cardID: createdEdge.cardID,
+            ownerRootEdgeID: createdEdge.typedID,
+            displaySummary: createdEdge.card?.replyDisplaySummary
+              ?? String(localized: vaultDraft.kind.vaultListDisplayTitle)
+          )
         case .reply(let replyTarget):
           createdEdge = try vault.appendCard(vaultDraft, to: replyTarget.parentEdgeID)
           savedListScrollRequest = SavedListScrollRequest(
             ownerRootEdgeID: replyTarget.ownerRootEdgeID,
             targetEdgeID: createdEdge.typedID
           )
+          // The Reply parent remains active after success. The next submission
+          // therefore appends a sibling direct child instead of replying to
+          // this newly-created child.
+          promotedRootReplyTarget = nil
         }
         submission.snapshot.removeTemporaryMediaFiles()
-        composerState.completePost(submission)
+        composerState.completePost(
+          submission,
+          promotingRootTo: promotedRootReplyTarget
+        )
         await composerDraftAutosaver.flush(composerState)
         dismissPresentations(ownedBy: submission.sourceDraftID)
         notifications.post(.cardPosted)

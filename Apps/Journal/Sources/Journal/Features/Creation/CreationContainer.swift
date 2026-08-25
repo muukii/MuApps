@@ -128,7 +128,7 @@ struct CreationContainer<Content: View, MenuContent: View>: View {
                   isProcessing: isProcessing,
                   onCancelEdit: onCancelEdit
                 )
-              } else if let replyTarget {
+              } else if let replyTarget, isReplyTargetAvailable == false {
                 CreationReplyTargetStrip(
                   summary: replyTarget.displaySummary,
                   isAvailable: isReplyTargetAvailable,
@@ -156,6 +156,22 @@ struct CreationContainer<Content: View, MenuContent: View>: View {
               ) { items, _ in
                 onDropItems(items)
               }
+              .anchorPreference(
+                key: CreationReplyConnectorAnchorPreferenceKey.self,
+                value: .bounds
+              ) { anchor in
+                if replyTarget != nil, isReplyTargetAvailable {
+                  [.composer: anchor]
+                } else {
+                  [:]
+                }
+              }
+              .overlay(alignment: .topLeading) {
+                if replyTarget != nil, isReplyTargetAvailable {
+                  CreationReplyCancelButton(onCancelReply: onCancelReply)
+                    .offset(x: 8, y: -30)
+                }
+              }
             }
             .frame(maxWidth: CreationContainerMetrics.maximumComposerWidth)
             .frame(maxWidth: .infinity)
@@ -169,6 +185,22 @@ struct CreationContainer<Content: View, MenuContent: View>: View {
           composerHeight = height
         }
       }
+      .coordinateSpace(name: CreationReplyConnectorCoordinateSpace.name)
+      .overlayPreferenceValue(CreationReplyConnectorAnchorPreferenceKey.self) { anchors in
+        GeometryReader { proxy in
+          if let replyTarget,
+            isReplyTargetAvailable,
+            let targetAnchor = anchors[.target(replyTarget.parentEdgeID)],
+            let composerAnchor = anchors[.composer]
+          {
+            CreationReplyConnector(
+              targetFrame: proxy[targetAnchor],
+              composerFrame: proxy[composerAnchor]
+            )
+          }
+        }
+        .allowsHitTesting(false)
+      }
   }
 }
 
@@ -176,7 +208,8 @@ struct CreationContainer<Content: View, MenuContent: View>: View {
 ///
 /// The target summary is a value captured when Reply was selected. An
 /// unavailable target remains visible so authored input never silently changes
-/// from a child Reply into a new Home root.
+/// from a child Reply into a new Home root. Available Reply state is instead
+/// conveyed by the connector and matched target outline.
 struct CreationReplyTargetStrip: View {
 
   let summary: String
@@ -221,6 +254,31 @@ struct CreationReplyTargetStrip: View {
     .padding(.horizontal, 14)
     .padding(.vertical, 10)
     .background(.regularMaterial, in: .rect(cornerRadius: 18, style: .continuous))
+  }
+}
+
+/// Compact Reply cancellation affordance attached to the composer endpoint.
+///
+/// A visible target card already explains what the input will reply to, so the
+/// control avoids duplicating that information in a second text strip.
+private struct CreationReplyCancelButton: View {
+
+  let onCancelReply: @MainActor @Sendable () -> Void
+
+  var body: some View {
+    Button(action: onCancelReply) {
+      Image(systemName: "xmark")
+        .font(.caption.weight(.bold))
+        .frame(width: 28, height: 28)
+    }
+    .buttonStyle(.plain)
+    .foregroundStyle(.secondary)
+    .background(.regularMaterial, in: Circle())
+    .overlay {
+      Circle()
+        .stroke(.tint.opacity(0.35), lineWidth: 1)
+    }
+    .accessibilityLabel("Cancel Reply")
   }
 }
 

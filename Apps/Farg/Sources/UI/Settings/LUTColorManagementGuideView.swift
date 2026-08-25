@@ -1,0 +1,146 @@
+//
+// Copyright (c) 2026 Hiroshi Kimura(Muukii) <muukii.app@gmail.com>
+//
+
+import SwiftUI
+
+/// Explains Färg's LUT output contract and the matching Resolve delivery setup.
+struct LUTColorManagementGuideView: View {
+
+  var body: some View {
+    List {
+      LUTOutputContractSection()
+      ResolveComparisonSection()
+      ColorDifferenceChecksSection()
+    }
+    .navigationTitle("LUT Color Management")
+    .navigationBarTitleDisplayMode(.inline)
+    .accessibilityIdentifier("lut-color-management-guide-screen")
+  }
+}
+
+/// Summarizes the fixed color space expected from every selected LUT.
+private struct LUTOutputContractSection: View {
+
+  var body: some View {
+    Section {
+      LabeledContent("Output Color Space") {
+        Text(verbatim: "SDR Rec.709")
+          .foregroundStyle(.secondary)
+      }
+
+      LabeledContent("Export Metadata") {
+        Text(verbatim: "NCLC 1-1-1")
+          .fontDesign(.monospaced)
+          .foregroundStyle(.secondary)
+      }
+    } header: {
+      Text("Färg LUT Output")
+    } footer: {
+      VStack(alignment: .leading, spacing: 8) {
+        Text(
+          "Färg treats the final output of every selected LUT as display-referred SDR Rec.709. LUT files do not reliably declare their output color space, so Färg cannot infer a different one."
+        )
+        Text(
+          "Choosing a camera Log under LUT Input changes the values received by the LUT. Its final output must still be SDR Rec.709."
+        )
+      }
+    }
+  }
+}
+
+/// Lists the Resolve settings required for a like-for-like Färg comparison.
+private struct ResolveComparisonSection: View {
+
+  var body: some View {
+    Section("DaVinci Resolve") {
+      ResolveComparisonStep(
+        number: 1,
+        title: "Match the output transform",
+        detail:
+          "The final CST or managed output must produce display-referred SDR Rec.709."
+      )
+
+      ResolveComparisonStep(
+        number: 2,
+        title: "Set the delivery tags",
+        detail:
+          "In Deliver > Advanced Settings, set Color Space Tag and Gamma Tag to Rec.709."
+      )
+
+      ResolveComparisonStep(
+        number: 3,
+        title: "Verify NCLC 1-1-1",
+        detail:
+          "The rendered file should use Rec.709 primaries, transfer, and matrix. NCLC 1-2-1 leaves the transfer function unspecified and does not match Färg's delivery contract."
+      )
+    }
+  }
+}
+
+/// Displays one ordered item in the Resolve comparison checklist.
+private struct ResolveComparisonStep: View {
+
+  let number: Int
+  let title: LocalizedStringResource
+  let detail: LocalizedStringResource
+
+  var body: some View {
+    HStack(alignment: .top, spacing: 12) {
+      Text(number, format: .number)
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(.white)
+        .frame(width: 24, height: 24)
+        .background(.tint, in: Circle())
+        .accessibilityHidden(true)
+
+      VStack(alignment: .leading, spacing: 4) {
+        Text(title)
+          .font(.body.weight(.medium))
+        Text(detail)
+          .font(.subheadline)
+          .foregroundStyle(.secondary)
+      }
+    }
+    .padding(.vertical, 4)
+    .accessibilityElement(children: .combine)
+  }
+}
+
+/// Separates metadata, pixel transforms, and Photos poster-frame behavior.
+private struct ColorDifferenceChecksSection: View {
+
+  var body: some View {
+    Section("If the image still differs") {
+      Label {
+        Text(
+          "Tags describe rendered pixels; they do not transform them. Check the final CST or Output Color Space if contrast still differs."
+        )
+      } icon: {
+        Image(systemName: "tag")
+      }
+
+      Label {
+        Text(
+          "Use matching Data Levels. A Full and Video range mismatch changes contrast."
+        )
+      } icon: {
+        Image(systemName: "slider.horizontal.3")
+      }
+
+      Label {
+        Text(
+          "Photos thumbnails can differ from video playback. Compare the video during playback."
+        )
+      } icon: {
+        Image(systemName: "play.rectangle")
+      }
+    }
+  }
+}
+
+#Preview("LUT Color Management") {
+  NavigationStack {
+    LUTColorManagementGuideView()
+  }
+}

@@ -53,6 +53,150 @@ struct EditorView: View {
   }
 
   var body: some View {
+    presentedEditor
+  }
+
+  /// Keeps the stable editor chrome separate from its observation and
+  /// presentation layers so Swift can type-check each modifier group quickly.
+  private var coreEditor: some View {
+    editorLayout
+      .environment(lutPreviewModels)
+      .background(
+        Rectangle()
+          .foregroundStyle(.background.secondary)
+          .ignoresSafeArea()
+      )
+      .modifier(
+        EditorToolbarModifier(
+          canExport:
+            viewModel.hasVideos
+            && viewModel.isPreparingClips == false
+            && preview.renderState == .ready,
+          canShowVideoInformation: viewModel.selectedClip?.content != nil,
+          onDiscard: onFinishEditing,
+          onShowSettings: { isSettingsPresented = true },
+          onShowVideoInformation: showSelectedVideoInformation,
+          onExport: startExport
+        )
+      )
+  }
+
+  private var mediaObservedEditor: some View {
+    coreEditor
+      .onAppear {
+        reloadPreview()
+      }
+      .onChange(of: pickerItems) { _, items in loadPickedPhotos(items) }
+      .onChange(of: viewModel.selectedClip?.content?.source.id) { _, _ in
+        reloadPreview()
+      }
+      .onChange(of: viewModel.selectedClip?.lutInputColorProfile) { _, _ in
+        applyComposition()
+        updateLUTPreviewContext()
+      }
+      .onChange(of: viewModel.selectedLUTID) { _, _ in
+        viewModel.reconcileSelectedLUT()
+        applyComposition()
+      }
+      .onChange(of: viewModel.amount) { _, _ in applyComposition() }
+  }
+
+  private var adjustmentObservedEditor: some View {
+    mediaObservedEditor
+      .onChange(of: viewModel.whiteBalance) { _, _ in
+        applyComposition(change: .parametricDocument)
+        updateLUTPreviewContext()
+      }
+      .onChange(of: viewModel.exposure) { _, _ in
+        applyComposition(change: .parametricDocument)
+        updateLUTPreviewContext()
+      }
+      .onChange(of: viewModel.motionBlur) { _, _ in
+        applyComposition(change: .motionBlur)
+      }
+      .onChange(of: viewModel.grain) { _, _ in
+        applyComposition(change: .parametricDocument)
+      }
+      .onChange(of: preview.renderingErrorMessage) { _, message in
+        if let message {
+          errorMessage = message
+        }
+      }
+  }
+
+  private var previewObservedEditor: some View {
+    adjustmentObservedEditor
+      .onChange(of: preview.lutPreviewSource?.id, initial: true) { _, _ in
+        updateLUTPreviewContext()
+      }
+      .onChange(of: library.revision, initial: true) { _, _ in
+        lutPreviewModels.synchronize(lutIDs: library.luts.map(\.id))
+        updateLUTPreviewContext()
+      }
+      .onChange(of: library.revision) { _, _ in
+        viewModel.reconcileSelectedLUT()
+        // A synchronized LUT may keep the same ID while its fingerprint changes.
+        applyComposition()
+      }
+  }
+
+  private var presentedEditor: some View {
+    previewObservedEditor
+      .sheet(isPresented: $isSettingsPresented) {
+        FargSettingsView(
+          library: library,
+          defaultVideoFolder: defaultVideoFolder,
+          previewSamples: previewSamples
+        )
+        .tint(.accentColor)
+      }
+      .sheet(item: $videoInformationPresentation) { presentation in
+        VideoInformationView(
+          displayName: presentation.content.displayName,
+          source: presentation.content.source
+        )
+      }
+      .sheet(
+        item: $exportSession,
+        onDismiss: exportPresentationDidDismiss
+      ) { session in
+        ExportProgressView(session: session)
+      }
+      .photosPicker(
+        isPresented: $isPhotosPickerPresented,
+        selection: $pickerItems,
+        selectionBehavior: .ordered,
+        matching: .videos,
+        photoLibrary: .shared()
+      )
+      .fileImporter(
+        isPresented: $isVideoFileImporterPresented,
+        allowedContentTypes: [.movie],
+        allowsMultipleSelection: true
+      ) { result in
+        handleVideoFileImport(result)
+      }
+      .fileDialogDefaultDirectory(defaultVideoFolderAccess?.url)
+      .alert(
+        "Something went wrong",
+        isPresented: isErrorPresented,
+        presenting: errorMessage
+      ) { _ in
+        Button("OK", role: .cancel) {}
+      } message: { message in
+        Text(message)
+      }
+      .onChange(of: isVideoFileImporterPresented) { _, isPresented in
+        if isPresented == false {
+          defaultVideoFolderAccess = nil
+        }
+      }
+      .onDisappear(perform: viewDidDisappear)
+  }
+
+  /// Builds the large layout initializer outside the modifier expression so
+  /// Swift can type-check both independently as the editor gains controls.
+  private var editorLayout: EditorLayout {
     EditorLayout(
       preview: preview,
       lutPreviewSource: preview.lutPreviewSource,
@@ -69,115 +213,6 @@ struct EditorView: View {
       onSelectPhotos: { isPhotosPickerPresented = true },
       onSelectFiles: presentVideoFileImporter
     )
-    .environment(lutPreviewModels)
-    .background(
-      Rectangle()
-        .foregroundStyle(.background.secondary)
-        .ignoresSafeArea()
-    )
-    .modifier(
-      EditorToolbarModifier(
-        canExport:
-          viewModel.hasVideos
-          && viewModel.isPreparingClips == false
-          && preview.renderState == .ready,
-        canShowVideoInformation: viewModel.selectedClip?.content != nil,
-        onDiscard: onFinishEditing,
-        onShowSettings: { isSettingsPresented = true },
-        onShowVideoInformation: showSelectedVideoInformation,
-        onExport: startExport
-      )
-    )
-    .onAppear {
-      reloadPreview()
-    }
-    .onChange(of: pickerItems) { _, items in loadPickedPhotos(items) }
-    .onChange(of: viewModel.selectedClip?.content?.source.id) { _, _ in
-      reloadPreview()
-    }
-    .onChange(of: viewModel.selectedLUTID) { _, _ in applyComposition() }
-    .onChange(of: viewModel.amount) { _, _ in applyComposition() }
-    .onChange(of: viewModel.whiteBalance) { _, _ in
-      applyComposition(change: .parametricDocument)
-      updateLUTPreviewContext()
-    }
-    .onChange(of: viewModel.exposure) { _, _ in
-      applyComposition(change: .parametricDocument)
-      updateLUTPreviewContext()
-    }
-    .onChange(of: viewModel.motionBlur) { _, _ in
-      applyComposition(change: .motionBlur)
-    }
-    .onChange(of: viewModel.grain) { _, _ in
-      applyComposition(change: .parametricDocument)
-    }
-    .onChange(of: preview.renderingErrorMessage) { _, message in
-      if let message {
-        errorMessage = message
-      }
-    }
-    .onChange(of: preview.lutPreviewSource?.id, initial: true) { _, _ in
-      updateLUTPreviewContext()
-    }
-    .onChange(of: library.revision, initial: true) { _, _ in
-      lutPreviewModels.synchronize(lutIDs: library.luts.map(\.id))
-      updateLUTPreviewContext()
-    }
-    .onChange(of: library.revision) { _, _ in
-      viewModel.reconcileSelectedLUT()
-      // A synchronized LUT may keep the same ID while its fingerprint changes.
-      applyComposition()
-    }
-    .sheet(isPresented: $isSettingsPresented) {
-      FargSettingsView(
-        library: library,
-        defaultVideoFolder: defaultVideoFolder,
-        previewSamples: previewSamples
-      )
-      .tint(.accentColor)
-    }
-    .sheet(item: $videoInformationPresentation) { presentation in
-      VideoInformationView(
-        displayName: presentation.content.displayName,
-        source: presentation.content.source
-      )
-    }
-    .sheet(
-      item: $exportSession,
-      onDismiss: exportPresentationDidDismiss
-    ) { session in
-      ExportProgressView(session: session)
-    }
-    .photosPicker(
-      isPresented: $isPhotosPickerPresented,
-      selection: $pickerItems,
-      selectionBehavior: .ordered,
-      matching: .videos,
-      photoLibrary: .shared()
-    )
-    .fileImporter(
-      isPresented: $isVideoFileImporterPresented,
-      allowedContentTypes: [.movie],
-      allowsMultipleSelection: true
-    ) { result in
-      handleVideoFileImport(result)
-    }
-    .fileDialogDefaultDirectory(defaultVideoFolderAccess?.url)
-    .alert(
-      "Something went wrong",
-      isPresented: isErrorPresented,
-      presenting: errorMessage
-    ) { _ in
-      Button("OK", role: .cancel) {}
-    } message: { message in
-      Text(message)
-    }
-    .onChange(of: isVideoFileImporterPresented) { _, isPresented in
-      if isPresented == false {
-        defaultVideoFolderAccess = nil
-      }
-    }
-    .onDisappear(perform: viewDidDisappear)
   }
 
   // MARK: - Video Collection
@@ -332,7 +367,9 @@ struct EditorView: View {
         libraryRevision: library.revision,
         exposureEV: viewModel.exposure.ev,
         whiteBalanceTemperature: viewModel.whiteBalance.temperature,
-        whiteBalanceTint: viewModel.whiteBalance.tint
+        whiteBalanceTint: viewModel.whiteBalance.tint,
+        lutInputColorProfile:
+          viewModel.selectedClip?.lutInputColorProfile ?? .asRecorded
       )
     )
   }
@@ -362,9 +399,8 @@ struct EditorView: View {
       return
     }
     do {
-      let recipe = try viewModel.makeRenderRecipe()
       let items: [VideoExportSessionItem] =
-        viewModel.readyClips.enumerated().compactMap {
+        try viewModel.readyClips.enumerated().compactMap {
           index,
           clip -> VideoExportSessionItem? in
           guard let content = clip.content else { return nil }
@@ -379,13 +415,13 @@ struct EditorView: View {
               )
               : content.displayName,
             source: content.source,
-            colorInfo: content.colorInfo
+            colorInfo: content.colorInfo,
+            recipe: try viewModel.makeRenderRecipe(for: clip)
           )
         }
       preview.suspendRendering()
       let session = VideoExportSessionModel(
-        items: items,
-        recipe: recipe
+        items: items
       )
       // Background leases must be registered and submitted as part of this
       // foreground user action, before presenting the progress sheet.
@@ -453,8 +489,90 @@ private struct EditorLUTStripBindingView: View {
       source: source,
       whiteBalance: whiteBalance,
       exposure: exposure,
+      lutInputColorProfile:
+        viewModel.selectedClip?.lutInputColorProfile ?? .asRecorded,
       _selectedLUTID: viewModel.$selectedLUTID
     )
+  }
+}
+
+/// Binds the LUT-input control to the currently selected clip's source state.
+private struct EditorLUTInputBindingView: View {
+
+  @Environment(EditorViewModel.self) private var viewModel
+
+  let contentPadding: CGFloat
+
+  var body: some View {
+    if let clip = viewModel.selectedClip {
+      EditorLUTInputControls(
+        clip: clip,
+        hasSelectedLUT: viewModel.selectedLUTID != nil
+      )
+      .padding(.horizontal, contentPadding)
+    }
+  }
+}
+
+/// Authors the selected video's source interpretation for LUT evaluation.
+private struct EditorLUTInputControls: View {
+
+  @Bindable var clip: VideoClip
+  let hasSelectedLUT: Bool
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 14) {
+      VStack(alignment: .leading, spacing: 3) {
+        Text("LUT Input")
+          .font(.caption.weight(.semibold))
+          .tracking(0.8)
+          .foregroundStyle(.secondary)
+
+        Text("This Video")
+          .font(.caption2)
+          .foregroundStyle(.secondary)
+      }
+
+      Picker(
+        "LUT Input",
+        selection: $clip.lutInputColorProfile
+      ) {
+        ForEach(LUTInputColorProfile.allCases) { profile in
+          Text(profile.title).tag(profile)
+        }
+      }
+      .pickerStyle(.menu)
+      .accessibilityIdentifier("lut-input-color-profile-picker")
+
+      VStack(alignment: .leading, spacing: 4) {
+        Text(clip.lutInputColorProfile.title)
+          .font(.callout.weight(.medium))
+
+        Text(clip.lutInputColorProfile.detail)
+          .font(.caption)
+          .foregroundStyle(.secondary)
+      }
+
+      if clip.lutInputColorProfile.hasAnalyticTransform {
+        Text(
+          "Log footage is converted to DaVinci Wide Gamut / Intermediate before the LUT. Every LUT remains available; choose one designed for that input when color accuracy matters."
+        )
+        .font(.caption)
+        .foregroundStyle(.secondary)
+
+        if hasSelectedLUT == false {
+          Text("The input transform becomes active when you select a LUT.")
+            .font(.caption)
+            .foregroundStyle(.tertiary)
+        }
+      } else {
+        Text(
+          "Uses the source color metadata and preserves Färg's existing render path."
+        )
+        .font(.caption)
+        .foregroundStyle(.secondary)
+      }
+    }
   }
 }
 
@@ -677,6 +795,10 @@ private struct EditorLowerPanel: View {
       var body: some View {
         ZStack(alignment: .topLeading) {
           switch selectedEffect {
+          case .lutInput:
+            EditorLUTInputBindingView(contentPadding: contentPadding)
+              .transition(.opacity)
+
           case .lut:
             EditorLUTStripBindingView(
               contentPadding: contentPadding,

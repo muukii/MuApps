@@ -35,6 +35,24 @@ struct LUTOutputColorSpaceTests {
   }
 
   @Test
+  func sdrRec709WritesOneOneOneColorProperties() {
+    let properties = VideoColorInfo.sdrRec709.avVideoColorProperties
+
+    #expect(
+      properties[AVVideoColorPrimariesKey]
+        == AVVideoColorPrimaries_ITU_R_709_2
+    )
+    #expect(
+      properties[AVVideoTransferFunctionKey]
+        == AVVideoTransferFunction_ITU_R_709_2
+    )
+    #expect(
+      properties[AVVideoYCbCrMatrixKey]
+        == AVVideoYCbCrMatrix_ITU_R_709_2
+    )
+  }
+
+  @Test
   func coreMediaDeliveryCompensatesRec709MasteringMidtone() {
     let outputColorSpace = FargLUTOutputColorSpace.rec709
     let sourceImage = CIImage(
