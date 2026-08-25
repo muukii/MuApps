@@ -10,6 +10,8 @@ struct LUTColorManagementGuideView: View {
   var body: some View {
     List {
       LUTOutputContractSection()
+      CameraLogInputSection()
+      SupportedCameraLogSection()
       ResolveComparisonSection()
       ColorDifferenceChecksSection()
     }
@@ -42,7 +44,76 @@ private struct LUTOutputContractSection: View {
           "Färg treats the final output of every selected LUT as display-referred SDR Rec.709. LUT files do not reliably declare their output color space, so Färg cannot infer a different one."
         )
         Text(
-          "Choosing a camera Log under LUT Input changes the values received by the LUT. Its final output must still be SDR Rec.709."
+          "Choosing a camera Log under LUT Input changes the values received by the LUT. Every LUT remains selectable, and its final output must still be SDR Rec.709."
+        )
+      }
+    }
+  }
+}
+
+/// Explains the analytic input transform and the separate media-range contract.
+private struct CameraLogInputSection: View {
+
+  var body: some View {
+    Section {
+      Label {
+        Text(
+          "A selected camera profile converts its exact transfer and gamut to DaVinci Wide Gamut / Intermediate before the LUT."
+        )
+      } icon: {
+        Image(systemName: "camera.aperture")
+      }
+
+      Label {
+        Text(
+          "The conversion is scene-referred. It adds no OOTF, tone mapping, or default display look."
+        )
+      } icon: {
+        Image(systemName: "circle.lefthalf.filled")
+      }
+
+      Label {
+        Text(
+          "Video or Full Data Levels are decoded from the media separately. LUT Input cannot repair incorrect or missing range metadata."
+        )
+      } icon: {
+        Image(systemName: "arrow.left.and.right")
+      }
+    } header: {
+      Text("Camera Log Input")
+    } footer: {
+      Text(
+        "Färg includes a profile only when its manufacturer publishes the complete numeric transfer, source gamut and white point or matrix, and reference code-range normalization. A display LUT or Log name alone is not a specification."
+      )
+    }
+  }
+}
+
+/// Lists every specification-backed transfer and gamut combination Färg offers.
+private struct SupportedCameraLogSection: View {
+
+  var body: some View {
+    Section {
+      ForEach(LUTInputColorProfile.Manufacturer.allCases) { manufacturer in
+        DisclosureGroup {
+          ForEach(manufacturer.profiles) { profile in
+            Text(profile.title)
+              .font(.subheadline)
+              .foregroundStyle(.secondary)
+          }
+        } label: {
+          Text(manufacturer.title)
+        }
+      }
+    } header: {
+      Text("Supported Camera Log")
+    } footer: {
+      VStack(alignment: .leading, spacing: 8) {
+        Text(
+          "Choose the exact transfer, gamut, and product or EI variant recorded by the camera. Similarly named profiles are not assumed to be compatible."
+        )
+        Text(
+          "Generic LogC3, ARRI WVO LogC4, Sony S-Log2, and DJI D-Log M, D-Log 2, or D-Cinelike are intentionally not included: they are EI-specific, transport-only, lack a currently verified complete official analytic contract, or are distinct encodings."
         )
       }
     }

@@ -179,6 +179,66 @@ struct SavedListScrollRequestTests {
     )
   }
 
+  @Test("Issues a Home scroll request from a Replying-indicator tap")
+  func issuesReplyTargetRevealRequest() {
+    let vaultID = VaultID()
+    let ownerRootID = id(1)
+    let targetID = id(2)
+    let revealRequest = replyTargetRevealRequest(vaultID: vaultID)
+
+    #expect(
+      revealRequest.resolution(
+        currentVaultID: vaultID,
+        targetEdgeID: targetID,
+        ownerRootEdgeID: ownerRootID
+      )
+        == .issue(
+          revealRequest.id,
+          SavedListScrollRequest(
+            ownerRootEdgeID: ownerRootID,
+            targetEdgeID: targetID
+          )
+        )
+    )
+  }
+
+  @Test("Waits for the Replying target to enter Home's live query")
+  func waitsForReplyTargetPlacement() {
+    let vaultID = VaultID()
+    let revealRequest = replyTargetRevealRequest(vaultID: vaultID)
+
+    #expect(
+      revealRequest.resolution(
+        currentVaultID: vaultID,
+        targetEdgeID: nil,
+        ownerRootEdgeID: nil
+      ) == .waitForTarget(revealRequest.id)
+    )
+  }
+
+  @Test("Consumes a Replying-indicator tap after the Vault changes")
+  func consumesReplyTargetRevealForOtherVault() {
+    let revealRequest = replyTargetRevealRequest(vaultID: VaultID())
+
+    #expect(
+      revealRequest.resolution(
+        currentVaultID: VaultID(),
+        targetEdgeID: id(2),
+        ownerRootEdgeID: id(1)
+      ) == .consume(revealRequest.id)
+    )
+  }
+
+  @Test("Keeps repeated Replying-indicator taps as separate actions")
+  func givesRepeatedReplyTargetRevealRequestsDistinctIDs() {
+    let vaultID = VaultID()
+
+    #expect(
+      replyTargetRevealRequest(vaultID: vaultID).id
+        != replyTargetRevealRequest(vaultID: vaultID).id
+    )
+  }
+
   private func request(
     ownerRootID: CardEdge.TypedID,
     targetID: CardEdge.TypedID
@@ -189,10 +249,30 @@ struct SavedListScrollRequestTests {
     )
   }
 
+  private func replyTargetRevealRequest(
+    vaultID: VaultID
+  ) -> SavedListReplyTargetRevealRequest {
+    SavedListReplyTargetRevealRequest(
+      target: SavedListReplyTarget(
+        vaultID: vaultID,
+        cardID: cardID(9),
+        displaySummary: "Reply target"
+      )
+    )
+  }
+
   private func id(_ suffix: Int) -> CardEdge.TypedID {
     .init(
       UUID(
         uuidString: String(format: "00000000-0000-0000-0000-%012d", suffix)
+      )!
+    )
+  }
+
+  private func cardID(_ suffix: Int) -> Card.TypedID {
+    .init(
+      UUID(
+        uuidString: String(format: "10000000-0000-0000-0000-%012d", suffix)
       )!
     )
   }

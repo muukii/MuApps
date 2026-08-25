@@ -34,6 +34,7 @@ struct SavedListView: View {
   private let editTargetCardID: JournalVault.Card.TypedID?
   private let isExternalMutationDisabled: Bool
   @Binding private var scrollRequest: SavedListScrollRequest?
+  @Binding private var replyTargetRevealRequest: SavedListReplyTargetRevealRequest?
   private let onSelectReplyTarget: @MainActor (SavedListReplyTarget) -> Void
   private let onReplyTargetAvailabilityChange: @MainActor (Bool) -> Void
   private let onBeginEditing: @MainActor (SavedEntryEditTarget) -> Void
@@ -45,6 +46,7 @@ struct SavedListView: View {
     editTargetCardID: JournalVault.Card.TypedID? = nil,
     isExternalMutationDisabled: Bool = false,
     scrollRequest: Binding<SavedListScrollRequest?> = .constant(nil),
+    replyTargetRevealRequest: Binding<SavedListReplyTargetRevealRequest?> = .constant(nil),
     onSelectReplyTarget: @escaping @MainActor (SavedListReplyTarget) -> Void = {
       _ in
     },
@@ -63,6 +65,7 @@ struct SavedListView: View {
     self.editTargetCardID = editTargetCardID
     self.isExternalMutationDisabled = isExternalMutationDisabled
     _scrollRequest = scrollRequest
+    _replyTargetRevealRequest = replyTargetRevealRequest
     self.onSelectReplyTarget = onSelectReplyTarget
     self.onReplyTargetAvailabilityChange = onReplyTargetAvailabilityChange
     self.onBeginEditing = onBeginEditing
@@ -81,6 +84,7 @@ struct SavedListView: View {
           editTargetCardID: editTargetCardID,
           isExternalMutationDisabled: isExternalMutationDisabled,
           scrollRequest: $scrollRequest,
+          replyTargetRevealRequest: $replyTargetRevealRequest,
           onSelectReplyTarget: onSelectReplyTarget,
           onReplyTargetAvailabilityChange: onReplyTargetAvailabilityChange,
           onBeginEditing: onBeginEditing,
@@ -118,6 +122,7 @@ private struct VaultSavedListContentView: View {
   let editTargetCardID: JournalVault.Card.TypedID?
   let isExternalMutationDisabled: Bool
   @Binding var scrollRequest: SavedListScrollRequest?
+  @Binding var replyTargetRevealRequest: SavedListReplyTargetRevealRequest?
   let onSelectReplyTarget: @MainActor (SavedListReplyTarget) -> Void
   let onReplyTargetAvailabilityChange: @MainActor (Bool) -> Void
   let onBeginEditing: @MainActor (SavedEntryEditTarget) -> Void
@@ -146,6 +151,7 @@ private struct VaultSavedListContentView: View {
     editTargetCardID: JournalVault.Card.TypedID?,
     isExternalMutationDisabled: Bool,
     scrollRequest: Binding<SavedListScrollRequest?>,
+    replyTargetRevealRequest: Binding<SavedListReplyTargetRevealRequest?>,
     onSelectReplyTarget: @escaping @MainActor (SavedListReplyTarget) -> Void,
     onReplyTargetAvailabilityChange: @escaping @MainActor (Bool) -> Void,
     onBeginEditing: @escaping @MainActor (SavedEntryEditTarget) -> Void,
@@ -157,6 +163,7 @@ private struct VaultSavedListContentView: View {
     self.editTargetCardID = editTargetCardID
     self.isExternalMutationDisabled = isExternalMutationDisabled
     _scrollRequest = scrollRequest
+    _replyTargetRevealRequest = replyTargetRevealRequest
     self.onSelectReplyTarget = onSelectReplyTarget
     self.onReplyTargetAvailabilityChange = onReplyTargetAvailabilityChange
     self.onBeginEditing = onBeginEditing
@@ -181,6 +188,7 @@ private struct VaultSavedListContentView: View {
       selectedContentKind: $selectedContentKind,
       replyTarget: replyTarget,
       scrollRequest: $scrollRequest,
+      replyTargetRevealRequest: $replyTargetRevealRequest,
       onSelectReplyTarget: selectReplyTarget,
       onShare: presentSharePreview,
       onEdit: presentEditDraft,
@@ -273,19 +281,15 @@ private struct VaultSavedListContentView: View {
     }
   }
 
-  /// Detaches the placement selected by a context-menu Reply action from the
-  /// live SwiftData models before lifting it to composer state.
+  /// Detaches the Card selected by a context-menu Reply action from the live
+  /// SwiftData model before lifting it to composer state.
   private func selectReplyTarget(
-    edge: JournalVault.CardEdge,
-    card: JournalVault.Card,
-    ownerRootEdgeID: JournalVault.CardEdge.TypedID
+    card: JournalVault.Card
   ) {
     onSelectReplyTarget(
       SavedListReplyTarget(
         vaultID: vault.vaultID,
-        parentEdgeID: edge.typedID,
         cardID: card.typedID,
-        ownerRootEdgeID: ownerRootEdgeID,
         displaySummary: card.replyDisplaySummary
       )
     )
@@ -447,12 +451,8 @@ private struct VaultSavedListTreeSurface: View {
   @Binding var selectedContentKind: JournalVault.Card.Kind?
   let replyTarget: SavedListReplyTarget?
   @Binding var scrollRequest: SavedListScrollRequest?
-  let onSelectReplyTarget:
-    @MainActor (
-      JournalVault.CardEdge,
-      JournalVault.Card,
-      JournalVault.CardEdge.TypedID
-    ) -> Void
+  @Binding var replyTargetRevealRequest: SavedListReplyTargetRevealRequest?
+  let onSelectReplyTarget: @MainActor (JournalVault.Card) -> Void
   let onShare: @MainActor (JournalVault.CardEdge, JournalVault.Card) -> Void
   let onEdit: @MainActor (JournalVault.Card) -> Void
   let onRequestDelete: @MainActor (JournalVault.CardEdge, JournalVault.Card) -> Void
@@ -483,6 +483,19 @@ private struct VaultSavedListTreeSurface: View {
         edge.deletedAt == nil ? edge.card?.typedID : nil
       })
     let visibleRootEdgeIDs = Set(visibleRootEdges.map(\.typedID))
+    let replyTargetResolution = SavedListReplyTargetResolution(
+      replyTarget: replyTarget,
+      currentVaultID: vault.vaultID,
+      edges: edges
+    )
+    let replyTargetRevealResolution = SavedListReplyTargetResolution(
+      replyTarget: replyTargetRevealRequest?.target,
+      currentVaultID: vault.vaultID,
+      edges: edges
+    )
+    let replyTargetRevealOwnerRootEdgeID = replyTargetRevealResolution.ownerRootEdgeID(
+      in: rootEdges
+    )
     let locationPins = Self.savedLocationPins(
       for: VaultSavedListTreeTraversal.visiblePlacements(
         in: visibleRootEdges,
@@ -494,7 +507,8 @@ private struct VaultSavedListTreeSurface: View {
       ScrollView {
         savedListContent(
           sections: visibleSections,
-          locationPins: locationPins
+          locationPins: locationPins,
+          replyTargetEdgeID: replyTargetResolution.edgeID
         )
       }
       .contentMargins(
@@ -530,10 +544,15 @@ private struct VaultSavedListTreeSurface: View {
       }
     }
     .background {
-      SavedListReplyTargetAvailabilityReporter(
-        replyTarget: replyTarget,
+      SavedListReplyTargetRevealCoordinator(
+        request: $replyTargetRevealRequest,
         currentVaultID: vault.vaultID,
-        allEdgeIDs: allEdgeIDs,
+        targetEdgeID: replyTargetRevealResolution.edgeID,
+        ownerRootEdgeID: replyTargetRevealOwnerRootEdgeID,
+        onIssueScrollRequest: { scrollRequest = $0 }
+      )
+      SavedListReplyTargetAvailabilityReporter(
+        resolution: replyTargetResolution,
         onAvailabilityChange: onReplyTargetAvailabilityChange
       )
       SavedListEditTargetAvailabilityReporter(
@@ -560,7 +579,8 @@ private struct VaultSavedListTreeSurface: View {
   /// descendants first.
   private func savedListContent(
     sections: [VaultSavedDaySection],
-    locationPins: [VaultSavedLocationPin]
+    locationPins: [VaultSavedLocationPin],
+    replyTargetEdgeID: JournalVault.CardEdge.TypedID?
   ) -> some View {
     VStack(alignment: .leading, spacing: 2) {
       if locationPins.isEmpty == false {
@@ -586,8 +606,7 @@ private struct VaultSavedListTreeSurface: View {
                 depth: 0,
                 selectedContentKind: selectedContentKind,
                 ancestorEdgeIDs: [],
-                ownerRootEdgeID: root.typedID,
-                replyTargetEdgeID: replyTarget?.parentEdgeID,
+                replyTargetEdgeID: replyTargetEdgeID,
                 onReply: onSelectReplyTarget,
                 onShare: onShare,
                 onEdit: onEdit,
@@ -755,46 +774,131 @@ private struct SavedListScrollCoordinator: View {
   }
 }
 
-/// Reports whether the detached Reply parent still exists in the selected
-/// vault, independently of Home's active content filter.
-private struct SavedListReplyTargetAvailabilityReporter: View {
+/// Turns a Replying-indicator tap into Home's existing two-stage scroll flow.
+///
+/// This coordinator resolves the Card's current edge only from the live query.
+/// It deliberately does not reuse a rendered frame or retained topology, so a
+/// scroll gesture cannot make the Reply thread point at a viewport substitute.
+private struct SavedListReplyTargetRevealCoordinator: View {
 
-  let replyTarget: SavedListReplyTarget?
+  @Binding var request: SavedListReplyTargetRevealRequest?
   let currentVaultID: VaultID
-  let allEdgeIDs: Set<JournalVault.CardEdge.TypedID>
-  let onAvailabilityChange: @MainActor (Bool) -> Void
+  let targetEdgeID: JournalVault.CardEdge.TypedID?
+  let ownerRootEdgeID: JournalVault.CardEdge.TypedID?
+  let onIssueScrollRequest: @MainActor (SavedListScrollRequest) -> Void
 
   var body: some View {
+    let resolution = resolution
+
     Color.clear
       .frame(width: 0, height: 0)
-      .onChange(of: observation, initial: true) { _, observation in
-        onAvailabilityChange(observation.isAvailable)
+      .task(id: resolution) {
+        await apply(resolution)
       }
       .allowsHitTesting(false)
       .accessibilityHidden(true)
   }
 
-  private var observation: SavedListReplyTargetAvailabilityObservation {
-    SavedListReplyTargetAvailabilityObservation(
-      replyTarget: replyTarget,
+  private var resolution: SavedListReplyTargetRevealResolution? {
+    guard let request else { return nil }
+    return request.resolution(
       currentVaultID: currentVaultID,
-      allEdgeIDs: allEdgeIDs
+      targetEdgeID: targetEdgeID,
+      ownerRootEdgeID: ownerRootEdgeID
     )
+  }
+
+  /// Waits one layout turn so a request arriving with a query update cannot
+  /// issue a scroll for a stale target/owner pair.
+  private func apply(_ resolution: SavedListReplyTargetRevealResolution?) async {
+    guard let resolution else { return }
+
+    await Task.yield()
+    guard Task.isCancelled == false else { return }
+
+    switch resolution {
+    case .waitForTarget(_):
+      return
+    case .issue(_, let scrollRequest):
+      onIssueScrollRequest(scrollRequest)
+      request = nil
+    case .consume(_):
+      request = nil
+    }
   }
 }
 
-/// Equatable input keeps the availability callback synchronized when the Reply
-/// target changes between two placements that are both currently available.
-private struct SavedListReplyTargetAvailabilityObservation: Equatable {
+/// Resolves the selected Card's current presentation edge from the live query.
+///
+/// Exactly one resolved active placement is required. This computed value may
+/// drive an outline or availability callback, but it is never retained as the
+/// Reply target.
+private struct SavedListReplyTargetResolution: Equatable {
 
   let replyTarget: SavedListReplyTarget?
   let currentVaultID: VaultID
-  let allEdgeIDs: Set<JournalVault.CardEdge.TypedID>
+  let matchingActiveEdgeIDs: [JournalVault.CardEdge.TypedID]
+
+  init(
+    replyTarget: SavedListReplyTarget?,
+    currentVaultID: VaultID,
+    edges: [JournalVault.CardEdge]
+  ) {
+    self.replyTarget = replyTarget
+    self.currentVaultID = currentVaultID
+    matchingActiveEdgeIDs = edges.compactMap { edge in
+      guard let replyTarget,
+        replyTarget.vaultID == currentVaultID,
+        edge.deletedAt == nil,
+        edge.card?.typedID == replyTarget.cardID
+      else {
+        return nil
+      }
+      return edge.typedID
+    }
+    .sorted { $0.raw.uuidString < $1.raw.uuidString }
+  }
+
+  var edgeID: JournalVault.CardEdge.TypedID? {
+    guard replyTarget != nil, matchingActiveEdgeIDs.count == 1 else { return nil }
+    return matchingActiveEdgeIDs[0]
+  }
+
+  /// Finds the target's current active root without carrying topology into
+  /// `SavedListReplyTarget` or its UI request.
+  func ownerRootEdgeID(
+    in roots: [JournalVault.CardEdge]
+  ) -> JournalVault.CardEdge.TypedID? {
+    guard let edgeID else { return nil }
+    return roots.first { root in
+      VaultSavedListTreeTraversal.containsVisiblePlacement(
+        edgeID: edgeID,
+        in: root,
+        selectedContentKind: nil
+      )
+    }?.typedID
+  }
 
   var isAvailable: Bool {
-    guard let replyTarget else { return true }
-    guard replyTarget.vaultID == currentVaultID else { return false }
-    return allEdgeIDs.contains(replyTarget.parentEdgeID)
+    replyTarget == nil || edgeID != nil
+  }
+}
+
+/// Reports whether the detached Reply Card has one active placement in the
+/// selected Vault, independently of Home's active content filter.
+private struct SavedListReplyTargetAvailabilityReporter: View {
+
+  let resolution: SavedListReplyTargetResolution
+  let onAvailabilityChange: @MainActor (Bool) -> Void
+
+  var body: some View {
+    Color.clear
+      .frame(width: 0, height: 0)
+      .onChange(of: resolution, initial: true) { _, resolution in
+        onAvailabilityChange(resolution.isAvailable)
+      }
+      .allowsHitTesting(false)
+      .accessibilityHidden(true)
   }
 }
 

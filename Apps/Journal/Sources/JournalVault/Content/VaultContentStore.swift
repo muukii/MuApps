@@ -118,6 +118,8 @@ extension VaultContentStore {
   public enum Error: Swift.Error {
     case cardNotFound(Card.TypedID)
     case cardEdgeNotFound(CardEdge.TypedID)
+    case activeCardPlacementNotFound(Card.TypedID)
+    case multipleActiveCardPlacements(Card.TypedID)
     case invalidCardEdgeTopology(CardEdge.TypedID)
     case cardIsNotTodo(Card.TypedID)
     case missingMediaPayload(Card.Kind)
@@ -127,6 +129,20 @@ extension VaultContentStore {
 // MARK: - Drafts
 
 extension VaultContentStore {
+
+  /// Result of appending one authored Card beneath the current placement of
+  /// another Card.
+  ///
+  /// `rootEdgeID` is operation-time topology returned for follow-up work such
+  /// as scrolling. Callers must not retain it as the Reply target itself.
+  public struct AppendCardResult {
+
+    /// Newly persisted child placement.
+    public let edge: CardEdge
+
+    /// Root that owned the resolved parent when the transaction committed.
+    public let rootEdgeID: CardEdge.TypedID
+  }
 
   /// Persistence-ready input for one card in a composed post. The app converts
   /// capture-component values into these primitives at the write boundary, so
@@ -493,7 +509,12 @@ extension VaultContentStore {
     return committed.edges
   }
 
-  /// Appends one authored card directly below an existing placement.
+  /// Appends one authored Card below the target Card's current placement.
+  ///
+  /// A valid visible Card owns exactly one active placement. The command
+  /// validates that invariant inside the same authored-write transaction that
+  /// reads sibling order and commits the new rows; UI state therefore never
+  /// needs to cache a `CardEdge` or owning root.
   ///
   /// The parent lookup, sibling order, content rows, attachment files, and
   /// CloudKit outbox rows commit as one transaction. This keeps every detail
@@ -504,20 +525,28 @@ extension VaultContentStore {
   @discardableResult
   public func appendCard(
     _ draft: CardDraft,
-    to parentEdgeID: CardEdge.TypedID,
+    replyingTo parentCardID: Card.TypedID,
     deliveryPolicy: VaultActivityDeliveryPolicy
-  ) throws -> CardEdge {
+  ) throws -> AppendCardResult {
     try validateAttachmentPayloadIfNeeded(draft)
 
     let committed = try withFreshAuthoredWrite {
-      context -> (edge: CardEdge, sourceFileURLsToDeleteAfterCommit: [URL]) in
-      let allEdges = try context.fetch(FetchDescriptor<CardEdge>())
-      guard
-        let parentEdge = allEdges.first(where: { $0.typedID == parentEdgeID }),
-        parentEdge.deletedAt == nil
-      else {
-        throw Error.cardEdgeNotFound(parentEdgeID)
+      context -> (result: AppendCardResult, sourceFileURLsToDeleteAfterCommit: [URL]) in
+      guard try fetchCard(id: parentCardID, in: context) != nil else {
+        throw Error.cardNotFound(parentCardID)
       }
+
+      let allEdges = try context.fetch(FetchDescriptor<CardEdge>())
+      let activeParentEdges = allEdges.filter {
+        $0.deletedAt == nil && $0.cardID == parentCardID
+      }
+      guard let parentEdge = activeParentEdges.first else {
+        throw Error.activeCardPlacementNotFound(parentCardID)
+      }
+      guard activeParentEdges.count == 1 else {
+        throw Error.multipleActiveCardPlacements(parentCardID)
+      }
+      let parentEdgeID = parentEdge.typedID
 
       // Parent resolution and the next sibling index read shared local state,
       // so they must use the same cross-process critical section as the save.
@@ -550,7 +579,13 @@ extension VaultContentStore {
           in: context
         )
         try context.save()
-        return (stagedCardEdge.edge, stagedCardEdge.sourceFileURLsToDeleteAfterCommit)
+        return (
+          AppendCardResult(
+            edge: stagedCardEdge.edge,
+            rootEdgeID: rootEdgeID
+          ),
+          stagedCardEdge.sourceFileURLsToDeleteAfterCommit
+        )
       } catch {
         context.rollback()
         for fileURL in destinationFileURLs {
@@ -564,7 +599,24 @@ extension VaultContentStore {
       try? FileManager.default.removeItem(at: fileURL)
     }
     onLocalMutation()
-    return committed.edge
+    return committed.result
+  }
+
+  /// Resolves one active placement key used by the format-1 composer archive.
+  ///
+  /// New Reply state is Card-based and never calls this query. It exists only
+  /// so an unpublished draft saved before that ownership change can migrate
+  /// without retaining stale topology in UI state.
+  @MainActor
+  public func cardID(forActivePlacement edgeID: CardEdge.TypedID) throws -> Card.TypedID? {
+    let rawEdgeID = edgeID.raw
+    var descriptor = FetchDescriptor<CardEdge>(
+      predicate: #Predicate { edge in
+        edge.id == rawEdgeID && edge.deletedAt == nil
+      }
+    )
+    descriptor.fetchLimit = 1
+    return try container.mainContext.fetch(descriptor).first?.cardID
   }
 
   /// Returns the newest top-level card, ignoring every continuation depth.
@@ -1283,6 +1335,9 @@ extension VaultContentStore {
       }
       guard let parent = edgesByID[parentID] else {
         throw Error.invalidCardEdgeTopology(current.typedID)
+      }
+      guard parent.deletedAt == nil else {
+        throw Error.invalidCardEdgeTopology(parent.typedID)
       }
       current = parent
     }

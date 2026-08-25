@@ -80,6 +80,7 @@
 
     },
     "Todo" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {

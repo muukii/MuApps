@@ -38,14 +38,8 @@ struct VaultSavedEntryTreeRows: View {
   let depth: Int
   let selectedContentKind: JournalVault.Card.Kind?
   let ancestorEdgeIDs: Set<JournalVault.CardEdge.TypedID>
-  let ownerRootEdgeID: JournalVault.CardEdge.TypedID
   let replyTargetEdgeID: JournalVault.CardEdge.TypedID?
-  let onReply:
-    @MainActor (
-      JournalVault.CardEdge,
-      JournalVault.Card,
-      JournalVault.CardEdge.TypedID
-    ) -> Void
+  let onReply: @MainActor (JournalVault.Card) -> Void
   let onShare: @MainActor (JournalVault.CardEdge, JournalVault.Card) -> Void
   let onEdit: @MainActor (JournalVault.Card) -> Void
   let onRequestDelete: @MainActor (JournalVault.CardEdge, JournalVault.Card) -> Void
@@ -70,7 +64,6 @@ struct VaultSavedEntryTreeRows: View {
         depth: depth + 1,
         selectedContentKind: selectedContentKind,
         ancestorEdgeIDs: ancestorEdgeIDs.union([edge.typedID]),
-        ownerRootEdgeID: ownerRootEdgeID,
         replyTargetEdgeID: replyTargetEdgeID,
         onReply: onReply,
         onShare: onShare,
@@ -99,7 +92,7 @@ struct VaultSavedEntryTreeRows: View {
       store: store,
       isMutationDisabled: isMutationDisabled,
       isReplyTarget: edge.typedID == replyTargetEdgeID,
-      onReply: { onReply(edge, card, ownerRootEdgeID) },
+      onReply: { onReply(card) },
       onShare: { onShare(edge, card) },
       onEdit: { onEdit(card) },
       onRequestDelete: { onRequestDelete(edge, card) },
@@ -279,7 +272,7 @@ struct VaultSavedEntryTreeCell: View {
           value: .bounds
         ) { anchor in
           if isReplyTarget {
-            [.target(edgeID): anchor]
+            [.target: anchor]
           } else {
             [:]
           }

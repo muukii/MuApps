@@ -537,8 +537,17 @@ private struct EditorLUTInputControls: View {
         "LUT Input",
         selection: $clip.lutInputColorProfile
       ) {
-        ForEach(LUTInputColorProfile.allCases) { profile in
-          Text(profile.title).tag(profile)
+        Text(LUTInputColorProfile.asRecorded.title)
+          .tag(LUTInputColorProfile.asRecorded)
+
+        ForEach(LUTInputColorProfile.Manufacturer.allCases) { manufacturer in
+          Section {
+            ForEach(manufacturer.profiles) { profile in
+              Text(profile.title).tag(profile)
+            }
+          } header: {
+            Text(manufacturer.title)
+          }
         }
       }
       .pickerStyle(.menu)

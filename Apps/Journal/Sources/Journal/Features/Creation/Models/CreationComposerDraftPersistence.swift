@@ -19,17 +19,17 @@ nonisolated struct CreationComposerDraftPersistenceSnapshot: Sendable {
   /// The Home composer draft, if it contains authored content.
   var rootDraft: CardEditDraftSnapshot?
 
-  /// Unpublished replies grouped by their stable vault and parent placement.
+  /// Unpublished replies grouped by their stable Vault and parent Card.
   var replyDrafts: [ReplyDraft]
 
   var isEmpty: Bool {
     rootDraft == nil && replyDrafts.isEmpty
   }
 
-  /// One recoverable draft beneath a parent placement.
+  /// One recoverable draft beneath a parent Card.
   struct ReplyDraft: Sendable {
     let vaultID: VaultID
-    let parentEdgeID: CardEdge.TypedID
+    let cardID: Card.TypedID
     let draft: CardEditDraftSnapshot
   }
 }
@@ -41,7 +41,7 @@ nonisolated struct CreationComposerDraftPersistenceSnapshot: Sendable {
 /// composer-drafts/resources directory; no temporary source URL is encoded.
 nonisolated private struct CreationComposerDraftArchive: Codable {
 
-  static let currentFormatVersion = 1
+  static let currentFormatVersion = 2
 
   var formatVersion: Int
   var vaultID: UUID
@@ -49,8 +49,25 @@ nonisolated private struct CreationComposerDraftArchive: Codable {
   var replyDrafts: [ReplyDraft]
 
   struct ReplyDraft: Codable {
-    var parentEdgeID: UUID
+    /// Stable parent Card identity used by archive format 2 and later.
+    var cardID: UUID?
+
+    /// Placement identity used only to migrate format-1 archives.
+    var legacyParentEdgeID: UUID?
+
     var draft: Draft
+
+    private enum CodingKeys: String, CodingKey {
+      case cardID
+      case legacyParentEdgeID = "parentEdgeID"
+      case draft
+    }
+
+    init(cardID: UUID, draft: Draft) {
+      self.cardID = cardID
+      legacyParentEdgeID = nil
+      self.draft = draft
+    }
   }
 
   struct Draft: Codable {
@@ -204,6 +221,13 @@ nonisolated extension URL {
 /// boundary and receive a new detached snapshot during recovery.
 actor CreationComposerDraftStore {
 
+  /// Resolves a format-1 placement key through the current Vault topology.
+  ///
+  /// The migration runs on the main actor because `VaultContentStore` owns the
+  /// SwiftData main context. New archives never need this compatibility path.
+  typealias LegacyReplyTargetResolver =
+    @MainActor @Sendable (CardEdge.TypedID) throws -> Card.TypedID?
+
   enum Error: Swift.Error, LocalizedError {
     case missingMediaFile(URL)
     case invalidDraftPayload
@@ -258,12 +282,17 @@ actor CreationComposerDraftStore {
   /// entire archive. The next successful autosave rewrites the manifest without
   /// the unusable item.
   func load(
-    for vaultID: VaultID
-  ) throws -> CreationComposerDraftPersistenceSnapshot {
+    for vaultID: VaultID,
+    legacyReplyTargetResolver: LegacyReplyTargetResolver? = nil
+  ) async throws -> CreationComposerDraftPersistenceSnapshot {
+    try Task.checkCancellation()
     guard let archive = try readArchive(for: vaultID) else {
       return .init(rootDraft: nil, replyDrafts: [])
     }
-    guard archive.formatVersion == CreationComposerDraftArchive.currentFormatVersion else {
+    guard
+      archive.formatVersion == 1
+        || archive.formatVersion == CreationComposerDraftArchive.currentFormatVersion
+    else {
       logger.notice("Ignoring composer archive with unsupported format version.")
       return .init(rootDraft: nil, replyDrafts: [])
     }
@@ -275,23 +304,65 @@ actor CreationComposerDraftStore {
     let rootDraft = archive.rootDraft.flatMap {
       try? snapshot(from: $0, in: resourceDirectoryURL(for: vaultID))
     }
-    let replyDrafts: [CreationComposerDraftPersistenceSnapshot.ReplyDraft] =
-      archive.replyDrafts.compactMap {
-        replyDraft -> CreationComposerDraftPersistenceSnapshot.ReplyDraft? in
-        guard
-          let draft = try? snapshot(
-            from: replyDraft.draft,
-            in: resourceDirectoryURL(for: vaultID)
-          )
-        else {
-          return nil
-        }
-        return CreationComposerDraftPersistenceSnapshot.ReplyDraft(
+    var replyDrafts: [CreationComposerDraftPersistenceSnapshot.ReplyDraft] = []
+    var migratedReplyDrafts: [CreationComposerDraftArchive.ReplyDraft] = []
+
+    for replyDraft in archive.replyDrafts {
+      let cardID: Card.TypedID?
+      if let rawCardID = replyDraft.cardID {
+        cardID = .init(rawCardID)
+      } else if archive.formatVersion == 1,
+        let legacyParentEdgeID = replyDraft.legacyParentEdgeID,
+        let legacyReplyTargetResolver
+      {
+        // A resolver failure can mean the selected Vault changed while this
+        // actor was suspended. Propagate it so the format-1 archive remains
+        // untouched instead of converting a transient lookup failure into
+        // permanent Reply-draft loss.
+        cardID = try await legacyReplyTargetResolver(.init(legacyParentEdgeID))
+      } else {
+        cardID = nil
+      }
+
+      guard
+        let cardID,
+        let draft = try? snapshot(
+          from: replyDraft.draft,
+          in: resourceDirectoryURL(for: vaultID)
+        )
+      else {
+        continue
+      }
+
+      replyDrafts.append(
+        CreationComposerDraftPersistenceSnapshot.ReplyDraft(
           vaultID: vaultID,
-          parentEdgeID: .init(replyDraft.parentEdgeID),
+          cardID: cardID,
           draft: draft
         )
-      }
+      )
+      migratedReplyDrafts.append(
+        CreationComposerDraftArchive.ReplyDraft(
+          cardID: cardID.raw,
+          draft: replyDraft.draft
+        )
+      )
+    }
+
+    if archive.formatVersion == 1, legacyReplyTargetResolver != nil {
+      try Task.checkCancellation()
+      let migratedArchive = CreationComposerDraftArchive(
+        formatVersion: CreationComposerDraftArchive.currentFormatVersion,
+        vaultID: archive.vaultID,
+        rootDraft: rootDraft == nil ? nil : archive.rootDraft,
+        replyDrafts: migratedReplyDrafts
+      )
+      try writeArchive(migratedArchive, for: vaultID)
+      try removeUnreferencedResources(
+        retaining: migratedArchive.resources,
+        in: resourceDirectoryURL(for: vaultID)
+      )
+    }
 
     return .init(rootDraft: rootDraft, replyDrafts: replyDrafts)
   }
@@ -339,7 +410,7 @@ actor CreationComposerDraftStore {
           return nil
         }
         return CreationComposerDraftArchive.ReplyDraft(
-          parentEdgeID: replyDraft.parentEdgeID.raw,
+          cardID: replyDraft.cardID.raw,
           draft: draft
         )
       }
@@ -358,9 +429,7 @@ actor CreationComposerDraftStore {
       at: archiveDirectoryURL,
       withIntermediateDirectories: true
     )
-    let encoder = JSONEncoder()
-    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-    try encoder.encode(archive).write(to: archiveURL(for: vaultID), options: .atomic)
+    try writeArchive(archive, for: vaultID)
     try removeUnreferencedResources(
       retaining: archive.resources,
       in: resourcesDirectoryURL
@@ -401,6 +470,23 @@ actor CreationComposerDraftStore {
       CreationComposerDraftArchive.self,
       from: Data(contentsOf: archiveURL)
     )
+  }
+
+  /// Atomically replaces only the versioned manifest.
+  ///
+  /// Format migration reuses the already-owned resource files, while normal
+  /// saves stage their resources before reaching this boundary.
+  private func writeArchive(
+    _ archive: CreationComposerDraftArchive,
+    for vaultID: VaultID
+  ) throws {
+    try fileManager.createDirectory(
+      at: archiveDirectoryURL(for: vaultID),
+      withIntermediateDirectories: true
+    )
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+    try encoder.encode(archive).write(to: archiveURL(for: vaultID), options: .atomic)
   }
 
   private func archiveDraft(
@@ -867,7 +953,8 @@ final class CreationComposerDraftAutosaver {
   /// state of a newly created CreationView.
   func restoreAndBegin(
     session: CreationComposerSession,
-    vaultID: VaultID
+    vaultID: VaultID,
+    legacyReplyTargetResolver: CreationComposerDraftStore.LegacyReplyTargetResolver? = nil
   ) async {
     stop()
     let runID = UUID()
@@ -879,7 +966,10 @@ final class CreationComposerDraftAutosaver {
       self.vaultID = vaultID
 
       do {
-        let snapshot = try await store.load(for: vaultID)
+        let snapshot = try await store.load(
+          for: vaultID,
+          legacyReplyTargetResolver: legacyReplyTargetResolver
+        )
         guard observationID == runID else { return }
         session.restoreDraftPersistenceSnapshot(snapshot)
       } catch {

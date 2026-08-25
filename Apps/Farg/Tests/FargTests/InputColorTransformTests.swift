@@ -99,6 +99,98 @@ struct InputColorTransformTests {
         12.000002102816
       )
     }
+
+    // ARRI LogC3 and DJI both assign the exact cut value to the linear branch.
+    // Fixed values from the published rounded coefficients guard that equality
+    // separately from the otherwise near-continuous logarithmic branch.
+    expectClose(
+      InputColorTransformReference.decodeChannel(
+        0.149657834105,
+        profile: .arriLogC3EI800
+      ),
+      0.010591,
+      tolerance: 1e-12
+    )
+    expectClose(
+      InputColorTransformReference.decodeChannel(
+        0.14,
+        profile: .djiDLogZenmuseX9
+      ),
+      0.007817427385892,
+      tolerance: 1e-12
+    )
+  }
+
+  @Test
+  func publishedMiddleGrayReferencesCoverEveryAnalyticProfile() {
+    let logC3Profiles: [LUTInputColorProfile] = [
+      .arriLogC3EI160,
+      .arriLogC3EI200,
+      .arriLogC3EI250,
+      .arriLogC3EI320,
+      .arriLogC3EI400,
+      .arriLogC3EI500,
+      .arriLogC3EI640,
+      .arriLogC3EI800,
+      .arriLogC3EI1000,
+      .arriLogC3EI1280,
+      .arriLogC3EI1600,
+    ]
+    let references:
+      [(
+        profiles: [LUTInputColorProfile],
+        encoded: Double,
+        tolerance: Double
+      )] = [
+        ([.appleLog, .appleLog2], 0.488272458527, 1e-8),
+        (logC3Profiles, 400.0 / 1023, 1e-6),
+        ([.arriLogC4], 0.2783958365, 1e-8),
+        ([.blackmagicFilmGen5], 0.383561643835616, 1e-8),
+        ([.canonLogBT709, .canonLogCinemaGamut], 351.0 / 1023, 0.001),
+        (
+          [.canonLog2BT709, .canonLog2BT2020, .canonLog2CinemaGamut],
+          407.0 / 1023,
+          0.001
+        ),
+        (
+          [.canonLog3BT709, .canonLog3BT2020, .canonLog3CinemaGamut],
+          351.0 / 1023,
+          0.001
+        ),
+        ([.djiDLogZenmuseX9], 408.0 / 1023, 0.0002),
+        ([.fujifilmFLog], 470.0 / 1023, 0.0002),
+        ([.fujifilmFLog2, .fujifilmFLog2C], 400.0 / 1023, 0.000002),
+        ([.goProGPLog2], 0.541601097159814, 1e-8),
+        ([.insta360ILog10Bit], 0.422003339715, 1e-8),
+        ([.leicaLLogRec2020], 0.435313904044, 1e-8),
+        ([.nikonNLog], 372.032 / 1023, 1e-6),
+        ([.panasonicVLog], 433.0 / 1023, 0.0002),
+        ([.redLog3G10], 1.0 / 3, 1e-6),
+        ([.sonySLog3SGamut3, .sonySLog3SGamut3Cine], 420.0 / 1023, 1e-8),
+      ]
+
+    var coveredProfiles: Set<LUTInputColorProfile> = []
+    for reference in references {
+      for profile in reference.profiles {
+        #expect(
+          coveredProfiles.insert(profile).inserted,
+          "Duplicate middle-gray reference for \(profile.rawValue)"
+        )
+        expectClose(
+          InputColorTransformReference.decodeChannel(
+            reference.encoded,
+            profile: profile
+          ),
+          0.18,
+          tolerance: reference.tolerance
+        )
+      }
+    }
+
+    let analyticProfiles = Set(
+      LUTInputColorProfile.allCases.filter(\.hasAnalyticTransform)
+    )
+    #expect(coveredProfiles == analyticProfiles)
   }
 
   @Test
@@ -168,6 +260,72 @@ struct InputColorTransformTests {
         linearP3
       )
       expectClose(actual, vector.expected)
+    }
+  }
+
+  @Test
+  func publishedSourceGamutVectorsPreserveEveryAdditionalMatrix() throws {
+    let linearSource = SIMD3(0.37, 0.18, 0.05)
+    let vectors:
+      [(
+        profile: LUTInputColorProfile,
+        expectedLinearP3: SIMD3<Double>
+      )] = [
+        (
+          .canonLogBT709,
+          SIMD3(0.336267774055729, 0.186306897781682, 0.064878109117074)
+        ),
+        (
+          .arriLogC3EI800,
+          SIMD3(0.445059488940531, 0.210769908208042, 0.035562523974078)
+        ),
+        (
+          .arriLogC4,
+          SIMD3(0.484001940894738, 0.171550130613105, 0.044747289586780)
+        ),
+        (
+          .blackmagicFilmGen5,
+          SIMD3(0.433037527918816, 0.206727293441217, 0.023404851252803)
+        ),
+        (
+          .canonLogCinemaGamut,
+          SIMD3(0.493851256167086, 0.191791066557344, 0.011457986336405)
+        ),
+        (
+          .djiDLogZenmuseX9,
+          SIMD3(0.454001056043373, 0.202601163585591, 0.027422894547766)
+        ),
+        (
+          .fujifilmFLog2C,
+          SIMD3(0.511494671517468, 0.169109676301661, 0.044852752244122)
+        ),
+        (
+          .panasonicVLog,
+          SIMD3(0.471562209737082, 0.177704436747836, 0.041053233451599)
+        ),
+        (
+          .redLog3G10,
+          SIMD3(0.499867393135092, 0.200639749938844, -0.024188259841518)
+        ),
+        (
+          .sonySLog3SGamut3,
+          SIMD3(0.480468046571493, 0.181620341110924, 0.041918396602519)
+        ),
+        (
+          .sonySLog3SGamut3Cine,
+          SIMD3(0.443025258304969, 0.187935644239244, 0.030765827537119)
+        ),
+      ]
+
+    for vector in vectors {
+      let specification = try #require(
+        vector.profile.cameraLogSpecification
+      )
+      expectClose(
+        specification.linearSourceToDisplayP3.applying(to: linearSource),
+        vector.expectedLinearP3,
+        tolerance: 1e-12
+      )
     }
   }
 
@@ -310,12 +468,58 @@ struct LUTInputRecipeTests {
     #expect(
       labels == [
         "As Recorded",
-        "Leica L-Log (Rec.2020)",
-        "Insta360 I-Log (10-bit)",
-        "Apple Log",
-        "Apple Log 2",
+        "Apple Log / BT.2020",
+        "Apple Log 2 / Apple Wide Gamut",
+        "ARRI LogC3 / AWG3 (EI 160)",
+        "ARRI LogC3 / AWG3 (EI 200)",
+        "ARRI LogC3 / AWG3 (EI 250)",
+        "ARRI LogC3 / AWG3 (EI 320)",
+        "ARRI LogC3 / AWG3 (EI 400)",
+        "ARRI LogC3 / AWG3 (EI 500)",
+        "ARRI LogC3 / AWG3 (EI 640)",
+        "ARRI LogC3 / AWG3 (EI 800)",
+        "ARRI LogC3 / AWG3 (EI 1000)",
+        "ARRI LogC3 / AWG3 (EI 1280)",
+        "ARRI LogC3 / AWG3 (EI 1600)",
+        "ARRI LogC4 / AWG4",
+        "Blackmagic Film Gen 5 / Wide Gamut",
+        "Canon Log / BT.709",
+        "Canon Log / Cinema Gamut",
+        "Canon Log 2 / BT.709",
+        "Canon Log 2 / BT.2020",
+        "Canon Log 2 / Cinema Gamut",
+        "Canon Log 3 / BT.709",
+        "Canon Log 3 / BT.2020",
+        "Canon Log 3 / Cinema Gamut",
+        "DJI D-Log / D-Gamut (Zenmuse X9)",
+        "Fujifilm F-Log / F-Gamut",
+        "Fujifilm F-Log2 / F-Gamut",
+        "Fujifilm F-Log2 C / F-Gamut C",
+        "GoPro GP-Log2 / BT.2020",
+        "Insta360 I-Log (10-bit) / BT.2020",
+        "Leica L-Log / BT.2020",
+        "Nikon N-Log / BT.2020",
+        "Panasonic V-Log / V-Log L / V-Gamut",
+        "RED Log3G10 / REDWideGamutRGB",
+        "Sony S-Log3 / S-Gamut3",
+        "Sony S-Log3 / S-Gamut3.Cine",
       ]
     )
+  }
+
+  @Test
+  func manufacturerSectionsContainEveryAnalyticProfileExactlyOnce() {
+    let groupedProfiles = LUTInputColorProfile.Manufacturer.allCases.flatMap(
+      \.profiles
+    )
+    let analyticProfiles = LUTInputColorProfile.allCases.filter(
+      \.hasAnalyticTransform
+    )
+
+    #expect(LUTInputColorProfile.allCases.count == 36)
+    #expect(LUTInputColorProfile.asRecorded.manufacturer == nil)
+    #expect(groupedProfiles.count == Set(groupedProfiles).count)
+    #expect(Set(groupedProfiles) == Set(analyticProfiles))
   }
 
   @Test
@@ -429,9 +633,13 @@ struct LUTInputRecipeTests {
       #expect(model.selectedLUTID == starter.id)
       #expect(recipe.usesInputColorTransform == profile.hasAnalyticTransform)
       if profile.hasAnalyticTransform {
-        #expect(effect(at: 3, in: features) is DaVinciIntermediateLUTFeature)
+        let transformedLUT =
+          effect(at: 3, in: features)
+          as? DaVinciIntermediateLUTFeature
+        #expect(transformedLUT?.lut.identifier == starter.id)
       } else {
-        #expect(effect(at: 2, in: features) is ColorCubeFeature)
+        let directLUT = effect(at: 2, in: features) as? ColorCubeFeature
+        #expect(directLUT?.identifier == starter.id)
       }
     }
   }

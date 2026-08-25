@@ -48,6 +48,121 @@ struct CreationComposerDraftPersistenceTests {
     #expect(recoveredSession.activeDraft.text == "Recover this Reply task")
   }
 
+  @Test("Format-1 placement keys migrate to Card identity without losing the Reply draft")
+  func migratesPlacementKeyedReplyDraft() async throws {
+    let fixture = try TemporaryArchiveFixture()
+    defer { fixture.cleanUp() }
+
+    let store = CreationComposerDraftStore(rootDirectoryURL: fixture.rootDirectoryURL)
+    let vaultID = VaultID()
+    let replyTarget = target(vaultID: vaultID, suffix: 7)
+    let session = CreationComposerSession()
+    session.selectReplyTarget(replyTarget)
+    session.activeDraft.text = "Preserve the legacy Reply"
+    try await store.save(
+      session.draftPersistenceSnapshot(for: vaultID),
+      for: vaultID
+    )
+
+    let legacyEdgeID = CardEdge.TypedID(
+      UUID(uuidString: "00000000-0000-0000-0000-000000000007")!
+    )
+    let archiveURL = archiveURL(for: vaultID, in: fixture)
+    var archive = try #require(
+      JSONSerialization.jsonObject(with: Data(contentsOf: archiveURL)) as? [String: Any]
+    )
+    archive["formatVersion"] = 1
+    var archivedReplyDrafts = try #require(archive["replyDrafts"] as? [[String: Any]])
+    var archivedReplyDraft = try #require(archivedReplyDrafts.first)
+    archivedReplyDraft.removeValue(forKey: "cardID")
+    archivedReplyDraft["parentEdgeID"] = legacyEdgeID.raw.uuidString
+    archivedReplyDrafts[0] = archivedReplyDraft
+    archive["replyDrafts"] = archivedReplyDrafts
+    try JSONSerialization.data(withJSONObject: archive, options: [.prettyPrinted, .sortedKeys])
+      .write(to: archiveURL, options: .atomic)
+
+    let recovered = try await store.load(
+      for: vaultID,
+      legacyReplyTargetResolver: { edgeID in
+        #expect(edgeID == legacyEdgeID)
+        return replyTarget.cardID
+      }
+    )
+    let recoveredSession = CreationComposerSession()
+    recoveredSession.restoreDraftPersistenceSnapshot(recovered)
+    recoveredSession.selectReplyTarget(replyTarget)
+
+    #expect(recoveredSession.activeDraft.text == "Preserve the legacy Reply")
+
+    let migratedArchive = try #require(
+      JSONSerialization.jsonObject(with: Data(contentsOf: archiveURL)) as? [String: Any]
+    )
+    #expect(migratedArchive["formatVersion"] as? Int == 2)
+    let migratedReplyDrafts = try #require(
+      migratedArchive["replyDrafts"] as? [[String: Any]]
+    )
+    let migratedReplyDraft = try #require(migratedReplyDrafts.first)
+    #expect(migratedReplyDraft["cardID"] as? String == replyTarget.cardID.raw.uuidString)
+    #expect(migratedReplyDraft["parentEdgeID"] == nil)
+  }
+
+  @Test("A failed format-1 topology lookup leaves the Reply archive untouched")
+  func preservesLegacyArchiveWhenTopologyLookupCannotRun() async throws {
+    let fixture = try TemporaryArchiveFixture()
+    defer { fixture.cleanUp() }
+
+    let store = CreationComposerDraftStore(rootDirectoryURL: fixture.rootDirectoryURL)
+    let vaultID = VaultID()
+    let replyTarget = target(vaultID: vaultID, suffix: 8)
+    let session = CreationComposerSession()
+    session.selectReplyTarget(replyTarget)
+    session.activeDraft.text = "Keep this Reply until its Vault is available"
+    try await store.save(
+      session.draftPersistenceSnapshot(for: vaultID),
+      for: vaultID
+    )
+
+    let legacyEdgeID = CardEdge.TypedID(
+      UUID(uuidString: "00000000-0000-0000-0000-000000000008")!
+    )
+    let archiveURL = archiveURL(for: vaultID, in: fixture)
+    var archive = try #require(
+      JSONSerialization.jsonObject(with: Data(contentsOf: archiveURL)) as? [String: Any]
+    )
+    archive["formatVersion"] = 1
+    var archivedReplyDrafts = try #require(archive["replyDrafts"] as? [[String: Any]])
+    var archivedReplyDraft = try #require(archivedReplyDrafts.first)
+    archivedReplyDraft.removeValue(forKey: "cardID")
+    archivedReplyDraft["parentEdgeID"] = legacyEdgeID.raw.uuidString
+    archivedReplyDrafts[0] = archivedReplyDraft
+    archive["replyDrafts"] = archivedReplyDrafts
+    try JSONSerialization.data(withJSONObject: archive, options: [.prettyPrinted, .sortedKeys])
+      .write(to: archiveURL, options: .atomic)
+
+    do {
+      _ = try await store.load(
+        for: vaultID,
+        legacyReplyTargetResolver: { _ in
+          throw CancellationError()
+        }
+      )
+      Issue.record("A transient topology lookup failure must abort migration.")
+    } catch is CancellationError {
+      // Expected: retry after the selected Vault becomes available again.
+    }
+
+    let preservedArchive = try #require(
+      JSONSerialization.jsonObject(with: Data(contentsOf: archiveURL)) as? [String: Any]
+    )
+    #expect(preservedArchive["formatVersion"] as? Int == 1)
+    let preservedReplyDrafts = try #require(
+      preservedArchive["replyDrafts"] as? [[String: Any]]
+    )
+    let preservedReplyDraft = try #require(preservedReplyDrafts.first)
+    #expect(preservedReplyDraft["cardID"] == nil)
+    #expect(preservedReplyDraft["parentEdgeID"] as? String == legacyEdgeID.raw.uuidString)
+  }
+
   @Test("Video recovery uses the Vault-owned archive resource instead of its temporary source URL")
   func movesVideoIntoOwnedResourceDirectory() async throws {
     let fixture = try TemporaryArchiveFixture()
@@ -223,16 +338,26 @@ struct CreationComposerDraftPersistenceTests {
     vaultID: VaultID,
     suffix: Int
   ) -> SavedListReplyTarget {
-    let parentEdgeID = UUID(
-      uuidString: String(format: "00000000-0000-0000-0000-%012d", suffix)
-    )!
     return SavedListReplyTarget(
       vaultID: vaultID,
-      parentEdgeID: .init(parentEdgeID),
-      cardID: .init(UUID()),
-      ownerRootEdgeID: .init(UUID()),
+      cardID: .init(
+        UUID(
+          uuidString: String(format: "10000000-0000-0000-0000-%012d", suffix)
+        )!
+      ),
       displaySummary: "Parent"
     )
+  }
+
+  private func archiveURL(
+    for vaultID: VaultID,
+    in fixture: TemporaryArchiveFixture
+  ) -> URL {
+    fixture.rootDirectoryURL
+      .appending(path: "Vaults", directoryHint: .isDirectory)
+      .appending(path: vaultID.uuidString, directoryHint: .isDirectory)
+      .appending(path: "composer-drafts", directoryHint: .isDirectory)
+      .appending(path: "archive.json", directoryHint: .notDirectory)
   }
 
   private func archiveEventuallyContainsRootDraft(

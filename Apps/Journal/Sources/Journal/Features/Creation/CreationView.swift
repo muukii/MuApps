@@ -82,6 +82,7 @@ struct CreationView: View {
   @State private var quickBauhausSheetDetent: PresentationDetent = .large
   @State private var navigationPath: [SavedListNavigationRoute] = []
   @State private var savedListScrollRequest: SavedListScrollRequest?
+  @State private var replyTargetRevealRequest: SavedListReplyTargetRevealRequest?
   #if os(iOS)
     @State private var isSettingsPresented: Bool = false
   #endif
@@ -147,7 +148,9 @@ struct CreationView: View {
       onOpenDraft: presentActiveDraftEditor,
       onRemoveContent: requestActiveContentRemoval,
       onSubmit: submitActiveDraft,
+      onRevealReplyTarget: requestReplyTargetReveal,
       onCancelReply: {
+        replyTargetRevealRequest = nil
         composerState.cancelReply()
       },
       onCancelEdit: cancelSavedEntryEdit,
@@ -160,11 +163,16 @@ struct CreationView: View {
           editTargetCardID: savedEntryEditSession?.cardID,
           isExternalMutationDisabled: savedEntryEditSession != nil || isSavingEdit,
           scrollRequest: $savedListScrollRequest,
+          replyTargetRevealRequest: $replyTargetRevealRequest,
           onSelectReplyTarget: { target in
+            replyTargetRevealRequest = nil
             composerState.selectReplyTarget(target)
           },
           onReplyTargetAvailabilityChange: { isAvailable in
             composerState.setReplyTargetAvailability(isAvailable)
+            if isAvailable == false {
+              replyTargetRevealRequest = nil
+            }
           },
           onBeginEditing: beginSavedEntryEdit,
           onEditTargetAvailabilityChange: { isAvailable in
@@ -435,7 +443,14 @@ struct CreationView: View {
       isRestoringComposerDrafts = true
       await composerDraftAutosaver.restoreAndBegin(
         session: composerState,
-        vaultID: vaultID
+        vaultID: vaultID,
+        legacyReplyTargetResolver: { edgeID in
+          try Task.checkCancellation()
+          guard let vault = vaultRuntime.selectedVault, vault.vaultID == vaultID else {
+            throw CancellationError()
+          }
+          return try vault.contentStore.cardID(forActivePlacement: edgeID)
+        }
       )
       guard Task.isCancelled == false else { return }
       isRestoringComposerDrafts = false
@@ -678,6 +693,7 @@ struct CreationView: View {
     navigationPath.removeAll(keepingCapacity: false)
     composerState.cancelReply(requestFocus: false)
     savedListScrollRequest = nil
+    replyTargetRevealRequest = nil
   }
 
   private func selectVaultForSystemCapture(_ vaultID: VaultID) async {
@@ -890,7 +906,20 @@ struct CreationView: View {
     }
     navigationPath.removeAll(keepingCapacity: false)
     savedListScrollRequest = nil
+    replyTargetRevealRequest = nil
     composerDraftEditorPresentation = nil
+  }
+
+  /// Emits one Home-owned reveal command without putting list geometry into
+  /// the durable Reply session. Home resolves the detached Card identity again
+  /// against its current query before it performs any scroll side effect.
+  private func requestReplyTargetReveal() {
+    guard let replyTarget = composerState.replyTarget,
+      composerState.isReplyTargetAvailable
+    else {
+      return
+    }
+    replyTargetRevealRequest = SavedListReplyTargetRevealRequest(target: replyTarget)
   }
 
   /// Returns a cleared non-text editor to the direct text input without
@@ -1162,16 +1191,18 @@ struct CreationView: View {
           // SwiftData edge or card after the persistence boundary.
           promotedRootReplyTarget = SavedListReplyTarget(
             vaultID: vault.vaultID,
-            parentEdgeID: createdEdge.typedID,
             cardID: createdEdge.cardID,
-            ownerRootEdgeID: createdEdge.typedID,
             displaySummary: createdEdge.card?.replyDisplaySummary
               ?? String(localized: vaultDraft.kind.vaultListDisplayTitle)
           )
         case .reply(let replyTarget):
-          createdEdge = try vault.appendCard(vaultDraft, to: replyTarget.parentEdgeID)
+          let appendResult = try vault.appendCard(
+            vaultDraft,
+            replyingTo: replyTarget.cardID
+          )
+          createdEdge = appendResult.edge
           savedListScrollRequest = SavedListScrollRequest(
-            ownerRootEdgeID: replyTarget.ownerRootEdgeID,
+            ownerRootEdgeID: appendResult.rootEdgeID,
             targetEdgeID: createdEdge.typedID
           )
           // The Reply parent remains active after success. The next submission

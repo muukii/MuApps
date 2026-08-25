@@ -171,19 +171,15 @@ nonisolated enum InputColorTransformReference {
     _ encoded: SIMD3<Double>,
     profile: LUTInputColorProfile
   ) -> SIMD3<Double> {
-    let linear = SIMD3(
-      decodeChannel(encoded.x, profile: profile),
-      decodeChannel(encoded.y, profile: profile),
-      decodeChannel(encoded.z, profile: profile)
-    )
-    switch profile {
-    case .asRecorded:
+    guard let specification = profile.cameraLogSpecification else {
       return encoded
-    case .leicaLLogRec2020, .insta360ILog10Bit, .appleLog:
-      return multiply(Self.rec2020ToDisplayP3, linear)
-    case .appleLog2:
-      return multiply(Self.appleWideGamutToDisplayP3, linear)
     }
+    let linear = SIMD3(
+      specification.transfer.decode(encoded.x),
+      specification.transfer.decode(encoded.y),
+      specification.transfer.decode(encoded.z)
+    )
+    return specification.linearSourceToDisplayP3.applying(to: linear)
   }
 
   /// Converts extended-linear Display-P3 RGB to numeric DaVinci Wide Gamut /
@@ -204,30 +200,7 @@ nonisolated enum InputColorTransformReference {
     _ encoded: Double,
     profile: LUTInputColorProfile
   ) -> Double {
-    switch profile {
-    case .asRecorded:
-      return encoded
-    case .leicaLLogRec2020:
-      if encoded <= 0.138 {
-        return (encoded - 0.09) / 8
-      }
-      return (pow(10, (encoded - 0.6) / 0.27) - 0.0115) / 1.3
-    case .insta360ILog10Bit:
-      if encoded < 0.154402 {
-        return (encoded - 0.09055934) / 5.77837328
-      }
-      return pow(10, (encoded - 0.623992) / 0.280055) - 0.01
-    case .appleLog, .appleLog2:
-      let linearFloor = -0.05641088
-      let transition = 0.20855531595464202
-      if encoded < 0 {
-        return linearFloor
-      }
-      if encoded < transition {
-        return sqrt(encoded / 47.28711236) + linearFloor
-      }
-      return exp2((encoded - 0.69336945) / 0.08550479) - 0.00964052
-    }
+    profile.cameraLogSpecification?.transfer.decode(encoded) ?? encoded
   }
 
   /// Evaluates the DaVinci Intermediate opto-electronic transfer function.
@@ -242,18 +215,6 @@ nonisolated enum InputColorTransformReference {
     SIMD3<Double>,
     SIMD3<Double>,
     SIMD3<Double>
-  )
-
-  private static let rec2020ToDisplayP3: Matrix3x3 = (
-    SIMD3(1.343578252584, -0.282179670526, -0.061398582058),
-    SIMD3(-0.065297452789, 1.075787915849, -0.010490463059),
-    SIMD3(0.002821787262, -0.019598494524, 1.016776707263)
-  )
-
-  private static let appleWideGamutToDisplayP3: Matrix3x3 = (
-    SIMD3(1.381979018403, -0.193471576976, -0.188507441428),
-    SIMD3(-0.064189310208, 1.253794751070, -0.189605440861),
-    SIMD3(-0.019606442775, -0.087792531131, 1.107398973906)
   )
 
   private static let displayP3ToDaVinciWideGamut: Matrix3x3 = (
@@ -309,16 +270,46 @@ nonisolated enum InputColorTransformRenderer {
     _ image: CIImage,
     profile: LUTInputColorProfile
   ) throws -> CIImage {
+    guard let specification = profile.cameraLogSpecification else {
+      throw InputColorTransformError.cannotApplyKernel
+    }
+    let transfer = specification.transfer
+    let matrix = specification.linearSourceToDisplayP3
     guard
       let output = try InputColorTransformKernelStore.cameraLogDecode()
         .apply(
           extent: image.extent,
-          arguments: [image, profile.kernelCode]
+          arguments: [
+            image,
+            transfer.kernelCode,
+            Self.vector(transfer.kernelParameters0),
+            Self.vector(transfer.kernelParameters1),
+            Self.vector(matrix.row0),
+            Self.vector(matrix.row1),
+            Self.vector(matrix.row2),
+          ]
         )
     else {
       throw InputColorTransformError.cannotApplyKernel
     }
     return output.cropped(to: image.extent)
+  }
+
+  private static func vector(_ value: SIMD4<Double>) -> CIVector {
+    CIVector(
+      x: CGFloat(value.x),
+      y: CGFloat(value.y),
+      z: CGFloat(value.z),
+      w: CGFloat(value.w)
+    )
+  }
+
+  private static func vector(_ value: SIMD3<Double>) -> CIVector {
+    CIVector(
+      x: CGFloat(value.x),
+      y: CGFloat(value.y),
+      z: CGFloat(value.z)
+    )
   }
 
   static func encodeDaVinciIntermediate(

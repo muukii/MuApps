@@ -59,6 +59,7 @@ struct CreationContainer<Content: View, MenuContent: View>: View {
   private let onOpenDraft: @MainActor @Sendable () -> Void
   private let onRemoveContent: @MainActor @Sendable () -> Void
   private let onSubmit: @MainActor @Sendable () -> Void
+  private let onRevealReplyTarget: @MainActor @Sendable () -> Void
   private let onCancelReply: @MainActor @Sendable () -> Void
   private let onCancelEdit: @MainActor @Sendable () -> Void
   private let onDropItems: @MainActor @Sendable ([HomeDropItem]) -> Void
@@ -81,6 +82,7 @@ struct CreationContainer<Content: View, MenuContent: View>: View {
     onOpenDraft: @escaping @MainActor @Sendable () -> Void,
     onRemoveContent: @escaping @MainActor @Sendable () -> Void,
     onSubmit: @escaping @MainActor @Sendable () -> Void,
+    onRevealReplyTarget: @escaping @MainActor @Sendable () -> Void = {},
     onCancelReply: @escaping @MainActor @Sendable () -> Void = {},
     onCancelEdit: @escaping @MainActor @Sendable () -> Void = {},
     onDropItems: @escaping @MainActor @Sendable ([HomeDropItem]) -> Void,
@@ -102,6 +104,7 @@ struct CreationContainer<Content: View, MenuContent: View>: View {
     self.onOpenDraft = onOpenDraft
     self.onRemoveContent = onRemoveContent
     self.onSubmit = onSubmit
+    self.onRevealReplyTarget = onRevealReplyTarget
     self.onCancelReply = onCancelReply
     self.onCancelEdit = onCancelEdit
     self.onDropItems = onDropItems
@@ -136,6 +139,20 @@ struct CreationContainer<Content: View, MenuContent: View>: View {
                 )
               }
 
+              if replyTarget != nil, isReplyTargetAvailable {
+                CreationReplyingIndicator(
+                  onRevealReplyTarget: onRevealReplyTarget,
+                  onCancelReply: onCancelReply
+                )
+                .anchorPreference(
+                  key: CreationReplyConnectorAnchorPreferenceKey.self,
+                  value: .bounds
+                ) { anchor in
+                  [.indicator: anchor]
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+              }
+
               EntryComposerInputBar(
                 draft: draft,
                 purpose: purpose,
@@ -156,22 +173,6 @@ struct CreationContainer<Content: View, MenuContent: View>: View {
               ) { items, _ in
                 onDropItems(items)
               }
-              .anchorPreference(
-                key: CreationReplyConnectorAnchorPreferenceKey.self,
-                value: .bounds
-              ) { anchor in
-                if replyTarget != nil, isReplyTargetAvailable {
-                  [.composer: anchor]
-                } else {
-                  [:]
-                }
-              }
-              .overlay(alignment: .topLeading) {
-                if replyTarget != nil, isReplyTargetAvailable {
-                  CreationReplyCancelButton(onCancelReply: onCancelReply)
-                    .offset(x: 8, y: -30)
-                }
-              }
             }
             .frame(maxWidth: CreationContainerMetrics.maximumComposerWidth)
             .frame(maxWidth: .infinity)
@@ -190,13 +191,14 @@ struct CreationContainer<Content: View, MenuContent: View>: View {
         GeometryReader { proxy in
           if let replyTarget,
             isReplyTargetAvailable,
-            let targetAnchor = anchors[.target(replyTarget.parentEdgeID)],
-            let composerAnchor = anchors[.composer]
+            let targetAnchor = anchors[.target],
+            let indicatorAnchor = anchors[.indicator]
           {
-            CreationReplyConnector(
+            CreationReplyThread(
               targetFrame: proxy[targetAnchor],
-              composerFrame: proxy[composerAnchor]
+              indicatorFrame: proxy[indicatorAnchor]
             )
+            .id(replyTarget.cardID)
           }
         }
         .allowsHitTesting(false)
@@ -209,7 +211,7 @@ struct CreationContainer<Content: View, MenuContent: View>: View {
 /// The target summary is a value captured when Reply was selected. An
 /// unavailable target remains visible so authored input never silently changes
 /// from a child Reply into a new Home root. Available Reply state is instead
-/// conveyed by the connector and matched target outline.
+/// conveyed by the Replying indicator, thread, and matched target outline.
 struct CreationReplyTargetStrip: View {
 
   let summary: String
@@ -257,28 +259,52 @@ struct CreationReplyTargetStrip: View {
   }
 }
 
-/// Compact Reply cancellation affordance attached to the composer endpoint.
+/// Visible knot for an available Reply, placed directly above the input bar.
 ///
-/// A visible target card already explains what the input will reply to, so the
-/// control avoids duplicating that information in a second text strip.
-private struct CreationReplyCancelButton: View {
+/// The companion thread starts at this indicator's trailing edge. Its Replying
+/// label reveals the selected Card, while the separate cancel control leaves
+/// the active Reply without restoring the former full-width target strip.
+private struct CreationReplyingIndicator: View {
 
+  let onRevealReplyTarget: @MainActor @Sendable () -> Void
   let onCancelReply: @MainActor @Sendable () -> Void
 
   var body: some View {
-    Button(action: onCancelReply) {
-      Image(systemName: "xmark")
-        .font(.caption.weight(.bold))
-        .frame(width: 28, height: 28)
+    HStack(spacing: 6) {
+      Button(action: onRevealReplyTarget) {
+        HStack(spacing: 6) {
+          Image(systemName: "arrowshape.turn.up.left.fill")
+            .font(.caption.weight(.semibold))
+            .accessibilityHidden(true)
+
+          Text("Replying", comment: "Compact indicator above the input for an active Reply.")
+            .font(.caption.weight(.semibold))
+        }
+        .contentShape(.rect)
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel("Show Reply Target")
+      .accessibilityHint("Scrolls to the selected Reply target.")
+      .accessibilityIdentifier("replying-indicator")
+
+      Button(action: onCancelReply) {
+        Image(systemName: "xmark")
+          .font(.caption2.weight(.bold))
+          .frame(width: 24, height: 24)
+          .contentShape(Circle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel("Cancel Reply")
     }
-    .buttonStyle(.plain)
     .foregroundStyle(.secondary)
-    .background(.regularMaterial, in: Circle())
+    .padding(.leading, 10)
+    .padding(.trailing, 4)
+    .frame(minHeight: 32)
+    .background(.regularMaterial, in: Capsule())
     .overlay {
-      Circle()
+      Capsule()
         .stroke(.tint.opacity(0.35), lineWidth: 1)
     }
-    .accessibilityLabel("Cancel Reply")
   }
 }
 

@@ -35,7 +35,12 @@ let packageConfigurations: [Configuration] = [
 ]
 
 let packageSettings = PackageSettings(
-  productTypes: [:],
+  productTypes: [
+    // `Card.TypedID` crosses from JournalVault.framework into the Tinycurve
+    // app's observable draft state. Keep one runtime copy so SwiftUI Preview's
+    // additional JIT image resolves the same generic metadata and witnesses.
+    "TypedIdentifier": .framework,
+  ],
   baseSettings: .settings(
     base: [
       // Enable Xcode 26's reusable compilation cache for generated Swift

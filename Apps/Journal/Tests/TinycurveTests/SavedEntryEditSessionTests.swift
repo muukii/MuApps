@@ -20,9 +20,7 @@ struct SavedEntryEditSessionTests {
 
     let replyTarget = SavedListReplyTarget(
       vaultID: VaultID(),
-      parentEdgeID: CardEdge.TypedID(UUID()),
       cardID: Card.TypedID(UUID()),
-      ownerRootEdgeID: CardEdge.TypedID(UUID()),
       displaySummary: "Parent"
     )
     creation.selectReplyTarget(replyTarget)

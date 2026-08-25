@@ -26,8 +26,8 @@ extension VaultContentStore {
 
   func appendCard(
     _ draft: CardDraft,
-    to parentEdgeID: CardEdge.TypedID
-  ) throws -> CardEdge {
-    try appendCard(draft, to: parentEdgeID, deliveryPolicy: .historyOnly)
+    replyingTo parentCardID: Card.TypedID
+  ) throws -> AppendCardResult {
+    try appendCard(draft, replyingTo: parentCardID, deliveryPolicy: .historyOnly)
   }
 }

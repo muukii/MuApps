@@ -183,25 +183,77 @@ when a person searches for **Farg** without the diacritic.
 - Every clip starts with **As Recorded**, subtitled **No input color transform**.
   This preserves the existing Core Image source-metadata path and exact legacy
   feature order.
-- The selected clip can instead use one of four closed, specification-backed
-  camera profiles:
-  - **Leica L-Log (Rec.2020)** covers Leica's modern BT.2020 variant, not the
-    legacy SL (Typ 601) BT.709 encoding.
-  - **Insta360 I-Log (10-bit)** covers the transfer function Insta360 publishes
-    for its new 10-bit I-Log contract. It does not imply compatibility with
-    older undocumented I-Log variants.
-  - **Apple Log** uses the Apple Log transfer function and BT.2020 primaries.
-  - **Apple Log 2** uses the same transfer function and Apple Wide Gamut
-    primaries.
+- Färg adds an analytic camera profile only when the camera manufacturer
+  publishes a complete numeric recording contract that can be reproduced
+  without treating a display LUT as a specification. The required contract is:
+  - an analytic inverse transfer function, including every branch, cut point,
+    and normalization constant;
+  - source-gamut primaries and white point, or an equivalent published RGB/XYZ
+    matrix; and
+  - the reference code-value and nominal-range normalization used by the
+    transfer function.
+  A marketing Log name, a downloadable display LUT, or published primaries
+  alone is insufficient. Profiles are named as exact transfer/gamut/product
+  combinations rather than implying that similarly named encodings are
+  interchangeable.
+- The supported analytic profiles are grouped by manufacturer in the picker:
+  - **Apple**
+    - **Apple Log / BT.2020**
+    - **Apple Log 2 / Apple Wide Gamut**
+  - **ARRI**
+    - **ARRI LogC3 / AWG3**, separately for **EI 160, 200, 250, 320, 400, 500,
+      640, 800, 1000, 1280, and 1600**
+    - **ARRI LogC4 / AWG4**
+  - **Blackmagic Design**
+    - **Blackmagic Film Gen 5 / Wide Gamut**
+  - **Canon**
+    - **Canon Log / BT.709** and **Canon Log / Cinema Gamut**
+    - **Canon Log 2 / BT.709**, **BT.2020**, and **Cinema Gamut**
+    - **Canon Log 3 / BT.709**, **BT.2020**, and **Cinema Gamut**
+  - **DJI**
+    - **DJI D-Log / D-Gamut (Zenmuse X9)**
+  - **Fujifilm**
+    - **Fujifilm F-Log / F-Gamut**
+    - **Fujifilm F-Log2 / F-Gamut**
+    - **Fujifilm F-Log2 C / F-Gamut C**
+  - **GoPro**
+    - **GoPro GP-Log2 / BT.2020**
+  - **Insta360**
+    - **Insta360 I-Log (10-bit) / BT.2020**; this does not imply compatibility
+      with earlier I-Log implementations for which Insta360 has not published
+      the same numeric contract
+  - **Leica**
+    - **Leica L-Log / BT.2020**; this does not cover the legacy Leica SL (Typ
+      601) BT.709 encoding
+  - **Nikon**
+    - **Nikon N-Log / BT.2020**, for Nikon's published 10-bit contract
+  - **Panasonic**
+    - **Panasonic V-Log / V-Log L / V-Gamut**; V-Log L uses the same analytic
+      transform and differs by its camera capture/clipping range
+  - **RED**
+    - **RED Log3G10 / REDWideGamutRGB**
+  - **Sony**
+    - **Sony S-Log3 / S-Gamut3**
+    - **Sony S-Log3 / S-Gamut3.Cine**
 - An analytic profile is active only while a LUT is selected. Färg converts
   camera Log code values to scene-linear source RGB, converts source primaries
   to the linear Display-P3 working space, evaluates White Balance and Exposure,
   then converts to **DaVinci Wide Gamut / Intermediate** before the LUT. Film
   Grain follows the LUT.
 - The input conversion is scene-referred and includes no OOTF, tone mapping, or
-  default display rendering. **No LUT** therefore keeps the profile inert;
-  emitting unrendered DWG/Intermediate would have neither a supported display
-  transform nor a truthful delivery tag in the current product.
+  default display rendering. An OOTF is not required for a camera-Log-to-linear
+  source interpretation; it would introduce a display/system rendering intent
+  that belongs to the selected LUT's output contract. **No LUT** therefore
+  keeps the profile inert; emitting unrendered DWG/Intermediate would have
+  neither a supported display transform nor a truthful delivery tag in the
+  current product.
+- The profile's published code-value normalization and the media file's actual
+  **Video/Full Data Levels metadata** are separate contracts. AVFoundation must
+  first expand the stored nominal range correctly; the analytic profile then
+  evaluates normalized RGB code values. LUT Input does not override, infer, or
+  repair incorrect or missing range metadata. A range mismatch can therefore
+  change black level and contrast even when the transfer/gamut profile is
+  correct.
 - All bundled, individually imported, and linked LUTs remain visible and
   selectable with **As Recorded** and every analytic profile, including in a
   mixed-camera batch. Changing LUT Input does not clear the selected LUT.
@@ -213,6 +265,49 @@ when a person searches for **Farg** without the diacritic.
 - Core Image source color management is disabled only for active analytic input
   recipes, allowing the inverse-Log kernel to receive the recorded RGB code
   values. **As Recorded** retains automatic source color management.
+- Profiles held outside the picker are explicit non-claims, not aliases:
+  - generic **ARRI LogC3** is not offered because its published curve is
+    EI-specific; only the listed EI 160–1600 parameter sets are included.
+    EI values above 1600 are held because their additional shoulder is not
+    published as the same complete compact analytic contract.
+  - **ARRI WVO LogC4** is a wireless-viewing transport encoding, not a recorded
+    camera-Log source profile.
+  - **Sony S-Log2** is held until a current complete official analytic source
+    contract can be verified. Original S-Log is also held because Sony's
+    published source matrix depends on color temperature.
+  - **DJI D-Log M**, **D-Log 2**, and **D-Cinelike** are distinct encodings and
+    are not inferred from the Zenmuse X9 D-Log specification.
+  - **Blackmagic Film Gen 1–4**, legacy **RED** Log encodings, older **GoPro
+    GP-Log/Protune Flat**, **Phantom Log**, **OM-Log400**, **Sigma BF L-Log**,
+    **Z-Log2**, and **KineLOG3** remain held because the audited official
+    material does not close the same analytic transfer/gamut/range contract.
+  - Canon DCI-gamut variants remain held until Farg owns an explicit non-D65
+    white-point/chromatic-adaptation contract.
+  - **HLG** and **PQ** are display/system transfer contracts, **Cineon** is a
+    film-scan encoding, and **ACEScct** is a grading intermediate; they are not
+    camera-Log input profiles in this catalog.
+- Normative primary sources for the analytic catalog are:
+  - [Apple AVFoundation resources](https://developer.apple.com/av-foundation/)
+    and [AVCaptureColorSpace](https://developer.apple.com/documentation/avfoundation/avcapturecolorspace)
+  - ARRI's [LogC3](https://www.arri.com/resource/blob/31918/66f56e6abb6e5b6553929edf9aa7483e/2017-03-alexa-logc-curve-in-vfx-data.pdf)
+    and [LogC4](https://www.arri.com/resource/blob/278790/f3318e8c9c65617d8c5ca3f8b3e32051/2023-05-arri-logc4-specification-data.pdf)
+    specifications
+  - Blackmagic Design's [Blackmagic RAW SDK and bundled Gen 5 technical reference](https://www.blackmagicdesign.com/developer/products/braw/sdk-and-software)
+  - Canon's [Log gamma curves](https://downloads.canon.com/nw/learn/white-papers/cinema-eos/white-paper-canon-log-gamma-curves.pdf)
+    and [Cinema Gamut](https://gdlp01.c-wss.com/gds/8/0200003438/01/colorgamutinfo-dim1102.pdf)
+    white papers
+  - DJI's [Zenmuse X9 D-Log / D-Gamut white paper](https://dl.djicdn.com/downloads/DJI_Ronin_4D/X9_D_Log_D_Gamut_Whitepaper_I.pdf)
+  - Fujifilm's [F-Log](https://dl.fujifilm-x.com/technical-data/F-Log_DataSheet_E_Ver.1.2.pdf),
+    [F-Log2](https://dl.fujifilm-x.com/technical-data/F-Log2_DataSheet_E_Ver.1.1.pdf),
+    and [F-Log2 C](https://dl.fujifilm-x.com/technical-data/F-Log2C_DataSheet_E_Ver.1.0.pdf)
+    data sheets
+  - GoPro Labs' [GP-Log2 Mission 1 specification](https://github.com/gopro/labs/blob/master/docs/log/README.md)
+  - Insta360's [10-bit I-Log white paper](https://wassets.insta360.com/common/31f0330509384b7b8ba0a07f4ff4eb13/Insta360_10-bit_I-Log_White_Paper.pdf)
+  - Leica's [L-Log Reference Manual 1.6](https://leica-camera.com/sites/default/files/pm-118912-L-Log_Reference_Manual_V1.6.pdf)
+  - Nikon's [N-Log specification](https://download.nikonimglib.com/archive3/deHU500g8zYS03Crat379bMLUc33/N-Log_Specification_%28En%2901.pdf)
+  - Panasonic's [V-Log / V-Gamut reference manual](https://pro-av.panasonic.net/en/cinema_camera_varicam_eva/support/pdf/VARICAM_V-Log_V-Gamut.pdf)
+  - RED's [REDWideGamutRGB / Log3G10 white paper](https://docs.red.com/955-0187/PDF/915-0187%20Rev-C%20%20%20RED%20OPS,%20White%20Paper%20on%20REDWideGamutRGB%20and%20Log3G10.pdf)
+  - Sony's [S-Log3 / S-Gamut3 technical summary](https://pro.sony/s3/cms-static-content/uploadfile/06/1237494271406.pdf)
 - **AppleLog1 Example** consumes Apple Log code values directly and is not a
   DWG/Intermediate LUT. It nevertheless remains available with every LUT Input
   and is evaluated like any other LUT. Selecting it with an analytic profile

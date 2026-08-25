@@ -360,19 +360,25 @@ struct VaultContentStoreTests {
       try store.createPost(cards: [.init(kind: .text, text: "root")]).first
     )
 
-    let firstChild = try store.appendCard(
+    let firstAppend = try store.appendCard(
       .init(kind: .text, text: "first child"),
-      to: root.typedID
+      replyingTo: root.cardID
     )
-    let secondChild = try store.appendCard(
+    let firstChild = firstAppend.edge
+    let secondAppend = try store.appendCard(
       .init(kind: .text, text: "second child"),
-      to: root.typedID
+      replyingTo: root.cardID
     )
-    let grandchild = try store.appendCard(
+    let secondChild = secondAppend.edge
+    let grandchildAppend = try store.appendCard(
       .init(kind: .text, text: "grandchild"),
-      to: firstChild.typedID
+      replyingTo: firstChild.cardID
     )
+    let grandchild = grandchildAppend.edge
 
+    #expect(firstAppend.rootEdgeID == root.typedID)
+    #expect(secondAppend.rootEdgeID == root.typedID)
+    #expect(grandchildAppend.rootEdgeID == root.typedID)
     #expect(firstChild.parentEdgeID == root.typedID)
     #expect(firstChild.sortIndex == 0)
     #expect(secondChild.parentEdgeID == root.typedID)
@@ -398,14 +404,14 @@ struct VaultContentStoreTests {
   }
 
   @Test
-  func appendCard_missingParent_rollsBackWithoutRows() throws {
+  func appendCard_missingParentCard_rollsBackWithoutRows() throws {
     let store = try makeStore()
-    let missingParentID = CardEdge.TypedID(UUID())
+    let missingParentID = Card.TypedID(UUID())
 
     #expect(throws: VaultContentStore.Error.self) {
       try store.appendCard(
         .init(kind: .text, text: "orphan"),
-        to: missingParentID
+        replyingTo: missingParentID
       )
     }
 
@@ -419,6 +425,88 @@ struct VaultContentStoreTests {
   }
 
   @Test
+  func appendCard_parentWithoutActivePlacement_isRejected() throws {
+    let store = try makeStore()
+    let root = try #require(
+      try store.createPost(cards: [.init(kind: .text, text: "root")]).first
+    )
+    try store.deleteCardEdge(edgeID: root.typedID)
+
+    do {
+      _ = try store.appendCard(
+        .init(kind: .text, text: "orphan"),
+        replyingTo: root.cardID
+      )
+      Issue.record("Expected a missing active placement error.")
+    } catch VaultContentStore.Error.activeCardPlacementNotFound(let cardID) {
+      #expect(cardID == root.cardID)
+    } catch {
+      Issue.record("Unexpected error: \(error)")
+    }
+
+    let context = store.container.mainContext
+    #expect(try context.fetchCount(FetchDescriptor<Card>()) == 1)
+    #expect(try context.fetchCount(FetchDescriptor<CardEdge>()) == 1)
+  }
+
+  @Test
+  func appendCard_parentWithMultipleActivePlacements_isRejected() throws {
+    let store = try makeStore()
+    let root = try #require(
+      try store.createPost(cards: [.init(kind: .text, text: "root")]).first
+    )
+    let duplicatePlacement = CardEdge(cardID: root.cardID)
+    store.container.mainContext.insert(duplicatePlacement)
+    try store.container.mainContext.save()
+
+    do {
+      _ = try store.appendCard(
+        .init(kind: .text, text: "ambiguous child"),
+        replyingTo: root.cardID
+      )
+      Issue.record("Expected an ambiguous active placement error.")
+    } catch VaultContentStore.Error.multipleActiveCardPlacements(let cardID) {
+      #expect(cardID == root.cardID)
+    } catch {
+      Issue.record("Unexpected error: \(error)")
+    }
+
+    let context = store.container.mainContext
+    #expect(try context.fetchCount(FetchDescriptor<Card>()) == 1)
+    #expect(try context.fetchCount(FetchDescriptor<CardEdge>()) == 2)
+  }
+
+  @Test
+  func appendCard_parentWithInactiveAncestor_isRejected() throws {
+    let store = try makeStore()
+    let root = try #require(
+      try store.createPost(cards: [.init(kind: .text, text: "root")]).first
+    )
+    let child = try store.appendCard(
+      .init(kind: .text, text: "child"),
+      replyingTo: root.cardID
+    ).edge
+    root.deletedAt = Date()
+    try store.container.mainContext.save()
+
+    do {
+      _ = try store.appendCard(
+        .init(kind: .text, text: "hidden descendant"),
+        replyingTo: child.cardID
+      )
+      Issue.record("Expected the inactive ancestor chain to be rejected.")
+    } catch VaultContentStore.Error.invalidCardEdgeTopology(let edgeID) {
+      #expect(edgeID == root.typedID)
+    } catch {
+      Issue.record("Unexpected error: \(error)")
+    }
+
+    let context = store.container.mainContext
+    #expect(try context.fetchCount(FetchDescriptor<Card>()) == 2)
+    #expect(try context.fetchCount(FetchDescriptor<CardEdge>()) == 2)
+  }
+
+  @Test
   func appendCard_mediaDraft_writesAttachmentAndResource() throws {
     let store = try makeStore()
     let root = try #require(
@@ -428,8 +516,8 @@ struct VaultContentStoreTests {
 
     let child = try store.appendCard(
       .init(kind: .photo, mediaData: bytes),
-      to: root.typedID
-    )
+      replyingTo: root.cardID
+    ).edge
 
     let context = store.container.mainContext
     let attachment = try #require(
@@ -503,7 +591,7 @@ struct VaultContentStoreTests {
     try store.container.mainContext.save()
     _ = try store.appendCard(
       .init(kind: .text, text: "newest authored child"),
-      to: olderRoot.typedID
+      replyingTo: olderRoot.cardID
     )
 
     let latestRoot = try #require(try store.latestRootCard())
@@ -848,7 +936,8 @@ struct VaultContentStoreTests {
       switch error {
       case .missingMediaPayload(let kind):
         #expect(kind == .file)
-      case .cardNotFound, .cardEdgeNotFound, .invalidCardEdgeTopology, .cardIsNotTodo:
+      case .cardNotFound, .cardEdgeNotFound, .activeCardPlacementNotFound,
+        .multipleActiveCardPlacements, .invalidCardEdgeTopology, .cardIsNotTodo:
         Issue.record("Expected missingMediaPayload, received \(error)")
       }
     }
@@ -1210,7 +1299,10 @@ struct VaultContentStoreTests {
     let root = try #require(try store.createPost(cards: [.init(kind: .text, text: "a")]).first)
     #expect(mutationCount.withLock { $0 } == 1)
 
-    let child = try store.appendCard(.init(kind: .text, text: "child"), to: root.typedID)
+    let child = try store.appendCard(
+      .init(kind: .text, text: "child"),
+      replyingTo: root.cardID
+    ).edge
     #expect(mutationCount.withLock { $0 } == 2)
 
     try store.updateCardBody(cardID: root.cardID, body: "b")

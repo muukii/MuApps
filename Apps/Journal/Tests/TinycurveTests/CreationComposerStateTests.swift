@@ -40,6 +40,32 @@ struct CreationComposerStateTests {
     #expect(state.activeDraft.text == "Second reply")
   }
 
+  @Test("A refreshed display snapshot for the same Card keeps its Reply draft")
+  func keysReplyDraftByCardIdentity() {
+    let state = CreationComposerSession()
+    let vaultID = VaultID()
+    let targetCardID = cardID(77)
+    let originalTarget = SavedListReplyTarget(
+      vaultID: vaultID,
+      cardID: targetCardID,
+      displaySummary: "Before edit"
+    )
+    let refreshedTarget = SavedListReplyTarget(
+      vaultID: vaultID,
+      cardID: targetCardID,
+      displaySummary: "After edit"
+    )
+
+    state.selectReplyTarget(originalTarget)
+    let draft = state.activeDraft
+    draft.text = "Keep this Reply"
+    state.selectReplyTarget(refreshedTarget)
+
+    #expect(state.replyTarget == refreshedTarget)
+    #expect(state.activeDraft === draft)
+    #expect(state.activeDraft.text == "Keep this Reply")
+  }
+
   @Test("Root and Reply preserve isolated composer modes")
   func preservesModesPerDestination() {
     let state = CreationComposerSession()
@@ -80,9 +106,7 @@ struct CreationComposerStateTests {
     let expectedCardID = cardID(42)
     let replyTarget = SavedListReplyTarget(
       vaultID: VaultID(),
-      parentEdgeID: id(1),
       cardID: expectedCardID,
-      ownerRootEdgeID: id(100),
       displaySummary: "Selected entry"
     )
 
@@ -96,7 +120,7 @@ struct CreationComposerStateTests {
     }
 
     #expect(frozenTarget.cardID == expectedCardID)
-    #expect(frozenTarget.parentEdgeID == replyTarget.parentEdgeID)
+    #expect(frozenTarget == replyTarget)
   }
 
   @Test("Submission carries typed identity and authored time to the model draft")
@@ -291,22 +315,17 @@ struct CreationComposerStateTests {
     #expect(state.activeDraft.isEmptyTextDraft)
   }
 
-  @Test("The same edge in another Vault owns another Reply draft")
+  @Test("The same Card identity in another Vault owns another Reply draft")
   func scopesReplyDraftsToVault() {
     let state = CreationComposerSession()
-    let parentEdgeID = id(1)
     let firstTarget = SavedListReplyTarget(
       vaultID: VaultID(),
-      parentEdgeID: parentEdgeID,
       cardID: cardID(10),
-      ownerRootEdgeID: id(2),
       displaySummary: "First Vault"
     )
     let secondTarget = SavedListReplyTarget(
       vaultID: VaultID(),
-      parentEdgeID: parentEdgeID,
       cardID: cardID(10),
-      ownerRootEdgeID: id(3),
       displaySummary: "Second Vault"
     )
 
@@ -391,9 +410,7 @@ struct CreationComposerStateTests {
   ) -> SavedListReplyTarget {
     SavedListReplyTarget(
       vaultID: vaultID,
-      parentEdgeID: id(parentSuffix),
       cardID: cardID(parentSuffix + 1_000),
-      ownerRootEdgeID: id(100),
       displaySummary: "Entry \(parentSuffix)"
     )
   }
@@ -402,14 +419,6 @@ struct CreationComposerStateTests {
     .init(
       UUID(
         uuidString: String(format: "10000000-0000-0000-0000-%012d", suffix)
-      )!
-    )
-  }
-
-  private func id(_ suffix: Int) -> CardEdge.TypedID {
-    .init(
-      UUID(
-        uuidString: String(format: "00000000-0000-0000-0000-%012d", suffix)
       )!
     )
   }

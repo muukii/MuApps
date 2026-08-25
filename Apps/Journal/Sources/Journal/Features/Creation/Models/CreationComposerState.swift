@@ -5,7 +5,7 @@ import TypedIdentifier
 /// Persistence destination frozen when posting begins.
 ///
 /// The value prevents a later Reply selection during an asynchronous save from
-/// retargeting authored content to a different tree placement.
+/// retargeting authored content to a different card.
 enum CreationPostDestination: Equatable, Sendable {
   case root
   case reply(SavedListReplyTarget)
@@ -28,11 +28,11 @@ enum CreationPostError: Error {
   case missingCreatedEdge
 }
 
-/// Owns one unpublished draft for Home and one for every selected Reply parent.
+/// Owns one unpublished draft for Home and one for every selected Reply card.
 ///
 /// Reply selection is explicit and independent from navigation. Drafts are
-/// keyed by vault and parent placement so changing context never silently moves
-/// authored content to another relationship. This type is internal so its
+/// keyed by vault and Card identity so changing context never silently moves
+/// authored content to another entry. This type is internal so its
 /// ownership and in-flight completion rules can be verified without rendering
 /// the SwiftUI hierarchy.
 @MainActor
@@ -46,13 +46,13 @@ final class CreationComposerSession {
     self.rootDraft = rootDraft
   }
 
-  /// Explicit parent selected from an entry context menu.
+  /// Explicit parent Card selected from an entry context menu.
   private(set) var replyTarget: SavedListReplyTarget?
 
-  /// Whether the selected parent still exists in the active vault query.
+  /// Whether the selected Card has exactly one active placement in the query.
   ///
   /// Unavailability never falls back to root; it only disables posting until
-  /// the user cancels Reply or the placement becomes available again.
+  /// the user cancels Reply or the Card becomes available again.
   private(set) var isReplyTargetAvailable = true
 
   /// One-shot identity used to focus an inline Text or Todo field after Reply
@@ -147,7 +147,7 @@ final class CreationComposerSession {
       && isReplyTargetAvailable
   }
 
-  /// Selects a Reply placement and restores its independent unpublished draft.
+  /// Selects a Reply Card and restores its independent unpublished draft.
   func selectReplyTarget(_ target: SavedListReplyTarget) {
     let key = ReplyDraftKey(target)
     if replyDrafts[key] == nil {
@@ -155,7 +155,8 @@ final class CreationComposerSession {
     }
     replyTarget = target
     // Context-menu targets originate from a live visible row. SavedList will
-    // revalidate this optimistic value against its next query snapshot.
+    // revalidate that the Card still owns one active placement in its next
+    // query snapshot.
     isReplyTargetAvailable = true
     focusRequestID = UUID()
   }
@@ -172,7 +173,7 @@ final class CreationComposerSession {
     return true
   }
 
-  /// Applies the SavedList query's latest availability for the selected parent.
+  /// Applies the SavedList query's latest availability for the selected Card.
   func setReplyTargetAvailability(_ isAvailable: Bool) {
     guard replyTarget != nil else {
       isReplyTargetAvailable = true
@@ -272,7 +273,7 @@ final class CreationComposerSession {
       guard key.vaultID == vaultID, draft.isEmptyComposerDraft == false else { return nil }
       return .init(
         vaultID: key.vaultID,
-        parentEdgeID: key.parentEdgeID,
+        cardID: key.cardID,
         draft: draft.savingSnapshot()
       )
     }
@@ -295,7 +296,7 @@ final class CreationComposerSession {
     for replyDraft in snapshot.replyDrafts {
       let key = ReplyDraftKey(
         vaultID: replyDraft.vaultID,
-        parentEdgeID: replyDraft.parentEdgeID
+        cardID: replyDraft.cardID
       )
       restoredReplyDrafts[key] = CardEditDraft(snapshot: replyDraft.draft)
     }
@@ -305,22 +306,22 @@ final class CreationComposerSession {
     focusRequestID = nil
   }
 
-  /// Stable draft ownership key for one Reply placement.
+  /// Stable draft ownership key for one Reply Card inside one Vault.
   private struct ReplyDraftKey: Hashable {
     let vaultID: VaultID
-    let parentEdgeID: JournalVault.CardEdge.TypedID
+    let cardID: JournalVault.Card.TypedID
 
     init(_ target: SavedListReplyTarget) {
       vaultID = target.vaultID
-      parentEdgeID = target.parentEdgeID
+      cardID = target.cardID
     }
 
     init(
       vaultID: VaultID,
-      parentEdgeID: JournalVault.CardEdge.TypedID
+      cardID: JournalVault.Card.TypedID
     ) {
       self.vaultID = vaultID
-      self.parentEdgeID = parentEdgeID
+      self.cardID = cardID
     }
   }
 }

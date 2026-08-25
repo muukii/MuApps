@@ -442,7 +442,7 @@ logical action を表す immutable な domain event。1 回の user action が�
 infrastructure action は activity を生成しない。
 
 初期実装で確定する kind は `contentAdded` のみ。`createPost(cards:)` による新規投稿と
-`appendCard(_:to:)` による Reply は、いずれも「Vault に content を追加した」という
+`appendCard(_:replyingTo:)` による Reply は、いずれも「Vault に content を追加した」という
 1 回の logical action として扱う。root / Reply の違いを kind に重複して持たせず、
 `subjectEdgeID` と `rootEdgeID` の topology から判定する。
 
@@ -952,6 +952,16 @@ ordering、nesting、layout の変更を通常の edge row mutation として扱
 - cross-tree semantic reference は最初の collaboration design では scope 外にする。
 - CloudKit の `CKRecord.parent` は hierarchy sharing 用には使わない。
   vault は zone-wide share なので、共有境界は custom zone が表現する。
+
+UI が Reply 先として保持するのは `VaultID` と `Card.ID` であり、`CardEdge.ID` や
+root edge ID は保持しない。placement は同期 import や将来の reparent によって変わり得る
+tree topology であり、Card の選択 identity ではない。
+
+`VaultContentStore.appendCard(_:replyingTo:deliveryPolicy:)` は authored-write transaction 内で
+target Card の active `CardEdge` を逆引きする。0 件または複数件なら上記 invariant の違反として
+write を拒否し、1 件だけならその edge を parent として root まで解決する。作成 edge と
+operation-time の root edge ID は command result として返せるが、後者は scroll など完了後の
+一時処理にだけ使い、Reply UI state へ戻さない。
 
 この形にすると任意 graph の cycle detection は不要になる。
 mind map の cycle validation は `parentEdgeID` の parent chain が同じ vault 内で

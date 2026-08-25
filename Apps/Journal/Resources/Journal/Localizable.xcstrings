@@ -4,281 +4,6 @@
     "" : {
 
     },
-    "Add or Change Content" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add or Change Content"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "コンテンツを追加または変更"
-          }
-        }
-      }
-    },
-    "Cancel Editing" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cancel Editing"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "編集をキャンセル"
-          }
-        }
-      }
-    },
-    "Discard Entry" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Discard Entry"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "入力を破棄"
-          }
-        }
-      }
-    },
-    "Edit entry" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Edit entry"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "投稿を編集"
-          }
-        }
-      }
-    },
-    "Editing" : {
-      "comment" : "Label above the composer while editing a saved entry.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Editing"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "編集中"
-          }
-        }
-      }
-    },
-    "Entry is no longer available" : {
-      "comment" : "Error shown when the saved entry being edited was deleted or became unavailable.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Entry is no longer available"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "投稿は利用できなくなりました"
-          }
-        }
-      }
-    },
-    "Remove %@" : {
-      "comment" : "Button that removes the visible non-text content from an entry draft.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remove %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@を削除"
-          }
-        }
-      }
-    },
-    "Remove Content" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remove Content"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "コンテンツを削除"
-          }
-        }
-      }
-    },
-    "Remove Content?" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remove Content?"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "コンテンツを削除しますか？"
-          }
-        }
-      }
-    },
-    "Replace Content?" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Replace Content?"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "コンテンツを置き換えますか？"
-          }
-        }
-      }
-    },
-    "Replace with %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Replace with %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@に置き換える"
-          }
-        }
-      }
-    },
-    "Save Changes" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Save Changes"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "変更を保存"
-          }
-        }
-      }
-    },
-    "The %@ content will be removed from this edit. The saved entry remains unchanged until you save changes." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The %@ content will be removed from this edit. The saved entry remains unchanged until you save changes."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@コンテンツをこの編集から削除します。変更を保存するまで、保存済みの投稿は変わりません。"
-          }
-        }
-      }
-    },
-    "The %@ content will be removed from this unpublished entry." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The %@ content will be removed from this unpublished entry."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この未投稿の内容から%@コンテンツを削除します。"
-          }
-        }
-      }
-    },
-    "The current %@ content will be replaced in this edit. The saved entry remains unchanged until you save changes." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The current %@ content will be replaced in this edit. The saved entry remains unchanged until you save changes."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "現在の%@コンテンツをこの編集で置き換えます。変更を保存するまで、保存済みの投稿は変わりません。"
-          }
-        }
-      }
-    },
-    "The current %@ content will be replaced in this unpublished entry." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The current %@ content will be replaced in this unpublished entry."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この未投稿の内容にある現在の%@コンテンツを置き換えます。"
-          }
-        }
-      }
-    },
-    "The selected Vault is no longer available." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The selected Vault is no longer available."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "選択したVaultは利用できなくなりました。"
-          }
-        }
-      }
-    },
     "%@, %@" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -386,6 +111,23 @@
         }
       }
     },
+    "Add or Change Content" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add or Change Content"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コンテンツを追加または変更"
+          }
+        }
+      }
+    },
     "Add Tinycurve widgets for a quick view of the latest card in a vault you choose." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -421,6 +163,7 @@
       }
     },
     "Alerts" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -854,6 +597,7 @@
       }
     },
     "Art" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -938,6 +682,7 @@
       }
     },
     "Audio Waveforms" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -1158,6 +903,23 @@
         }
       }
     },
+    "Cancel Editing" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel Editing"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編集をキャンセル"
+          }
+        }
+      }
+    },
     "Cancel Reply" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1265,6 +1027,7 @@
       }
     },
     "Change Photo" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -1362,6 +1125,7 @@
       }
     },
     "Choose Icon" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -1463,6 +1227,7 @@
       }
     },
     "CloudKit did not confirm the profile image update." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -1745,6 +1510,7 @@
       }
     },
     "Could Not Save Profile Image" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -1774,6 +1540,7 @@
 
     },
     "Could Not Update Todo" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -1790,6 +1557,7 @@
       }
     },
     "Could Not Use Photo" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -1836,6 +1604,7 @@
 
     },
     "Crop Profile Photo" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -2082,6 +1851,23 @@
         }
       }
     },
+    "Discard Entry" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard Entry"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "入力を破棄"
+          }
+        }
+      }
+    },
     "Dismiss notification" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2218,6 +2004,40 @@
         }
       }
     },
+    "Edit entry" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit entry"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿を編集"
+          }
+        }
+      }
+    },
+    "Editing" : {
+      "comment" : "Label above the composer while editing a saved entry.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Editing"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編集中"
+          }
+        }
+      }
+    },
     "Emoji" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2236,6 +2056,7 @@
       }
     },
     "Emoji %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -2330,6 +2151,7 @@
       }
     },
     "Enable Notifications" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -2369,6 +2191,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Entries"
+          }
+        }
+      }
+    },
+    "Entry is no longer available" : {
+      "comment" : "Error shown when the saved entry being edited was deleted or became unavailable.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entry is no longer available"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿は利用できなくなりました"
           }
         }
       }
@@ -2424,6 +2263,7 @@
       }
     },
     "Favorite" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -2443,6 +2283,7 @@
 
     },
     "Filter Entries" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -2570,6 +2411,7 @@
       }
     },
     "iCloud is temporarily unavailable. Try again later." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -2596,6 +2438,7 @@
       }
     },
     "Icon" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -2629,6 +2472,7 @@
       }
     },
     "If you save a profile photo, Tinycurve uploads the cropped image to the public CloudKit database on your Tinycurve user record. It is separate from your private journal content and may be retrieved by other Tinycurve users to identify you in collaborative features. You can remove the profile photo from Settings, which clears it from your Tinycurve user record." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -2639,6 +2483,7 @@
       }
     },
     "Inbox" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -2721,6 +2566,7 @@
       }
     },
     "Journal" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -2791,6 +2637,7 @@
       }
     },
     "Last updated: August 18, 2026" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -2937,6 +2784,7 @@
       }
     },
     "Loading Profile" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -3186,6 +3034,7 @@
       }
     },
     "Nature" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -3236,6 +3085,7 @@
       }
     },
     "Night" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -3286,6 +3136,7 @@
       }
     },
     "No Entries" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -3302,6 +3153,7 @@
       }
     },
     "No Matching Entries" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -3429,6 +3281,7 @@
       }
     },
     "Open Notification Settings" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -3439,6 +3292,7 @@
       }
     },
     "Open System Settings" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -3449,6 +3303,7 @@
       }
     },
     "Open System Settings, then choose Notifications > Tinycurve to turn on shared Vault notifications." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -3492,6 +3347,7 @@
       }
     },
     "People" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -3575,6 +3431,7 @@
       }
     },
     "Photos access is used through Apple's system picker. Tinycurve receives only the photo you choose in the picker." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -3636,6 +3493,7 @@
       }
     },
     "Post Reply" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -3669,6 +3527,7 @@
       }
     },
     "Preparing Photo" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -3712,6 +3571,7 @@
       }
     },
     "Private" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -3738,6 +3598,7 @@
       }
     },
     "Profile Image Unavailable" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -3758,6 +3619,7 @@
       }
     },
     "Profile photos require an available iCloud account." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -3768,6 +3630,7 @@
       }
     },
     "Public profile photo" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -3798,6 +3661,7 @@
 
     },
     "Quiet" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -3909,6 +3773,7 @@
       }
     },
     "Reload Profile" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -3918,7 +3783,59 @@
         }
       }
     },
+    "Remove %@" : {
+      "comment" : "Button that removes the visible non-text content from an entry draft.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@を削除"
+          }
+        }
+      }
+    },
+    "Remove Content" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Content"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コンテンツを削除"
+          }
+        }
+      }
+    },
+    "Remove Content?" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Content?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コンテンツを削除しますか？"
+          }
+        }
+      }
+    },
     "Remove Photo" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -3929,6 +3846,7 @@
       }
     },
     "Remove Profile Photo?" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -4006,6 +3924,40 @@
         }
       }
     },
+    "Replace Content?" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace Content?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コンテンツを置き換えますか？"
+          }
+        }
+      }
+    },
+    "Replace with %@" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace with %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@に置き換える"
+          }
+        }
+      }
+    },
     "Reply" : {
       "comment" : "Accessibility action that selects this entry as a Reply parent.",
       "localizations" : {
@@ -4036,6 +3988,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "返信先を利用できません"
+          }
+        }
+      }
+    },
+    "Replying" : {
+      "comment" : "Compact indicator above the input for an active Reply.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replying"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返信中"
           }
         }
       }
@@ -4124,10 +4093,28 @@
         }
       }
     },
+    "Save Changes" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save Changes"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "変更を保存"
+          }
+        }
+      }
+    },
     "Saved locations: %@" : {
       "comment" : "Accessibility value for the saved-entry map; the variable is the number of location pins."
     },
     "Saving" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -4137,7 +4124,26 @@
         }
       }
     },
+    "Scrolls to the selected Reply target." : {
+      "comment" : "Accessibility hint for the Replying control that reveals its selected target.",
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrolls to the selected Reply target."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選択した返信先までスクロールします。"
+          }
+        }
+      }
+    },
     "Search Icons" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -4232,6 +4238,7 @@
       }
     },
     "SF Symbol %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -4316,6 +4323,7 @@
       }
     },
     "Show All Entries" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -4344,6 +4352,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "オンボーディングを表示"
+          }
+        }
+      }
+    },
+    "Show Reply Target" : {
+      "comment" : "Accessibility label for the Replying control that reveals the selected target.",
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Reply Target"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返信先を表示"
           }
         }
       }
@@ -4381,6 +4407,7 @@
       }
     },
     "Sign in to iCloud to use a Tinycurve profile image." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -4442,6 +4469,7 @@
       }
     },
     "Sound" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -4452,6 +4480,7 @@
       }
     },
     "Sparkles" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -4519,6 +4548,7 @@
       }
     },
     "Status" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -4613,6 +4643,7 @@
       }
     },
     "Storage box" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -4627,9 +4658,6 @@
           }
         }
       }
-    },
-    "Suggestion" : {
-
     },
     "Suggestions" : {
       "extractionState" : "stale",
@@ -4752,12 +4780,81 @@
         }
       }
     },
+    "The %@ content will be removed from this edit. The saved entry remains unchanged until you save changes." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The %@ content will be removed from this edit. The saved entry remains unchanged until you save changes."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@コンテンツをこの編集から削除します。変更を保存するまで、保存済みの投稿は変わりません。"
+          }
+        }
+      }
+    },
+    "The %@ content will be removed from this unpublished entry." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The %@ content will be removed from this unpublished entry."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この未投稿の内容から%@コンテンツを削除します。"
+          }
+        }
+      }
+    },
     "The cropped profile image could not be rendered." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "クロップしたプロフィール画像を生成できませんでした。"
+          }
+        }
+      }
+    },
+    "The current %@ content will be replaced in this edit. The saved entry remains unchanged until you save changes." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The current %@ content will be replaced in this edit. The saved entry remains unchanged until you save changes."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在の%@コンテンツをこの編集で置き換えます。変更を保存するまで、保存済みの投稿は変わりません。"
+          }
+        }
+      }
+    },
+    "The current %@ content will be replaced in this unpublished entry." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The current %@ content will be replaced in this unpublished entry."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この未投稿の内容にある現在の%@コンテンツを置き換えます。"
           }
         }
       }
@@ -4796,6 +4893,7 @@
       }
     },
     "The profile could not be loaded." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -4806,6 +4904,7 @@
       }
     },
     "The saved profile image could not be downloaded." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -4833,11 +4932,29 @@
       }
     },
     "The selected photo could not be prepared for cropping." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "選択した写真をクロップ用に準備できませんでした。"
+          }
+        }
+      }
+    },
+    "The selected Vault is no longer available." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The selected Vault is no longer available."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選択したVaultは利用できなくなりました。"
           }
         }
       }
@@ -5053,6 +5170,7 @@
 
     },
     "This iCloud account cannot use Tinycurve profile images." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -5150,6 +5268,7 @@
       }
     },
     "Tinycurve could not determine the current iCloud status. Try again." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -5220,6 +5339,7 @@
       }
     },
     "Todo" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -5236,6 +5356,7 @@
       }
     },
     "Todo text" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -5320,6 +5441,7 @@
       }
     },
     "Turn on Allow Notifications in Settings to receive shared Vault updates." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -5381,6 +5503,7 @@
       }
     },
     "Variations" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -5752,6 +5875,7 @@
       }
     },
     "Write a reply" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -5785,6 +5909,7 @@
       }
     },
     "You may also choose an optional profile photo. Tinycurve crops the selected photo on your device before you explicitly save it." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -5846,6 +5971,7 @@
       }
     },
     "Your optional public profile photo remains until you remove it in Settings or it is removed through iCloud behavior controlled by Apple." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {

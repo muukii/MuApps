@@ -838,23 +838,23 @@ final class VaultInstance {
     return edges
   }
 
-  /// Appends one card directly below an existing placement.
+  /// Appends one Card below the target Card's current active placement.
   ///
-  /// Home's explicit Reply target supplies the parent placement identity at
-  /// every tree depth; navigation state never selects this relationship.
+  /// Home's explicit Reply target supplies stable Card identity; the content
+  /// store resolves and validates topology in its authored-write transaction.
   /// The delivery policy comes from the same descriptor snapshot as root posts.
   @discardableResult
   func appendCard(
     _ draft: VaultContentStore.CardDraft,
-    to parentEdgeID: CardEdge.TypedID
-  ) throws -> CardEdge {
-    let edge = try contentStore.appendCard(
+    replyingTo parentCardID: Card.TypedID
+  ) throws -> VaultContentStore.AppendCardResult {
+    let result = try contentStore.appendCard(
       draft,
-      to: parentEdgeID,
+      replyingTo: parentCardID,
       deliveryPolicy: descriptor.activityDeliveryPolicy
     )
     refreshPendingMutationCount()
-    return edge
+    return result
   }
 
   /// Refreshes the cached outbox count used by debug and status surfaces.

@@ -345,10 +345,10 @@ Journal/
 `VaultContentStore.createPost(cards:)` writes a root `CardEdge` plus child
 edges in one transaction. The same transaction writes `PendingMutation` rows, so
 local content never exists without a pending CloudKit upload.
-`VaultContentStore.appendCard(_:to:)` applies the same transaction boundary to
-one continuation: it validates the parent edge, assigns the next direct-sibling
-order, and writes the Card, child CardEdge, optional attachment/resources, and
-their outbox saves together.
+`VaultContentStore.appendCard(_:replyingTo:)` applies the same transaction
+boundary to one continuation: it resolves the parent Card's unique active edge,
+assigns the next direct-sibling order, and writes the Card, child CardEdge,
+optional attachment/resources, and their outbox saves together.
 
 `VaultContentStore.deleteCardEdge(edgeID:)` is a logical local delete at the
 placement boundary. It gives every `CardEdge` in the selected subtree one
@@ -1034,10 +1034,10 @@ the gallery's **Lab** section).
   `checkmark.circle`: Text mode is secondary and Todo mode uses the app Tint.
   `checkmark.circle.fill` remains reserved for a saved Todo's completed state.
   Each Vault owns one root draft plus an isolated Reply draft for
-  each parent placement selected during the current view lifetime. Choosing
-  **Reply** switches to the draft keyed by that Vault and parent edge without
+  each parent Card selected during the current view lifetime. Choosing
+  **Reply** switches to the draft keyed by that Vault and Card without
   erasing or retargeting the root draft or another parent's draft. Cancelling
-  Reply returns to the root draft, and selecting another placement restores that
+  Reply returns to the root draft, and selecting another Card restores that
   parent's existing draft.
 
   Unposted Root and Reply drafts survive a relaunch locally within their owning
@@ -1053,19 +1053,26 @@ the gallery's **Lab** section).
 
   Reply destination is explicit state, independent of navigation and visibility.
   The composer holds a detached target value containing the Vault id, parent
-  `CardEdge.edgeID`, owning root edge id, and a small display snapshot; it never
-  retains a live SwiftData model as the posting destination. While an available
-  Reply is active, a matched-geometry rounded outline marks that exact parent
-  placement and a non-interactive Bezier connector radiates upward from the
-  composer. The connector is drawn only when both layout anchors are
-  materialized; it never invents a position for a virtualized row. When the
-  selected card is above the composer endpoint, the ray reaches that card's
-  lower edge. When it passes below (or aligns with) the composer endpoint, the
-  ray remains a bounded upward input-originating stroke rather than looping or
-  returning downward; the matched outline and detached Reply state retain the
-  explicit target identity. A compact
-  **Cancel Reply** control sits at the composer endpoint and exposes that label
-  to accessibility. If the selected parent becomes deleted, unresolved, or
+  Card id, and a small display snapshot; it never retains a live SwiftData model
+  or cached tree topology as the posting destination. Home derives exactly one
+  current active `CardEdge` for that Card from its live query; zero or multiple
+  matches make the target unavailable. While an available Reply is active, a
+  matched-geometry rounded outline marks that derived parent placement. A compact
+  **Replying** indicator sits directly above the input; its trailing-edge knot
+  emits one non-interactive Bezier thread to the center of that actual Card. The
+  thread is drawn only when both layout anchors are materialized; it never
+  invents a screen-edge position, an upward replacement ray, or a decorative
+  second destination when the row is virtualized. Its endpoint never changes
+  between Card edges as Home scrolls. A newly selected target gets one small
+  lateral spring settle inside the curve while both endpoints remain fixed to
+  their anchors; Reduce Motion keeps the thread at rest. The tappable
+  **Replying** label asks Home to resolve the detached Card against its current
+  query and return the actual matching cell to view. Home first materializes the
+  current root if needed, then centers a Reply child; it does not retain geometry
+  or cached tree placement for this navigation action. A selected content filter
+  remains selected, so a filtered-out target is not revealed by silently changing
+  the user's filter. The separate compact **Cancel Reply** control exposes its
+  label to accessibility. If the selected parent becomes deleted, unresolved, or
   otherwise inactive, posting is disabled and the persistent target strip
   explains that the destination is unavailable. Missing targets never fall back
   to a new root post. Choosing Reply also requests focus for the composer after
@@ -1243,12 +1250,15 @@ the gallery's **Lab** section).
   `createPost(cards:)` with that single value, persists one root `CardEdge`,
   refreshes the root-only Latest Note widget, and scrolls Home toward the new
   root. With Reply active it revalidates the detached target against the same
-  Vault and calls `appendCard(_:to:)` with the selected parent edge; a missing
-  or inactive parent fails instead of falling back to `createPost(cards:)`.
+  Vault and calls `appendCard(_:replyingTo:)` with the selected parent Card.
+  `VaultContentStore` derives exactly one active parent edge and its current root
+  inside the write transaction; a missing, inactive, or ambiguous parent fails
+  instead of falling back to `createPost(cards:)`.
   Continuation posting does not refresh the root-only widget.
 
-  A successful Reply issues one Home reveal request containing the owning root
-  edge and appended edge. Home first scrolls to the root anchor so its lazy day
+  A successful Reply issues one Home reveal request containing the root edge
+  derived by that completed write and the appended edge. Home first scrolls to
+  the root anchor so its lazy day
   section and subtree are materialized, then scrolls vertically to the appended
   node once that placement participates in layout. If the current content-type
   filter excludes the appended placement, Home consumes the request when the
@@ -1323,11 +1333,11 @@ the gallery's **Lab** section).
   rows to prevent overlap. The existing pinned section ownership and sticky
   glass transition remain unchanged.
 
-  Making Home the sole tree surface and selecting Reply targets are UI-state
-  changes only. They add no SwiftData schema, migration, CloudKit record, or sync
-  field; root creation continues to use `createPost(cards:)`, and Reply
-  continues to use the existing `CardEdge.parentEdgeID` relationship through
-  `appendCard(_:to:)`.
+  Making Home the sole tree surface and selecting Reply targets add no SwiftData
+  schema, CloudKit record, or sync field. Root creation continues to use
+  `createPost(cards:)`; Reply passes stable Card identity to
+  `appendCard(_:replyingTo:)`, which derives and writes the existing
+  `CardEdge.parentEdgeID` relationship transactionally.
 
   Home's toolbar provides a single-selection
   content-type filter with **All Entries** plus every supported user-visible
