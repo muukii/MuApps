@@ -238,6 +238,13 @@ public protocol VaultSyncEngine: Sendable {
   /// the catalog's share summary so display state self-corrects.
   func existingShare(for vaultID: VaultID) async throws -> CKShare?
 
+  /// Resolves this iCloud account's opaque CloudKit user identity state.
+  ///
+  /// Presentation code uses the value only to distinguish the current author
+  /// from another Vault participant. Signed-out and transient states remain
+  /// distinct so cached presentation identity cannot outlive an account.
+  func currentUserActorIDLookup() async -> VaultCurrentUserActorIDLookup
+
   /// Accepts a zone-wide CloudKit vault share and imports its shared database
   /// changes into the local vault stores.
   func acceptShare(metadata: CKShare.Metadata) async throws -> VaultShareAcceptance
@@ -309,6 +316,10 @@ public actor LoggingVaultSyncEngine: VaultSyncEngine {
     return nil
   }
 
+  public func currentUserActorIDLookup() async -> VaultCurrentUserActorIDLookup {
+    .temporarilyUnavailable
+  }
+
   public func acceptShare(metadata: CKShare.Metadata) async throws -> VaultShareAcceptance {
     throw VaultShareAcceptanceError.unsupportedBySyncEngine
   }
@@ -318,7 +329,9 @@ public actor LoggingVaultSyncEngine: VaultSyncEngine {
   }
 
   public func deleteVault(_ descriptor: VaultDescriptor) async throws {
-    log.info("delete vault \(descriptor.vaultID.uuidString, privacy: .public) — no transport to delete")
+    log.info(
+      "delete vault \(descriptor.vaultID.uuidString, privacy: .public) — no transport to delete"
+    )
   }
 
   private static func pendingMutationCount(

@@ -112,7 +112,10 @@ remote changes を import した結果として SwiftData が更新される。
 `CKRecord` は local persistence ではなく transport shape として扱う。
 local model 側には `CKRecord` を丸ごと保存するのではなく、
 record ID、zone ID、change tag、encoded system fields など、再送信と
-conflict resolution に必要な metadata を保持する。
+conflict resolution に必要な metadata を保持する。Card の server-confirmed
+creator identity が presentation に必要な場合も、custom field を複製せず、
+`SyncMetadata` の encoded system fields から read-only `creatorUserRecordID` を
+narrow projection として取り出す。
 
 ## 既存 SyncEngine の扱い
 
@@ -527,9 +530,20 @@ CloudKit record name には activity の UUID string を使う。
 | `createdAt` | `Date` | offline 作成も含む logical action の発生時刻。 |
 
 actor は custom display-name field として複製しない。CloudKit 上では record の
-`creatorUserRecordID` を transport identity とし、local pending activity は current user
-として扱う。participant name の解決や、解決できない場合の表示 copy は presentation
-policy として別に決める。
+`creatorUserRecordID` を transport identity とし、local pending activity / Card は current
+user として扱う。Card の server-confirmed identity は Card `SyncMetadata` の archived system
+fields から投影する。presentation は vault の `CKShare.participants` に含まれる
+`CKUserIdentity.nameComponents` を locale-aware な display name へ整形し、current user の名前が
+ない場合は `You`、他 participant の名前を解決できない場合は `Unknown contributor` を表示する。
+opaque record name は表示しない。participant directory は ephemeral であり、offline name cache は
+この contract には含めない。current account lookup は signed-out と transient failure を区別し、
+前者では process cache を消す。fresh な current account ID は以前の share cache より優先し、
+signed-out 時は share cache を current user 判定に使わない。transient failure 時だけ live share または
+process cache へ fallback する。shared Vault の Home 表示時と pull-to-refresh 時には、cache の有無に
+かかわらず live `CKShare` を再取得する。Home は `CKAccountChangedNotification` を監視し、通知時に
+open 済み Vault の current-user ID と share cache を先に消してから再取得する。scene が active へ
+戻る時にも lookup を再実行するため、同じ Vault を表示したままの account 切替でも古い user を
+current user として残さない。
 
 Activity record に full Card body や `CKAsset` は複製しない。history surface は
 subject record を解決し、解決できない場合は kind と時刻だけの fallback を表示できる
@@ -710,7 +724,7 @@ notice は guaranteed delivery log ではない。
 
 残る product decision:
 
-- actor identity を participant-facing display name へどう解決するか。
+- participant-facing name を offline でも維持する app-owned display name / cache が必要か。
 - `contentAdded` 以外にどの logical action を Activity として残すか。
 - Activity history UI をいつ、どの surface に置くか。
 
@@ -829,6 +843,9 @@ mind map の branch は `CardEdge.parentEdgeID` と layout metadata で表現す
 `Card` は本文と attachment を持つ content atom。
 `CardEdge` はその card が vault tree 内のどこに置かれるかを表現する placement edge。
 root card も child card も、必ず 1 つの `CardEdge` を通して表示される。
+投稿者は placement ごとの属性ではなく、CloudKit Card record が最初に作成された時の
+`creatorUserRecordID` である。同じ Card が将来複数の `CardEdge` に置かれても author identity は
+変わらない。
 
 CloudKit には `CardEdge.parentEdgeID` を通常の field として保存する。
 必要なら `CKRecord.Reference(action: .none)` にしてもよいが、sharing boundary のために
@@ -1154,6 +1171,11 @@ source implementation を release 可能と確認するには、実機で Shared
 `Tests/JournalVaultTests/` にユニットテスト)。app shell は
 `JournalVaultRuntime` / `VaultInstance` を起動し、
 Debug-only Settings から catalog、selected vault、outbox depth、debug write を確認できる。
+Home の iOS swipe disclosure は Card `SyncMetadata` を一括 query し、current CloudKit user と
+live `CKShare` participant directory を使って author presentation を解決する。shared Vault では Home 表示時と
+pull-to-refresh 時に share を再取得し、fresh current-user lookup を stale share cache より優先する。iCloud account
+変更通知ではaccount-scoped presentation cacheを先に無効化し、foreground復帰時にもidentityを再取得する。Card schema と
+CloudKit custom fields は増やさず、native macOS はこの swipe lookup を開始しない。
 Owned vault invite issuance is implemented through
 `VaultSyncEngine.prepareShare(for:)` and `VaultSelectionView`'s system sharing UI
 bridge. Invite acceptance is implemented through the scene metadata router,

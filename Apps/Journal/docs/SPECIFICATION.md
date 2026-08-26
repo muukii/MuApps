@@ -322,9 +322,11 @@ pre-release.
 
 Each vault has one UI-facing `VaultInstance` in the app process. It owns the
 vault's `VaultContentStore`, cached outbox count, foreground sync interest, and
-future permission/share state. App screens use the selected `VaultInstance`
-rather than reaching for CloudKit transport objects or opening their own
-`ModelContainer`.
+permission/share state. On iPhone and iPad it also caches the current account's
+opaque CloudKit actor identity so presentation code can recognize Cards created
+by the current user without exposing that identifier. App screens use the
+selected `VaultInstance` rather than reaching for CloudKit transport objects or
+opening their own `ModelContainer`.
 
 ### `VaultContentStore` — one vault database
 
@@ -378,6 +380,13 @@ of order.
 | `createdAt` | `Date` | |
 | `updatedAt` | `Date` | |
 | `location` | `Coordinate?` | `nil` = no location. |
+
+A Card's author is its original CloudKit Card record
+`creatorUserRecordID`, not its most recent editor. This read-only system identity
+is projected from the Card's archived `SyncMetadata.systemFieldsData`; it is not
+a custom Card field or a property of the SwiftData `Card` row. A local Card that
+has not received server acknowledgement yet is presented as authored by the
+current user.
 
 ### `CardEdge` — a card placement in the vault tree
 
@@ -1409,11 +1418,19 @@ the gallery's **Lab** section).
   impact feedback. A normally ended gesture past that threshold selects the same
   explicit Reply target exactly once; ending below the threshold, cancellation,
   or failure restores the row without selecting Reply. Dragging the same row to
-  the left instead slides it aside to disclose that entry's capture time, shown
-  behind the trailing edge as the time of day above its abbreviated month and
-  day. The left range stops exactly at the width of that disclosure, and the
-  gesture carries no trigger in that direction: releasing the row always
-  restores it without mutating anything. Native macOS renders the
+  the left instead slides it aside to disclose that entry's author above its
+  capture time and abbreviated month/day. Resolved CloudKit participant names
+  are displayed verbatim; the current user falls back to localized **You**, and
+  a server-confirmed creator whose participant-facing name is unavailable falls
+  back to localized **Unknown contributor**. Opaque CloudKit record names are
+  never displayed. When the iCloud account changes, Home clears the prior
+  account's author/share presentation cache before resolving the replacement
+  account, and it refreshes that identity again when the scene becomes active.
+  The author stays on one trailing-aligned line with a bounded,
+  Dynamic-Type-aware width so a long name cannot make the swipe range unbounded.
+  The left range stops exactly at the width of that disclosure, and the gesture
+  carries no trigger in that direction: releasing the row always restores it
+  without mutating anything. Native macOS renders the
   cell content unchanged, without installing that swipe interaction; context-menu
   and accessibility Reply remain available. Outbound saved-Entry export is gated
   by the `TINYCURVE_SAVED_ENTRY_EXPORT` compilation condition. No current build

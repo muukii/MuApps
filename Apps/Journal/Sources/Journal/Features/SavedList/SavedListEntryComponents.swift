@@ -35,6 +35,8 @@ struct VaultSavedEntryTreeRows: View {
   let namespace: Namespace.ID
   let edge: JournalVault.CardEdge
   let store: VaultContentStore
+  let cardCreatorIdentities: [JournalVault.Card.TypedID: SavedListCardCreatorIdentity]
+  let authorDirectory: SavedListEntryAuthorDirectory
   let depth: Int
   let selectedContentKind: JournalVault.Card.Kind?
   let ancestorEdgeIDs: Set<JournalVault.CardEdge.TypedID>
@@ -61,6 +63,8 @@ struct VaultSavedEntryTreeRows: View {
         namespace: namespace,
         edge: child,
         store: store,
+        cardCreatorIdentities: cardCreatorIdentities,
+        authorDirectory: authorDirectory,
         depth: depth + 1,
         selectedContentKind: selectedContentKind,
         ancestorEdgeIDs: ancestorEdgeIDs.union([edge.typedID]),
@@ -90,6 +94,10 @@ struct VaultSavedEntryTreeRows: View {
       depth: depth,
       card: card,
       store: store,
+      author: SavedListEntryAuthor(
+        creatorIdentity: cardCreatorIdentities[card.typedID] ?? .localPending,
+        directory: authorDirectory
+      ),
       isMutationDisabled: isMutationDisabled,
       isReplyTarget: edge.typedID == replyTargetEdgeID,
       onReply: { onReply(card) },
@@ -243,6 +251,7 @@ struct VaultSavedEntryTreeCell: View {
   let depth: Int
   let card: JournalVault.Card
   let store: VaultContentStore
+  let author: SavedListEntryAuthor
   let isMutationDisabled: Bool
   let isReplyTarget: Bool
   let onReply: @MainActor () -> Void
@@ -286,7 +295,10 @@ struct VaultSavedEntryTreeCell: View {
         }
 
       } info: {
-        VaultSavedEntryCreatedAtInfo(createdAt: content.createdAt)
+        VaultSavedEntrySwipeInfo(
+          author: author,
+          createdAt: content.createdAt
+        )
       } onTrigger: {
         onReply()
       }
@@ -304,17 +316,39 @@ struct VaultSavedEntryTreeCell: View {
   }
 }
 
-/// Capture time disclosed behind a saved-entry card while it is swiped aside.
+/// Author and capture time disclosed while a saved-entry Card is swiped aside.
 ///
 /// The day header already carries the calendar day for a root placement, but a
 /// reply can be authored on a later day than the tree it hangs under, so the
 /// date stays beside the time instead of being inferred from the section.
-private struct VaultSavedEntryCreatedAtInfo: View {
+private struct VaultSavedEntrySwipeInfo: View {
 
+  @ScaledMetric(relativeTo: .caption)
+  private var maximumAuthorNameWidth: CGFloat = 128
+
+  let author: SavedListEntryAuthor
   let createdAt: Date
 
   var body: some View {
     VStack(alignment: .trailing, spacing: 2) {
+      authorText
+        .font(.caption.weight(.semibold))
+        .lineLimit(1)
+        .truncationMode(.tail)
+        .allowsTightening(true)
+        .frame(
+          maxWidth: min(maximumAuthorNameWidth, 180),
+          alignment: .trailing
+        )
+        .accessibilityLabel(
+          Text(
+            "Author",
+            comment:
+              "Accessibility label for the author revealed behind a saved entry Card."
+          )
+        )
+        .accessibilityValue(authorText)
+
       Text(createdAt, format: .dateTime.hour().minute())
         .font(.system(size: 13))
         .fontWeight(.semibold)
@@ -322,10 +356,36 @@ private struct VaultSavedEntryCreatedAtInfo: View {
       Text(createdAt, format: .dateTime.month(.abbreviated).day())
         .font(.system(size: 11))
     }
+    .accessibilityElement(children: .combine)
     .fontDesign(.rounded)
     .monospacedDigit()
     .foregroundStyle(.secondary)
     .padding(.horizontal, 12)
+  }
+
+  private var authorText: Text {
+    switch author {
+    case .currentUser(let displayName):
+      if let displayName {
+        Text(verbatim: displayName)
+      } else {
+        Text(
+          "You",
+          comment:
+            "Fallback author name for a saved entry Card created by the current user."
+        )
+      }
+
+    case .contributor(let displayName):
+      Text(verbatim: displayName)
+
+    case .unknownContributor:
+      Text(
+        "Unknown contributor",
+        comment:
+          "Fallback author name when a saved entry Card creator cannot be resolved."
+      )
+    }
   }
 }
 

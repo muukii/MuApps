@@ -698,6 +698,23 @@
         }
       }
     },
+    "Author" : {
+      "comment" : "Accessibility label for the author revealed behind a saved entry Card.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Author"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿者"
+          }
+        }
+      }
+    },
     "Automatic" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -5538,6 +5555,23 @@
     "Vault Icon" : {
 
     },
+    "Unknown contributor" : {
+      "comment" : "Fallback author name when a saved entry Card creator cannot be resolved.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown contributor"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不明な投稿者"
+          }
+        }
+      }
+    },
     "Vault Name" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -5904,6 +5938,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "思ったことを書いてみる..."
+          }
+        }
+      }
+    },
+    "You" : {
+      "comment" : "Fallback author name for a saved entry Card created by the current user.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "あなた"
           }
         }
       }

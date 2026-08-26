@@ -231,6 +231,17 @@ public actor CloudKitVaultSyncEngine: VaultSyncEngine, CKSyncEngineDelegate {
     return share
   }
 
+  public func currentUserActorIDLookup() async -> VaultCurrentUserActorIDLookup {
+    do {
+      let userRecordID = try await container.userRecordID()
+      return .available(VaultActorID(rawValue: userRecordID.recordName))
+    } catch let error as CKError where error.code == .notAuthenticated {
+      return .signedOut
+    } catch {
+      return .temporarilyUnavailable
+    }
+  }
+
   public func acceptShare(metadata: CKShare.Metadata) async throws -> VaultShareAcceptance {
     if engines[.shared] == nil {
       await start()

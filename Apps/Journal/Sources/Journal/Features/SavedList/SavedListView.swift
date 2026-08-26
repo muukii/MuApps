@@ -1,4 +1,5 @@
 import AppUIComponents
+import CloudKit
 import JournalVault
 import MuColor
 import SwiftData
@@ -130,9 +131,13 @@ private struct VaultSavedListContentView: View {
 
   @Environment(\.appPalette) private var palette
   @Environment(JournalVaultRuntime.self) private var vaultRuntime
+  @Environment(\.scenePhase) private var scenePhase
 
   @Query
   private var edges: [JournalVault.CardEdge]
+
+  @Query
+  private var cardSyncMetadata: [JournalVault.SyncMetadata]
 
   @Namespace private var namespace
   @State private var sharePreviewPresentation: EntrySharePreviewPresentation?
@@ -178,13 +183,27 @@ private struct VaultSavedListContentView: View {
       ],
       animation: .smooth
     )
+    let cardRecordType = JournalVault.VaultRecordType.card.rawValue
+    _cardSyncMetadata = Query(
+      filter: #Predicate<JournalVault.SyncMetadata> { metadata in
+        metadata.recordType == cardRecordType
+      }
+    )
   }
 
   var body: some View {
+    let authorDirectory = SavedListEntryAuthorDirectory(
+      currentUserLookup: vault.currentUserActorIDLookup,
+      cachedCurrentUserID: vault.currentUserActorID,
+      share: vaultRuntime.collaborationShares[vault.vaultID]
+    )
+
     VaultSavedListTreeSurface(
       namespace: namespace,
       vault: vault,
       edges: edges,
+      cardCreatorIdentities: cardCreatorIdentities,
+      authorDirectory: authorDirectory,
       selectedContentKind: $selectedContentKind,
       replyTarget: replyTarget,
       scrollRequest: $scrollRequest,
@@ -213,6 +232,24 @@ private struct VaultSavedListContentView: View {
     .background(.background)
     .refreshable {
       await vaultRuntime.refresh()
+      await refreshAuthorContext()
+    }
+    .task(id: vault.vaultID) {
+      await refreshAuthorContext()
+
+      #if os(iOS)
+        for await _ in NotificationCenter.default.notifications(named: .CKAccountChanged) {
+          guard Task.isCancelled == false else { return }
+          vaultRuntime.invalidateCloudKitAccountPresentationState()
+          await refreshAuthorContext()
+        }
+      #endif
+    }
+    .onChange(of: scenePhase) { _, phase in
+      guard phase == .active else { return }
+      Task { @MainActor in
+        await refreshAuthorContext()
+      }
     }
     .toolbar {
       ToolbarItem(placement: .appTrailingAction) {
@@ -269,6 +306,32 @@ private struct VaultSavedListContentView: View {
         "This entry and its connected entries will be removed from this vault. Synced copies are deleted through iCloud."
       )
     }
+  }
+
+  /// Server-confirmed creator state keyed by the Card UUID carried in each
+  /// Card record's stable CloudKit record name.
+  private var cardCreatorIdentities: [JournalVault.Card.TypedID: SavedListCardCreatorIdentity] {
+    var result: [JournalVault.Card.TypedID: SavedListCardCreatorIdentity] = [:]
+    for metadata in cardSyncMetadata {
+      guard let cardID = UUID(uuidString: metadata.recordName) else {
+        continue
+      }
+      result[.init(cardID)] = .synced(
+        metadata.cardCreatorID(in: vault.descriptor)
+      )
+    }
+    return result
+  }
+
+  /// Refreshes only the identity sources needed by the iOS swipe disclosure.
+  /// Native macOS has no swipe-info surface and therefore starts no lookup.
+  private func refreshAuthorContext() async {
+    #if os(iOS)
+      await vault.refreshCurrentUserActorID()
+
+      guard vault.descriptor.isShared else { return }
+      await vaultRuntime.refreshCollaborationShares()
+    #endif
   }
 
   private var deleteConfirmationPresentation: Binding<Bool> {
@@ -448,6 +511,8 @@ private struct VaultSavedListTreeSurface: View {
   let namespace: Namespace.ID
   let vault: VaultInstance
   let edges: [JournalVault.CardEdge]
+  let cardCreatorIdentities: [JournalVault.Card.TypedID: SavedListCardCreatorIdentity]
+  let authorDirectory: SavedListEntryAuthorDirectory
   @Binding var selectedContentKind: JournalVault.Card.Kind?
   let replyTarget: SavedListReplyTarget?
   @Binding var scrollRequest: SavedListScrollRequest?
@@ -603,6 +668,8 @@ private struct VaultSavedListTreeSurface: View {
                 namespace: namespace,
                 edge: root,
                 store: vault.contentStore,
+                cardCreatorIdentities: cardCreatorIdentities,
+                authorDirectory: authorDirectory,
                 depth: 0,
                 selectedContentKind: selectedContentKind,
                 ancestorEdgeIDs: [],

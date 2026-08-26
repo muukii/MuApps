@@ -343,6 +343,16 @@ final class JournalVaultRuntime {
     return didFetchEverySharedVault ? .refreshed : .failed
   }
 
+  /// Clears presentation caches whose identities belong to the prior iCloud account.
+  ///
+  /// `CKAccountChangedNotification` can arrive while Home remains mounted. Clearing
+  /// synchronously prevents an old share participant or user record ID from being
+  /// rendered as the current user while the replacement lookup is in flight.
+  func invalidateCloudKitAccountPresentationState() {
+    collaborationShares.removeAll()
+    instanceRegistry.invalidateCurrentUserActorIDs()
+  }
+
   /// Reconciles catalog-facing state after the operating system saves a
   /// CloudKit share from Tinycurve's collaboration UI.
   ///
@@ -765,6 +775,13 @@ final class VaultInstanceRegistry {
   func discardInstance(for vaultID: VaultID) {
     _ = instances.removeValue(forKey: vaultID)
   }
+
+  /// Invalidates account-scoped presentation identities on every open Vault.
+  func invalidateCurrentUserActorIDs() {
+    for instance in instances.values {
+      instance.invalidateCurrentUserActorID()
+    }
+  }
 }
 
 /// UI-facing domain object for one vault.
@@ -781,6 +798,20 @@ final class VaultInstance {
 
   /// Number of unsent outbox rows in this vault's local database.
   private(set) var pendingMutationCount: Int?
+
+  /// Opaque identity used to recognize Cards authored by the current iCloud user.
+  ///
+  /// This value is process-local presentation state. It is never persisted as
+  /// Card content or exposed directly in the interface.
+  private(set) var currentUserActorID: VaultActorID? = nil
+
+  /// Freshness of the current-account lookup that produced or retained the ID.
+  ///
+  /// Author presentation uses this alongside the cached ID so a live account
+  /// result wins over an older `CKShare`, while transient failures can still
+  /// use previously resolved presentation state.
+  private(set) var currentUserActorIDLookup: VaultCurrentUserActorIDLookup =
+    .temporarilyUnavailable
 
   /// Local content database for the vault. Views observe SwiftData rows from
   /// this store; CloudKit is never read directly from SwiftUI.
@@ -821,6 +852,30 @@ final class VaultInstance {
   func activateForeground() async {
     await syncEngine.activate(vaultID)
     refreshPendingMutationCount()
+  }
+
+  /// Refreshes the current iCloud identity without discarding a cached value
+  /// when CloudKit is temporarily unavailable.
+  func refreshCurrentUserActorID() async {
+    let lookup = await syncEngine.currentUserActorIDLookup()
+    currentUserActorIDLookup = lookup
+
+    switch lookup {
+    case .available(let currentUserActorID):
+      self.currentUserActorID = currentUserActorID
+
+    case .signedOut:
+      currentUserActorID = nil
+
+    case .temporarilyUnavailable:
+      break
+    }
+  }
+
+  /// Fails closed while CloudKit resolves the account that replaced the prior one.
+  func invalidateCurrentUserActorID() {
+    currentUserActorID = nil
+    currentUserActorIDLookup = .temporarilyUnavailable
   }
 
   /// Saves a newly authored post into this vault.
