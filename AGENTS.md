@@ -57,6 +57,16 @@ When a module needs to be shared between apps:
 
 Always run `tuist install` and `tuist generate` before building (the `.xcworkspace` and per-app `.xcodeproj` are gitignored).
 
+### DerivedData
+
+- Do not pass `-derivedDataPath` with a path under `.tmp`, and do not create a
+  project-local `.tmp/DerivedData` directory.
+- Use Xcode's default DerivedData location unless isolated build artifacts are
+  required for a specific investigation.
+- When an isolated location is required, use a clearly named directory under
+  `/private/tmp` (for example, `/private/tmp/MuApps-DerivedData-<purpose>`) and
+  remove it after the investigation when it is no longer needed.
+
 ### Generate the workspace
 ```bash
 tuist install
