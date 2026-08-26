@@ -1,0 +1,4 @@
+interface:
+  display_name: "Tinycurve Storybook Visual Check"
+  short_description: "Verify exact Tinycurve Storybook pages on Simulator"
+  default_prompt: "Use $tinycurve-storybook-visual-check to open an exact Tinycurve Storybook page, verify it, and capture screenshot evidence."

@@ -1167,7 +1167,7 @@ source implementation を release 可能と確認するには、実機で Shared
 
 ## 実装状況
 
-2026-07 時点。実装は `Sources/JournalVault/`(dynamic framework、
+2026-08 時点。実装は `Sources/JournalVault/`(static framework、
 `Tests/JournalVaultTests/` にユニットテスト)。app shell は
 `JournalVaultRuntime` / `VaultInstance` を起動し、
 Debug-only Settings から catalog、selected vault、outbox depth、debug write を確認できる。

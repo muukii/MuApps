@@ -35,12 +35,9 @@ let packageConfigurations: [Configuration] = [
 ]
 
 let packageSettings = PackageSettings(
-  productTypes: [
-    // `Card.TypedID` crosses from JournalVault.framework into the Tinycurve
-    // app's observable draft state. Keep one runtime copy so SwiftUI Preview's
-    // additional JIT image resolves the same generic metadata and witnesses.
-    "TypedIdentifier": .framework,
-  ],
+  // Package products use Tuist's default static linkage. Tinycurve's app-local
+  // modules are static too, so each executable host owns one package copy.
+  productTypes: [:],
   baseSettings: .settings(
     base: [
       // Enable Xcode 26's reusable compilation cache for generated Swift
@@ -50,6 +47,12 @@ let packageSettings = PackageSettings(
     configurations: packageConfigurations
   ),
   targetSettings: [
+    // TypedIdentifier is linked into JournalVault, which is shared by the app
+    // and extension-safe capture modules. Compile the package under the same
+    // API availability contract as its extension consumers.
+    "TypedIdentifier": .settings(base: [
+      "APPLICATION_EXTENSION_API_ONLY": "YES",
+    ]),
     "avifc": .settings(base: [
       "HEADER_SEARCH_PATHS": avifDependencyHeaderSearchPaths,
     ]),
@@ -70,6 +73,12 @@ let package = Package(
     .package(
       url: "https://github.com/muukii/reveal-sdk-spm",
       exact: "59.0.0"
+    ),
+    // Development-only catalog that discovers the existing #Preview registry
+    // from a regular application executable.
+    .package(
+      url: "https://github.com/eure/swift-storybook",
+      exact: "3.1.2"
     ),
 
     // YouTube related

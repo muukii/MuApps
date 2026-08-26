@@ -1,5 +1,5 @@
 {
-  "originHash" : "65f198879b14229079964b59d644b6b34901dca03b3fd4566836fc30f4595537",
+  "originHash" : "6f6d8dafac47447a2c60819324e9f9d3367cfa663194e09254f411ec9d1f0d90",
   "pins" : [
     {
       "identity" : "alamofire",
@@ -177,6 +177,15 @@
       "state" : {
         "revision" : "f2dbd09829c6267db0a769e7c37fe332dab0b675",
         "version" : "1.0.0"
+      }
+    },
+    {
+      "identity" : "swift-storybook",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/eure/swift-storybook",
+      "state" : {
+        "revision" : "996cf758c29f5460596275703ff9b0288d191031",
+        "version" : "3.1.2"
       }
     },
     {

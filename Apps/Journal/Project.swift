@@ -18,6 +18,54 @@ let journalDevelopmentDependencies: [TargetDependency] =
   ]
   : []
 
+/// Compile and link dependencies required by the sources under `Sources/Journal`.
+///
+/// `Tinycurve` and `TinycurveStorybook` compile the same app-owned UI sources.
+/// Keeping their source dependency boundary shared prevents the development
+/// catalog from relying on transitive or implicit links that differ from the app.
+let journalAppSourceDependencies: [TargetDependency] = [
+  .sdk(name: "AVFoundation", type: .framework),
+  .sdk(name: "CloudKit", type: .framework),
+  .sdk(name: "LinkPresentation", type: .framework),
+  .sdk(name: "MapKit", type: .framework),
+  .sdk(name: "Photos", type: .framework),
+  .sdk(name: "PhotosUI", type: .framework),
+  .sdk(name: "SharedWithYou", type: .framework),
+  .sdk(name: "UserNotifications", type: .framework),
+  .external(name: "ScrollEdgeEffect"),
+  // The package's gesture bridge is UIKit-only. Native macOS uses the
+  // local AppKit/SwiftUI compatibility modifier in the Tinycurve target.
+  .external(
+    name: "SwiftUISnapDraggingModifier",
+    condition: .when([.ios])
+  ),
+  .external(name: "NextGrowingTextViewSwiftUI"),
+  .external(name: "Algorithms"),
+  .external(name: "TypedIdentifier"),
+  .target(name: "AppUIComponents"),
+  .target(name: "JournalIntents"),
+  .target(name: "JournalVault"),
+  .target(name: "MuColor"),
+  .target(name: "MuHaptics"),
+  .target(name: "CapturePhoto"),
+  // Profile-photo authoring is an iPhone/iPad-only development feature.
+  // Native macOS has no Profile destination or crop dependency.
+  .target(name: "ImageCropper", condition: .when([.ios])),
+  .target(name: "CaptureDoodle"),
+  .target(name: "CaptureBauhaus"),
+  .target(name: "CaptureAudio"),
+  .target(name: "CaptureSuggestions"),
+]
+
+/// Extension products embedded only by Tinycurve's distributable app target.
+let journalEmbeddedProductDependencies: [TargetDependency] = [
+  .target(name: "JournalWidget"),
+  // iOS-only entry points used by Shortcuts, the Action Button, and the
+  // system Share sheet. Native macOS keeps the shared app/framework path.
+  .target(name: "JournalAppIntentsExtension", condition: .when([.ios])),
+  .target(name: "JournalShareExtension", condition: .when([.ios])),
+]
+
 // MARK: - Info.plist
 
 /// User-facing app name embedded in the archive and shown under the app icon.
@@ -168,15 +216,17 @@ let journalInfoPlist: InfoPlist = .extendingDefault(with: journalInfoPlistKeys)
 
 // MARK: - Journal-local frameworks
 
-/// A Journal-scoped framework. Used for the capture components (each an
-/// isolated modality, developed/run on its own) and for shared foundations like
-/// `MuColor`. Sources live under `Sources/<TargetName>` so the app directory
-/// stays compact while keeping these modules app-scoped instead of `Shared/`.
+/// A Journal-scoped static framework.
+///
+/// Tinycurve folds every app-local module into its final executable host. This
+/// gives the app and each extension one link closure instead of loading sibling
+/// dynamic images that can each absorb the same static package dependency.
+/// Sources live under `Sources/<TargetName>` so the app directory stays compact
+/// while keeping these modules app-scoped instead of `Shared/`.
 func journalFramework(
   name: String,
   destinations: Destinations = journalDestinations,
   deploymentTargets: DeploymentTargets = journalDeploymentTargets,
-  product: Product = .staticFramework,
   resources: ResourceFileElements? = nil,
   dependencies: [TargetDependency] = [],
   additionalSettings: SettingsDictionary = [:]
@@ -184,7 +234,7 @@ func journalFramework(
   .target(
     name: name,
     destinations: destinations,
-    product: product,
+    product: .staticFramework,
     bundleId: "app.muukii.journal.\(name)",
     deploymentTargets: deploymentTargets,
     infoPlist: .default,
@@ -251,45 +301,9 @@ let project = Project(
         "aps-environment": "$(APS_ENVIRONMENT)",
         "com.apple.developer.journal.allow": ["suggestions"],
       ]),
-      dependencies: [
-        .sdk(name: "AVFoundation", type: .framework),
-        .sdk(name: "CloudKit", type: .framework),
-        .sdk(name: "LinkPresentation", type: .framework),
-        .sdk(name: "MapKit", type: .framework),
-        .sdk(name: "Photos", type: .framework),
-        .sdk(name: "PhotosUI", type: .framework),
-        .sdk(name: "SharedWithYou", type: .framework),
-        .sdk(name: "UserNotifications", type: .framework),
-        .external(name: "ScrollEdgeEffect"),
-        // The package's gesture bridge is UIKit-only. Native macOS uses the
-        // local AppKit/SwiftUI compatibility modifier in the Tinycurve target.
-        .external(
-          name: "SwiftUISnapDraggingModifier",
-          condition: .when([.ios])
-        ),
-        .external(name: "NextGrowingTextViewSwiftUI"),
-        .external(name: "Algorithms"),
-        .external(name: "TypedIdentifier"),
-        .target(name: "AppUIComponents"),
-        .target(name: "JournalIntents"),
-        .target(name: "JournalVault"),
-        // Embeds the widget extension into the app bundle.
-        .target(name: "JournalWidget"),
-        // iOS-only entry points used by Shortcuts, the Action Button, and the
-        // system Share sheet. Native macOS keeps the shared app/framework path.
-        .target(name: "JournalAppIntentsExtension", condition: .when([.ios])),
-        .target(name: "JournalShareExtension", condition: .when([.ios])),
-        .target(name: "MuColor"),
-        .target(name: "MuHaptics"),
-        .target(name: "CapturePhoto"),
-        // Profile-photo authoring is an iPhone/iPad-only development feature.
-        // Native macOS has no Profile destination or crop dependency.
-        .target(name: "ImageCropper", condition: .when([.ios])),
-        .target(name: "CaptureDoodle"),
-        .target(name: "CaptureBauhaus"),
-        .target(name: "CaptureAudio"),
-        .target(name: "CaptureSuggestions"),
-      ] + journalDevelopmentDependencies,
+      dependencies: journalAppSourceDependencies
+        + journalEmbeddedProductDependencies
+        + journalDevelopmentDependencies,
       settings: .settings(
         base: .appTarget.merging([
           "ASSETCATALOG_COMPILER_APPICON_NAME": "Icon",
@@ -307,19 +321,58 @@ let project = Project(
       )
     ),
 
+    /// Development-only component catalog built through a normal iOS app
+    /// executable instead of Xcode Preview's JIT runtime.
+    ///
+    /// The target compiles Tinycurve's app-owned UI sources directly and links
+    /// every framework as a static archive. `-all_load` retains otherwise
+    /// unreferenced Preview registry records so StorybookKit can discover both
+    /// app-owned and framework-owned `#Preview` declarations at runtime.
+    .target(
+      name: "TinycurveStorybook",
+      destinations: [.iPhone, .iPad],
+      product: .app,
+      bundleId: "app.muukii.journal.storybook",
+      deploymentTargets: .iOS("26.1"),
+      infoPlist: .extendingDefault(with: [
+        "CFBundleDisplayName": "Tinycurve Storybook",
+        "UILaunchScreen": .dictionary([:]),
+      ]),
+      resources: [
+        "Resources/Journal/**"
+      ],
+      buildableFolders: [
+        "Sources/Journal",
+        "Sources/TinycurveStorybook",
+      ],
+      dependencies: journalAppSourceDependencies + [
+        .external(name: "StorybookKit"),
+        // The production app reaches this UI through its Share extension.
+        // Link it directly here so its own Preview registry joins the catalog.
+        .target(name: "JournalShareUI"),
+      ],
+      settings: .settings(
+        base: .appTarget.merging([
+          "ASSETCATALOG_COMPILER_APPICON_NAME": "Icon",
+          "OTHER_LDFLAGS": "$(inherited) -all_load",
+          "SWIFT_ACTIVE_COMPILATION_CONDITIONS":
+            "$(inherited) TINYCURVE_STORYBOOK",
+        ]),
+        configurations: journalConfigurations
+      )
+    ),
+
     // MARK: - Vault data layer (target architecture)
 
     // The vault persistence + sync foundation from `docs/VAULT_SYNC_DESIGN.md`:
     // a small catalog store plus per-vault SwiftData stores with CloudKit
     // mirroring *disabled*, and the explicit sync layer (`VaultSyncEngine`,
-    // CKSyncEngine-backed) that owns CloudKit zones/records/assets. A dynamic
-    // dynamic framework so the widget extension can link the vault reader while
-    // the app shell opens the runtime, lets the user choose a vault, and uses
-    // the selected VaultInstance for save/list UI.
+    // CKSyncEngine-backed) that owns CloudKit zones/records/assets. It is static
+    // so every executable host links one complete local-module dependency graph.
     .target(
       name: "JournalVault",
       destinations: journalDestinations,
-      product: .framework,
+      product: .staticFramework,
       bundleId: "app.muukii.journal.JournalVault",
       deploymentTargets: journalDeploymentTargets,
       infoPlist: .default,
@@ -366,6 +419,14 @@ let project = Project(
       buildableFolders: ["Tests/TinycurveTests"],
       dependencies: [
         .external(name: "TypedIdentifier"),
+        // TinycurveTests imports these app-local modules directly. Declare the
+        // compile and link edges instead of relying on the app target to expose
+        // them transitively.
+        .target(name: "AppUIComponents"),
+        .target(name: "CaptureAudio"),
+        .target(name: "CaptureBauhaus"),
+        .target(name: "CaptureDoodle"),
+        .target(name: "CapturePhoto"),
         .target(name: "JournalShareUI"),
         .target(name: "JournalVault"),
         .target(name: "Tinycurve"),
@@ -384,7 +445,7 @@ let project = Project(
     .target(
       name: "JournalIntents",
       destinations: journalDestinations,
-      product: .framework,
+      product: .staticFramework,
       bundleId: "app.muukii.journal.JournalIntents",
       deploymentTargets: journalDeploymentTargets,
       infoPlist: .default,
@@ -491,19 +552,12 @@ let project = Project(
     // extension targets, and because a framework can carry a unit-test target.
     // `JournalShareExtension` keeps only its principal `ShareViewController`.
     //
-    // Dynamic, not static. Previews itself handles static frameworks fine —
-    // `MuHaptics`, `CaptureAudio`, and `CaptureSuggestions` are static and preview
-    // normally. What those three share is that they depend on nothing local. This
-    // target depends on sibling frameworks, and while it was static Previews put
-    // only `JournalShareUI` in its JIT link set and loaded no dependency product,
-    // so `JournalVault` / `JournalIntents` symbols had nothing to bind against.
-    // Their directories were all on `DYLD_FRAMEWORK_PATH`,
-    // but a search path is not a load — something has to name them. As a dynamic
-    // framework this target is a real Mach-O whose load commands name its local
-    // dependencies, so dyld brings the closure in.
+    // This remains a separate static module so its UI can be tested without
+    // making the share-service extension target itself the source owner.
+    // TinycurveStorybook force-loads this archive and discovers the Preview
+    // registry through its normal executable runtime.
     journalFramework(
       name: "JournalShareUI",
-      product: .framework,
       dependencies: [
         .sdk(name: "AVFoundation", type: .framework),
         .sdk(name: "UniformTypeIdentifiers", type: .framework),
@@ -590,14 +644,12 @@ let project = Project(
 
     journalFramework(
       name: "MuColor",
-      product: .framework,
       resources: [
         "Resources/MuColor/Assets.xcassets"
       ]
     ),
     journalFramework(
       name: "AppUIComponents",
-      product: .framework,
       resources: ["Resources/AppUIComponents/**"],
       dependencies: [
         .sdk(name: "AVFoundation", type: .framework),
@@ -694,13 +746,12 @@ let project = Project(
     // Pure SwiftUI vector canvas (Canvas/Path) with drawing-time haptics.
     journalFramework(
       name: "CaptureDoodle",
-      product: .framework,
       dependencies: [
         .sdk(name: "CoreHaptics", type: .framework)
       ]
     ),
     // Pure SwiftUI grid composer for Bauhaus-style geometric journal artwork.
-    journalFramework(name: "CaptureBauhaus", product: .framework),
+    journalFramework(name: "CaptureBauhaus"),
     journalFramework(
       name: "CaptureAudio",
       dependencies: [
@@ -767,6 +818,16 @@ let project = Project(
         configuration: journalDebugProductionConfigurationName,
         attachDebugger: true,
         executable: .executable(.target("Tinycurve"))
+      )
+    ),
+    .scheme(
+      name: "TinycurveStorybook",
+      shared: true,
+      buildAction: .buildAction(targets: ["TinycurveStorybook"]),
+      runAction: .runAction(
+        configuration: "Debug",
+        attachDebugger: true,
+        executable: .executable(.target("TinycurveStorybook"))
       )
     ),
     .scheme(

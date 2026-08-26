@@ -8,7 +8,9 @@ import JournalVault
 import MuColor
 import SwiftUI
 
-@main
+#if !TINYCURVE_STORYBOOK
+  @main
+#endif
 struct TinycurveApp: App {
 
   #if os(iOS)

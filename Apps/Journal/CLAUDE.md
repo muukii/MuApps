@@ -28,7 +28,7 @@ behavior).
 
 - `Sources/Journal/` — app shell: `TinycurveApp`, creation/list/settings features,
   app-local components, notification UI, and app resources such as `Icon.icon`.
-- `Sources/JournalVault/` — **target-architecture data layer** (dynamic framework,
+- `Sources/JournalVault/` — **target-architecture data layer** (static framework,
   extension-API-only): per-vault SwiftData stores with CloudKit mirroring
   *disabled* plus the explicit sync layer (`VaultCatalogStore`,
   `VaultContentStore`, `VaultSyncEngine` / CKSyncEngine-backed
@@ -47,21 +47,22 @@ behavior).
   `ShareViewController` only. It is the declared `NSExtensionPrincipalClass` and
   must stay in the `.appex`.
 - `Sources/JournalShareUI/` — the Share extension's review sheet, model, payload,
-  and import loader, as a **dynamic** framework. **Keep this out of the `.appex`,
-  and keep it dynamic.** Xcode Previews does not support share-service extension
-  targets, so UI living in the extension cannot be previewed at all, and an
-  `.appex` cannot host a unit test target. The dynamic part is specifically about
-  this target's dependency graph, not a general rule — static frameworks preview
-  fine here (`MuHaptics`, `CaptureAudio`, `CaptureSuggestions` all do), because
-  they depend on nothing local. This one depends on sibling frameworks, and
-  while it was static Previews JIT-linked `JournalShareUI` alone and loaded no
-  dependency product, leaving `JournalVault` / `JournalIntents` symbols unbound.
-  As a dynamic framework it is a real Mach-O
-  whose load commands name its dependencies, so dyld resolves the closure.
-  Rule of thumb for this project: **a framework with local framework dependencies
-  that needs Previews must be dynamic.** Built extension-API-only and embedded in
-  the app's `Frameworks/`; the `.appex` reaches it through
-  `@executable_path/../../Frameworks`.
+  and import loader, as a **static** framework. Keep this outside the `.appex`
+  source tree: Xcode Previews does not support share-service extension targets,
+  and an `.appex` cannot host a unit test target. The share extension and test
+  targets link this module and its local dependencies into their own executable
+  closures; `TinycurveStorybook` force-loads it to retain its `#Preview` registry.
+- `Sources/TinycurveStorybook/` — entry point for the development-only iOS
+  component catalog. The `TinycurveStorybook` target also compiles
+  `Sources/Journal`, links `StorybookKit` 3.1.2, and uses `-all_load` so existing
+  `#Preview` declarations in app sources and static frameworks are discoverable
+  through a normal app runtime. It is not embedded in Tinycurve's production
+  bundle and does not initialize the vault or CloudKit runtime.
+- **All Tinycurve-local frameworks are static.** The app, widget, Share
+  extension, and App Intents extension are separate processes, so each final
+  executable owns one complete local-module and static-package graph. Do not
+  introduce a dynamic local framework without reviewing transitive static
+  package ownership and Preview JIT behavior.
 - `Sources/Capture*/` — capture frameworks (one isolated static framework each):
   `CapturePhoto`, `CaptureDoodle`, `CaptureBauhaus`, `CaptureAudio`,
   `CaptureSuggestions`.
@@ -122,3 +123,11 @@ can replace the normal local install and mutate or delete real production record
 Use **iPhone 17 / OS 27.0** (no iPhone 16 simulator on this machine). Capture
 components have their own schemes for isolated runs. `CapturePhoto` is implemented
 directly on AVFoundation.
+
+Use the **TinycurveStorybook** scheme for the runtime component catalog. Pass
+`--storybook <page-name> --storybook-file <module/file.swift> --storybook-line
+<line>` as separate launch arguments when an exact source-qualified page is
+required. Exact pages render through `StorybookViewport` at the app root so a
+preview-owned `NavigationStack` does not compete with the catalog navigation.
+The initial integration is iPhone/iPad-only; it does not claim native macOS
+Storybook support.
