@@ -1,3 +1,4 @@
+import Foundation
 import JournalVault
 import SwiftUI
 import TypedIdentifier
@@ -42,6 +43,7 @@ struct CreationReplyThread: View {
   let indicatorFrame: CGRect
 
   @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
+  @State private var entranceStartedAt = Date.now
   @State private var sway: CGFloat
 
   init(targetFrame: CGRect, indicatorFrame: CGRect) {
@@ -59,15 +61,13 @@ struct CreationReplyThread: View {
   }
 
   var body: some View {
-    CreationReplyThreadShape(
+    CreationReplyThreadEntrance(
       knot: geometry.knot,
       target: geometry.target,
       // Reduced Motion starts and remains at rest, including the first frame.
-      sway: accessibilityReduceMotion ? 0 : sway
-    )
-    .stroke(
-      .tint.opacity(0.82),
-      style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round)
+      sway: accessibilityReduceMotion ? 0 : sway,
+      entranceStartedAt: entranceStartedAt,
+      reducesMotion: accessibilityReduceMotion
     )
     .overlay {
       Circle()
@@ -99,6 +99,95 @@ struct CreationReplyThread: View {
     withAnimation(.spring(response: 0.72, dampingFraction: 0.72)) {
       sway = 0
     }
+  }
+}
+
+/// Renders the one-time Reply-thread entrance without turning Home into a
+/// continuously clock-driven view.
+///
+/// The finite Timeline schedule redraws only this presentation leaf while the
+/// thread grows from the indicator knot. Once its final date has passed,
+/// SwiftUI keeps the settled path without requesting more timeline updates.
+private struct CreationReplyThreadEntrance: View {
+
+  let knot: CGPoint
+  let target: CGPoint
+  let sway: CGFloat
+  let entranceStartedAt: Date
+  let reducesMotion: Bool
+
+  var body: some View {
+    if reducesMotion {
+      thread(progress: 1)
+    } else {
+      TimelineView(
+        .explicit(
+          CreationReplyThreadEntranceMotion.dates(startingAt: entranceStartedAt)
+        )
+      ) { context in
+        thread(
+          progress: CreationReplyThreadEntranceMotion.progress(
+            after: context.date.timeIntervalSince(entranceStartedAt)
+          )
+        )
+      }
+    }
+  }
+
+  private func thread(progress: CGFloat) -> some View {
+    CreationReplyThreadShape(knot: knot, target: target, sway: sway)
+      .trim(from: 0, to: progress)
+      .stroke(
+        .tint.opacity(0.82),
+        style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round)
+      )
+  }
+}
+
+/// Defines the bounded, critically damped draw response for a Reply thread.
+///
+/// This type intentionally contains only pure time-to-progress math plus a
+/// finite set of dates. It lets the view use `TimelineView` for the entrance
+/// without storing animation phase in the composer, list, or Reply target.
+struct CreationReplyThreadEntranceMotion {
+
+  /// The duration over which the thread is visibly tied from knot to Card.
+  nonisolated static let duration: TimeInterval = 0.58
+
+  private nonisolated static let frameInterval: TimeInterval = 1.0 / 60.0
+  private nonisolated static let damping: Double = 7.6
+
+  /// Supplies a finite 60 fps schedule, so no clock-driven redraw continues
+  /// after the entrance has reached its resting state.
+  nonisolated static func dates(startingAt date: Date) -> [Date] {
+    let frameCount = Int((duration / frameInterval).rounded(.up))
+    return (0...frameCount).map { frame in
+      date.addingTimeInterval(min(Double(frame) * frameInterval, duration))
+    }
+  }
+
+  /// Returns a normalized critically damped step response for an elapsed time.
+  ///
+  /// The zero initial velocity makes the line feel pulled from its knot rather
+  /// than simply faded or eased into place. Progress is normalized at the
+  /// finite schedule boundary so the final rendered path is exactly complete.
+  nonisolated static func progress(after elapsed: TimeInterval) -> CGFloat {
+    guard elapsed > 0 else {
+      return 0
+    }
+    guard elapsed < duration else {
+      return 1
+    }
+
+    let normalizedElapsed = elapsed / duration
+    let response = criticallyDampedResponse(at: normalizedElapsed)
+    let settledResponse = criticallyDampedResponse(at: 1)
+    return CGFloat(min(max(response / settledResponse, 0), 1))
+  }
+
+  private nonisolated static func criticallyDampedResponse(at normalizedElapsed: Double) -> Double {
+    let time = damping * normalizedElapsed
+    return 1 - (1 + time) * exp(-time)
   }
 }
 

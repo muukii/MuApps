@@ -1062,9 +1062,12 @@ the gallery's **Lab** section).
   thread is drawn only when both layout anchors are materialized; it never
   invents a screen-edge position, an upward replacement ray, or a decorative
   second destination when the row is virtualized. Its endpoint never changes
-  between Card edges as Home scrolls. A newly selected target gets one small
-  lateral spring settle inside the curve while both endpoints remain fixed to
-  their anchors; Reduce Motion keeps the thread at rest. The tappable
+  between Card edges as Home scrolls. A newly selected target visibly ties the
+  thread from its knot to the selected Card center through one short, monotonic
+  physical entrance, then gets one small lateral spring settle inside the curve
+  while both endpoints remain fixed to their anchors. The entrance does not
+  continue animating while Reply remains open; Reduce Motion shows the complete
+  thread at rest. The tappable
   **Replying** label asks Home to resolve the detached Card against its current
   query and return the actual matching cell to view. Home first materializes the
   current root if needed, then centers a Reply child; it does not retain geometry
