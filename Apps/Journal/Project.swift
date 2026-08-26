@@ -14,7 +14,12 @@ let isTinycurveRevealEnabled = Environment.tinycurveIncludeReveal.getBoolean(def
 let journalDevelopmentDependencies: [TargetDependency] =
   isTinycurveRevealEnabled
   ? [
-    .external(name: "RevealSDK")
+    // Reveal 59 declares macOS support in its package manifest, but its binary
+    // XCFramework has no native macOS slice. Keep inspection tooling on iOS.
+    .external(
+      name: "RevealSDK",
+      condition: .when([.ios])
+    )
   ]
   : []
 
