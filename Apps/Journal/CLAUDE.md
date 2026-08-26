@@ -63,8 +63,8 @@ behavior).
   the app's `Frameworks/`; the `.appex` reaches it through
   `@executable_path/../../Frameworks`.
 - `Sources/Capture*/` — capture frameworks (one isolated static framework each):
-  `CaptureText`, `CapturePhoto`, `CaptureDoodle`, `CaptureBauhaus`,
-  `CaptureAudio`, `CaptureSuggestions`.
+  `CapturePhoto`, `CaptureDoodle`, `CaptureBauhaus`, `CaptureAudio`,
+  `CaptureSuggestions`.
 - `Sources/MuColor/`, `Sources/MuHaptics/` — support frameworks for themes/palette
   and Core Haptics labs.
 - `Tests/JournalUITests/` — UI tests.

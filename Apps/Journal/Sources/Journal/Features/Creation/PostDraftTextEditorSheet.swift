@@ -1,9 +1,6 @@
 import AppUIComponents
-import CaptureText
 import MuColor
-#if os(iOS)
 import NextGrowingTextViewSwiftUI
-#endif
 import SwiftUI
 
 /// Native sheet shell for editing a text card from the composer.

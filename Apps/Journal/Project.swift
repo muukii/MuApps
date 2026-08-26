@@ -281,7 +281,6 @@ let project = Project(
         .target(name: "JournalShareExtension", condition: .when([.ios])),
         .target(name: "MuColor"),
         .target(name: "MuHaptics"),
-        .target(name: "CaptureText"),
         .target(name: "CapturePhoto"),
         // Profile-photo authoring is an iPhone/iPad-only development feature.
         // Native macOS has no Profile destination or crop dependency.
@@ -637,15 +636,6 @@ let project = Project(
       )
     ),
     journalFramework(name: "MuHaptics"),
-    journalFramework(
-      name: "CaptureText",
-      dependencies: [
-        .external(
-          name: "NextGrowingTextViewSwiftUI",
-          condition: .when([.ios])
-        )
-      ]
-    ),
     journalFramework(
       name: "CapturePhoto",
       dependencies: [

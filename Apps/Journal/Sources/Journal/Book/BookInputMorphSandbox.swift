@@ -1,8 +1,4 @@
-#if os(iOS)
 import NextGrowingTextViewSwiftUI
-#else
-import CaptureText
-#endif
 import SwiftUI
 #if canImport(SwiftUISnapDraggingModifier)
 import SwiftUISnapDraggingModifier
