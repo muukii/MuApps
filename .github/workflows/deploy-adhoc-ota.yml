@@ -16,10 +16,8 @@ on:
           - all
           - Verse
           - Journal
-          - PhotosOrganizer
           - AmbientLight
           - Färg
-          - PolyReader
           - VoiceRecorder
 
 permissions:

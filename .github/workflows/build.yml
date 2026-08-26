@@ -21,8 +21,6 @@ jobs:
         app:
           - AmbientLight
           - Farg
-          - PhotosOrganizer
-          - PolyReader
           - Tinycurve
           - Tone
           - Verse

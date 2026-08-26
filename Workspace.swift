@@ -7,8 +7,6 @@ let workspace = Workspace(
     "Apps/AmbientLight",
     "Apps/Farg",
     "Apps/Journal",
-    "Apps/PhotosOrganizer",
-    "Apps/PolyReader",
     "Apps/Tone",
     "Apps/Verse",
     "Apps/VoiceRecorder",

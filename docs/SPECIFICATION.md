@@ -2,7 +2,7 @@
 
 ## Ad Hoc OTA Install Page
 - Pushes to the `main` branch run the Ad Hoc workflow automatically; manual runs can still publish all apps or a selected app from `main`.
-- The workflow exports Ad Hoc IPAs for Verse, Journal/Tinycurve, PhotosOrganizer, AmbientLight, Färg, PolyReader, and VoiceRecorder.
+- The workflow exports Ad Hoc IPAs for Verse, Journal/Tinycurve, AmbientLight, Färg, and VoiceRecorder.
 - Deployable apps are listed in `.github/adhoc-apps.json` with their distribution name, project path, scheme, bundle identifier, IPA filename, and manifest filename.
 - Each selected app runs an isolated `Archive <App>` → `Deploy <App>` job chain. The app matrix disables fail-fast, so an archive or export failure skips only that app's deploy without cancelling sibling app chains.
 - Each successful app deploy replaces only that app's assets in the single `adhoc-latest` GitHub release. The release therefore represents the latest successfully published main build per app, rather than one atomic all-app snapshot.
@@ -459,41 +459,6 @@ HearAugment is a SwiftUI iPhone and iPad audio AR prototype inspired by real-tim
 
 ---
 
-# PolyReader - Product Specification
-
-## Overview
-
-PolyReader is a minimal SwiftUI reading app for iPhone and iPad that lets users paste text, save it locally, and read it one sentence at a time with automatic sentence advancement.
-
-## Core Features
-
-### Text Library
-- Users add reading material by pasting or typing text into an in-app editor sheet.
-- Titles are optional; when omitted, the app uses the first non-empty line as the title.
-- Saved texts appear in a library list with a short body preview and sentence progress.
-- Users can delete saved texts from the library.
-
-### Sentence Reader
-- The reader displays one sentence at a time in a large centered reading layout.
-- Text is segmented with sentence-level Natural Language tokenization, with punctuation-based fallback for texts the tokenizer cannot segment.
-- The reader opens paused at the saved sentence position.
-- Controls include play/pause, previous sentence, next sentence, and restart from the first sentence.
-- Progress is shown as current sentence count, total sentence count, and a progress bar.
-
-### Automatic Advancement
-- Playback advances through sentences automatically.
-- Reading speed is controlled by a WPM slider from 80 to 400 WPM, defaulting to 180 WPM.
-- Each sentence display duration is estimated from word count, with a minimum display time of 1.2 seconds.
-- Playback stops at the final sentence.
-
-## Data and Storage
-- SwiftData stores saved texts locally.
-- Stored fields include title, body, creation date, update date, and current sentence index.
-- The current sentence position is saved as the user advances through the text.
-- No cloud sync, file import, dictionary, translation, vocabulary, or AI assistance is included in the MVP.
-
----
-
 # VoiceRecorder - Product Specification
 
 ## Overview
@@ -537,44 +502,6 @@ VoiceRecorder is a simple SwiftUI utility app for continuously streaming the sel
 - Live transcription depends on SpeechAnalyzer availability, supported locale, and installed speech assets.
 - AirPods microphone selection depends on iOS exposing the Bluetooth HFP input route.
 - iOS controls the final output route; the app displays the route and encourages connecting headphones before streaming.
-
----
-
-# PhotosOrganizer - Product Specification
-
-## Overview
-
-PhotosOrganizer is a SwiftUI utility app for iPhone and iPad that scans the user's photo library, surfaces image file sizes, and converts selected images to HEIF or AVIF to reduce storage usage.
-
-## Core Features
-
-### Photo Library Access
-- Requests read/write Photo Library permission on launch.
-- Supports full and limited library authorization.
-- Shows a denied-access state when Photos permission is unavailable.
-
-### Photo Browser
-- Displays user-library image assets in a three-column grid.
-- Loads thumbnail previews with network access enabled for iCloud-backed photos.
-- Shows file-size badges after resource sizes are loaded.
-- Sorts images by creation date or file size from the toolbar menu.
-
-### Photo Detail
-- Shows a large preview for the selected image.
-- Displays metadata including file size, dimensions, filename, format identifier, creation date, photo subtype, and location when available.
-- Presents conversion controls from the detail screen.
-
-### Conversion
-- Converts selected images to HEIF or AVIF.
-- Offers a quality slider from 10% to 85%.
-- Previews converted size, saved bytes, and reduction percentage before saving.
-- Saves converted images back to Photos while preserving creation date, location, and favorite state.
-
-## Platform and Integrations
-- Target platforms: iPhone and iPad.
-- Minimum deployment target: iOS 26.2.
-- Uses PhotoKit for library access and writes.
-- Uses ImageIO for HEIF encoding and `avif.swift` for AVIF encoding.
 
 ---
 

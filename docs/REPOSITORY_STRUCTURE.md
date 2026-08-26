@@ -20,8 +20,6 @@ Current release-targeted projects:
 - `AmbientLight`
 - `Farg`
 - `Journal` (product and scheme name: Tinycurve)
-- `PhotosOrganizer`
-- `PolyReader`
 - `Tone`
 - `Verse`
 - `VoiceRecorder`

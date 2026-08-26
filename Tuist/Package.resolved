@@ -1,5 +1,5 @@
 {
-  "originHash" : "6f6d8dafac47447a2c60819324e9f9d3367cfa663194e09254f411ec9d1f0d90",
+  "originHash" : "f623ce5c15afce51551abfbc45c138b3ee981fa1e47a4ea70a1cb461d847c77a",
   "pins" : [
     {
       "identity" : "alamofire",
@@ -8,15 +8,6 @@
       "state" : {
         "revision" : "e938f8c66708e7352fc7e3512647fa54255b267a",
         "version" : "5.11.2"
-      }
-    },
-    {
-      "identity" : "avif.swift",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/awxkee/avif.swift",
-      "state" : {
-        "revision" : "82ef6ff1051e25f8944d2ad8aee148ae79e90986",
-        "version" : "1.7.0"
       }
     },
     {
@@ -35,51 +26,6 @@
       "state" : {
         "revision" : "a7a96cf4478c6fa084e76c175bcf7f4c9a38f80a",
         "version" : "14.3.0"
-      }
-    },
-    {
-      "identity" : "libaom.swift",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/awxkee/libaom.swift",
-      "state" : {
-        "revision" : "83e08f0eb34bf6ef95a82d15f4cfbbc2d70deeb2",
-        "version" : "1.1.2"
-      }
-    },
-    {
-      "identity" : "libdav1d.swift",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/awxkee/libdav1d.swift",
-      "state" : {
-        "revision" : "56f7037e7af7646f1d02bdcd16f5032e9d66e4d1",
-        "version" : "1.2.0"
-      }
-    },
-    {
-      "identity" : "libsvtav1enc.swift",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/awxkee/libsvtav1enc.swift",
-      "state" : {
-        "revision" : "551a675778aa0dda6d23653ef3d0fc37a8d33c08",
-        "version" : "1.1.0"
-      }
-    },
-    {
-      "identity" : "libwebp-ios",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/awxkee/libwebp-ios",
-      "state" : {
-        "revision" : "46b42251e665d520a4d842d48e8d5bcac9399942",
-        "version" : "1.2.0"
-      }
-    },
-    {
-      "identity" : "libyuv.swift",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/awxkee/libyuv.swift",
-      "state" : {
-        "revision" : "810842f196c65b77a39c2f32080225166b0e8f87",
-        "version" : "1.1.0"
       }
     },
     {

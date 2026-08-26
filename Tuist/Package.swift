@@ -4,25 +4,6 @@
 #if TUIST
 @preconcurrency import ProjectDescription
 
-let avifDependencyHeaderSearchPaths: ProjectDescription.SettingValue = .array([
-  "$(inherited)",
-  "$(SRCROOT)/Sources/avifc",
-  "$(SRCROOT)/Sources/avifc/include",
-  "$(SRCROOT)/Sources/libavif/include",
-  "$(SRCROOT)/../libaom.swift/Sources/libaom/libaom.xcframework/ios-arm64/Headers",
-  "$(SRCROOT)/../libaom.swift/Sources/libaom/libaom.xcframework/ios-arm64_x86_64-simulator/Headers",
-  "$(SRCROOT)/../libdav1d.swift/Sources/libdav1d.xcframework/ios-arm64/Headers",
-  "$(SRCROOT)/../libdav1d.swift/Sources/libdav1d.xcframework/ios-arm64_x86_64-simulator/Headers",
-  "$(SRCROOT)/../libsvtav1enc.swift/Sources/libSvtAv1Enc.xcframework/ios-arm64/Headers",
-  "$(SRCROOT)/../libsvtav1enc.swift/Sources/libSvtAv1Enc.xcframework/ios-arm64_x86_64-simulator/Headers",
-  "$(SRCROOT)/../libwebp-ios/Sources/libsharpyuv.xcframework/ios-arm64/Headers",
-  "$(SRCROOT)/../libwebp-ios/Sources/libsharpyuv.xcframework/ios-arm64_x86_64-simulator/Headers",
-  "$(SRCROOT)/../libwebp-ios/Sources/libwebp.xcframework/ios-arm64/Headers",
-  "$(SRCROOT)/../libwebp-ios/Sources/libwebp.xcframework/ios-arm64_x86_64-simulator/Headers",
-  "$(SRCROOT)/../libyuv.swift/Sources/libyuv.xcframework/ios-arm64/Headers",
-  "$(SRCROOT)/../libyuv.swift/Sources/libyuv.xcframework/ios-arm64_x86_64-simulator/Headers",
-])
-
 /// Build configurations exposed by generated external-package projects.
 ///
 /// Tuist-generated package dependencies must know every custom configuration
@@ -52,13 +33,7 @@ let packageSettings = PackageSettings(
     // API availability contract as its extension consumers.
     "TypedIdentifier": .settings(base: [
       "APPLICATION_EXTENSION_API_ONLY": "YES",
-    ]),
-    "avifc": .settings(base: [
-      "HEADER_SEARCH_PATHS": avifDependencyHeaderSearchPaths,
-    ]),
-    "libavif": .settings(base: [
-      "HEADER_SEARCH_PATHS": avifDependencyHeaderSearchPaths,
-    ]),
+    ])
   ]
 )
 #endif
@@ -117,7 +92,5 @@ let package = Package(
     .package(url: "https://github.com/dagronf/SwiftSubtitles", from: "0.5.0"),
     .package(url: "https://github.com/Alamofire/Alamofire.git", from: "5.10.2"),
 
-    // Media conversion
-    .package(url: "https://github.com/awxkee/avif.swift", from: "1.0.0"),
   ]
 )
