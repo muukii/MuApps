@@ -101,7 +101,6 @@ struct VaultSystemSharingCoordinatorTests {
     let state = VaultSystemSharingCoordinatorTestState()
 
     let didRequest = try await VaultParticipantNotificationAuthorizationRequest.acceptShare(
-      isCollaborationEnabled: true,
       acceptShare: { state.events.append(.acceptedAndImported) },
       requestAuthorization: { state.events.append(.requestedAuthorization) }
     )
@@ -116,7 +115,6 @@ struct VaultSystemSharingCoordinatorTests {
 
     await #expect(throws: VaultSystemSharingCoordinatorTestError.self) {
       try await VaultParticipantNotificationAuthorizationRequest.acceptShare(
-        isCollaborationEnabled: true,
         acceptShare: {
           state.events.append(.acceptanceFailed)
           throw VaultSystemSharingCoordinatorTestError()

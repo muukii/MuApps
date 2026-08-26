@@ -312,34 +312,25 @@ private struct RootView: View {
     .environment(systemSharingCoordinator)
     .task {
       await startRootRouting()
-      if JournalFeatureFlags.isVaultCollaborationEnabled {
-        await sharedWithYouNoticeDeliveryCoordinator.start(
-          sceneID: sceneID,
-          isSceneActive: scenePhase == .active
-        )
-      }
+      await sharedWithYouNoticeDeliveryCoordinator.start(
+        sceneID: sceneID,
+        isSceneActive: scenePhase == .active
+      )
     }
     .task {
-      guard JournalFeatureFlags.isVaultCollaborationEnabled else { return }
       await systemNotificationAuthorization.refreshSettings()
     }
     .task { await acceptIncomingCloudKitShares() }
     .task { await acceptSystemCaptureRequests() }
     .onChange(of: scenePhase) { _, phase in
       guard phase == .active else {
-        if JournalFeatureFlags.isVaultCollaborationEnabled {
-          sharedWithYouNoticeDeliveryCoordinator.sceneDidBecomeInactive(sceneID)
-        }
+        sharedWithYouNoticeDeliveryCoordinator.sceneDidBecomeInactive(sceneID)
         return
       }
       Task {
-        if JournalFeatureFlags.isVaultCollaborationEnabled {
-          await sharedWithYouNoticeDeliveryCoordinator.sceneDidBecomeActive(sceneID)
-        }
+        await sharedWithYouNoticeDeliveryCoordinator.sceneDidBecomeActive(sceneID)
         await resumeAfterSceneActivation()
-        if JournalFeatureFlags.isVaultCollaborationEnabled {
-          await systemNotificationAuthorization.refresh()
-        }
+        await systemNotificationAuthorization.refresh()
       }
     }
     .onChange(of: initialVaultActivationState) { _, state in
@@ -354,9 +345,7 @@ private struct RootView: View {
       )
     }
     .onDisappear {
-      if JournalFeatureFlags.isVaultCollaborationEnabled {
-        sharedWithYouNoticeDeliveryCoordinator.sceneDidBecomeInactive(sceneID)
-      }
+      sharedWithYouNoticeDeliveryCoordinator.sceneDidBecomeInactive(sceneID)
     }
   }
 
@@ -519,7 +508,6 @@ private struct RootView: View {
   private func acceptCloudKitShare(_ metadata: CKShare.Metadata) async {
     do {
       try await VaultParticipantNotificationAuthorizationRequest.acceptShare(
-        isCollaborationEnabled: JournalFeatureFlags.isVaultCollaborationEnabled,
         acceptShare: {
           // Runtime acceptance returns only after the initial shared-zone import,
           // which is the participant's contextual permission boundary.

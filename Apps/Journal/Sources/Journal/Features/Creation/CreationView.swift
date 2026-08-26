@@ -623,8 +623,7 @@ struct CreationView: View {
   }
 
   private var selectedCollaborationVault: VaultDescriptor? {
-    guard JournalFeatureFlags.isVaultCollaborationEnabled,
-      let descriptor = selectedVaultDescriptor,
+    guard let descriptor = selectedVaultDescriptor,
       descriptor.isShared
     else {
       return nil

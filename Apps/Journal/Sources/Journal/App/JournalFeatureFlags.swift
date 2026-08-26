@@ -20,13 +20,13 @@ enum JournalFeatureFlags {
     #endif
   }
 
-  /// Shows user-facing Vault collaboration entry points and notifications.
+  /// Shows the outbound export action for a saved Entry.
   ///
-  /// Keep the lower-level CloudKit share acceptance and sync paths available so
-  /// an existing participant Vault remains usable while collaboration UI is
-  /// temporarily hidden from current builds.
-  static var isVaultCollaborationEnabled: Bool {
-    #if TINYCURVE_VAULT_COLLABORATION
+  /// This gate covers only the Home action that renders a saved Entry as PNG or
+  /// MP4 for the system share sheet. Vault collaboration and the inbound iOS
+  /// Share Extension are separate product surfaces and remain available.
+  static var isSavedEntryExportEnabled: Bool {
+    #if TINYCURVE_SAVED_ENTRY_EXPORT
       true
     #else
       false

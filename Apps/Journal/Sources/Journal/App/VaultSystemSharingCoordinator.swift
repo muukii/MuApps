@@ -260,24 +260,21 @@ enum VaultOwnerNotificationAuthorizationRequest {
 /// Orders participant share acceptance before notification authorization.
 ///
 /// `acceptShare` must return only after the accepted shared zone's initial
-/// import is complete. This boundary keeps acceptance available when the
-/// collaboration UI flag is disabled while making the enabled success and
-/// failure ordering deterministic to test.
+/// import is complete. This boundary makes the notification-authorization
+/// success and failure ordering deterministic to test.
 enum VaultParticipantNotificationAuthorizationRequest {
 
   /// Accepts a participant share and then invokes notification authorization
-  /// when collaboration UI is enabled.
+  /// after the accepted Vault has completed its initial import.
   ///
   /// - Returns: `true` when the authorization operation was invoked.
   @MainActor
   @discardableResult
   static func acceptShare(
-    isCollaborationEnabled: Bool,
     acceptShare: @MainActor () async throws -> Void,
     requestAuthorization: @MainActor () async -> Void
   ) async throws -> Bool {
     try await acceptShare()
-    guard isCollaborationEnabled else { return false }
     await requestAuthorization()
     return true
   }

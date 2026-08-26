@@ -894,18 +894,8 @@ the gallery's **Lab** section).
   **Done** and **New Vault** actions. Creating a vault calls
   `JournalVaultRuntime.createVault(title:icon:)`, seeds the local vault store,
   reloads the catalog, opens the new vault, and then dismisses the Vault sheet.
-  Vault collaboration reachability is gated by the
-  `TINYCURVE_VAULT_COLLABORATION` compilation condition. No current build
-  configuration defines it. While disabled, the Vault picker and Home expose no
-  invite or collaboration-management action, Settings omits collaboration-only
-  notification authorization, and Root does not automatically request system
-  notification permission or deliver Shared with You notices. Existing accepted
-  shared Vaults remain selectable and synchronized, incoming CloudKit share URLs
-  are still accepted, and participant ownership/deletion semantics remain
-  visible. Entry export and the iOS Share Extension are separate features and
-  remain available.
-  When the condition is enabled, Vault rows show at most one inline sharing
-  action. Until a live zone-wide
+  Vault collaboration is a normal app capability. Vault rows show at most one
+  inline sharing action. Until a live zone-wide
   share has been fetched, owned vault rows show an explicit share button whose
   icon carries the catalog sharing state: an unshared vault uses
   `person.fill.badge.plus`, while a catalog-known shared vault uses
@@ -1019,8 +1009,8 @@ the gallery's **Lab** section).
   a root edge and brings that new root into view; tapping a placement does not
   push a second saved-entry surface. Every visible placement instead exposes
   **Reply** from its context menu so a continuation can be authored in place.
-  When Vault collaboration is enabled and the selected vault is shared — owned
-  or joined as a participant — the navigation toolbar also
+  When the selected vault is shared — owned or joined as a participant — the
+  navigation toolbar also
   shows the same system `SWCollaborationView` control used by the vault picker,
   keeping collaboration management available from Home. The control registers
   the runtime's fetched zone-wide `CKShare` and appears once that share is
@@ -1408,7 +1398,7 @@ the gallery's **Lab** section).
   Card outbox mutation, without moving it in the chronological stream or tree.
   Editing its text preserves the saved completion state; share artifacts and
   widget surfaces render that state without offering a mutation control. Every
-  visible tree node's context menu exposes Reply, Share, Edit, and Delete. Reply
+  visible tree node's context menu exposes Reply, Edit, and Delete. Reply
   selects the explicit composer target described above; it does not navigate or
   mutate storage by itself. On iPhone and iPad, each individual tree node also
   exposes Reply through a physical-right `SwipeCell` gesture. The row gesture
@@ -1425,9 +1415,11 @@ the gallery's **Lab** section).
   gesture carries no trigger in that direction: releasing the row always
   restores it without mutating anything. Native macOS renders the
   cell content unchanged, without installing that swipe interaction; context-menu
-  and accessibility Reply remain available. Saved entries can be shared from
-  that menu. The share
-  action opens a preview sheet backed
+  and accessibility Reply remain available. Outbound saved-Entry export is gated
+  by the `TINYCURVE_SAVED_ENTRY_EXPORT` compilation condition. No current build
+  configuration defines it, so the context menu does not currently show
+  **Share**. The inbound iOS Share Extension remains available independently.
+  When the export condition is enabled, **Share** opens a preview sheet backed
   by a detached `EntryShareSnapshot`, renders the actual temporary PNG artifact
   as ordinary Home-cell content centered inside a vertical `ShareFrame`, and
   does not add kind/date or Tinycurve/location chrome. The frame is authored at
@@ -1462,8 +1454,7 @@ the gallery's **Lab** section).
   toggle for automatic location attachment, a **Storage** section with **Cloud
   Storage** estimates, a **Widgets** section with an **Add Widgets** guide,
   optional Debug-only **Vault Runtime** and Lab links, and About actions.
-  When Vault collaboration is enabled, its **Notifications** row reflects the
-  app-scoped system authorization state:
+  Its **Notifications** row reflects the app-scoped system authorization state:
   **Enable** is available while not determined, **On** means alert-enabled,
   **Quiet** means provisional authorization, and an alert-disabled state directs
   the user to settings instead of issuing another request. iOS opens Apple's

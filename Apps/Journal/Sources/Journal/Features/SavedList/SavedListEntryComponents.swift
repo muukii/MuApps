@@ -195,10 +195,12 @@ struct VaultSavedEntryRow: View {
         Label("Reply", systemImage: "arrowshape.turn.up.left")
       }
 
-      Button {
-        onShare()
-      } label: {
-        Label("Share", systemImage: "square.and.arrow.up")
+      if JournalFeatureFlags.isSavedEntryExportEnabled {
+        Button {
+          onShare()
+        } label: {
+          Label("Share", systemImage: "square.and.arrow.up")
+        }
       }
 
       Button {

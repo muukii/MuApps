@@ -15,12 +15,12 @@ struct JournalFeatureFlagsTests {
     #endif
   }
 
-  @Test("Vault collaboration follows the named compilation condition")
-  func vaultCollaborationMatchesBuildConfiguration() {
-    #if TINYCURVE_VAULT_COLLABORATION
-      #expect(JournalFeatureFlags.isVaultCollaborationEnabled)
+  @Test("Saved Entry export follows the named compilation condition")
+  func savedEntryExportMatchesBuildConfiguration() {
+    #if TINYCURVE_SAVED_ENTRY_EXPORT
+      #expect(JournalFeatureFlags.isSavedEntryExportEnabled)
     #else
-      #expect(!JournalFeatureFlags.isVaultCollaborationEnabled)
+      #expect(!JournalFeatureFlags.isSavedEntryExportEnabled)
     #endif
   }
 }

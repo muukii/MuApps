@@ -167,9 +167,7 @@ struct SettingsView: View {
 
       AppearanceSection(selectionID: $appearancePreferenceID)
       LocationSection(isEnabled: $shouldAttachLocationToNewCards)
-      if JournalFeatureFlags.isVaultCollaborationEnabled {
-        SystemNotificationSettingsSection()
-      }
+      SystemNotificationSettingsSection()
       CloudStorageEstimateSection(runtime: vaultRuntime)
       WidgetInstructionsSection()
 
@@ -304,9 +302,7 @@ struct SettingsView: View {
         )
 
         LocationSection(isEnabled: $shouldAttachLocationToNewCards)
-        if JournalFeatureFlags.isVaultCollaborationEnabled {
-          SystemNotificationSettingsSection()
-        }
+        SystemNotificationSettingsSection()
       }
       .macSettingsFormStyle()
       .navigationTitle("General")
