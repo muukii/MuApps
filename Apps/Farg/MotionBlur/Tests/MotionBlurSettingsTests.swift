@@ -130,6 +130,17 @@ struct MotionBlurSettingsTests {
   }
 
   @Test
+  func highFrameRateCadenceIsNotNormalizedToThirtyFramesPerSecond() {
+    let recordedCadence = CMTime(value: 1, timescale: 120)
+    let resolved = MotionBlurVideoCompositionBuilder.resolveFrameDuration(
+      minimumFrameDuration: recordedCadence,
+      nominalFrameRate: 120
+    )
+
+    #expect(resolved == recordedCadence)
+  }
+
+  @Test
   func variableFrameRateMinimumDoesNotBecomeOutputCadence() {
     let resolved = MotionBlurVideoCompositionBuilder.resolveFrameDuration(
       minimumFrameDuration: CMTime(value: 1, timescale: 240),

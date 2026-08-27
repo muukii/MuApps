@@ -70,7 +70,11 @@ when a person searches for **Farg** without the diacritic.
 - Photos movies are opened as PhotoKit-provided `AVAsset` instances instead of
   being exported into Färg's container. This requires Photos read access; under
   Limited Photos access, only assets included in the app's allowed selection
-  can be opened without copying.
+  can be opened without copying. Färg requests the originally captured or
+  imported movie rather than Photos' current adjusted version. Photos slow-motion
+  ramps, trims, crops, and filters are therefore intentionally ignored; a
+  high-frame-rate movie previews at its recorded sample timing with its original
+  audio track instead of reproducing Photos' normal/slow/normal presentation.
 - Files movies remain at their selected URLs. Färg holds their security-scoped
   access for the complete edit and export lifetime, allowing an external-drive
   movie to be previewed and rendered without first duplicating it on the
@@ -533,6 +537,15 @@ when a person searches for **Farg** without the diacritic.
   preserve source frame timing; motion-blur exports use the nominal fixed
   cadence described above. Because HEVC bitrate is an average target, a
   completed file's measured bitrate can vary slightly with its content.
+- Each QuickTime output preserves writable static movie and primary-video-track
+  metadata from the source. Metadata whose meaning depends on omitted companion
+  media (such as Live Photo or Cinematic relationships) and source orientation
+  hints are excluded because Färg writes a flattened, orientation-correct movie.
+  Timecode tracks and timed metadata tracks are not copied.
+- Färg writes one movie-level full-frame-rate playback intent with value `1`.
+  This asks players to present high-frame-rate exports at their authored sample
+  timing instead of inferring slow motion; it does not replace or retime the
+  actual video timestamps.
 - An export with a selected LUT carries Rec.709 primaries, transfer, and matrix
   metadata from the video-composition output through the asset reader and HEVC
   writer as NCLC 1-1-1. The output contract is determined by the LUT rather than

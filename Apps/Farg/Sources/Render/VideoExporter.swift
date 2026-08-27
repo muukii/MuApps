@@ -65,7 +65,9 @@ nonisolated protocol VideoExporting: Sendable {
 /// track's estimated data rate as its average bitrate target. LUT-only recipes
 /// retain source sample timing; Optical Flow recipes use the nominal fixed
 /// cadence required by their equally spaced temporal samples. Audio tracks are
-/// remuxed without re-encoding.
+/// remuxed without re-encoding. Static source metadata is materialized for the
+/// new container, whose playback intent always requests authored full-rate
+/// timing rather than player-inferred slow motion.
 nonisolated struct ParametricVideoExporter: VideoExporting {
 
   var ciContext: CIContext = FargCIContext.shared
@@ -82,6 +84,10 @@ nonisolated struct ParametricVideoExporter: VideoExporting {
     guard let primaryVideoTrack = sourceVideoTracks.first else {
       throw VideoExportError.missingVideoTrack
     }
+    let exportMetadata = try await VideoExportMetadata.load(
+      from: asset,
+      primaryVideoTrack: primaryVideoTrack
+    )
 
     let prepared = try await FargVideoRenderPipeline(
       ciContext: ciContext
@@ -147,6 +153,10 @@ nonisolated struct ParametricVideoExporter: VideoExporting {
       outputSettings: videoSettings
     )
     videoInput.expectsMediaDataInRealTime = false
+    exportMetadata.apply(
+      to: writer,
+      primaryVideoInput: videoInput
+    )
     guard writer.canAdd(videoInput) else {
       throw VideoExportError.cannotAttachWriterInput(.video)
     }
@@ -310,6 +320,135 @@ nonisolated struct ParametricVideoExporter: VideoExporting {
         "The exported movie ended before the final video frame."
       )
     }
+
+    let writtenMetadata = try await writtenAsset.load(.metadata)
+    guard
+      try await VideoExportMetadata.hasFullFrameRatePlaybackIntent(
+        in: writtenMetadata
+      )
+    else {
+      throw VideoExportError.failed(
+        "The exported movie lost its full-frame-rate playback intent."
+      )
+    }
+  }
+}
+
+/// Static metadata that remains valid after Färg flattens a source movie.
+///
+/// Metadata values are materialized before writing because an asset may expose
+/// them lazily while `AVAssetWriter` requires serialization-ready items. Media
+/// relationship and orientation identifiers are omitted: Färg does not copy
+/// their companion tracks, and the rendered pixels already own orientation.
+/// Color tags are format-description data and remain under the separate
+/// `VideoColorInfo` output contract.
+nonisolated struct VideoExportMetadata {
+  let movieItems: [AVMetadataItem]
+  let primaryVideoTrackItems: [AVMetadataItem]
+
+  /// Loads source movie and primary-video metadata for one export attempt.
+  static func load(
+    from asset: AVAsset,
+    primaryVideoTrack: AVAssetTrack
+  ) async throws -> Self {
+    let sourceMovieItems = try await asset.load(.metadata)
+    let sourceVideoTrackItems = try await primaryVideoTrack.load(.metadata)
+    let outputMovieItems = try await movieItems(from: sourceMovieItems)
+    let outputVideoTrackItems = try await trackItems(
+      from: sourceVideoTrackItems
+    )
+    return Self(
+      movieItems: outputMovieItems,
+      primaryVideoTrackItems: outputVideoTrackItems
+    )
+  }
+
+  /// Preserves compatible movie metadata and asserts normal-rate playback.
+  static func movieItems(
+    from sourceItems: [AVMetadataItem]
+  ) async throws -> [AVMetadataItem] {
+    var output = try await materializedItems(from: sourceItems)
+    output.append(fullFrameRatePlaybackIntentItem())
+    return output
+  }
+
+  /// Preserves compatible metadata attached to the encoded video track.
+  static func trackItems(
+    from sourceItems: [AVMetadataItem]
+  ) async throws -> [AVMetadataItem] {
+    try await materializedItems(from: sourceItems)
+  }
+
+  /// Configures the writer boundaries before the export session starts.
+  func apply(
+    to writer: AVAssetWriter,
+    primaryVideoInput: AVAssetWriterInput
+  ) {
+    writer.metadata = movieItems
+    primaryVideoInput.metadata = primaryVideoTrackItems
+  }
+
+  /// Confirms that the finalized container carries exactly one full-rate hint.
+  static func hasFullFrameRatePlaybackIntent(
+    in movieItems: [AVMetadataItem]
+  ) async throws -> Bool {
+    let matchingItems = movieItems.filter {
+      $0.identifier == .quickTimeMetadataFullFrameRatePlaybackIntent
+    }
+    guard matchingItems.count == 1 else {
+      return false
+    }
+    let value = try await matchingItems[0].load(.numberValue)
+    return value?.uint8Value == 1
+  }
+
+  private static func materializedItems(
+    from sourceItems: [AVMetadataItem]
+  ) async throws -> [AVMetadataItem] {
+    var output: [AVMetadataItem] = []
+    output.reserveCapacity(sourceItems.count)
+    for sourceItem in sourceItems {
+      guard
+        let identifier = sourceItem.identifier,
+        shouldPreserve(identifier: identifier),
+        let value = try await sourceItem.load(.value)
+      else {
+        continue
+      }
+
+      let item = AVMutableMetadataItem()
+      item.identifier = identifier
+      item.extendedLanguageTag = sourceItem.extendedLanguageTag
+      item.locale = sourceItem.locale
+      item.time = sourceItem.time
+      item.duration = sourceItem.duration
+      item.dataType = sourceItem.dataType
+      item.value = value
+      item.extraAttributes = try await sourceItem.load(.extraAttributes)
+      output.append(item)
+    }
+    return output
+  }
+
+  private static func shouldPreserve(
+    identifier: AVMetadataIdentifier
+  ) -> Bool {
+    identifier != .quickTimeMetadataFullFrameRatePlaybackIntent
+      && identifier != .quickTimeMetadataPreferredAffineTransform
+      && identifier != .quickTimeMetadataVideoOrientation
+      && identifier != .quickTimeMetadataContentIdentifier
+      && identifier != .quickTimeMetadataAutoLivePhoto
+      && identifier != .quickTimeMetadataLivePhotoVitalityScore
+      && identifier != .quickTimeMetadataLivePhotoVitalityScoringVersion
+      && identifier != .quickTimeMetadataCinematicVideoIntent
+  }
+
+  private static func fullFrameRatePlaybackIntentItem() -> AVMetadataItem {
+    let item = AVMutableMetadataItem()
+    item.identifier = .quickTimeMetadataFullFrameRatePlaybackIntent
+    item.dataType = kCMMetadataBaseDataType_UInt8 as String
+    item.value = NSNumber(value: UInt8(1))
+    return item
   }
 }
 

@@ -265,14 +265,15 @@ private nonisolated enum VideoSelection: Sendable {
   case file(URL)
 }
 
-/// Requests a PhotoKit-backed `AVAsset` and propagates task cancellation.
-private nonisolated enum PhotoKitVideoAssetRequest {
+/// Requests original PhotoKit footage and propagates task cancellation.
+///
+/// Färg treats Photos as a source library rather than another editing stage.
+/// Requesting the original asset keeps recorded frame timing and excludes
+/// Photos adjustments such as slow-motion ramps, trims, crops, and filters.
+nonisolated enum PhotoKitVideoAssetRequest {
 
   static func load(_ photoAsset: PHAsset) async throws -> AVAsset {
-    let options = PHVideoRequestOptions()
-    options.deliveryMode = .highQualityFormat
-    options.version = .current
-    options.isNetworkAccessAllowed = true
+    let options = makeOptions()
 
     let requestHandle = PhotoKitRequestHandle()
     return try await withTaskCancellationHandler {
@@ -297,6 +298,15 @@ private nonisolated enum PhotoKitVideoAssetRequest {
     } onCancel: {
       requestHandle.cancel()
     }
+  }
+
+  /// Builds the single source-version policy used by every Photos import.
+  static func makeOptions() -> PHVideoRequestOptions {
+    let options = PHVideoRequestOptions()
+    options.deliveryMode = .highQualityFormat
+    options.version = .original
+    options.isNetworkAccessAllowed = true
+    return options
   }
 }
 
