@@ -98,9 +98,9 @@ open MuApps.xcworkspace
 
 For a PoC or lab, copy the same scaffold to `Experiments/<NewExperiment>/`
 instead. Active experiments belong in the experiment section of
-`Workspace.swift` and the experiment CI matrix, but not in release distribution
-configuration. Archived experiments remain under `Experiments/` and are removed
-from both the workspace and CI.
+`Workspace.swift` so the local `mise test` gate builds them, but not in release
+distribution configuration. Archived experiments remain under `Experiments/`
+and are removed from the workspace.
 
 Shared external SPM dependencies: add to `Tuist/Package.swift` and reference via `.external(name: ...)` in the app's `Project.swift`. Shared manifest helpers (settings, constants): extend `Tuist/ProjectDescriptionHelpers/Project+Templates.swift`.
 

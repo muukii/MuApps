@@ -1,28 +1,21 @@
 # MuApps - Distribution Specification
 
-## Ad Hoc OTA Install Page
-- Pushes to the `main` branch run the Ad Hoc workflow automatically; manual runs can still publish all apps or a selected app from `main`.
-- The workflow exports Ad Hoc IPAs for Verse, Journal/Tinycurve, AmbientLight, Färg, and VoiceRecorder.
-- Deployable apps are listed in `.github/adhoc-apps.json` with their distribution name, project path, scheme, bundle identifier, IPA filename, and manifest filename.
-- Each selected app runs an isolated `Archive <App>` → `Deploy <App>` job chain. The app matrix disables fail-fast, so an archive or export failure skips only that app's deploy without cancelling sibling app chains.
-- Each successful app deploy replaces only that app's assets in the single `adhoc-latest` GitHub release. The release therefore represents the latest successfully published main build per app, rather than one atomic all-app snapshot.
-- GitHub Pages serves `docs/install.html` as the shared install page for each app's latest successfully published `main` Ad Hoc build.
-- Each app has its own install action backed by an `itms-services` manifest in the `adhoc-latest` GitHub release.
-- Installs require a registered iPhone included in the Apple Developer Ad Hoc provisioning profile.
+## Distribution Boundary
+- Cross-app distribution supports App Store Connect only.
+- The repository does not publish device-installable IPA or manifest assets through GitHub Releases or GitHub Pages.
 
 ## App Store Connect Deployment
-- The App Store Connect workflow manages deploys for Verse, Journal/Tinycurve, AmbientLight, and Färg.
-- Pushes to the `main` branch automatically upload apps marked with `deploy_on_main`; currently Verse, Journal/Tinycurve, and Färg.
-- Manual workflow runs can choose Verse, Journal, AmbientLight, Färg, or all configured apps.
-- Deployable apps are listed in `.github/appstore-apps.json` with their scheme, project path, Xcode version, macOS runner, and optional `deploy_on_main` flag.
-- If `all` is selected, apps whose project path does not exist on the current branch are skipped with a notice; selecting a missing app directly fails the run with a clear error.
-- The shared deploy workflow installs Tuist dependencies, generates the workspace, archives the selected scheme, signs the archived app and nested extensions with discovered entitlements, then exports and uploads to App Store Connect using the repository App Store Connect API key secrets.
+- `mise deploy <app>` is the canonical archive and App Store Connect upload command. It requires one explicit app, validates the catalog and Git state before archiving, blocks dirty-worktree uploads by default, and supports `--dry-run` for a mutation-free configuration check.
+- Verse, Journal/Tinycurve, AmbientLight, and Färg are listed in `.mise/appstore-apps.json` with the Apple Developer Team ID, scheme, and project path.
+- Local deploys resolve the App Store Connect Key ID, Issuer ID, and private key document from 1Password references in the gitignored `.mise.local.toml`. The private key exists only in a restricted temporary directory during export and is removed when the command exits.
+- The deploy task installs Tuist dependencies, generates the workspace, archives the selected scheme, signs the archived app and nested extensions with discovered entitlements, then exports and uploads through Xcode's App Store Connect authentication options.
 
 ## Local Build Coverage
-- The pull request build workflow has separate matrices for release-targeted apps under `Apps/` and active experiments under `Experiments/`.
+- `mise test` is the canonical local verification command. It installs Tuist dependencies, generates the workspace, builds the generated `MuApps-Workspace` scheme for testing, and runs every workspace unit-test bundle on an iOS Simulator.
+- Tinycurve UI tests are not executed by the basic local gate by default; `MUAPPS_TEST_SKIP_UI_TESTS=false` executes them. The Simulator destination and xcresult path are also overridable through environment variables.
 - Active experiments are CodexPet, ColorPlayground, HearAugment, HelloWorld, SafariReactor, and TabLab.
-- Experiments are not included in Ad Hoc OTA publishing or App Store Connect deployment.
-- Archived experiments remain under `Experiments/` but are omitted from the root workspace and CI matrices.
+- Experiments are not included in App Store Connect deployment.
+- Archived experiments remain under `Experiments/` but are omitted from the root workspace.
 
 ---
 
@@ -67,7 +60,7 @@ CodexPet is an experimental SwiftUI app for previewing Codex Desktop custom pet 
 ## Current Constraints
 - The first version bundles known local pet assets instead of importing arbitrary pet packages from Files.
 - The app does not read Codex Desktop's <code>~/.codex/pets</code> directory at runtime.
-- The app is local/simulator-focused and is not configured for Ad Hoc OTA or App Store Connect deployment yet.
+- The app is local/simulator-focused and is not configured for App Store Connect deployment yet.
 - The widget does not play continuous pet animation; it displays a stable frame from the selected atlas row.
 - The web app ships as a static artifact and has been manually deployed to Cloudflare Pages with Wrangler; automated Pages deployment is not configured yet.
 

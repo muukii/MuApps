@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+#MISE description="Install, generate, build, and run the MuApps unit-test gate"
+#MISE raw_args=true
+
+set -euo pipefail
+
+print_usage() {
+  cat <<'EOF'
+Usage: mise test [-- <xcodebuild test arguments>]
+
+Runs the generated MuApps workspace's complete unit-test gate. The workspace
+scheme builds every release app and active experiment for testing, then runs
+all unit-test bundles. Tinycurve UI tests are not executed by default.
+
+Environment overrides:
+  MUAPPS_TEST_DESTINATION         xcodebuild destination
+  MUAPPS_TEST_RESULT_BUNDLE_PATH xcresult output path
+  MUAPPS_TEST_SKIP_UI_TESTS      Set to false to execute UI tests
+
+Examples:
+  mise test
+  mise test -- -only-testing:FargTests
+EOF
+}
+
+if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
+  print_usage
+  exit 0
+fi
+
+repository_root="$(git rev-parse --show-toplevel)"
+cd "$repository_root"
+
+destination="${MUAPPS_TEST_DESTINATION:-platform=iOS Simulator,name=iPhone 17 Pro}"
+result_timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
+result_bundle_path="${MUAPPS_TEST_RESULT_BUNDLE_PATH:-/private/tmp/MuApps-TestResults-${result_timestamp}.xcresult}"
+
+if [[ -e "$result_bundle_path" ]]; then
+  printf 'Test result path already exists: %s\n' "$result_bundle_path" >&2
+  printf 'Choose a new MUAPPS_TEST_RESULT_BUNDLE_PATH or remove it explicitly.\n' >&2
+  exit 1
+fi
+
+mkdir -p "$(dirname "$result_bundle_path")"
+
+printf 'Xcode: %s\n' "$(xcodebuild -version | paste -sd ' ' -)"
+printf 'Destination: %s\n' "$destination"
+printf 'Result bundle: %s\n' "$result_bundle_path"
+
+tuist install
+tuist generate --no-open
+
+xcodebuild_arguments=(
+  test
+  -workspace MuApps.xcworkspace
+  -scheme MuApps-Workspace
+  -configuration Debug
+  -destination "$destination"
+  -destination-timeout 180
+  -skipMacroValidation
+  -resultBundlePath "$result_bundle_path"
+)
+
+if [[ "${MUAPPS_TEST_SKIP_UI_TESTS:-true}" != "false" ]]; then
+  xcodebuild_arguments+=("-skip-testing:TinycurveUITests")
+fi
+
+set -o pipefail
+xcodebuild "${xcodebuild_arguments[@]}" "$@" | xcbeautify
+
+printf 'MuApps test gate passed. Result bundle: %s\n' "$result_bundle_path"

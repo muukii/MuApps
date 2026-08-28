@@ -1,0 +1,8 @@
+# Copy this file to `.mise.local.toml` and replace each reference with the
+# corresponding field or document in your own 1Password account. Secret values
+# stay in 1Password; only secret reference URIs are stored in the local file.
+[env]
+MUAPPS_OP_ACCOUNT = "your-account.1password.com"
+MUAPPS_ASC_KEY_ID_OP_REF = "op://your-vault/your-item/your-key-id-field"
+MUAPPS_ASC_ISSUER_ID_OP_REF = "op://your-vault/your-item/your-issuer-id-field"
+MUAPPS_ASC_PRIVATE_KEY_OP_REF = "op://your-vault/your-item/your-private-key.p8"

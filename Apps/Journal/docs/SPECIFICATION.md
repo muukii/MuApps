@@ -1660,5 +1660,5 @@ entitlements, or platform behavior. Skip it for pure refactors, style changes, o
 bug fixes that restore already-documented behavior.
 
 This app-local spec covers Journal's product behavior. The repo-root
-`docs/SPECIFICATION.md` covers cross-app distribution (Ad Hoc OTA, App Store
-Connect) and is a separate concern.
+`docs/SPECIFICATION.md` covers cross-app App Store Connect distribution and is
+a separate concern.

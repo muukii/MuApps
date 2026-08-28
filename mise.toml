@@ -1,2 +1,3 @@
 [tools]
-tuist = "latest"
+tuist = "4.203.1"
+xcbeautify = "3.2.1"

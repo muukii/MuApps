@@ -1,0 +1,25 @@
+{
+  "team_id": "KU2QEJ9K3Z",
+  "apps": [
+    {
+      "name": "Verse",
+      "scheme": "Verse",
+      "project_path": "Apps/Verse/Project.swift"
+    },
+    {
+      "name": "Journal",
+      "scheme": "Tinycurve",
+      "project_path": "Apps/Journal/Project.swift"
+    },
+    {
+      "name": "AmbientLight",
+      "scheme": "AmbientLight",
+      "project_path": "Apps/AmbientLight/Project.swift"
+    },
+    {
+      "name": "Färg",
+      "scheme": "Farg",
+      "project_path": "Apps/Farg/Project.swift"
+    }
+  ]
+}

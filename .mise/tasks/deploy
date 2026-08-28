@@ -1,0 +1,310 @@
+#!/usr/bin/env bash
+#MISE description="Archive and upload one MuApps app to App Store Connect"
+#MISE raw_args=true
+
+set -euo pipefail
+
+print_usage() {
+  cat <<'EOF'
+Usage: mise deploy <app> [--dry-run] [--allow-dirty] [--yes]
+
+Uploads one explicitly selected app to App Store Connect. Valid app names and
+schemes come from .mise/appstore-apps.json. There is intentionally no default
+app and no implicit "all" deployment.
+
+Options:
+  --dry-run      Validate configuration without archiving or uploading
+  --allow-dirty  Permit a real deploy from a dirty Git worktree
+  --yes          Skip the interactive upload confirmation
+
+Local credentials are read from 1Password references configured in
+.mise.local.toml.
+
+Examples:
+  mise deploy Verse --dry-run
+  mise deploy Farg
+  mise deploy Journal --allow-dirty
+EOF
+}
+
+fail() {
+  printf 'error: %s\n' "$*" >&2
+  exit 1
+}
+
+require_command() {
+  command -v "$1" >/dev/null 2>&1 || fail "Required command is unavailable: $1"
+}
+
+validate_credential_values() {
+  local key_id="$1"
+  local issuer_id="$2"
+  local private_key_content="$3"
+
+  [[ "$key_id" =~ ^[A-Za-z0-9]{10}$ ]] || fail "The resolved App Store Connect Key ID has an unexpected format."
+  [[ "$issuer_id" =~ ^[A-Fa-f0-9-]{36}$ ]] || fail "The resolved App Store Connect Issuer ID has an unexpected format."
+  [[ "$private_key_content" == *"BEGIN PRIVATE KEY"* ]] || fail "The resolved App Store Connect private key is not a valid p8 PEM document."
+}
+
+requested_app=""
+is_dry_run=false
+is_dirty_allowed=false
+is_confirmation_skipped=false
+
+while (($# > 0)); do
+  case "$1" in
+    --dry-run)
+      is_dry_run=true
+      ;;
+    --allow-dirty)
+      is_dirty_allowed=true
+      ;;
+    --yes)
+      is_confirmation_skipped=true
+      ;;
+    --help|-h)
+      print_usage
+      exit 0
+      ;;
+    --)
+      shift
+      continue
+      ;;
+    -*)
+      fail "Unknown option: $1"
+      ;;
+    *)
+      [[ -z "$requested_app" ]] || fail "Specify exactly one app."
+      requested_app="$1"
+      ;;
+  esac
+  shift
+done
+
+if [[ -z "$requested_app" ]]; then
+  print_usage >&2
+  exit 2
+fi
+
+require_command git
+require_command jq
+require_command xcodebuild
+require_command tuist
+require_command xcbeautify
+require_command codesign
+require_command plutil
+
+repository_root="$(git rev-parse --show-toplevel)"
+cd "$repository_root"
+
+app_catalog="$repository_root/.mise/appstore-apps.json"
+[[ -f "$app_catalog" ]] || fail "App Store Connect catalog not found: $app_catalog"
+
+if ! app_config="$(jq -ce --arg requested "$requested_app" '
+  first(.apps[] | select(.name == $requested or .scheme == $requested)) // empty
+' "$app_catalog")"; then
+  available_apps="$(jq -r '[.apps[] | "\(.name) (scheme: \(.scheme))"] | join(", ")' "$app_catalog")"
+  fail "Unknown deploy app '${requested_app}'. Available: ${available_apps}"
+fi
+
+distribution_name="$(jq -r '.name' <<<"$app_config")"
+scheme="$(jq -r '.scheme' <<<"$app_config")"
+project_manifest="$(jq -r '.project_path' <<<"$app_config")"
+team_id="$(jq -r '.team_id' "$app_catalog")"
+configuration="${MUAPPS_DEPLOY_CONFIGURATION:-Release}"
+provided_entitlements_path="${MUAPPS_DEPLOY_ENTITLEMENTS_PATH:-}"
+
+[[ -f "$project_manifest" ]] || fail "Project manifest not found: $project_manifest"
+[[ -n "$team_id" && "$team_id" != "null" ]] || fail "Apple Developer Team ID is missing from the app catalog."
+
+require_command op
+for reference_name in MUAPPS_ASC_KEY_ID_OP_REF MUAPPS_ASC_ISSUER_ID_OP_REF MUAPPS_ASC_PRIVATE_KEY_OP_REF; do
+  [[ -n "${!reference_name:-}" ]] || fail "Missing ${reference_name}. Copy .mise.local.toml.example to .mise.local.toml and configure it."
+done
+
+op_arguments=()
+if [[ -n "${MUAPPS_OP_ACCOUNT:-}" ]]; then
+  op_arguments+=(--account "$MUAPPS_OP_ACCOUNT")
+fi
+
+current_xcode_version="$(xcodebuild -version | awk 'NR == 1 { print $2 }')"
+printf 'App: %s\n' "$distribution_name"
+printf 'Scheme: %s\n' "$scheme"
+printf 'Project: %s\n' "$project_manifest"
+printf 'Configuration: %s\n' "$configuration"
+printf 'Xcode: %s\n' "$current_xcode_version"
+printf 'Credential source: 1Password\n'
+
+if $is_dry_run; then
+  dry_run_key_id="$(op read "$MUAPPS_ASC_KEY_ID_OP_REF" "${op_arguments[@]}")"
+  dry_run_issuer_id="$(op read "$MUAPPS_ASC_ISSUER_ID_OP_REF" "${op_arguments[@]}")"
+  dry_run_private_key="$(op read "$MUAPPS_ASC_PRIVATE_KEY_OP_REF" "${op_arguments[@]}")"
+
+  validate_credential_values "$dry_run_key_id" "$dry_run_issuer_id" "$dry_run_private_key"
+  unset dry_run_private_key
+  printf 'Dry run passed, including credential resolution. No archive was created and nothing was uploaded.\n'
+  exit 0
+fi
+
+worktree_status="$(git status --porcelain=v1)"
+if [[ -n "$worktree_status" ]] && ! $is_dirty_allowed; then
+  printf '%s\n' "$worktree_status" >&2
+  fail "The worktree is dirty. Commit/stash changes or pass --allow-dirty deliberately."
+fi
+
+if [[ -n "$worktree_status" ]]; then
+  printf 'warning: deploying from a dirty worktree because --allow-dirty was supplied.\n' >&2
+fi
+
+if ! $is_confirmation_skipped; then
+  [[ -t 0 ]] || fail "A real deploy requires an interactive terminal or --yes."
+  printf 'Upload %s from commit %s to App Store Connect? [y/N] ' "$distribution_name" "$(git rev-parse --short HEAD)"
+  read -r confirmation
+  [[ "$confirmation" == "y" || "$confirmation" == "Y" ]] || fail "Deployment cancelled."
+fi
+
+deploy_timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
+deploy_output_root="${MUAPPS_DEPLOY_OUTPUT_ROOT:-$repository_root/build/appstoreconnect}"
+deploy_output_path="$deploy_output_root/${scheme}-${deploy_timestamp}-$$"
+archive_path="$deploy_output_path/${scheme}.xcarchive"
+export_path="$deploy_output_path/export"
+export_options_path="$deploy_output_path/ExportOptions.plist"
+
+mkdir -p "$export_path"
+
+printf 'Deploy output: %s\n' "$deploy_output_path"
+tuist install
+TUIST_TINYCURVE_INCLUDE_REVEAL=false tuist generate --no-open
+
+set -o pipefail
+xcodebuild archive \
+  -workspace MuApps.xcworkspace \
+  -scheme "$scheme" \
+  -configuration "$configuration" \
+  -destination "generic/platform=iOS" \
+  -archivePath "$archive_path" \
+  -skipMacroValidation \
+  CODE_SIGN_STYLE=Manual \
+  CODE_SIGN_IDENTITY="" \
+  CODE_SIGNING_REQUIRED=NO \
+  CODE_SIGNING_ALLOWED=NO \
+  | xcbeautify
+
+project_root="$(dirname "$project_manifest")"
+
+# Tuist app targets can own entitlements in either generated or source paths.
+# Keep the same discovery contract for the app and each embedded extension.
+find_entitlements() {
+  local target_name="$1"
+
+  if [[ -n "$provided_entitlements_path" && "$target_name" == "$scheme" ]]; then
+    printf '%s\n' "$provided_entitlements_path"
+    return
+  fi
+
+  if [[ -f "${project_root}/Derived/Entitlements/${target_name}.entitlements" ]]; then
+    printf '%s\n' "${project_root}/Derived/Entitlements/${target_name}.entitlements"
+    return
+  fi
+
+  if [[ -f "${project_root}/Sources/${target_name}.entitlements" ]]; then
+    printf '%s\n' "${project_root}/Sources/${target_name}.entitlements"
+    return
+  fi
+
+  if [[ "$target_name" == "Verse" && -f "Apps/Verse/Sources/YouTubeSubtitle.entitlements" ]]; then
+    printf '%s\n' "Apps/Verse/Sources/YouTubeSubtitle.entitlements"
+    return
+  fi
+
+  return 1
+}
+
+sign_product() {
+  local product_path="$1"
+  local entitlements_file="$2"
+  local product_name
+  product_name="$(basename "$product_path")"
+
+  if [[ -n "$entitlements_file" && -f "$entitlements_file" ]]; then
+    codesign --entitlements "$entitlements_file" --force --sign "-" "$product_path"
+    printf 'Signed %s with entitlements: %s\n' "$product_name" "$entitlements_file"
+  else
+    codesign --force --sign "-" "$product_path"
+    printf 'Signed %s without additional entitlements\n' "$product_name"
+  fi
+}
+
+sign_nested_code() {
+  local container_path="$1"
+
+  if [[ -d "${container_path}/Frameworks" ]]; then
+    local framework_path
+    for framework_path in "${container_path}"/Frameworks/*.framework; do
+      [[ -d "$framework_path" ]] || continue
+      sign_product "$framework_path" ""
+    done
+
+    local dylib_path
+    for dylib_path in "${container_path}"/Frameworks/*.dylib; do
+      [[ -f "$dylib_path" ]] || continue
+      sign_product "$dylib_path" ""
+    done
+  fi
+}
+
+app_path="$archive_path/Products/Applications/${scheme}.app"
+[[ -d "$app_path" ]] || fail "App not found in archive: $app_path"
+
+if [[ -d "${app_path}/PlugIns" ]]; then
+  for extension_path in "${app_path}"/PlugIns/*.appex; do
+    [[ -d "$extension_path" ]] || continue
+    extension_name="$(basename "$extension_path" .appex)"
+    extension_entitlements="$(find_entitlements "$extension_name" || true)"
+    sign_nested_code "$extension_path"
+    sign_product "$extension_path" "$extension_entitlements"
+  done
+fi
+
+app_entitlements="$(find_entitlements "$scheme" || true)"
+sign_nested_code "$app_path"
+sign_product "$app_path" "$app_entitlements"
+
+private_key_directory="$(mktemp -d /private/tmp/MuApps-AppStoreKey.XXXXXX)"
+[[ "$private_key_directory" == /private/tmp/MuApps-AppStoreKey.* ]] || fail "Unexpected private-key temporary path."
+
+cleanup_private_key() {
+  if [[ -n "${private_key_directory:-}" && "$private_key_directory" == /private/tmp/MuApps-AppStoreKey.* ]]; then
+    rm -rf -- "$private_key_directory"
+  fi
+}
+trap cleanup_private_key EXIT INT TERM
+
+resolved_key_id="$(op read "$MUAPPS_ASC_KEY_ID_OP_REF" "${op_arguments[@]}")"
+resolved_issuer_id="$(op read "$MUAPPS_ASC_ISSUER_ID_OP_REF" "${op_arguments[@]}")"
+
+authentication_key_path="$private_key_directory/AuthKey_${resolved_key_id}.p8"
+op read "$MUAPPS_ASC_PRIVATE_KEY_OP_REF" "${op_arguments[@]}" --out-file "$authentication_key_path" >/dev/null
+chmod 600 "$authentication_key_path"
+validate_credential_values "$resolved_key_id" "$resolved_issuer_id" "$(<"$authentication_key_path")"
+
+plutil -create xml1 "$export_options_path"
+/usr/libexec/PlistBuddy -c "Add :method string app-store-connect" "$export_options_path"
+/usr/libexec/PlistBuddy -c "Add :destination string upload" "$export_options_path"
+/usr/libexec/PlistBuddy -c "Add :signingStyle string automatic" "$export_options_path"
+/usr/libexec/PlistBuddy -c "Add :teamID string $team_id" "$export_options_path"
+/usr/libexec/PlistBuddy -c "Add :uploadSymbols bool true" "$export_options_path"
+/usr/libexec/PlistBuddy -c "Add :uploadBitcode bool false" "$export_options_path"
+/usr/libexec/PlistBuddy -c "Add :manageAppVersionAndBuildNumber bool true" "$export_options_path"
+
+xcodebuild -exportArchive \
+  -archivePath "$archive_path" \
+  -exportPath "$export_path" \
+  -exportOptionsPlist "$export_options_path" \
+  -allowProvisioningUpdates \
+  -authenticationKeyPath "$authentication_key_path" \
+  -authenticationKeyID "$resolved_key_id" \
+  -authenticationKeyIssuerID "$resolved_issuer_id" \
+  | xcbeautify
+
+printf 'Uploaded %s to App Store Connect. Build output: %s\n' "$distribution_name" "$deploy_output_path"

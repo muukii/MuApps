@@ -92,6 +92,10 @@ vendor
 
 .claude/settings.local.json
 
+# Machine-local mise configuration, including 1Password secret references.
+.mise.local.toml
+mise.local.toml
+
 # Tuist generated artifacts
 Derived/
 MuApps.xcworkspace/
