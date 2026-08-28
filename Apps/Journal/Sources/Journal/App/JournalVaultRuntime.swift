@@ -97,6 +97,13 @@ final class JournalVaultRuntime {
   @ObservationIgnored private let registry: VaultStoreRegistry
   @ObservationIgnored private let instanceRegistry: VaultInstanceRegistry
   @ObservationIgnored private let syncEngine: any VaultSyncEngine
+
+  /// Process-local CKSyncEngine activity shown by the Vault Runtime debug UI.
+  ///
+  /// This stays separate from `VaultSyncEngine` because activity is a
+  /// diagnostic read model, not a transport command or convergence guarantee.
+  @ObservationIgnored let syncObservation: VaultSyncObservation
+
   @ObservationIgnored private var didStart = false
   @ObservationIgnored
   private var sharedWithYouNoticeStores: [VaultID: VaultSharedWithYouNoticeStore] = [:]
@@ -104,7 +111,8 @@ final class JournalVaultRuntime {
   init(
     catalogStore: VaultCatalogStore,
     registry: VaultStoreRegistry,
-    syncEngine: any VaultSyncEngine
+    syncEngine: any VaultSyncEngine,
+    syncObservation: VaultSyncObservation
   ) {
     let instanceRegistry = VaultInstanceRegistry(
       storeRegistry: registry,
@@ -115,6 +123,7 @@ final class JournalVaultRuntime {
     self.registry = registry
     self.instanceRegistry = instanceRegistry
     self.syncEngine = syncEngine
+    self.syncObservation = syncObservation
   }
 
   /// Creates the production runtime using the App Group vault layout and the
@@ -123,15 +132,18 @@ final class JournalVaultRuntime {
     let layout = try VaultStoreLayout.appGroup()
     let catalogStore = try VaultCatalogStore.open(layout: layout)
     let registry = VaultStoreRegistry(layout: layout)
+    let syncObservation = VaultSyncObservation()
     let syncEngine = CloudKitVaultSyncEngine(
       layout: layout,
       catalog: catalogStore,
-      registry: registry
+      registry: registry,
+      observation: syncObservation
     )
     return JournalVaultRuntime(
       catalogStore: catalogStore,
       registry: registry,
-      syncEngine: syncEngine
+      syncEngine: syncEngine,
+      syncObservation: syncObservation
     )
   }
 
@@ -143,11 +155,13 @@ final class JournalVaultRuntime {
     let layout = try VaultStoreLayout.appGroup()
     let catalogStore = try VaultCatalogStore.open(layout: layout)
     let registry = VaultStoreRegistry(layout: layout)
+    let syncObservation = VaultSyncObservation()
     let syncEngine = LoggingVaultSyncEngine(registry: registry)
     return JournalVaultRuntime(
       catalogStore: catalogStore,
       registry: registry,
-      syncEngine: syncEngine
+      syncEngine: syncEngine,
+      syncObservation: syncObservation
     )
   }
 
@@ -161,11 +175,13 @@ final class JournalVaultRuntime {
     )
     let registry = VaultStoreRegistry(layout: layout)
     let catalogStore = try! VaultCatalogStore.open(layout: layout)
+    let syncObservation = VaultSyncObservation()
     let syncEngine = LoggingVaultSyncEngine(registry: registry)
     return JournalVaultRuntime(
       catalogStore: catalogStore,
       registry: registry,
-      syncEngine: syncEngine
+      syncEngine: syncEngine,
+      syncObservation: syncObservation
     )
   }
 

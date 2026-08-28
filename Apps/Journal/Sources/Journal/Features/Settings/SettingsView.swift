@@ -1342,6 +1342,33 @@ extension View {
         .settingsListRowBackground()
 
         Section {
+          let snapshot = runtime.syncObservation.snapshot
+
+          LabeledContent("Activity", value: snapshot.displayTitle)
+          databaseActivityRow("Private", activity: snapshot.privateDatabase)
+          databaseActivityRow("Shared", activity: snapshot.sharedDatabase)
+
+          if let failure = snapshot.latestFailure {
+            LabeledContent("Latest Error") {
+              VStack(alignment: .trailing, spacing: 2) {
+                Text(failure.displayTitle)
+                Text(failure.message)
+                  .font(.caption)
+                  .foregroundStyle(.secondary)
+                  .multilineTextAlignment(.trailing)
+              }
+            }
+          }
+        } header: {
+          Text("iCloud Transport")
+        } footer: {
+          Text(
+            "Activity reflects CKSyncEngine work observed by this process. Idle and an empty selected outbox do not prove that every device has converged."
+          )
+        }
+        .settingsListRowBackground()
+
+        Section {
           ForEach(runtime.vaults, id: \.vaultID) { vault in
             Button {
               Task { await runtime.selectVault(vault.vaultID) }
@@ -1395,6 +1422,86 @@ extension View {
       .navigationTitle("Vault Runtime")
       .appInlineNavigationTitle()
       .task { await runtime.refresh() }
+    }
+
+    @ViewBuilder
+    private func databaseActivityRow(
+      _ title: String,
+      activity: VaultSyncObservation.DatabaseActivity
+    ) -> some View {
+      LabeledContent(title) {
+        VStack(alignment: .trailing, spacing: 2) {
+          Text(activity.displayTitle)
+          if let completedAttemptTitle = activity.completedAttemptDisplayTitle {
+            Text(completedAttemptTitle)
+              .font(.caption)
+              .foregroundStyle(.secondary)
+          }
+        }
+      }
+    }
+  }
+
+  extension VaultSyncObservation.Snapshot {
+
+    /// Developer-facing aggregate activity label for both CloudKit databases.
+    fileprivate var displayTitle: String {
+      switch (isFetchingChanges, isSendingChanges) {
+      case (true, true):
+        "Fetching & Sending"
+      case (true, false):
+        "Fetching"
+      case (false, true):
+        "Sending"
+      case (false, false):
+        "Idle"
+      }
+    }
+  }
+
+  extension VaultSyncObservation.DatabaseActivity {
+
+    /// Developer-facing activity label for one CloudKit database.
+    fileprivate var displayTitle: String {
+      let fetchTitle =
+        activeFetchZoneCount > 0
+        ? "Fetching (\(activeFetchZoneCount) zones)"
+        : "Fetching"
+
+      switch (isFetchingChanges, isSendingChanges) {
+      case (true, true):
+        return "\(fetchTitle) & Sending"
+      case (true, false):
+        return fetchTitle
+      case (false, true):
+        return "Sending"
+      case (false, false):
+        return "Idle"
+      }
+    }
+
+    /// Most recent matched fetch and send completion for this process.
+    fileprivate var completedAttemptDisplayTitle: String? {
+      let components = [
+        lastFetchCompletedAt.map {
+          "Fetched \($0.formatted(date: .omitted, time: .standard))"
+        },
+        lastSendCompletedAt.map {
+          "Sent \($0.formatted(date: .omitted, time: .standard))"
+        },
+      ].compactMap { $0 }
+      return components.isEmpty ? nil : components.joined(separator: " · ")
+    }
+  }
+
+  extension VaultSyncObservation.Failure {
+
+    /// Compact scope, operation, zone, and error-code summary for diagnostics.
+    fileprivate var displayTitle: String {
+      let scopeTitle = databaseScope == .privateDatabase ? "Private" : "Shared"
+      let operationTitle = operation == .fetchingChanges ? "Fetch" : "Send"
+      let zoneTitle = zoneName.map { " · \($0)" } ?? ""
+      return "\(scopeTitle) \(operationTitle)\(zoneTitle) · CKError \(errorCode)"
     }
   }
 

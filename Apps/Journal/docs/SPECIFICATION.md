@@ -854,7 +854,12 @@ the gallery's **Lab** section).
   notice. No Vaults gives it a standalone banner surface; the Vault sheet uses
   the existing List row surface without nesting another rounded background.
   Settings' debug-only **Vault Runtime** screen shows the last availability
-  resolution. Root also owns the
+  resolution, the selected Vault's durable outbox depth, and process-local
+  CKSyncEngine activity for the private and shared databases. The transport
+  section distinguishes fetching, sending, and idle states, includes the most
+  recent matched fetch/send completion and latest observed CloudKit error, and
+  explicitly does not treat **Idle** plus an empty outbox as proof that every
+  device has converged. Root also owns the
   scene-local `JournalNotificationCenter` and wraps the app content in
   `JournalNotificationHost`, which injects that model through the SwiftUI
   environment and overlays app-wide bottom capsule notifications above the

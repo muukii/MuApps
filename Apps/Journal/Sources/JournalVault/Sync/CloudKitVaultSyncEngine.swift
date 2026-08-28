@@ -27,9 +27,14 @@ public actor CloudKitVaultSyncEngine: VaultSyncEngine, CKSyncEngineDelegate {
   private let layout: VaultStoreLayout
   private let catalog: VaultCatalogStore
   private let registry: VaultStoreRegistry
+  private let observation: VaultSyncObservation
   private let log = Logger(subsystem: "app.muukii.journal", category: "VaultSync")
 
   private var engines: [CKDatabase.Scope: CKSyncEngine] = [:]
+  private var observationGenerations: [CKDatabase.Scope: Int] = [
+    .private: 0,
+    .shared: 0,
+  ]
   private var syncDatabases: [VaultID: VaultSyncDatabase] = [:]
   private var descriptors: [VaultID: VaultDescriptor] = [:]
   private var localMutationTask: Task<Void, Never>?
@@ -46,12 +51,14 @@ public actor CloudKitVaultSyncEngine: VaultSyncEngine, CKSyncEngineDelegate {
     containerIdentifier: String = VaultCloudKitContainer.identifier,
     layout: VaultStoreLayout,
     catalog: VaultCatalogStore,
-    registry: VaultStoreRegistry
+    registry: VaultStoreRegistry,
+    observation: VaultSyncObservation
   ) {
     self.container = CKContainer(identifier: containerIdentifier)
     self.layout = layout
     self.catalog = catalog
     self.registry = registry
+    self.observation = observation
   }
 
   // MARK: - VaultSyncEngine
@@ -71,8 +78,8 @@ public actor CloudKitVaultSyncEngine: VaultSyncEngine, CKSyncEngineDelegate {
     // rather than escape during a descriptor-less startup window.
     await refreshDescriptors()
 
-    engines[.private] = makeEngine(scope: .private)
-    engines[.shared] = makeEngine(scope: .shared)
+    await replaceEngine(scope: .private)
+    await replaceEngine(scope: .shared)
 
     // The visible Pulse subscription is deliberately not requested here. Each
     // engine establishes its own silent subscription during its first fetch,
@@ -324,6 +331,7 @@ public actor CloudKitVaultSyncEngine: VaultSyncEngine, CKSyncEngineDelegate {
       // unknown server state and its engines have not fetched yet.
       scopesWithCompletedEngineFetch.removeAll()
       scopesAwaitingPulseRecordTypeSchema.removeAll()
+      await resetObservationIfCurrentEngine(syncEngine)
       scheduleVisiblePulseSubscriptionReconciliation()
 
     case .fetchedDatabaseChanges(let changes):
@@ -333,21 +341,83 @@ public actor CloudKitVaultSyncEngine: VaultSyncEngine, CKSyncEngineDelegate {
       await handleFetchedRecordZoneChanges(changes, scope: scope)
 
     case .sentRecordZoneChanges(let sent):
+      if let context = currentObservationContext(for: syncEngine) {
+        await recordFirstSendFailure(in: sent, context: context)
+      }
       await handleSentRecordZoneChanges(sent, engine: syncEngine)
 
-    case .sentDatabaseChanges:
-      break
+    case .sentDatabaseChanges(let sent):
+      if let context = currentObservationContext(for: syncEngine) {
+        await recordFirstSendFailure(in: sent, context: context)
+      }
+
+    case .willFetchChanges:
+      if let context = currentObservationContext(for: syncEngine) {
+        await observation.willFetchChanges(
+          context.databaseScope,
+          generation: context.generation
+        )
+      }
+
+    case .willFetchRecordZoneChanges(let willFetch):
+      if let context = currentObservationContext(for: syncEngine) {
+        await observation.willFetchRecordZoneChanges(
+          context.databaseScope,
+          generation: context.generation,
+          zoneName: willFetch.zoneID.zoneName
+        )
+      }
+
+    case .didFetchRecordZoneChanges(let didFetch):
+      if let context = currentObservationContext(for: syncEngine) {
+        await observation.didFetchRecordZoneChanges(
+          context.databaseScope,
+          generation: context.generation,
+          zoneName: didFetch.zoneID.zoneName
+        )
+        if let error = didFetch.error {
+          await observation.recordFailure(
+            .init(
+              databaseScope: context.databaseScope,
+              operation: .fetchingChanges,
+              zoneName: didFetch.zoneID.zoneName,
+              errorCode: error.code.rawValue,
+              message: error.localizedDescription,
+              occurredAt: Date()
+            ),
+            generation: context.generation
+          )
+        }
+      }
 
     case .didFetchChanges:
+      if let context = currentObservationContext(for: syncEngine) {
+        await observation.didFetchChanges(
+          context.databaseScope,
+          generation: context.generation
+        )
+      }
       // This engine has finished establishing its subscription and fetching, so
       // this database's subscriptions can be modified without colliding with it.
       if scopesWithCompletedEngineFetch.insert(scope).inserted {
         scheduleVisiblePulseSubscriptionReconciliation()
       }
 
-    case .willFetchChanges, .willFetchRecordZoneChanges, .didFetchRecordZoneChanges,
-      .willSendChanges, .didSendChanges:
-      break
+    case .willSendChanges:
+      if let context = currentObservationContext(for: syncEngine) {
+        await observation.willSendChanges(
+          context.databaseScope,
+          generation: context.generation
+        )
+      }
+
+    case .didSendChanges:
+      if let context = currentObservationContext(for: syncEngine) {
+        await observation.didSendChanges(
+          context.databaseScope,
+          generation: context.generation
+        )
+      }
 
     @unknown default:
       log.debug("unhandled sync event \(String(describing: event), privacy: .public)")
@@ -1559,6 +1629,141 @@ public actor CloudKitVaultSyncEngine: VaultSyncEngine, CKSyncEngineDelegate {
 
   // MARK: - Engine construction & state persistence
 
+  /// Generation-bound projection context for a currently installed engine.
+  private struct ObservationContext {
+    let databaseScope: VaultSyncObservation.DatabaseScope
+    let generation: Int
+  }
+
+  /// Returns observation routing only while the callback belongs to the engine
+  /// currently installed for its CloudKit database scope.
+  private func currentObservationContext(
+    for engine: CKSyncEngine
+  ) -> ObservationContext? {
+    let cloudKitScope = engine.database.databaseScope
+    guard
+      Self.isCurrentEngine(engine, currentEngine: engines[cloudKitScope]),
+      let databaseScope = Self.observationScope(for: cloudKitScope),
+      let generation = observationGenerations[cloudKitScope]
+    else {
+      return nil
+    }
+    return ObservationContext(databaseScope: databaseScope, generation: generation)
+  }
+
+  /// Clears transient activity after an account boundary without allowing late
+  /// callbacks carrying the previous generation to underflow the new state.
+  private func resetObservationIfCurrentEngine(_ engine: CKSyncEngine) async {
+    let cloudKitScope = engine.database.databaseScope
+    guard
+      Self.isCurrentEngine(engine, currentEngine: engines[cloudKitScope]),
+      let databaseScope = Self.observationScope(for: cloudKitScope)
+    else {
+      return
+    }
+
+    let generation = (observationGenerations[cloudKitScope] ?? 0) + 1
+    observationGenerations[cloudKitScope] = generation
+    await observation.reset(databaseScope, generation: generation)
+  }
+
+  /// Replaces one engine and starts a clean observation generation before the
+  /// new instance can emit delegate callbacks.
+  private func replaceEngine(scope: CKDatabase.Scope) async {
+    engines.removeValue(forKey: scope)
+
+    guard let databaseScope = Self.observationScope(for: scope) else {
+      preconditionFailure("Vault sync only supports private and shared CloudKit databases.")
+    }
+    let generation = (observationGenerations[scope] ?? 0) + 1
+    observationGenerations[scope] = generation
+    await observation.reset(databaseScope, generation: generation)
+
+    engines[scope] = makeEngine(scope: scope)
+  }
+
+  /// Maps CloudKit's transport scope to the stable presentation boundary.
+  private static func observationScope(
+    for scope: CKDatabase.Scope
+  ) -> VaultSyncObservation.DatabaseScope? {
+    switch scope {
+    case .private:
+      .privateDatabase
+    case .shared:
+      .sharedDatabase
+    case .public:
+      nil
+    @unknown default:
+      nil
+    }
+  }
+
+  /// Retains one deterministic record-level send failure for debug display.
+  private func recordFirstSendFailure(
+    in sent: CKSyncEngine.Event.SentRecordZoneChanges,
+    context: ObservationContext
+  ) async {
+    let failures =
+      sent.failedRecordSaves.map { ($0.record.recordID, $0.error) }
+      + sent.failedRecordDeletes.map { ($0.key, $0.value) }
+    guard
+      let (recordID, error) = failures.sorted(by: {
+        $0.0.recordName.localizedStandardCompare($1.0.recordName) == .orderedAscending
+      }).first
+    else {
+      return
+    }
+
+    let message =
+      failures.count == 1
+      ? error.localizedDescription
+      : "\(failures.count) record changes failed. First: \(error.localizedDescription)"
+    await observation.recordFailure(
+      .init(
+        databaseScope: context.databaseScope,
+        operation: .sendingChanges,
+        zoneName: recordID.zoneID.zoneName,
+        errorCode: error.code.rawValue,
+        message: message,
+        occurredAt: Date()
+      ),
+      generation: context.generation
+    )
+  }
+
+  /// Retains one deterministic zone-level send failure for debug display.
+  private func recordFirstSendFailure(
+    in sent: CKSyncEngine.Event.SentDatabaseChanges,
+    context: ObservationContext
+  ) async {
+    let failures =
+      sent.failedZoneSaves.map { ($0.zone.zoneID, $0.error) }
+      + sent.failedZoneDeletes.map { ($0.key, $0.value) }
+    guard
+      let (zoneID, error) = failures.sorted(by: {
+        $0.0.zoneName.localizedStandardCompare($1.0.zoneName) == .orderedAscending
+      }).first
+    else {
+      return
+    }
+
+    let message =
+      failures.count == 1
+      ? error.localizedDescription
+      : "\(failures.count) zone changes failed. First: \(error.localizedDescription)"
+    await observation.recordFailure(
+      .init(
+        databaseScope: context.databaseScope,
+        operation: .sendingChanges,
+        zoneName: zoneID.zoneName,
+        errorCode: error.code.rawValue,
+        message: message,
+        occurredAt: Date()
+      ),
+      generation: context.generation
+    )
+  }
+
   private func makeEngine(scope: CKDatabase.Scope) -> CKSyncEngine {
     guard let subscriptionID = VaultSyncEngineSubscription.identifier(for: scope) else {
       preconditionFailure("Vault sync only supports private and shared CloudKit databases.")
@@ -1655,8 +1860,8 @@ public actor CloudKitVaultSyncEngine: VaultSyncEngine, CKSyncEngineDelegate {
     }
 
     syncDatabases.removeAll()
-    engines[.private] = makeEngine(scope: .private)
-    engines[.shared] = makeEngine(scope: .shared)
+    await replaceEngine(scope: .private)
+    await replaceEngine(scope: .shared)
     scopesWithCompletedEngineFetch.removeAll()
     await refreshDescriptors()
 

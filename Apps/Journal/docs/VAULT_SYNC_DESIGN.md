@@ -410,6 +410,26 @@ sequenceDiagram
   ParticipantSync->>ParticipantStore: Import records and assets
 ```
 
+### Sync activity observation
+
+`CKSyncEngine`のdelegate phaseを、process-localな`VaultSyncObservation`へ投影する。
+これはtransportの「いまこのprocessでfetch / send callbackが進行中か」をDebug UIから
+観測するためのread modelであり、`CKSyncEngine`のscheduling、retry、state persistenceを
+置き換えない。
+
+- private / shared databaseごとにfetchとsendを分け、両scopeのaggregate
+  `isFetchingChanges` / `isSendingChanges` / `isSynchronizing`も公開する。
+- database fetch、record-zone fetch、sendはdepthで追跡する。重なったcallbackの一方が
+  完了しても、残りが進行中ならactivityを`Idle`へ戻さない。
+- engine replacementとaccount changeでtransient activityをresetする。engine generationが
+  一致しないlate callbackと、対応する`will`がない`did`は無視し、underflowや偽の完了時刻を
+  作らない。
+- matched `didFetchChanges` / `didSendChanges`の直近時刻と、fetch / send eventが報告した
+  scope別の直近errorをprocess lifetime中だけ保持する。履歴は永続化しない。
+- `PendingMutation`は引き続きvault-scopedなdurable upload workのsource of truthである。
+  activityが`Idle`かつselected vaultのoutboxが0でも、serverや他deviceを含むglobal
+  convergenceは保証しない。
+
 ### Sync diagnostics probe
 
 `CKSyncEngine` は import progress も backlog depth も公開しないため、local wipe 後の
@@ -1170,7 +1190,8 @@ source implementation を release 可能と確認するには、実機で Shared
 2026-08 時点。実装は `Sources/JournalVault/`(static framework、
 `Tests/JournalVaultTests/` にユニットテスト)。app shell は
 `JournalVaultRuntime` / `VaultInstance` を起動し、
-Debug-only Settings から catalog、selected vault、outbox depth、debug write を確認できる。
+Debug-only Settings から catalog、selected vault、outbox depth、private/shared database別の
+CKSyncEngine fetch/send activity・直近attempt・直近error、debug write を確認できる。
 Home の iOS swipe disclosure は Card `SyncMetadata` を一括 query し、current CloudKit user と
 live `CKShare` participant directory を使って author presentation を解決する。shared Vault では Home 表示時と
 pull-to-refresh 時に share を再取得し、fresh current-user lookup を stale share cache より優先する。iCloud account
