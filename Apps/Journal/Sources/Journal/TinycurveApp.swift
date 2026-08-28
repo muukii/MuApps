@@ -24,7 +24,7 @@ struct TinycurveApp: App {
   private let systemSharingCoordinator: VaultSystemSharingCoordinator
   private let sharedWithYouNoticeDeliveryCoordinator: SharedWithYouNoticeDeliveryCoordinator
   private let hasCachedInitialVaultAvailability: Bool
-  #if TINYCURVE_PROFILE_IMAGE && os(iOS)
+  #if TINYCURVE_PROFILE && os(iOS)
     @State private var userProfile: JournalUserProfile
   #endif
 
@@ -32,7 +32,7 @@ struct TinycurveApp: App {
     systemNotificationAuthorization = .shared
     VideoPlaybackObservationConfiguration.configure()
 
-    #if TINYCURVE_PROFILE_IMAGE && os(iOS)
+    #if TINYCURVE_PROFILE && os(iOS)
       _userProfile = State(
         initialValue: JournalUserProfile(
           client: .live(containerIdentifier: VaultCloudKitContainer.identifier)
@@ -108,7 +108,7 @@ struct TinycurveApp: App {
           }
         #endif
       }
-      #if TINYCURVE_PROFILE_IMAGE && os(iOS)
+      #if TINYCURVE_PROFILE && os(iOS)
         // The unfinished public-profile client exists only in the explicitly
         // enabled iPhone/iPad development build. Production configurations and
         // native macOS own no instance and perform no profile CloudKit work.

@@ -92,7 +92,7 @@ Tinycurve (app, app.muukii.journal)
 ├── MuHaptics          — Core Haptics pattern editor, tap sequencer & engine (Lab)
 ├── CaptureText        — text note capture
 ├── CapturePhoto       — camera capture (AVFoundation)
-├── ImageCropper       — iOS-only development profile-image crop and square JPEG export
+├── ImageCropper       — iOS-only development profile-photo crop and square JPEG export
 ├── CaptureDoodle      — SwiftUI vector ink canvas (depends on CoreHaptics)
 ├── CaptureBauhaus     — 5 x 5 Bauhaus-style grid composer
 ├── CaptureAudio       — ambient sound recording (depends on AVFoundation)
@@ -107,23 +107,27 @@ boundary and are translated to/from SwiftData-backed domain rows before data
 reaches app UI. The legacy `JournalModel` module has been removed; product
 migration code is not kept in the app while Journal is still pre-release.
 
-When the development-only `TINYCURVE_PROFILE_IMAGE` compilation condition is
-enabled, profile-photo editing is available only on iPhone and iPad. The current
-user's optional profile image is app-global identity data, not Vault content.
-`JournalUserProfile` reads and writes the custom `profileImage` CKAsset field on
-CloudKit's public system `Users` record and is injected independently from
-`JournalVault`. `ImageCropper` accepts encoded image `Data` and returns a neutral
-square JPEG. Brightroom v5 owns crop interaction and the rendered crop through
-the same `EditingStack`; Brightroom types and crop geometry remain private to
-`ImageCropper`. Tinycurve then enforces exact 512 x 512 sizing, a white alpha
-underlay, sRGB rasterization, and JPEG encoding. Native macOS exposes no Profile
-destination and does not construct or inject `JournalUserProfile`, so it performs
-no profile-image fetch or mutation against the public `Users` record. The
-condition is set only by the normal `Debug` configuration; `DebugProduction`,
-`Release`, TestFlight, and App Store builds do not construct the profile model or
-expose its UI while the feature remains under review. Brightroom products remain
-in the iOS dependency graph for every configuration; the flag gates feature
-reachability, not binary inclusion.
+When the development-only `TINYCURVE_PROFILE` compilation condition is enabled,
+public-profile editing is available only on iPhone and iPad. The current user's
+optional nickname and profile image are app-global identity data, not Vault
+content. `JournalUserProfile` reads one snapshot from the custom `nickname`
+String and `profileImage` CKAsset fields on CloudKit's public system `Users`
+record and is injected independently from `JournalVault`. Each explicit save
+updates only its selected field with changed-keys semantics. Nicknames are
+trimmed at their outer whitespace boundary; an empty value clears the field,
+while internal spelling, case, emoji, and duplicate values are preserved because
+the nickname is not an account identifier. `ImageCropper` accepts encoded image
+`Data` and returns a neutral square JPEG. Brightroom v5 owns crop interaction and
+the rendered crop through the same `EditingStack`; Brightroom types and crop
+geometry remain private to `ImageCropper`. Tinycurve then enforces exact 512 x
+512 sizing, a white alpha underlay, sRGB rasterization, and JPEG encoding. Native
+macOS exposes no Profile destination and does not construct or inject
+`JournalUserProfile`, so it performs no public-profile fetch or mutation against
+the public `Users` record. The condition is set only by the normal `Debug`
+configuration; `DebugProduction`, `Release`, TestFlight, and App Store builds do
+not construct the profile model or expose its UI while the feature remains under
+review. Brightroom products remain in the iOS dependency graph for every
+configuration; the flag gates feature reachability, not binary inclusion.
 
 ### Localization
 
@@ -1491,14 +1495,19 @@ the gallery's **Lab** section).
   system grouped-form material for platform spacing and contrast. Selecting an
   accent writes
   `JournalDefaults.accentColorID` (animated) and triggers selection haptic feedback.
-  When `TINYCURVE_PROFILE_IMAGE` is enabled, **Profile** on iPhone and iPad loads
-  the current user's optional public profile image from the CloudKit system
-  `Users` record. The user can choose one image with the system Photos picker,
-  drag and zoom inside a circular crop preview, and explicitly **Save** a 512 x
-  512 square JPEG. Save updates only the `profileImage` field with changed-keys
-  semantics; **Remove Photo** clears that field without deleting the system user
-  record. Selection and crop cancel never upload data. Brightroom v5 owns the
-  crop interaction: Save applies the live crop to the same `EditingStack`,
+  When `TINYCURVE_PROFILE` is enabled, **Profile** on iPhone and iPad loads the
+  current user's optional public nickname and profile image together from the
+  CloudKit system `Users` record. The user can edit **Nickname** and explicitly
+  choose **Save Nickname**; leading and trailing whitespace is removed, and
+  saving an empty value clears only `nickname`. The value is public display data,
+  may be duplicated by another user, and is not proof of identity. The same
+  screen lets the user choose one image with the system Photos picker, drag and
+  zoom inside a circular crop preview, and explicitly **Save** a 512 x 512 square
+  JPEG from the crop screen. The nickname and photo saves are separate actions.
+  Each save updates only `nickname` or `profileImage` with changed-keys semantics;
+  **Remove Photo** clears only the image field without deleting the system user
+  record. Text entry, selection, and crop cancel never upload data. Brightroom v5
+  owns the crop interaction: Save applies the live crop to the same `EditingStack`,
   renders that document, and only then performs exact-size, white-background,
   sRGB JPEG output processing; it does not pass a copied crop rectangle to a
   second renderer. The editor exposes no rotation and does not normalize EXIF
@@ -1509,11 +1518,14 @@ the gallery's **Lab** section).
   remains an iOS release gate. Loading, saving, refresh, general failure, and
   unavailable-iCloud states remain visible in the Profile screen. Native macOS
   exposes no Profile destination, constructs no profile client, and performs no
-  public profile-image fetch or mutation. This platform boundary does not change
-  the optional `Users.profileImage` schema or the iOS Save, reload, and Remove
-  Photo behavior. The image is Tinycurve-wide public identity that may later
-  identify authors in collaborative features; it is not stored per Vault and is
-  not journal content.
+  public-profile fetch or mutation. This platform boundary does not change the
+  optional `Users.nickname` String and `Users.profileImage` Asset schema or the
+  iOS Save, reload, and removal behavior. The nickname and image are Tinycurve-wide
+  public identity that may later identify authors in collaborative features;
+  they are not stored per Vault and are not journal content. The current Card
+  author directory still resolves `CKShare.Participant.userIdentity.nameComponents`;
+  reading collaborators' custom nicknames by `creatorUserRecordID` is a separate
+  future read-model concern.
   The Appearance segmented picker writes
   `JournalDefaults.appearancePreferenceID`; **System** follows the device
   setting, while **Light** and **Dark** request a fixed scene color scheme for
@@ -1617,7 +1629,7 @@ optimization remain enabled while the signed CloudKit entitlement is
 `Production`. The iOS Simulator only accesses CloudKit Development and cannot
 validate this path. `Tinycurve Production` uses the shipping bundle ID and full
 sync engine, so it can create, update, share, and delete real production data.
-`TINYCURVE_PROFILE_IMAGE` is deliberately absent from this configuration despite
+`TINYCURVE_PROFILE` is deliberately absent from this configuration despite
 its debug semantics, so the unfinished public-profile UI and CloudKit client are
 not compiled into the app root or Settings scene for Production checks.
 

@@ -130,8 +130,8 @@ struct SettingsView: View {
 
   var body: some View {
     Form {
-      #if TINYCURVE_PROFILE_IMAGE && os(iOS)
-        if JournalFeatureFlags.isProfileImageEnabled {
+      #if TINYCURVE_PROFILE && os(iOS)
+        if JournalFeatureFlags.isProfileEnabled {
           ProfileSettingsSection()
         }
       #endif
@@ -537,8 +537,8 @@ private struct AppearanceSection: View {
   }
 }
 
-#if TINYCURVE_PROFILE_IMAGE && os(iOS)
-  /// The iPhone and iPad Settings entry point for the app-global public profile image.
+#if TINYCURVE_PROFILE && os(iOS)
+  /// The iPhone and iPad Settings entry point for the app-global public profile.
   ///
   /// Native macOS intentionally exposes no Profile destination and therefore
   /// never resolves or mutates the public CloudKit user profile.
@@ -549,7 +549,7 @@ private struct AppearanceSection: View {
     var body: some View {
       Section {
         NavigationLink {
-          ProfileImageSettingsView()
+          ProfileSettingsView()
         } label: {
           HStack(spacing: 12) {
             Label("Profile", systemImage: "person.crop.circle")
@@ -559,15 +559,23 @@ private struct AppearanceSection: View {
             if profile.loadState == .loading {
               ProgressView()
                 .controlSize(.small)
-            } else if profile.imageData != nil {
-              ProfileImageAvatar(imageData: profile.imageData, diameter: 28)
+            } else {
+              if let nickname = profile.nickname {
+                Text(nickname)
+                  .foregroundStyle(.secondary)
+                  .lineLimit(1)
+              }
+
+              if profile.imageData != nil {
+                ProfileImageAvatar(imageData: profile.imageData, diameter: 28)
+              }
             }
           }
         }
       } header: {
         Text("Profile")
       } footer: {
-        Text("Set the photo that can identify you in collaborative Tinycurve features.")
+        Text("Set the nickname and photo that identify you in collaborative Tinycurve features.")
       }
       .settingsListRowBackground()
       .task {
@@ -1414,7 +1422,7 @@ extension View {
     }
     .environment(vaultRuntime)
     .environment(SystemNotificationAuthorization())
-    #if TINYCURVE_PROFILE_IMAGE && os(iOS)
+    #if TINYCURVE_PROFILE && os(iOS)
       .environment(JournalUserProfile(client: .preview()))
     #endif
   }

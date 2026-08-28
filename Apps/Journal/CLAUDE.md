@@ -54,15 +54,19 @@ behavior).
   closures; `TinycurveStorybook` force-loads it to retain its `#Preview` registry.
 - `Sources/TinycurveStorybook/` — entry point for the development-only iOS
   component catalog. The `TinycurveStorybook` target also compiles
-  `Sources/Journal`, links `StorybookKit` 3.1.2, and uses `-all_load` so existing
-  `#Preview` declarations in app sources and static frameworks are discoverable
-  through a normal app runtime. It is not embedded in Tinycurve's production
-  bundle and does not initialize the vault or CloudKit runtime.
+  `Sources/Journal` and links `StorybookKit` 3.1.2. Tinycurve's project-wide
+  `-all_load` policy makes existing `#Preview` declarations in app sources and
+  static frameworks discoverable through a normal app runtime. It is not
+  embedded in Tinycurve's production bundle and does not initialize the vault
+  or CloudKit runtime.
 - **All Tinycurve-local frameworks are static.** The app, widget, Share
   extension, and App Intents extension are separate processes, so each final
-  executable owns one complete local-module and static-package graph. Do not
-  introduce a dynamic local framework without reviewing transitive static
-  package ownership and Preview JIT behavior.
+  executable owns one complete local-module and static-package graph. The
+  Tinycurve project applies `-all_load` to retain Swift metadata, conformances,
+  and registries that are discovered only at runtime and therefore create no
+  ordinary undefined linker symbol. Do not introduce a dynamic local framework
+  without reviewing transitive static package ownership and Preview JIT
+  behavior.
 - `Sources/Capture*/` — capture frameworks (one isolated static framework each):
   `CapturePhoto`, `CaptureDoodle`, `CaptureBauhaus`, `CaptureAudio`,
   `CaptureSuggestions`.

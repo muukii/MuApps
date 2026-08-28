@@ -1,14 +1,16 @@
-#if TINYCURVE_PROFILE_IMAGE && os(iOS)
+#if TINYCURVE_PROFILE && os(iOS)
   import ImageCropper
   import ImageIO
+  import MuColor
   import PhotosUI
   import SwiftUI
 
-  /// Settings destination for the current user's optional public profile image.
+  /// Settings destination for the current user's optional public profile identity.
   ///
-  /// Photos selection and the CloudKit confirmation action stay in the app layer;
-  /// `ImageCropper` owns only the reusable visual edit and square JPEG rendering.
-  struct ProfileImageSettingsView: View {
+  /// Nickname and photo writes are separate explicit actions because the crop
+  /// screen confirms its image directly. `ImageCropper` owns only the reusable
+  /// visual edit and square JPEG rendering.
+  struct ProfileSettingsView: View {
 
     @Environment(JournalUserProfile.self) private var profile
 
@@ -17,6 +19,9 @@
     @State private var isPreparingSelectedPhoto = false
     @State private var isRemoveConfirmationPresented = false
     @State private var selectionFailureMessage: String?
+    @State private var nicknameDraft = ""
+    @State private var nicknameBaseline: String?
+    @State private var hasInitializedNicknameDraft = false
 
     var body: some View {
       let photoActionTitle =
@@ -25,7 +30,13 @@
         : String(localized: "Change Photo")
 
       Form {
-        ProfileImagePreviewSection(profile: profile)
+        ProfileOverviewSection(profile: profile)
+
+        ProfileNicknameSection(
+          nicknameDraft: $nicknameDraft,
+          isSaveEnabled: canSaveNickname,
+          onSave: saveNicknameIfPossible
+        )
 
         Section {
           PhotosPicker(
@@ -61,7 +72,7 @@
       .toolbar {
         ToolbarItem(placement: .appTrailingAction) {
           Button {
-            Task { await profile.reload() }
+            Task { await reloadProfile() }
           } label: {
             Image(systemName: "arrow.clockwise")
           }
@@ -78,6 +89,7 @@
       }
       .task {
         await profile.loadIfNeeded()
+        synchronizeNicknameDraftIfUnmodified()
       }
       .onChange(of: selectedPhotoItem) { _, item in
         guard let item else { return }
@@ -97,7 +109,7 @@
         Text("This removes the photo from your public Tinycurve profile.")
       }
       .alert(
-        "Profile Image Unavailable",
+        "Profile Unavailable",
         isPresented: profileFailureIsPresented
       ) {
         Button("OK", role: .cancel) {
@@ -125,6 +137,18 @@
       }
     }
 
+    private var normalizedNicknameDraft: String? {
+      let trimmedNickname = nicknameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+      return trimmedNickname.isEmpty ? nil : trimmedNickname
+    }
+
+    private var canSaveNickname: Bool {
+      hasInitializedNicknameDraft
+        && profile.loadState == .loaded
+        && !profile.isBusy
+        && normalizedNicknameDraft != profile.nickname
+    }
+
     private var profileFailureIsPresented: Binding<Bool> {
       Binding(
         get: { profile.failure != nil },
@@ -145,6 +169,33 @@
           }
         }
       )
+    }
+
+    private func saveNicknameIfPossible() {
+      guard canSaveNickname else { return }
+      Task {
+        if await profile.save(nickname: nicknameDraft) {
+          synchronizeNicknameDraftFromProfile()
+        }
+      }
+    }
+
+    @MainActor
+    private func reloadProfile() async {
+      await profile.reload()
+      synchronizeNicknameDraftIfUnmodified()
+    }
+
+    private func synchronizeNicknameDraftIfUnmodified() {
+      let baselineText = nicknameBaseline ?? ""
+      guard !hasInitializedNicknameDraft || nicknameDraft == baselineText else { return }
+      synchronizeNicknameDraftFromProfile()
+    }
+
+    private func synchronizeNicknameDraftFromProfile() {
+      nicknameDraft = profile.nickname ?? ""
+      nicknameBaseline = profile.nickname
+      hasInitializedNicknameDraft = true
     }
 
     @MainActor
@@ -170,8 +221,47 @@
     }
   }
 
+  /// Explicit nickname editor that keeps unsaved text separate from public state.
+  private struct ProfileNicknameSection: View {
+
+    @Environment(JournalUserProfile.self) private var profile
+
+    @Binding var nicknameDraft: String
+    let isSaveEnabled: Bool
+    let onSave: @MainActor () -> Void
+
+    var body: some View {
+      Section {
+        TextField("Nickname", text: $nicknameDraft)
+          .textContentType(.nickname)
+          .submitLabel(.done)
+          .disabled(profile.loadState != .loaded || profile.isBusy)
+          .onSubmit(onSave)
+
+        Button(action: onSave) {
+          if profile.mutation == .savingNickname {
+            HStack {
+              ProgressView()
+              Text("Saving Nickname")
+            }
+          } else {
+            Text("Save Nickname")
+          }
+        }
+        .disabled(!isSaveEnabled)
+      } header: {
+        Text("Nickname")
+      } footer: {
+        Text(
+          "Your nickname is stored in Tinycurve's public CloudKit database and may be shown to other Tinycurve users. Leave it blank and save to remove it."
+        )
+      }
+      .settingsListRowBackground()
+    }
+  }
+
   /// Large preview and durable availability state shown above profile actions.
-  private struct ProfileImagePreviewSection: View {
+  private struct ProfileOverviewSection: View {
 
     let profile: JournalUserProfile
 
@@ -190,16 +280,22 @@
             }
           }
 
+          if let nickname = profile.nickname {
+            Text(nickname)
+              .font(.headline)
+              .multilineTextAlignment(.center)
+          }
+
           switch profile.loadState {
           case .idle, .loading:
             ProgressView("Loading Profile")
 
           case .loaded:
             Group {
-              if profile.imageData == nil {
-                Text("Choose a photo to create your Tinycurve profile.")
+              if profile.imageData == nil && profile.nickname == nil {
+                Text("Add a nickname or photo to create your Tinycurve profile.")
               } else {
-                Text("This photo can identify you in collaborative Tinycurve features.")
+                Text("This profile can identify you in collaborative Tinycurve features.")
               }
             }
             .font(.footnote)
@@ -208,7 +304,7 @@
 
           case .unavailable:
             Label(
-              "Profile photos require an available iCloud account.",
+              "Profiles require an available iCloud account.",
               systemImage: "icloud.slash"
             )
             .font(.footnote)
@@ -249,7 +345,7 @@
           ImageCropEditor(session: session)
             .padding(24)
 
-          if isRenderingCrop || profile.mutation == .saving {
+          if isRenderingCrop || profile.mutation == .savingImage {
             Color.black.opacity(0.24)
               .ignoresSafeArea()
             ProgressView("Saving")
@@ -378,4 +474,21 @@
   private enum ProfileImageSelectionError: Error {
     case missingImageData
   }
+
+  #if DEBUG
+    #Preview("Profile — Nickname") {
+      // Storybook launches this source preview outside `RootView`, so install
+      // the same adaptive palette boundary that production supplies above it.
+      PrimaryContainer(accentColor: .default) {
+        NavigationStack {
+          ProfileSettingsView()
+        }
+      }
+      .environment(
+        JournalUserProfile(
+          client: .preview(nickname: "Hiroshi")
+        )
+      )
+    }
+  #endif
 #endif

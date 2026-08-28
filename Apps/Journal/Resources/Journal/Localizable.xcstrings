@@ -93,6 +93,16 @@
     "Accent marks selection, focus, and primary actions. Your content keeps its own color." : {
 
     },
+    "Add a nickname or photo to create your Tinycurve profile." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ニックネームまたは写真を追加してTinycurveプロフィールを作成します。"
+          }
+        }
+      }
+    },
     "Add Card" : {
       "comment" : "Accessibility label for the Creation composer menu button.",
       "extractionState" : "stale",
@@ -1115,6 +1125,7 @@
       }
     },
     "Choose a photo to create your Tinycurve profile." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -1250,6 +1261,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "CloudKitからプロフィール画像の更新を確認できませんでした。"
+          }
+        }
+      }
+    },
+    "CloudKit did not confirm the profile update." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CloudKitでプロフィールの更新を確認できませんでした。"
           }
         }
       }
@@ -2488,6 +2509,16 @@
         }
       }
     },
+    "If you save a nickname or profile photo, Tinycurve uploads it to the public CloudKit database on your Tinycurve user record. This profile is separate from your private journal content and may be retrieved by other Tinycurve users to identify you in collaborative features. You can clear either value from Settings, which removes that field from your Tinycurve user record." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ニックネームまたはプロフィール写真を保存すると、TinycurveはTinycurveユーザーレコード上の公開CloudKitデータベースへアップロードします。このプロフィールは非公開のジャーナル内容とは別に保存され、共同利用する機能であなたを識別するために他のTinycurveユーザーが取得する場合があります。Settingsで各項目を消去すると、Tinycurveユーザーレコードからそのフィールドが削除されます。"
+          }
+        }
+      }
+    },
     "If you save a profile photo, Tinycurve uploads the cropped image to the public CloudKit database on your Tinycurve user record. It is separate from your private journal content and may be retrieved by other Tinycurve users to identify you in collaborative features. You can remove the profile photo from Settings, which clears it from your Tinycurve user record." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3101,6 +3132,16 @@
         }
       }
     },
+    "Nickname" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ニックネーム"
+          }
+        }
+      }
+    },
     "Night" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3646,6 +3687,36 @@
         }
       }
     },
+    "Profile Unavailable" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロフィールを利用できません"
+          }
+        }
+      }
+    },
+    "Profiles require an available iCloud account." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロフィールを使うには、利用可能なiCloudアカウントが必要です。"
+          }
+        }
+      }
+    },
+    "Public profile" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "公開プロフィール"
+          }
+        }
+      }
+    },
     "Public profile photo" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -4127,6 +4198,16 @@
         }
       }
     },
+    "Save Nickname" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ニックネームを保存"
+          }
+        }
+      }
+    },
     "Saved locations: %@" : {
       "comment" : "Accessibility value for the saved-entry map; the variable is the number of location pins."
     },
@@ -4137,6 +4218,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "保存中"
+          }
+        }
+      }
+    },
+    "Saving Nickname" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ニックネームを保存中"
           }
         }
       }
@@ -4227,7 +4318,18 @@
         }
       }
     },
+    "Set the nickname and photo that identify you in collaborative Tinycurve features." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "共同利用するTinycurve機能であなたを示すニックネームと写真を設定します。"
+          }
+        }
+      }
+    },
     "Set the photo that can identify you in collaborative Tinycurve features." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -4430,6 +4532,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tinycurveのプロフィール画像を使うにはiCloudにサインインしてください。"
+          }
+        }
+      }
+    },
+    "Sign in to iCloud to use your Tinycurve profile." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tinycurveプロフィールを使うにはiCloudにサインインしてください。"
           }
         }
       }
@@ -5197,7 +5309,18 @@
         }
       }
     },
+    "This iCloud account cannot use Tinycurve profiles." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiCloudアカウントではTinycurveプロフィールを利用できません。"
+          }
+        }
+      }
+    },
     "This photo can identify you in collaborative Tinycurve features." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -5220,6 +5343,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "このポリシーはTinycurveの変更に合わせて更新される場合があります。最終更新日は、この文面が最後に改訂された日を示します。"
+          }
+        }
+      }
+    },
+    "This profile can identify you in collaborative Tinycurve features." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このプロフィールは、共同利用するTinycurve機能であなたを示すために使われます。"
           }
         }
       }
@@ -5519,6 +5652,23 @@
         }
       }
     },
+    "Unknown contributor" : {
+      "comment" : "Fallback author name when a saved entry Card creator cannot be resolved.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown contributor"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不明な投稿者"
+          }
+        }
+      }
+    },
     "Variations" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -5554,23 +5704,6 @@
     },
     "Vault Icon" : {
 
-    },
-    "Unknown contributor" : {
-      "comment" : "Fallback author name when a saved entry Card creator cannot be resolved.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unknown contributor"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "不明な投稿者"
-          }
-        }
-      }
     },
     "Vault Name" : {
       "extractionState" : "stale",
@@ -5970,6 +6103,16 @@
         }
       }
     },
+    "You may also choose an optional public nickname and profile photo. Tinycurve crops the selected photo on your device before you explicitly save it." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "任意の公開ニックネームとプロフィール写真も設定できます。Tinycurveは、明示的に保存する前に選択した写真をデバイス上でクロップします。"
+          }
+        }
+      }
+    },
     "Your current input was not changed." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -6017,6 +6160,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "あなたのジャーナルデータベースと添付ファイルは、TinycurveのアプリコンテナとApp Groupコンテナ内のデバイス上に保存されます。これにより、アプリとウィジェットが同じEntriesを読み取れます。"
+          }
+        }
+      }
+    },
+    "Your nickname is stored in Tinycurve's public CloudKit database and may be shown to other Tinycurve users. Leave it blank and save to remove it." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ニックネームはTinycurveの公開CloudKitデータベースに保存され、他のTinycurveユーザーに表示される場合があります。空欄のまま保存すると削除できます。"
+          }
+        }
+      }
+    },
+    "Your optional public nickname and profile photo remain until you clear them in Settings or they are removed through iCloud behavior controlled by Apple." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "任意の公開ニックネームとプロフィール写真は、Settingsで消去するか、Appleが管理するiCloudの動作によって削除されるまで保持されます。"
           }
         }
       }

@@ -14,8 +14,8 @@ struct PrivacyPolicyView: View {
         PrivacyPolicyHeaderView()
 
         ForEach(PrivacyPolicyContent.sections) { section in
-          if !section.requiresProfileImageFeature
-            || JournalFeatureFlags.isProfileImageEnabled
+          if !section.requiresProfileFeature
+            || JournalFeatureFlags.isProfileEnabled
           {
             PrivacyPolicySectionView(section: section)
           }
@@ -52,10 +52,10 @@ private enum PrivacyPolicyContent {
             "When you create entries, Tinycurve can store the text you type, photos you capture or choose from Photos, audio recordings, doodles, Bauhaus artwork, timestamps, relationships between entries, attachment metadata, and optional location coordinates."
         ),
         PrivacyPolicyParagraph(
-          id: "profile-photo",
+          id: "public-profile",
           body:
-            "You may also choose an optional profile photo. Tinycurve crops the selected photo on your device before you explicitly save it.",
-          requiresProfileImageFeature: true
+            "You may also choose an optional public nickname and profile photo. Tinycurve crops the selected photo on your device before you explicitly save it.",
+          requiresProfileFeature: true
         ),
         PrivacyPolicyParagraph(
           id: "suggestions",
@@ -81,16 +81,16 @@ private enum PrivacyPolicyContent {
       ]
     ),
     PrivacyPolicySection(
-      id: "public-profile-photo",
-      title: "Public profile photo",
+      id: "public-profile",
+      title: "Public profile",
       paragraphs: [
         PrivacyPolicyParagraph(
           id: "cloudkit-public-profile",
           body:
-            "If you save a profile photo, Tinycurve uploads the cropped image to the public CloudKit database on your Tinycurve user record. It is separate from your private journal content and may be retrieved by other Tinycurve users to identify you in collaborative features. You can remove the profile photo from Settings, which clears it from your Tinycurve user record."
+            "If you save a nickname or profile photo, Tinycurve uploads it to the public CloudKit database on your Tinycurve user record. This profile is separate from your private journal content and may be retrieved by other Tinycurve users to identify you in collaborative features. You can clear either value from Settings, which removes that field from your Tinycurve user record."
         )
       ],
-      requiresProfileImageFeature: true
+      requiresProfileFeature: true
     ),
     PrivacyPolicySection(
       id: "permissions",
@@ -159,10 +159,10 @@ private enum PrivacyPolicyContent {
             "Journal content remains until you delete it in the app, delete the app's data, or remove it through iCloud behavior controlled by Apple. iCloud sync deletion timing is governed by Apple's CloudKit and iCloud systems."
         ),
         PrivacyPolicyParagraph(
-          id: "profile-photo-retention",
+          id: "public-profile-retention",
           body:
-            "Your optional public profile photo remains until you remove it in Settings or it is removed through iCloud behavior controlled by Apple.",
-          requiresProfileImageFeature: true
+            "Your optional public nickname and profile photo remain until you clear them in Settings or they are removed through iCloud behavior controlled by Apple.",
+          requiresProfileFeature: true
         ),
       ]
     ),
@@ -192,7 +192,7 @@ private struct PrivacyPolicySection: Identifiable {
   let title: LocalizedStringResource
   let paragraphs: [PrivacyPolicyParagraph]
   /// Hides an unfinished disclosure together with its disabled Release feature.
-  var requiresProfileImageFeature = false
+  var requiresProfileFeature = false
 }
 
 /// One paragraph inside a policy section.
@@ -200,8 +200,8 @@ private struct PrivacyPolicyParagraph: Identifiable {
 
   let id: String
   let body: LocalizedStringResource
-  /// Hides profile-only copy when the profile-image build flag is disabled.
-  var requiresProfileImageFeature = false
+  /// Hides profile-only copy when the public-profile build flag is disabled.
+  var requiresProfileFeature = false
 }
 
 // MARK: - Fileprivate Views
@@ -234,8 +234,8 @@ private struct PrivacyPolicySectionView: View {
         .foregroundStyle(.primary)
 
       ForEach(section.paragraphs) { paragraph in
-        if !paragraph.requiresProfileImageFeature
-          || JournalFeatureFlags.isProfileImageEnabled
+        if !paragraph.requiresProfileFeature
+          || JournalFeatureFlags.isProfileEnabled
         {
           Text(paragraph.body)
             .font(.body)

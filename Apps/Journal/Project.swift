@@ -144,7 +144,7 @@ let journalBundleConfigurations: [Configuration] = [
       "CLOUDKIT_ENVIRONMENT": "Development",
       // The public-profile schema and UX are still under review. Do not add
       // this condition to DebugProduction or Release until their gates pass.
-      "SWIFT_ACTIVE_COMPILATION_CONDITIONS": "$(inherited) TINYCURVE_PROFILE_IMAGE",
+      "SWIFT_ACTIVE_COMPILATION_CONDITIONS": "$(inherited) TINYCURVE_PROFILE",
     ],
     xcconfig: "xcconfig/Version.xcconfig"
   ),
@@ -169,12 +169,12 @@ let journalBundleConfigurations: [Configuration] = [
 ]
 
 /// Keeps `@testable import Tinycurve` and profile-specific tests on the same
-/// compilation side of the development-only profile-image boundary.
+/// compilation side of the development-only public-profile boundary.
 let journalTinycurveTestConfigurations: [Configuration] = [
   .debug(
     name: "Debug",
     settings: [
-      "SWIFT_ACTIVE_COMPILATION_CONDITIONS": "$(inherited) TINYCURVE_PROFILE_IMAGE"
+      "SWIFT_ACTIVE_COMPILATION_CONDITIONS": "$(inherited) TINYCURVE_PROFILE"
     ]
   ),
   .debug(name: journalDebugProductionConfigurationName),
@@ -259,7 +259,12 @@ let project = Project(
   name: "Tinycurve",
   organizationName: AppConstants.organizationName,
   settings: .settings(
-    base: .base,
+    base: .base.merging([
+      // Tinycurve's local modules and package products are static archives.
+      // Retain runtime-discovered Swift conformances and Preview registry
+      // records that otherwise create no undefined symbol for the linker.
+      "OTHER_LDFLAGS": "$(inherited) -all_load"
+    ]),
     configurations: journalConfigurations
   ),
   targets: [
@@ -330,9 +335,9 @@ let project = Project(
     /// executable instead of Xcode Preview's JIT runtime.
     ///
     /// The target compiles Tinycurve's app-owned UI sources directly and links
-    /// every framework as a static archive. `-all_load` retains otherwise
-    /// unreferenced Preview registry records so StorybookKit can discover both
-    /// app-owned and framework-owned `#Preview` declarations at runtime.
+    /// every framework as a static archive. The project-wide `-all_load` policy
+    /// retains otherwise unreferenced Preview registry records so StorybookKit
+    /// can discover app-owned and framework-owned `#Preview` declarations.
     .target(
       name: "TinycurveStorybook",
       destinations: [.iPhone, .iPad],
@@ -359,9 +364,8 @@ let project = Project(
       settings: .settings(
         base: .appTarget.merging([
           "ASSETCATALOG_COMPILER_APPICON_NAME": "Icon",
-          "OTHER_LDFLAGS": "$(inherited) -all_load",
           "SWIFT_ACTIVE_COMPILATION_CONDITIONS":
-            "$(inherited) TINYCURVE_STORYBOOK",
+            "$(inherited) TINYCURVE_STORYBOOK TINYCURVE_PROFILE",
         ]),
         configurations: journalConfigurations
       )
