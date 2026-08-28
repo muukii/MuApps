@@ -37,6 +37,45 @@ let project = Project(
   ),
   targets: [
     .target(
+      name: "FargStabilization",
+      destinations: [.iPhone],
+      product: .framework,
+      bundleId: "app.muukii.farg.Stabilization",
+      deploymentTargets: .app,
+      infoPlist: .default,
+      buildableFolders: ["Stabilization/Sources"],
+      dependencies: [
+        .sdk(name: "CoreImage", type: .framework),
+        .sdk(name: "CoreVideo", type: .framework),
+        .sdk(name: "VideoToolbox", type: .framework),
+      ],
+      settings: .settings(
+        base: .frameworkTarget,
+        configurations: [
+          .debug(name: "Debug"),
+          .release(name: "Release"),
+        ]
+      )
+    ),
+    .target(
+      name: "FargStabilizationTests",
+      destinations: [.iPhone],
+      product: .unitTests,
+      bundleId: "app.muukii.farg.StabilizationTests",
+      deploymentTargets: .app,
+      infoPlist: .default,
+      buildableFolders: ["Stabilization/Tests"],
+      dependencies: [
+        .target(name: "FargStabilization"),
+      ],
+      settings: .settings(
+        configurations: [
+          .debug(name: "Debug"),
+          .release(name: "Release"),
+        ]
+      )
+    ),
+    .target(
       name: "FargMotionBlur",
       destinations: [.iPhone],
       product: .framework,
@@ -130,6 +169,17 @@ let project = Project(
     ),
   ],
   schemes: [
+    .scheme(
+      name: "FargStabilizationTests",
+      shared: true,
+      buildAction: .buildAction(targets: ["FargStabilizationTests"]),
+      testAction: .targets([
+        .testableTarget(
+          target: "FargStabilizationTests",
+          parallelization: .swiftTestingOnly
+        ),
+      ])
+    ),
     .scheme(
       name: "FargMotionBlurTests",
       shared: true,
