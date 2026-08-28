@@ -1064,10 +1064,12 @@ the gallery's **Lab** section).
   second destination when the row is virtualized. Its endpoint never changes
   between Card edges as Home scrolls. A newly selected target visibly ties the
   thread from its knot to the selected Card center through one short, monotonic
-  physical entrance, then gets one small lateral spring settle inside the curve
-  while both endpoints remain fixed to their anchors. The entrance does not
-  continue animating while Reply remains open; Reduce Motion shows the complete
-  thread at rest. The tappable
+  entrance. While it appears, the slack thread drops under gravity and settles
+  with damped physical motion while both endpoints remain pinned to their live
+  anchors. Moving either anchor through scrolling or layout wakes that local
+  motion again; its display timeline pauses after the rope becomes still rather
+  than continuing throughout Reply mode. Reduce Motion shows the complete
+  gravity-shaped thread at rest without running the simulation. The tappable
   **Replying** label asks Home to resolve the detached Card against its current
   query and return the actual matching cell to view. Home first materializes the
   current root if needed, then centers a Reply child; it does not retain geometry

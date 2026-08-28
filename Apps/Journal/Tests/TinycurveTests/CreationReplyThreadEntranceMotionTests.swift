@@ -3,7 +3,7 @@ import Testing
 
 @testable import Tinycurve
 
-/// Locks the finite physical response used only while a Reply thread appears.
+/// Locks the finite draw response layered over the Reply rope simulation.
 @Suite("Creation Reply thread entrance motion")
 struct CreationReplyThreadEntranceMotionTests {
 
@@ -36,13 +36,13 @@ struct CreationReplyThreadEntranceMotionTests {
     }
   }
 
-  @Test("Provides only a finite schedule for the entrance")
-  func finishesTheTimelineSchedule() {
-    let start = Date(timeIntervalSinceReferenceDate: 1_000)
-    let dates = CreationReplyThreadEntranceMotion.dates(startingAt: start)
-
-    #expect(dates.first == start)
-    #expect(dates.last == start.addingTimeInterval(CreationReplyThreadEntranceMotion.duration))
-    #expect(dates.count < 60)
+  @Test("Keeps a finite entrance boundary")
+  func finishesTheEntranceAtItsDuration() {
+    #expect(CreationReplyThreadEntranceMotion.duration == 0.58)
+    #expect(
+      CreationReplyThreadEntranceMotion.progress(
+        after: CreationReplyThreadEntranceMotion.duration - 0.01
+      ) < 1
+    )
   }
 }
