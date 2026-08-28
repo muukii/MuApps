@@ -4,6 +4,12 @@
 `SPECIFICATION.md` は現在のアプリ仕様を記述し、この文書はこれから作る
 target architecture を扱う。
 
+SwiftData modelを唯一の定義元にし、schema、transactional outbox、CKSyncEngine、
+observationを再利用可能なsetupへ抽出するcross-app設計は
+[`docs/CLOUDKIT_DATA_STACK_DESIGN.md`](../../../docs/CLOUDKIT_DATA_STACK_DESIGN.md)
+で定義する。この文書では引き続き、Vault、relationship repair、CKAsset、share、
+conflict/deletionなどTinycurve固有のadapter contractを扱う。
+
 ## 方向性
 
 Journal では SwiftData の managed CloudKit mirroring を使わない。
