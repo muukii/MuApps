@@ -5,6 +5,7 @@ import CoreVideo
 import Foundation
 import QuartzCore
 import Testing
+import ToneCurveCore
 import UIKit
 
 @testable import Farg
@@ -95,6 +96,7 @@ struct LUTDeliveryVideoCompositionTests {
       for _ in 0..<400 {
         switch model.renderState {
         case .ready:
+          #expect(model.isLatestRecipeReady)
           let item = try #require(model.player.currentItem)
           #expect(item.videoComposition == nil)
           metalView.draw()
@@ -304,6 +306,7 @@ struct LUTDeliveryVideoCompositionTests {
     for _ in 0..<200 {
       switch model.renderState {
       case .ready:
+        #expect(model.isLatestRecipeReady)
         #expect(model.player.currentItem != nil)
         #expect(model.lutPreviewSource != nil)
         for _ in 0..<200 {
@@ -374,6 +377,74 @@ struct LUTDeliveryVideoCompositionTests {
       #expect(try sourcePolicy(in: preview.videoComposition) == expectedPolicy)
       #expect(try sourcePolicy(in: export.videoComposition) == expectedPolicy)
     }
+  }
+
+  /// Proves that the real current-frame video-composition route evaluates an
+  /// active curve identically for realtime Preview and source-sized Export.
+  @Test
+  func previewAndExportApplyTheSameNonNeutralToneCurvePixels() async throws {
+    let fixtureURL = try await NeutralRec709VideoFixture.make()
+    defer { try? FileManager.default.removeItem(at: fixtureURL) }
+
+    var yCurve = ToneCurve()
+    let pointID = yCurve.insertPoint(input: 0.55, output: 0.8)
+    _ = try #require(pointID)
+    let curveDocument = EditingDocument(
+      mainTree: MainTree(
+        features: [
+          .effect(
+            FargToneCurveFeature(
+              value: ToneCurveEditorValue(y: yCurve)
+            )
+          )
+        ]
+      )
+    )
+    let curveRecipe = FargVideoRenderRecipe(
+      document: curveDocument,
+      motionBlur: .disabled
+    )
+    let neutralRecipe = FargVideoRenderRecipe(
+      document: EditingDocument(),
+      motionBlur: .disabled
+    )
+    let pipeline = FargVideoRenderPipeline()
+    let asset = AVURLAsset(url: fixtureURL)
+    let previewSource = try await pipeline.prepareTemporalPreviewSource(
+      asset: asset
+    )
+    let preview = try pipeline.makeTemporalPreview(
+      source: previewSource,
+      recipe: curveRecipe,
+      colorInfo: .sdrRec709,
+      strengthSource: MotionBlurStrengthSource(strength: 0),
+      documentSource: ParametricDocumentSource(document: curveDocument)
+    )
+    let export = try await pipeline.prepare(
+      asset: asset,
+      recipe: curveRecipe,
+      colorInfo: .sdrRec709,
+      purpose: .export
+    )
+    let neutralPreview = try pipeline.makeTemporalPreview(
+      source: previewSource,
+      recipe: neutralRecipe,
+      colorInfo: .sdrRec709,
+      strengthSource: MotionBlurStrengthSource(strength: 0),
+      documentSource: ParametricDocumentSource(
+        document: neutralRecipe.document
+      )
+    )
+
+    let previewLuma = try await EncoderFacingLuma.read(from: preview)
+    let exportLuma = try await EncoderFacingLuma.read(from: export)
+    let neutralLuma = try await EncoderFacingLuma.read(from: neutralPreview)
+
+    #expect(abs(previewLuma - exportLuma) <= 1)
+    #expect(
+      previewLuma >= neutralLuma + 8,
+      "The active curve did not materially brighten the rendered video frame."
+    )
   }
 
   @Test

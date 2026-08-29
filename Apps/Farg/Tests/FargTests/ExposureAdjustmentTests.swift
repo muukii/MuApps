@@ -1,6 +1,7 @@
 import BrightroomParametric
 import CoreGraphics
 import Testing
+import ToneCurveCore
 
 @testable import Farg
 
@@ -100,7 +101,7 @@ struct ExposureAdjustmentTests {
 struct ExposureDocumentOrderTests {
 
   @Test
-  func editorViewModelPlacesWhiteBalanceAndExposureBeforeLUTAndGrain() throws {
+  func editorViewModelPlacesToneCurveAfterExposureAndBeforeLUTAndGrain() throws {
     let library = LUTLibrary()
     let lut = try #require(library.luts.first)
     let model = EditorViewModel(
@@ -112,10 +113,14 @@ struct ExposureDocumentOrderTests {
     )
     model.whiteBalance = WhiteBalanceAdjustment(temperature: 500, tint: 8)
     model.exposure = ExposureAdjustment(ev: 0.7)
+    var redCurve = ToneCurve()
+    let pointID = redCurve.insertPoint(input: 0.5, output: 0.65)
+    _ = try #require(pointID)
+    model.toneCurve = ToneCurveEditorValue(red: redCurve)
     model.grain.isEnabled = true
 
     let features = try model.makeRenderRecipe().document.mainTree.features
-    #expect(features.count == 4)
+    #expect(features.count == 5)
 
     guard case .effect(let firstEffect) = features[0] else {
       Issue.record("Expected White Balance as the first image effect.")
@@ -133,15 +138,23 @@ struct ExposureDocumentOrderTests {
     #expect(exposure.value == 0.7)
 
     guard case .effect(let thirdEffect) = features[2] else {
-      Issue.record("Expected LUT as the third image effect.")
+      Issue.record("Expected Tone Curve as the third image effect.")
       return
     }
-    #expect(thirdEffect is ColorCubeFeature)
+    let toneCurve = try #require(thirdEffect as? FargToneCurveFeature)
+    #expect(toneCurve.isEnabled)
+    #expect(toneCurve.value == model.toneCurve)
 
     guard case .effect(let fourthEffect) = features[3] else {
-      Issue.record("Expected Grain as the fourth image effect.")
+      Issue.record("Expected LUT as the fourth image effect.")
       return
     }
-    #expect(fourthEffect is FilmGrainFeature)
+    #expect(fourthEffect is ColorCubeFeature)
+
+    guard case .effect(let fifthEffect) = features[4] else {
+      Issue.record("Expected Grain as the fifth image effect.")
+      return
+    }
+    #expect(fifthEffect is FilmGrainFeature)
   }
 }

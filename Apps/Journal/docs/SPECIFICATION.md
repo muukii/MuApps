@@ -1068,7 +1068,9 @@ the gallery's **Lab** section).
   matched-geometry rounded outline marks that derived parent placement. A compact
   **Replying** indicator sits directly above the input; its trailing-edge knot
   emits one non-interactive Bezier thread to the center of that actual Card. The
-  thread is drawn only when both layout anchors are materialized; it never
+  Card-center endpoint uses the same circular tint knot, so both ends remain
+  visibly tied as their live anchors move. The thread is drawn only when both
+  layout anchors are materialized; it never
   invents a screen-edge position, an upward replacement ray, or a decorative
   second destination when the row is virtualized. Its endpoint never changes
   between Card edges as Home scrolls. A newly selected target visibly ties the

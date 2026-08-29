@@ -4,6 +4,7 @@ import CoreImage
 import FargMotionBlur
 import Foundation
 import Testing
+import ToneCurveCore
 
 @testable import Farg
 
@@ -523,7 +524,7 @@ struct LUTInputRecipeTests {
   }
 
   @Test
-  func asRecordedKeepsLegacyDocumentAndSourcePolicy() throws {
+  func asRecordedOrdersAdjustmentsDirectLUTAndGrain() throws {
     let library = LUTLibrary()
     let lut = try #require(library.luts.first)
     let clip = Self.makeClip(profile: .asRecorded)
@@ -532,21 +533,24 @@ struct LUTInputRecipeTests {
       clips: [clip],
       selectedLUTID: lut.id
     )
+    model.toneCurve = try Self.makeToneCurveValue()
 
     let recipe = try model.makeRenderRecipe(for: clip)
     let features = recipe.document.mainTree.features
 
-    #expect(features.count == 4)
+    #expect(features.count == 5)
     #expect(effect(at: 0, in: features) is TemperatureFeature)
     #expect(effect(at: 1, in: features) is ExposureFeature)
-    #expect(effect(at: 2, in: features) is ColorCubeFeature)
-    #expect(effect(at: 3, in: features) is FilmGrainFeature)
+    let toneCurve = effect(at: 2, in: features) as? FargToneCurveFeature
+    #expect(toneCurve?.isEnabled == true)
+    #expect(effect(at: 3, in: features) is ColorCubeFeature)
+    #expect(effect(at: 4, in: features) is FilmGrainFeature)
     #expect(recipe.usesInputColorTransform == false)
     #expect(recipe.sourceColorManagement == .automatic)
   }
 
   @Test
-  func analyticProfileOrdersDecodeAdjustIntermediateLUTAndGrain() throws {
+  func analyticProfileOrdersDecodeAdjustCurveIntermediateLUTAndGrain() throws {
     let library = LUTLibrary()
     let importedLUT = try Self.importIdentityLUT(into: library)
     defer { try? library.delete(importedLUT) }
@@ -557,21 +561,24 @@ struct LUTInputRecipeTests {
       selectedLUTID: importedLUT.id
     )
     model.amount = 0.75
+    model.toneCurve = try Self.makeToneCurveValue()
 
     let recipe = try model.makeRenderRecipe(for: clip)
     let features = recipe.document.mainTree.features
 
-    #expect(features.count == 5)
+    #expect(features.count == 6)
     let decode = effect(at: 0, in: features) as? CameraLogDecodeFeature
     #expect(decode?.profile == .appleLog2)
     #expect(effect(at: 1, in: features) is TemperatureFeature)
     #expect(effect(at: 2, in: features) is ExposureFeature)
+    let toneCurve = effect(at: 3, in: features) as? FargToneCurveFeature
+    #expect(toneCurve?.isEnabled == true)
     let transformedLUT =
-      effect(at: 3, in: features)
+      effect(at: 4, in: features)
       as? DaVinciIntermediateLUTFeature
     #expect(transformedLUT?.amount == 0.75)
     #expect(transformedLUT?.lut.amount == 1)
-    #expect(effect(at: 4, in: features) is FilmGrainFeature)
+    #expect(effect(at: 5, in: features) is FilmGrainFeature)
     #expect(recipe.usesInputColorTransform)
     #expect(recipe.sourceColorManagement == .unmanaged)
     #expect(recipe.lutOutputColorSpace == .rec709)
@@ -582,11 +589,17 @@ struct LUTInputRecipeTests {
     let library = LUTLibrary()
     let clip = Self.makeClip(profile: .appleLog)
     let model = Self.makeModel(library: library, clips: [clip])
+    model.toneCurve = try Self.makeToneCurveValue()
 
     let recipe = try model.makeRenderRecipe(for: clip)
     let features = recipe.document.mainTree.features
 
-    #expect(features.count == 3)
+    #expect(features.count == 4)
+    #expect(effect(at: 0, in: features) is TemperatureFeature)
+    #expect(effect(at: 1, in: features) is ExposureFeature)
+    let toneCurve = effect(at: 2, in: features) as? FargToneCurveFeature
+    #expect(toneCurve?.isEnabled == true)
+    #expect(effect(at: 3, in: features) is FilmGrainFeature)
     #expect(
       features.allSatisfy { feature in
         guard case .effect(let effect) = feature else { return false }
@@ -634,11 +647,11 @@ struct LUTInputRecipeTests {
       #expect(recipe.usesInputColorTransform == profile.hasAnalyticTransform)
       if profile.hasAnalyticTransform {
         let transformedLUT =
-          effect(at: 3, in: features)
+          effect(at: 4, in: features)
           as? DaVinciIntermediateLUTFeature
         #expect(transformedLUT?.lut.identifier == starter.id)
       } else {
-        let directLUT = effect(at: 2, in: features) as? ColorCubeFeature
+        let directLUT = effect(at: 3, in: features) as? ColorCubeFeature
         #expect(directLUT?.identifier == starter.id)
       }
     }
@@ -671,6 +684,39 @@ struct LUTInputRecipeTests {
     #expect(item.recipe.lutInputColorProfile == profile)
     #expect(item.recipe.usesInputColorTransform)
     #expect(item.recipe.sourceColorManagement == .unmanaged)
+  }
+
+  @Test
+  func batchRecipesFreezeTheSharedToneCurveSnapshot() throws {
+    let library = LUTLibrary()
+    let firstClip = Self.makeClip(profile: .asRecorded)
+    let secondClip = Self.makeClip(profile: .appleLog2)
+    let model = Self.makeModel(
+      library: library,
+      clips: [firstClip, secondClip]
+    )
+    let authoredValue = try Self.makeToneCurveValue()
+    model.toneCurve = authoredValue
+
+    let firstRecipe = try model.makeRenderRecipe(for: firstClip)
+    let secondRecipe = try model.makeRenderRecipe(for: secondClip)
+    model.toneCurve = .neutral
+    let updatedRecipe = try model.makeRenderRecipe(for: firstClip)
+
+    let firstFeature = try #require(
+      Self.toneCurveFeature(in: firstRecipe.document.mainTree.features)
+    )
+    let secondFeature = try #require(
+      Self.toneCurveFeature(in: secondRecipe.document.mainTree.features)
+    )
+    let updatedFeature = try #require(
+      Self.toneCurveFeature(in: updatedRecipe.document.mainTree.features)
+    )
+    #expect(firstFeature.isEnabled)
+    #expect(firstFeature.value == authoredValue)
+    #expect(secondFeature == firstFeature)
+    #expect(updatedFeature.isEnabled == false)
+    #expect(updatedFeature.value.isNeutral)
   }
 
   @Test
@@ -770,6 +816,25 @@ struct LUTInputRecipeTests {
     try contents.write(to: url, atomically: true, encoding: .utf8)
     defer { try? FileManager.default.removeItem(at: url) }
     return try library.importLUT(from: url)
+  }
+
+  private static func makeToneCurveValue() throws -> ToneCurveEditorValue {
+    var redCurve = ToneCurve()
+    let pointID = redCurve.insertPoint(input: 0.5, output: 0.65)
+    _ = try #require(pointID)
+    return ToneCurveEditorValue(red: redCurve)
+  }
+
+  private static func toneCurveFeature(
+    in features: [MainFeature]
+  ) -> FargToneCurveFeature? {
+    for feature in features {
+      guard case .effect(let effect) = feature else { continue }
+      if let toneCurve = effect as? FargToneCurveFeature {
+        return toneCurve
+      }
+    }
+    return nil
   }
 
   private static func makeSourceImage() -> CGImage? {

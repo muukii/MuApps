@@ -105,10 +105,10 @@ struct CreationReplyThread: View {
         }
     }
     .overlay {
-      Circle()
-        .fill(.tint)
-        .frame(width: 6, height: 6)
-        .position(geometry.knot)
+      ZStack {
+        CreationReplyThreadKnot(position: geometry.knot)
+        CreationReplyThreadKnot(position: geometry.target)
+      }
     }
     .allowsHitTesting(false)
     .accessibilityHidden(true)
@@ -129,6 +129,27 @@ struct CreationReplyThread: View {
         )
       }
     }
+  }
+}
+
+/// Marks one live end of the presentation-only Reply thread.
+private struct CreationReplyThreadKnot: View {
+
+  let position: CGPoint
+
+  var body: some View {
+    ZStack {
+      // Keep the tint core legible when a Card's text or artwork crosses its
+      // geometric center.
+      Circle()
+        .fill(.background)
+        .frame(width: 10, height: 10)
+
+      Circle()
+        .fill(.tint)
+        .frame(width: 6, height: 6)
+    }
+    .position(position)
   }
 }
 

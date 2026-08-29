@@ -1,4 +1,5 @@
 import AVFoundation
+import Foundation
 import Testing
 
 @testable import Farg
@@ -42,5 +43,94 @@ struct VideoPreviewModelTests {
         at: CMTime(seconds: -0.25, preferredTimescale: 600)
       ) == false
     )
+  }
+
+  @Test
+  nonisolated func compositionPreparationAcceptsOnlyTheLatestSourceGeneration() {
+    let sourceID = UUID()
+    let otherSourceID = UUID()
+
+    #expect(
+      VideoPreviewModel.acceptsCompositionPreparation(
+        completedGeneration: 4,
+        currentGeneration: 4,
+        completedSourceID: sourceID,
+        loadedSourceID: sourceID,
+        desiredSourceID: sourceID,
+        isRenderingSuspended: false
+      )
+    )
+    #expect(
+      VideoPreviewModel.acceptsCompositionPreparation(
+        completedGeneration: 3,
+        currentGeneration: 4,
+        completedSourceID: sourceID,
+        loadedSourceID: sourceID,
+        desiredSourceID: sourceID,
+        isRenderingSuspended: false
+      ) == false
+    )
+    #expect(
+      VideoPreviewModel.acceptsCompositionPreparation(
+        completedGeneration: 4,
+        currentGeneration: 4,
+        completedSourceID: sourceID,
+        loadedSourceID: otherSourceID,
+        desiredSourceID: sourceID,
+        isRenderingSuspended: false
+      ) == false
+    )
+    #expect(
+      VideoPreviewModel.acceptsCompositionPreparation(
+        completedGeneration: 4,
+        currentGeneration: 4,
+        completedSourceID: sourceID,
+        loadedSourceID: sourceID,
+        desiredSourceID: otherSourceID,
+        isRenderingSuspended: false
+      ) == false
+    )
+    #expect(
+      VideoPreviewModel.acceptsCompositionPreparation(
+        completedGeneration: 4,
+        currentGeneration: 4,
+        completedSourceID: sourceID,
+        loadedSourceID: sourceID,
+        desiredSourceID: sourceID,
+        isRenderingSuspended: true
+      ) == false
+    )
+  }
+
+  @Test
+  nonisolated func latestRecipeReadinessRejectsAStaleCompletion() {
+    var state = VideoPreviewRecipeState.pending(generation: 8)
+
+    #expect(state.isReady == false)
+    #expect(state.pendingGeneration == 8)
+
+    state = state.completing(generation: 7)
+
+    #expect(state == .pending(generation: 8))
+    #expect(state.isReady == false)
+
+    state = state.completing(generation: 8)
+
+    #expect(state == .ready(generation: 8))
+    #expect(state.isReady)
+
+    state = state.completing(generation: 7)
+
+    #expect(state == .ready(generation: 8))
+
+    state = .pending(generation: 9)
+
+    #expect(state.isReady == false)
+
+    state = .unavailable
+    state = state.completing(generation: 9)
+
+    #expect(state == .unavailable)
+    #expect(state.isReady == false)
   }
 }

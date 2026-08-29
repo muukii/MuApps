@@ -1,4 +1,5 @@
 import Testing
+import ToneCurveCore
 
 @testable import Farg
 
@@ -56,6 +57,9 @@ struct EditorViewModelTests {
 
     first.whiteBalance = WhiteBalanceAdjustment(temperature: 400, tint: -5)
     first.exposure = ExposureAdjustment(ev: 0.5)
+    var firstToneCurve = first.toneCurve
+    _ = firstToneCurve.red.insertPoint(input: 0.5, output: 0.65)
+    first.toneCurve = firstToneCurve
 
     #expect(first !== second)
     #expect(first.id == ObjectIdentifier(first))
@@ -65,6 +69,10 @@ struct EditorViewModelTests {
     #expect(first.whiteBalance.temperature == 400)
     #expect(first.whiteBalance.tint == -5)
     #expect(second.whiteBalance.isNeutral)
+    #expect(first.toneCurve.isNeutral == false)
+    #expect(first.toneCurve.red.isNeutral == false)
+    #expect(first.toneCurve.y.isNeutral)
+    #expect(second.toneCurve.isNeutral)
     #expect(first.preview !== second.preview)
   }
 }

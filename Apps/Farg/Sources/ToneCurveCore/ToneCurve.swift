@@ -1,0 +1,236 @@
+//
+// Copyright (c) 2026 Hiroshi Kimura(Muukii) <muukii.app@gmail.com>
+//
+
+import Foundation
+
+/// A normalized tone curve described by ordered control points.
+///
+/// Input and output coordinates use the closed range `0...1`. The lower and
+/// upper endpoints are non-removable, but every point can move on both axes.
+/// Horizontal movement preserves a minimum distance between neighboring points.
+///
+/// This value stores authored control points without prescribing color-space
+/// semantics. Use ``ToneCurveEvaluator`` when evaluating the curve between and
+/// beyond those points.
+public struct ToneCurve: Equatable, Sendable {
+
+  /// The normalized range shared by both curve axes.
+  public static let normalizedRange = 0.0...1.0
+
+  /// The smallest horizontal distance allowed between neighboring points.
+  public static let minimumInputSpacing = 0.02
+
+  /// The fine coordinate increment offered by an editor.
+  public static let fineCoordinateStep = 0.01
+
+  /// The coarse coordinate increment offered by an editor.
+  public static let coarseCoordinateStep = 0.05
+
+  /// Keeps both a graph and numbered point list legible on a touch screen.
+  public static let maximumPointCount = 12
+
+  /// The two-point identity mapping used by a new channel.
+  public static let neutral = ToneCurve()
+
+  /// One stable control point in the normalized curve domain.
+  public struct Point: Equatable, Identifiable, Sendable {
+
+    /// Semantic identity that remains stable while coordinates and ordinals change.
+    public enum ID: Equatable, Hashable, Sendable {
+      /// The non-removable lower endpoint of the authored curve interval.
+      case blackEndpoint
+
+      /// The non-removable upper endpoint of the authored curve interval.
+      case whiteEndpoint
+
+      /// A removable authored point identified independently of its coordinates.
+      case interior(UUID)
+    }
+
+    /// Stable identity used for selection and collection diffing.
+    public let id: ID
+
+    /// The normalized source value on the horizontal axis.
+    public fileprivate(set) var input: Double
+
+    /// The normalized result value on the vertical axis.
+    public fileprivate(set) var output: Double
+
+    /// Whether this point is one of the two non-removable curve endpoints.
+    public var isEndpoint: Bool {
+      switch id {
+      case .blackEndpoint, .whiteEndpoint:
+        true
+      case .interior:
+        false
+      }
+    }
+
+    fileprivate init(
+      id: ID,
+      input: Double,
+      output: Double
+    ) {
+      self.id = id
+      self.input = input
+      self.output = output
+    }
+  }
+
+  /// Ordered control points from the lower endpoint to the upper endpoint.
+  public private(set) var points: [Point]
+
+  /// Whether the curve is the two-point identity mapping.
+  public var isNeutral: Bool {
+    points == Self.neutralPoints
+  }
+
+  /// Whether another interior point can be added to this curve.
+  public var canInsertPoint: Bool {
+    points.count < Self.maximumPointCount
+      && largestGapIndex() != nil
+  }
+
+  /// Creates the two-point identity mapping.
+  public init() {
+    points = Self.neutralPoints
+  }
+
+  /// Returns a point by stable identity.
+  public func point(id: Point.ID) -> Point? {
+    points.first { $0.id == id }
+  }
+
+  /// Inserts an interior point while preserving horizontal ordering.
+  ///
+  /// - Returns: The point's stable identity, or `nil` when no legal interval
+  ///   remains or the point-count limit has been reached.
+  @discardableResult
+  public mutating func insertPoint(
+    input: Double,
+    output: Double
+  ) -> Point.ID? {
+    guard points.count < Self.maximumPointCount else { return nil }
+
+    let requestedInput = Self.clamped(input)
+    let insertionIndex =
+      points.firstIndex { $0.input > requestedInput } ?? points.endIndex
+    guard insertionIndex > points.startIndex,
+      insertionIndex < points.endIndex
+    else {
+      return nil
+    }
+
+    let lowerInput =
+      points[insertionIndex - 1].input + Self.minimumInputSpacing
+    let upperInput =
+      points[insertionIndex].input - Self.minimumInputSpacing
+    guard lowerInput <= upperInput else { return nil }
+
+    let id = Point.ID.interior(UUID())
+    points.insert(
+      Point(
+        id: id,
+        input: min(max(requestedInput, lowerInput), upperInput),
+        output: Self.clamped(output)
+      ),
+      at: insertionIndex
+    )
+    return id
+  }
+
+  /// Adds a point to the widest horizontal interval without changing its
+  /// existing straight-line mapping at that location.
+  @discardableResult
+  public mutating func insertPointInLargestGap() -> Point.ID? {
+    guard let lowerIndex = largestGapIndex() else { return nil }
+    let lowerPoint = points[lowerIndex]
+    let upperPoint = points[lowerIndex + 1]
+    let input = (lowerPoint.input + upperPoint.input) / 2
+    let intervalProgress =
+      (input - lowerPoint.input) / (upperPoint.input - lowerPoint.input)
+    let output =
+      lowerPoint.output
+      + (upperPoint.output - lowerPoint.output) * intervalProgress
+    return insertPoint(input: input, output: output)
+  }
+
+  /// Moves one point and clamps it to the legal curve domain.
+  public mutating func movePoint(
+    id: Point.ID,
+    input: Double,
+    output: Double
+  ) {
+    guard let index = points.firstIndex(where: { $0.id == id }) else {
+      return
+    }
+
+    let lowerInput =
+      index == points.startIndex
+      ? Self.normalizedRange.lowerBound
+      : points[index - 1].input + Self.minimumInputSpacing
+    let upperInput =
+      index == points.index(before: points.endIndex)
+      ? Self.normalizedRange.upperBound
+      : points[index + 1].input - Self.minimumInputSpacing
+    points[index].input = min(max(input, lowerInput), upperInput)
+
+    points[index].output = Self.clamped(output)
+  }
+
+  /// Offsets one point from its current coordinates.
+  public mutating func offsetPoint(
+    id: Point.ID,
+    inputDelta: Double = 0,
+    outputDelta: Double = 0
+  ) {
+    guard let point = point(id: id) else { return }
+    movePoint(
+      id: id,
+      input: point.input + inputDelta,
+      output: point.output + outputDelta
+    )
+  }
+
+  /// Removes an interior point and preserves both curve endpoints.
+  @discardableResult
+  public mutating func removePoint(id: Point.ID) -> Bool {
+    guard case .interior = id,
+      let index = points.firstIndex(where: { $0.id == id })
+    else {
+      return false
+    }
+    points.remove(at: index)
+    return true
+  }
+
+  /// Restores the two-point identity mapping.
+  public mutating func reset() {
+    self = .neutral
+  }
+
+  private static let neutralPoints = [
+    Point(id: .blackEndpoint, input: 0, output: 0),
+    Point(id: .whiteEndpoint, input: 1, output: 1),
+  ]
+
+  private func largestGapIndex() -> Int? {
+    guard points.count < Self.maximumPointCount else { return nil }
+
+    var selectedIndex: Int?
+    var selectedGap = Self.minimumInputSpacing * 2
+    for index in points.indices.dropLast() {
+      let gap = points[index + 1].input - points[index].input
+      if gap >= selectedGap {
+        selectedIndex = index
+        selectedGap = gap
+      }
+    }
+    return selectedIndex
+  }
+
+  private static func clamped(_ value: Double) -> Double {
+    min(max(value, normalizedRange.lowerBound), normalizedRange.upperBound)
+  }
+}

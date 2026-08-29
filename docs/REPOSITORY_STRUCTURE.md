@@ -24,6 +24,19 @@ Current release-targeted projects:
 - `Verse`
 - `VoiceRecorder`
 
+### App-local targets
+
+Projects with multiple app-owned targets use SPM-style target roots. Production
+sources live under `Sources/<TargetName>`, and test sources live under
+`Tests/<TestTargetName>`. For example, Farg keeps its application sources in
+`Sources/Farg`, its local Tone Curve modules in `Sources/ToneCurveCore` and
+`Sources/ToneCurveUI`, and their tests in matching target-named folders under
+`Tests/`.
+
+Project-level resources and configuration that are not owned by one Swift
+target—such as icons, metadata, tools, and xcconfig files—remain at the project
+root.
+
 ## Experiments
 
 `Experiments/` contains executable projects used for proofs of concept, API or

@@ -1,7 +1,7 @@
 # SwiftData + CloudKit Data Stack 設計仕様
 
-- Status: Draft — Phase 0 macro feasibility verified
-- Last updated: 2026-08-28
+- Status: Draft — Phase 2 package runtime foundation implemented
+- Last updated: 2026-08-29
 - Scope: reusable persistence / sync foundation
 - Initial consumer: Tinycurve `JournalVault`
 
@@ -14,12 +14,14 @@ Tinycurve固有の現在／目標architectureは
 model mapping、schema、transactional outbox、CKSyncEngine lifecycle、observationを
 独立libraryへ抽出するためのcontractを扱う。
 
-ここにあるAPI名とコード例はtarget APIであり、まだ実装済みではない。
+ここにあるAPI名とコード例はtarget APIである。`CloudKitData`のschema/macro foundationと
+`CloudKitDataStack`のpackage-only runtime foundationは実装済みで、Tinycurveへの接続はまだ行わない。
 
 ## Tracking
 
 - [Notion SPEC-23: SwiftData + CloudKit Data Stack](https://app.notion.com/p/3ca18017d4c181e39e8ad921813d4d56)
 - [Notion TASK-89: Specify integrated SwiftData + CloudKit data stack](https://app.notion.com/p/3ca18017d4c181c99dececb7a572f490)
+- [Notion TASK-95: Implement CloudKitDataStack package runtime](https://app.notion.com/p/3cb18017d4c1812eb9eff88131c467b0)
 - [ADR-24: Use SwiftData models as the canonical source for explicit CloudKit sync](https://app.notion.com/p/3ca18017d4c18154b85fc2caf06ff567)
 - [ADR-25: Unify SwiftData and CloudKit setup while keeping readiness independent](https://app.notion.com/p/3ca18017d4c18102aa77e607453a041b)
 
@@ -127,30 +129,42 @@ Packages/CloudKitData/
   Package.swift
   Sources/
     CloudKitData/
-      Model/
       Schema/
+      Primitive/
+    CloudKitDataStack/
       Store/
-      Sync/
+      Transport/
       Observation/
     CloudKitDataMacros/
   Tests/
     CloudKitDataMacrosTests/
     CloudKitDataTests/
+    CloudKitDataStackTests/
 ```
 
 | Product / target | Responsibility |
 | --- | --- |
-| `CloudKitData` | CK-freeなpublic model/schema/stack API、outbox、metadata、transport、observation |
+| `CloudKitData` | CK-freeなmacro declaration、primitive value、descriptor、schema registration |
 | `CloudKitDataMacros` | `@CloudSynced`とproperty marker macroのsource generation／diagnostics |
+| `CloudKitDataStack` | SwiftData store、system model、outbox、CKRecord変換、CKSyncEngine、observation。CloudKit importはtarget内部だけ |
 | `JournalVault` | SwiftData domain model、store contract、model annotation、domain transaction |
 | `JournalVaultCloudKit` | container／zone routing、asset、relationship、share、conflict／deletion policyを接続するadapter |
 | app shell | stack composition、lifecycle、UIへのobservation projection |
 
-`CloudKitData`の実装内部と`JournalVaultCloudKit`は`CloudKit`をimportしてよい。一方、
+Phase 1の`CloudKitData`と`CloudKitDataMacros`は具体的なSwiftData `@Model`を一切定義せず、
+`CloudKit`もimportしない。`Card`、`Vault`、`Activity`などのmodel sourceはapp-ownedな
+first-party moduleである`JournalVault`に残る。Packageが提供するのは、そのconsumer modelへ付ける
+macroと、生成mappingを登録するlibrary-owned contractだけである。
+
+`CloudKitDataStack`と後続の`JournalVaultCloudKit`は`CloudKit`をimportしてよい。一方、
 `CloudKitData`のpublic/generated APIと`JournalVault`のpublic APIは`CKRecord`、
 `CKRecordZone.ID`、`CKError`などCloudKit SDK型を公開しない。record value、zone identity、
 transport failureはlibrary-ownedな値／protocolへ変換し、Tinycurveのfeature/UI層は原則として
 `CloudKit`をimportしない。このimport firewallをmodule testとrepository scanで固定する。
+
+Phase 1ではpackageをTuist workspaceやTinycurve targetのdependencyへ追加しない。Standalone
+SwiftPM packageとしてmacro expansion、SwiftData runtime、macOS／generic iOS Simulator buildを
+先に成立させ、app integrationは別taskで行う。
 
 現在の`Apps/Journal/Packages/CloudKitSupport`から再利用できるdescriptor、required／optional
 validation、record metadata preservationの考え方は`CloudKitData`へ移す。ただし任意型を受ける
@@ -215,8 +229,9 @@ public final class Card {
 ```
 
 このclassがlocal domain modelであり、別の`CardRecord` classは書かない。
-生成されるtransport companionはimplementation detailであり、app UIやdomain APIへ
-`CKRecord`を公開しない。Domain codeは`kind`や`location`を使い、raw propertyはSwiftDataと
+このclass自体も`CloudKitData` packageではなく`JournalVault`に置く。生成されるprivate helperは
+implementation detailであり、app UIやdomain APIへ`CKRecord`を公開しない。Domain codeは
+`kind`や`location`を使い、raw propertyはSwiftDataと
 CloudKitのschema boundaryとして扱う。Invariantを守る必要があるraw propertyは、macro compositionが
 許す範囲でsetterを狭め、domain mutationをcomputed propertyまたは明示methodへ集約する。
 
@@ -271,11 +286,17 @@ app-defined typeの変換には使えない。
 `@CloudSynced`は概念上、modelごとに次を生成する。
 
 - stable record typeとfield descriptorを持つ`CloudModelDescriptor`。
-- existing system fieldsから`CKRecord` shellを復元し、known fieldをencodeするadapter。
-- fetched recordをvalidationし、existing modelへmergeするadapter。
-- fetched recordからnew SwiftData modelをmaterializeするadapter。
-- `CloudSyncedModel` conformanceとtype-erased schema registration entry。
+- app modelとlibrary-owned `CloudRecordSnapshot`の間を変換するprivate encode／decode helper。
+- snapshotをvalidationし、existing modelへmergeするprivate helper。
+- snapshotからnew SwiftData modelをmaterializeするprivate initializer。
+- 公開生成memberを`cloudModelRegistration`だけに絞った`CloudSyncedModel` conformanceと
+  type-erased schema registration entry。
 - macro expansion testsでreviewできるdeterministic manifest。
+
+Modelごとのpublic `CloudSnapshot` typeや`CKRecord` adapterは生成しない。
+`CloudRecordSnapshot`はrecord nameとprimitive field dictionaryだけを持つlibrary共通のimmutable
+valueであり、app modelの代替ではない。`CloudKitDataStack`がこのsnapshotと`CKRecord`を
+相互変換し、system fieldsやzone identityなどのCloudKit metadataをtransport側で扱う。
 
 生成コードはSwiftData `@Model`が生成したbacking memberを参照しない。attached macroの各roleは
 独立してoriginal declarationを見るため、`@CloudSynced`はsourceに書かれたpropertyだけを解析し、
@@ -324,8 +345,8 @@ new remote recordからclass instanceを作る処理はmacro実装上の最大ri
 2. synced fieldはsnapshot値を使う。
 3. relationship、transient、local-only fieldにはsource上の明示defaultを必須とし、その式を使う。
 4. required remote fieldが欠ける場合はstructured validation errorとしてrecordをrejectする。
-5. source defaultを持てないlocal-only／relationship invariantがあるmodelだけ、consumerが
-   `CloudModelMaterialization` hookを実装する。
+5. source defaultを持てないlocal-only／relationship invariant向けのfactory hookはPhase 1に含めず、
+   実際のapp modelをvertical sliceへ移す前に別途reviewする。
 
 Generated initializerが`@Model`とcomposeし、relationship、transient、local-only defaultを
 初期化したinstanceをSwiftDataへ保存／再取得できることはPhase 0で確認済みである。Defaultを
@@ -507,6 +528,7 @@ Local store state
 
 Cloud transport state
   offline | starting | available | degraded(error) | accountUnavailable
+  | accountChangeRequiresResolution(change)
 ```
 
 - local store open failureは対象storeのread/writeを止めるfatal local errorである。
@@ -515,6 +537,10 @@ Cloud transport state
 - `start()`はCloudKit successを待ってapp startupをblockしない。
 - explicit `fetchChanges`／`sendChanges`は結果を返すが、自動scheduleの次回時刻は約束しない。
 - `.offline`は意図的なtransport disabledであり、errorとして表示しない。
+- iCloud account transitionはlocal dataのownership policyが解決するまでengineを停止し、
+  process restartをまたいで`accountChangeRequiresResolution`を維持する。保持したlocal dataを
+  current accountへ送ってよいとconsumerが判断した場合だけ
+  `resumeTransportAfterAccountChange()`でclean engineを再生成する。
 
 ## Transactional write boundary
 
@@ -603,12 +629,13 @@ known fieldだけを変更する。field-preservation behaviorはCloudKit parity
 - Initial versionはprivate/shared databaseごとに1つの`CKSyncEngine`を持つ。
 - 1engineが複数store／zoneを扱い、zone IDからstore directoryへrouteする。
 - Engine stateはdatabase scopeごとのversioned envelopeとしてpersistする。
-- Envelopeはformat version、wire fingerprint、replay generation、known record types、
+- Envelopeはformat version、container identifier、wire fingerprint、replay generation、
   nested CKSyncEngine serializationを持つ。
 - Incompatible、legacy、decode failure stateは空のcurrent envelopeへ置換してからfull refetchする。
 - Engine replacement時は古いdelegate callbackをgeneration tokenで無視する。
-- Account changeはengine state、subscription、account-scoped cacheをinvalidateするが、
-  local content retentionはconsumer product policyへ委ねる。
+- Account changeは全engineをidentity guardから外し、engine stateをinvalidateして、
+  transport-neutralなaccount change markerをdurableに保存する。Local content retentionはconsumer
+  product policyへ委ね、明示resumeまでoutboxを別accountへreseedしない。
 
 `pendingRecordZoneChanges == 0`は「engineが現在知っているpending changeがない」ことだけを意味する。
 remote server、他device、subscription deliveryまで含む完全一致の根拠には使わない。
@@ -720,6 +747,8 @@ spikeで確認してから行う。Tinycurveはpre-releaseでも、CloudKit wire
 - App、Share extension、App Intentは別processなので、cross-process lockとactivation時outbox rescanを
   consumer store policyとして維持する。
 - Remote import transaction中でlocal mutation callbackを発火しない。
+- Actor reentrancyでstate-updateがremote importを追い越さないよう、engine delegate eventはFIFOで
+  drainし、各eventのlocal commit完了後に次eventを処理する。
 - Cancellation、engine replacement、account change後のstale callbackを明示的に無効化する。
 
 ## Tinycurve ownership after extraction
@@ -759,18 +788,29 @@ relationship repairはapp側へ残す。単に1925行のtypeを別moduleへ移�
 ### Phase 1: package and schema foundation
 
 - `Packages/CloudKitData`を追加する。
-- primitive descriptor／fixed bridge、marker、`CloudDataSchema`を実装する。
+- packageには具体的なSwiftData `@Model`を置かず、consumer-owned model contractだけを提供する。
+- transport-neutralなprimitive descriptor／snapshot、marker、type-erased registration、
+  `CloudDataSchema`を実装する。
+- `CloudKit`をimportするtransport、store、outbox、sync、observation targetはまだ追加しない。
 - public/generated APIがCloudKit SDK型を露出しないことをAPI testで固定する。
 - Existing CloudKit field namesをgolden manifestへ固定する。
 - Phase 0 spikeをproduction macro expansion、diagnostic、runtime testへ移す。
 - このphaseではTinycurve production modelとruntime ownerを切り替えない。
 
-### Phase 2: first generated record vertical slice
+### Phase 2: stack runtime foundation
+
+- `CloudKitDataStack` targetを追加し、generic store registry、system models、engine state、
+  private/shared engine lifecycleをpackage内で実装する。
+- 同一transaction outbox、startup reseed、staging、ack race、offline recovery、observationを
+  package fixtureでtestする。
+- Public APIがCloudKit SDK型を露出せず、Tinycurve runtimeへまだ接続しない。
+
+### Phase 3: first generated record vertical slice
 
 - `Card`を最初のvertical sliceにし、primitive-compatible fieldsはcurrent wrapper／mapperとの
   record parityを、`location`はlegacy readとadditive write migrationをtestする。
 
-### Phase 3: generated mapping
+### Phase 4: generated mapping
 
 - Simple recordsから順に`@CloudSynced`へ移す。
 - Generated encode／merge／materializeをcurrent mapper parity testsで検証する。Primitive-only
@@ -778,20 +818,19 @@ relationship repairはapp側へ残す。単に1925行のtypeを別moduleへ移�
 - `VaultCloudKitSchema.records`と`VaultRecordType`のregistry責務をgenerated schemaへ移す。
 - 移行中はold/new mapperの二重writeをせず、record type単位でownerを1つにする。
 
-### Phase 4: stack and outbox extraction
+### Phase 5: stack integration
 
-- Generic store registry、system models、engine state、private/shared engine lifecycleをpackageへ移す。
 - `VaultContentStore` writeをstack transactionへ接続する。
-- Startup reseed、staging、ack race、offline recovery、cross-process activationをtestする。
+- Cross-process activationとexisting Tinycurve store migrationをtestする。
 - `JournalVaultRuntime`を1つの`CloudKitDataStack` setupへ置き換える。
 
-### Phase 5: complex domain adapters
+### Phase 6: complex domain adapters
 
 - AttachmentResource asset lifecycleをhookへ移す。
 - Relationship repair、placeholder、logical delete、Activity/Pulse policyをadapterへ接続する。
 - Private/shared zone、share acceptance、recoveryの既存behaviorを維持する。
 
-### Phase 6: old API removal
+### Phase 7: old API removal
 
 - `CardRecord`等のwrapper filesを削除する。
 - `VaultRecordMapper`のgenerated field mapping部分を削除する。

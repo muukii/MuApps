@@ -40,10 +40,13 @@ let project = Project(
     ),
     .target(
       name: "MuDesignSystem",
-      destinations: .app,
+      destinations: [.iPhone, .iPad, .mac],
       product: .staticFramework,
       bundleId: "app.muukii.shared.designsystem",
-      deploymentTargets: .app,
+      deploymentTargets: .multiplatform(
+        iOS: "26.1",
+        macOS: "26.0"
+      ),
       infoPlist: .default,
       buildableFolders: ["MuDesignSystem"],
       dependencies: [],
