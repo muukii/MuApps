@@ -7,9 +7,9 @@ import CoreImage
 import CoreMedia
 import CoreVideo
 import Foundation
-@preconcurrency import VideoToolbox
+import VideoToolbox
 
-/// Submits ordered VideoToolbox motion requests to one reusable session.
+/// Bounds VideoToolbox motion estimation and converts it to global motion.
 ///
 /// The analyzer expects display-oriented pixel buffers whose dimensions match
 /// `frameSize`. Callers retain ownership of decoding, preferred-transform
@@ -26,7 +26,11 @@ public actor StabilizationMotionAnalyzer {
   /// Native source attributes a decoder or pixel-transfer stage may target.
   public nonisolated let sourcePixelBufferAttributes: [String: any Sendable]
 
-  private let session: __VTMotionEstimationSession
+  private let session: VTMotionEstimationSession
+  private let sessionGate = StabilizationSessionGate(
+    maximumConcurrentOperationCount:
+      StabilizationMotionRequestPolicy.maximumInFlightPairCount
+  )
   private let textureAnalyzer = StabilizationFrameTextureAnalyzer()
   private var cachedTexture: (presentationTime: CMTime, energies: [Double])?
 
@@ -53,51 +57,34 @@ public actor StabilizationMotionAnalyzer {
       // this must be rejected before entering VideoToolbox rather than caught.
       throw StabilizationError.unsupportedMotionEstimationEnvironment
     #else
-      var options: [CFString: Any] = [
-        kVTMotionEstimationSessionCreationOption_MotionVectorSize:
-          configuration.blockSize.rawValue,
-        kVTMotionEstimationSessionCreationOption_UseMultiPassSearch:
-          configuration.usesMultiPassSearch,
-      ]
-      if let label = configuration.label {
-        options[kVTMotionEstimationSessionCreationOption_Label] = label
-      }
-      var createdSession: __VTMotionEstimationSession?
-      let creationStatus = __VTMotionEstimationSessionCreate(
-        nil,
-        options as CFDictionary,
-        UInt32(frameSize.width),
-        UInt32(frameSize.height),
-        &createdSession
-      )
-      guard creationStatus == noErr, let session = createdSession else {
-        throw StabilizationError.cannotCreateMotionEstimationSession(
-          creationStatus
+      let blockSize: VTMotionEstimationSession.BlockSize = {
+        switch configuration.blockSize {
+        case .fourByFour:
+          return .blockSize4x4
+        case .sixteenBySixteen:
+          return .blockSize16x16
+        }
+      }()
+      let session: VTMotionEstimationSession
+      do {
+        session = try VTMotionEstimationSession(
+          width: UInt32(frameSize.width),
+          height: UInt32(frameSize.height),
+          motionVectorSize: blockSize,
+          useMultiPassSearch: configuration.usesMultiPassSearch,
+          label: configuration.label
         )
-      }
-
-      var sourceAttributes: CFDictionary?
-      let attributesStatus = __VTMotionEstimationSessionCopySourcePixelBufferAttributes(
-        session,
-        &sourceAttributes
-      )
-      guard attributesStatus == noErr, let sourceAttributes else {
-        __VTMotionEstimationSessionInvalidate(session)
+      } catch {
         throw StabilizationError.cannotCreateMotionEstimationSession(
-          attributesStatus
+          Self.statusCode(from: error)
         )
       }
 
       self.frameSize = frameSize
       self.configuration = configuration
       self.session = session
-      self.sourcePixelBufferAttributes = sourceAttributes as? [String: any Sendable] ?? [:]
+      self.sourcePixelBufferAttributes = session.sourcePixelBufferAttributes
     #endif
-  }
-
-  deinit {
-    _ = __VTMotionEstimationSessionCompleteFrames(session)
-    __VTMotionEstimationSessionInvalidate(session)
   }
 
   /// Creates the required first observation without submitting a frame pair.
@@ -110,9 +97,9 @@ public actor StabilizationMotionAnalyzer {
 
   /// Estimates reference-to-current global motion for one adjacent frame pair.
   ///
-  /// This compatibility entry point submits immediately, then awaits the same
-  /// request. Asset-wide callers use the internal submission handle to bound
-  /// several requests without creating another VideoToolbox session.
+  /// Calls are admitted in FIFO order with a fixed upper bound so the shared
+  /// native session cannot accumulate unbounded multi-pass work. The asset
+  /// analyzer restores source order after bounded requests complete.
   /// Set `currentFrameWillBeNextReference` only when the next request actually
   /// uses this request's current frame as its reference.
   public func analyze(
@@ -122,31 +109,6 @@ public actor StabilizationMotionAnalyzer {
     presentationTime: CMTime,
     currentFrameWillBeNextReference: Bool = false
   ) async throws -> StabilizationMotionObservation {
-    let request = try submit(
-      referenceFrame: referenceFrame,
-      referenceTime: referenceTime,
-      currentFrame: currentFrame,
-      presentationTime: presentationTime,
-      currentFrameWillBeNextReference: currentFrameWillBeNextReference
-    )
-    let input = try await request.value()
-    try Task.checkCancellation()
-    return try input.makeObservation()
-  }
-
-  /// Submits one adjacent frame pair without waiting for earlier native work.
-  ///
-  /// Set `currentFrameWillBeNextReference` only when the next submitted request
-  /// actually uses this request's current frame as its reference. A caller that
-  /// enables the hint must await each request before submitting the next pair;
-  /// cancellation of a queued pair would otherwise break that frame sequence.
-  func submit(
-    referenceFrame: CVReadOnlyPixelBuffer,
-    referenceTime: CMTime,
-    currentFrame: CVReadOnlyPixelBuffer,
-    presentationTime: CMTime,
-    currentFrameWillBeNextReference: Bool = false
-  ) throws -> StabilizationFramePairRequest {
     try Task.checkCancellation()
     guard referenceTime.isNumeric else {
       throw StabilizationError.invalidPresentationTime(referenceTime)
@@ -169,6 +131,32 @@ public actor StabilizationMotionAnalyzer {
       )
     }
 
+    let input = try await sessionGate.withAccess { [self] in
+      try await estimateMotionInput(
+        referenceFrame: referenceFrame,
+        referenceTime: referenceTime,
+        currentFrame: currentFrame,
+        presentationTime: presentationTime,
+        currentFrameWillBeNextReference: currentFrameWillBeNextReference
+      )
+    }
+    try Task.checkCancellation()
+    return try await input.makeObservation()
+  }
+
+  /// Produces compact value input while one native-session slot is held.
+  ///
+  /// Robust fitting intentionally happens after this method returns. Keeping
+  /// that CPU-heavy work off this actor lets other public async motion requests
+  /// make progress without allowing unbounded native admission.
+  private func estimateMotionInput(
+    referenceFrame: CVReadOnlyPixelBuffer,
+    referenceTime: CMTime,
+    currentFrame: CVReadOnlyPixelBuffer,
+    presentationTime: CMTime,
+    currentFrameWillBeNextReference: Bool
+  ) async throws -> StabilizationFramePairInput {
+    try Task.checkCancellation()
     let referenceEnergies: [Double]
     if let cachedTexture, cachedTexture.presentationTime == referenceTime {
       referenceEnergies = cachedTexture.energies
@@ -192,12 +180,10 @@ public actor StabilizationMotionAnalyzer {
     )
     try Task.checkCancellation()
     guard blockTextureWeights.contains(where: { $0 > 0 }) else {
-      return .completed(
-        StabilizationFramePairInput(
-          referenceTime: referenceTime,
-          presentationTime: presentationTime,
-          correspondences: []
-        )
+      return StabilizationFramePairInput(
+        referenceTime: referenceTime,
+        presentationTime: presentationTime,
+        correspondences: []
       )
     }
 
@@ -205,56 +191,36 @@ public actor StabilizationMotionAnalyzer {
       currentFrameWillBeNextReference
       ? [.currentBufferWillBeNextReferenceBuffer]
       : []
-    let result = StabilizationAsyncResult<StabilizationFramePairInput>()
-    let status = referenceFrame.withUnsafeBuffer { referencePixelBuffer in
-      currentFrame.withUnsafeBuffer { currentPixelBuffer in
-        __VTMotionEstimationSessionEstimateMotionVectors(
-          session,
-          referencePixelBuffer,
-          currentPixelBuffer,
-          __VTMotionEstimationFrameFlags(rawValue: flags.rawValue),
-          nil
-        ) { status, _, _, motionVectorPixelBuffer in
-          guard status == noErr, let motionVectorPixelBuffer else {
-            result.resume(
-              throwing: StabilizationError.motionEstimationFailed(status)
-            )
-            return
-          }
-          do {
-            // Copy the native output into Sendable value types before the
-            // callback returns and the session can recycle its pixel buffer.
-            let correspondences = try StabilizationMotionVectorDecoder.decode(
-              motionVectorPixelBuffer,
-              sourceSize: self.frameSize,
-              blockSize: self.configuration.blockSize.rawValue,
-              blockWeights: blockTextureWeights
-            )
-            result.resume(
-              returning: StabilizationFramePairInput(
-                referenceTime: referenceTime,
-                presentationTime: presentationTime,
-                correspondences: correspondences
-              )
-            )
-          } catch {
-            result.resume(throwing: error)
-          }
-        }
+    let motion: VTMotionEstimationSession.Motion
+    do {
+      motion = try await session.motion(
+        of: currentFrame,
+        comparedTo: referenceFrame,
+        flags: flags
+      )
+    } catch {
+      if Task.isCancelled || error is CancellationError {
+        throw CancellationError()
       }
+      throw StabilizationError.motionEstimationFailed(
+        Self.statusCode(from: error)
+      )
     }
-    guard status == noErr else {
-      throw StabilizationError.motionEstimationFailed(status)
-    }
-    return StabilizationFramePairRequest { try await result.value() }
-  }
+    try Task.checkCancellation()
 
-  /// Waits until every request submitted to this session has completed.
-  func completeFrames() throws {
-    let status = __VTMotionEstimationSessionCompleteFrames(session)
-    guard status == noErr else {
-      throw StabilizationError.motionEstimationFailed(status)
-    }
+    // Decode while `motion` retains the native output pixel buffer. Only
+    // Sendable value correspondences leave this method.
+    let correspondences = try StabilizationMotionVectorDecoder.decode(
+      motion.motionVector,
+      sourceSize: frameSize,
+      blockSize: configuration.blockSize.rawValue,
+      blockWeights: blockTextureWeights
+    )
+    return StabilizationFramePairInput(
+      referenceTime: referenceTime,
+      presentationTime: presentationTime,
+      correspondences: correspondences
+    )
   }
 
   private nonisolated static func validate(
@@ -279,86 +245,37 @@ public actor StabilizationMotionAnalyzer {
     return properties.pixelFormat
   }
 
-}
-
-/// A bounded pipeline's handle to one already-submitted frame pair.
-struct StabilizationFramePairRequest: Sendable {
-  let value: @Sendable () async throws -> StabilizationFramePairInput
-
-  static func completed(
-    _ input: StabilizationFramePairInput
-  ) -> Self {
-    Self { input }
+  private nonisolated static func statusCode(from error: any Error) -> OSStatus {
+    OSStatus(clamping: (error as NSError).code)
   }
+
 }
 
-/// Values copied from native output before deterministic CPU fitting begins.
+/// Compact native output consumed by deterministic CPU fitting.
+///
+/// Pixel buffers and the VideoToolbox session never cross this boundary. The
+/// value can therefore leave ``StabilizationMotionAnalyzer`` isolation before
+/// the comparatively expensive global-motion fit begins.
 struct StabilizationFramePairInput: Sendable {
   let referenceTime: CMTime
   let presentationTime: CMTime
   let correspondences: [StabilizationPointCorrespondence]
 
-  func makeObservation() throws -> StabilizationMotionObservation {
-    try StabilizationObservationEstimator().makeObservation(
+  /// Fits one observation on the concurrent executor inherited by no actor.
+  ///
+  /// The explicit attribute matters under approachable concurrency: merely
+  /// making this method `async` would otherwise allow caller isolation to keep
+  /// the synchronous RANSAC work on the analyzer actor.
+  @concurrent
+  func makeObservation() async throws -> StabilizationMotionObservation {
+    try Task.checkCancellation()
+    let observation = try StabilizationObservationEstimator().makeObservation(
       referenceTime: referenceTime,
       presentationTime: presentationTime,
       correspondences: correspondences
     )
-  }
-}
-
-/// Bridges one native callback to exactly one structured-concurrency waiter.
-private final class StabilizationAsyncResult<Value: Sendable>: @unchecked Sendable {
-  private enum State {
-    case pending
-    case waiting(CheckedContinuation<Value, any Error>)
-    case completed(Result<Value, any Error>)
-  }
-
-  private let lock = NSLock()
-  private var state: State = .pending
-
-  func value() async throws -> Value {
-    try await withCheckedThrowingContinuation { continuation in
-      let completedResult = lock.withLock { () -> Result<Value, any Error>? in
-        switch state {
-        case .pending:
-          state = .waiting(continuation)
-          return nil
-        case .waiting:
-          preconditionFailure("A native request may only have one waiter.")
-        case .completed(let result):
-          return result
-        }
-      }
-      if let completedResult {
-        continuation.resume(with: completedResult)
-      }
-    }
-  }
-
-  func resume(returning value: Value) {
-    resume(with: .success(value))
-  }
-
-  func resume(throwing error: any Error) {
-    resume(with: .failure(error))
-  }
-
-  private func resume(with result: Result<Value, any Error>) {
-    let continuation = lock.withLock { () -> CheckedContinuation<Value, any Error>? in
-      switch state {
-      case .pending:
-        state = .completed(result)
-        return nil
-      case .waiting(let continuation):
-        state = .completed(result)
-        return continuation
-      case .completed:
-        preconditionFailure("A native request completed more than once.")
-      }
-    }
-    continuation?.resume(with: result)
+    try Task.checkCancellation()
+    return observation
   }
 }
 

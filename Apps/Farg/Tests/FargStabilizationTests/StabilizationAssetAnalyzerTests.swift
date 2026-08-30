@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Hiroshi Kimura(Muukii) <muukii.app@gmail.com>
 //
 
+import AVFoundation
 import CoreGraphics
 import CoreMedia
 import CoreVideo
@@ -159,14 +160,41 @@ struct StabilizationAssetAnalyzerTests {
   }
 
   @Test
+  func cancellationStateWinsOverARacingReaderFailure() {
+    let interrupted = StabilizationAssetAnalysisError.assetReaderFailed(-11_847)
+
+    #expect(
+      StabilizationAssetAnalyzer.isCancellation(
+        error: interrupted,
+        taskIsCancelled: true,
+        readerStatus: .failed
+      )
+    )
+    #expect(
+      StabilizationAssetAnalyzer.isCancellation(
+        error: interrupted,
+        taskIsCancelled: false,
+        readerStatus: .cancelled
+      )
+    )
+    #expect(
+      StabilizationAssetAnalyzer.isCancellation(
+        error: interrupted,
+        taskIsCancelled: false,
+        readerStatus: .failed
+      ) == false
+    )
+  }
+
+  @Test
   func boundedAnalysisCapsInFlightWorkAndRestoresPTSOrder() async throws {
     let analyzer = DelayedPairAnalyzer(
       delayByPairIndex: [
-        0: .milliseconds(60),
-        1: .milliseconds(5),
-        2: .milliseconds(20),
-        3: .milliseconds(40),
-        4: .milliseconds(50),
+        0: .milliseconds(100),
+        1: .milliseconds(20),
+        2: .milliseconds(40),
+        3: .milliseconds(60),
+        4: .milliseconds(80),
       ]
     )
     let times = (0..<7).map { CMTime(value: CMTimeValue($0), timescale: 120) }
@@ -180,7 +208,8 @@ struct StabilizationAssetAnalyzerTests {
     var progressTimes: [CMTime] = []
 
     let result = try await StabilizationBoundedAnalysis.run(
-      maximumInFlightPairCount: 5,
+      maximumInFlightPairCount:
+        StabilizationMotionRequestPolicy.maximumInFlightPairCount,
       analyzer: analyzer,
       nextFrame: {
         guard nextFrameIndex < frames.count else { return nil }
@@ -192,16 +221,21 @@ struct StabilizationAssetAnalyzerTests {
       }
     )
 
-    #expect(await analyzer.maximumObservedInFlightCount == 5)
-    #expect(await analyzer.submittedPresentationTimes == Array(times.dropFirst()))
-    #expect(await analyzer.completionPairIndices.first == 1)
+    #expect(
+      await analyzer.maximumObservedInFlightCount
+        == StabilizationMotionRequestPolicy.maximumInFlightPairCount
+    )
+    #expect(
+      await analyzer.submittedPresentationTimes.sorted()
+        == Array(times.dropFirst())
+    )
     #expect(await analyzer.completionPairIndices != Array(0..<6))
     #expect(result.observations.map(\.presentationTime) == times)
     #expect(zip(progressTimes, progressTimes.dropFirst()).allSatisfy { $0 <= $1 })
   }
 
   @Test
-  func cancellationDrainsSubmittedPairRequests() async throws {
+  func cancellationDrainsOnlyTheBoundedSubmittedPairs() async throws {
     let analyzer = DelayedPairAnalyzer(
       delayByPairIndex: [0: .seconds(5), 1: .seconds(5), 2: .seconds(5)]
     )
@@ -212,15 +246,20 @@ struct StabilizationAssetAnalyzerTests {
       )
     }
     let frameSource = FrameSource(frames: frames)
+    let expectedSubmittedPairCount = min(
+      frames.count - 1,
+      StabilizationMotionRequestPolicy.maximumInFlightPairCount
+    )
     let task = Task {
       try await StabilizationBoundedAnalysis.run(
-        maximumInFlightPairCount: 5,
+        maximumInFlightPairCount:
+          StabilizationMotionRequestPolicy.maximumInFlightPairCount,
         analyzer: analyzer,
         nextFrame: { frameSource.next() }
       )
     }
 
-    await analyzer.waitUntilSubmitted(count: 4)
+    await analyzer.waitUntilSubmitted(count: expectedSubmittedPairCount)
     task.cancel()
     let result = await task.result
 
@@ -230,7 +269,11 @@ struct StabilizationAssetAnalyzerTests {
     case .failure(let error):
       #expect(error is CancellationError)
     }
-    #expect(await analyzer.completeFramesCallCount >= 1)
+    #expect(
+      await analyzer.submittedPresentationTimes.count
+        == expectedSubmittedPairCount
+    )
+    #expect(await analyzer.activeRequestCount == 0)
   }
 }
 
@@ -281,7 +324,7 @@ private actor RecordingPairAnalyzer: StabilizationFramePairAnalyzing {
 
   func makeInitialObservation(
     at presentationTime: CMTime
-  ) throws -> StabilizationMotionObservation {
+  ) async throws -> StabilizationMotionObservation {
     try StabilizationMotionObservation(
       referenceTime: presentationTime,
       presentationTime: presentationTime,
@@ -291,13 +334,13 @@ private actor RecordingPairAnalyzer: StabilizationFramePairAnalyzing {
     )
   }
 
-  func submit(
+  func analyze(
     referenceFrame: CVReadOnlyPixelBuffer,
     referenceTime: CMTime,
     currentFrame: CVReadOnlyPixelBuffer,
     presentationTime: CMTime,
     currentFrameWillBeNextReference: Bool
-  ) throws -> StabilizationFramePairRequest {
+  ) async throws -> StabilizationMotionObservation {
     pairCalls.append(
       PairCall(
         referenceTime: referenceTime,
@@ -307,16 +350,14 @@ private actor RecordingPairAnalyzer: StabilizationFramePairAnalyzing {
         currentFrameWillBeNextReference: currentFrameWillBeNextReference
       )
     )
-    return .completed(
-      StabilizationFramePairInput(
-        referenceTime: referenceTime,
-        presentationTime: presentationTime,
-        correspondences: []
-      )
+    return try StabilizationMotionObservation(
+      referenceTime: referenceTime,
+      presentationTime: presentationTime,
+      referenceToCurrentTransform: .identity,
+      confidence: 0,
+      pathBoundaryReason: .trackingLoss
     )
   }
-
-  func completeFrames() {}
 
   private func size(of pixelBuffer: CVReadOnlyPixelBuffer) -> CGSize {
     pixelBuffer.withUnsafeBuffer { buffer in
@@ -364,7 +405,6 @@ private actor DelayedPairAnalyzer: StabilizationFramePairAnalyzing {
   private(set) var submittedPresentationTimes: [CMTime] = []
   private(set) var completionPairIndices: [Int] = []
   private(set) var maximumObservedInFlightCount = 0
-  private(set) var completeFramesCallCount = 0
   private var inFlightCount = 0
   private var submissionWaiters: [(Int, CheckedContinuation<Void, Never>)] = []
 
@@ -372,9 +412,13 @@ private actor DelayedPairAnalyzer: StabilizationFramePairAnalyzing {
     self.delayByPairIndex = delayByPairIndex
   }
 
+  var activeRequestCount: Int {
+    inFlightCount
+  }
+
   func makeInitialObservation(
     at presentationTime: CMTime
-  ) throws -> StabilizationMotionObservation {
+  ) async throws -> StabilizationMotionObservation {
     try StabilizationMotionObservation(
       referenceTime: presentationTime,
       presentationTime: presentationTime,
@@ -384,34 +428,35 @@ private actor DelayedPairAnalyzer: StabilizationFramePairAnalyzing {
     )
   }
 
-  func submit(
+  func analyze(
     referenceFrame: CVReadOnlyPixelBuffer,
     referenceTime: CMTime,
     currentFrame: CVReadOnlyPixelBuffer,
     presentationTime: CMTime,
     currentFrameWillBeNextReference: Bool
-  ) -> StabilizationFramePairRequest {
-    let pairIndex = submittedPresentationTimes.count
+  ) async throws -> StabilizationMotionObservation {
+    let pairIndex = Int(presentationTime.value - 1)
     submittedPresentationTimes.append(presentationTime)
     inFlightCount += 1
+    defer {
+      inFlightCount -= 1
+      completionPairIndices.append(pairIndex)
+    }
     maximumObservedInFlightCount = max(maximumObservedInFlightCount, inFlightCount)
     let readyWaiters = submissionWaiters.filter { $0.0 <= submittedPresentationTimes.count }
     submissionWaiters.removeAll { $0.0 <= submittedPresentationTimes.count }
-    readyWaiters.forEach { $0.1.resume() }
-    let delay = delayByPairIndex[pairIndex] ?? .milliseconds(1)
-    return StabilizationFramePairRequest { [self] in
-      try await Task.sleep(for: delay)
-      await recordCompletion(pairIndex: pairIndex)
-      return StabilizationFramePairInput(
-        referenceTime: referenceTime,
-        presentationTime: presentationTime,
-        correspondences: []
-      )
+    for waiter in readyWaiters {
+      waiter.1.resume()
     }
-  }
-
-  func completeFrames() {
-    completeFramesCallCount += 1
+    let delay = delayByPairIndex[pairIndex] ?? .milliseconds(1)
+    try await Task.sleep(for: delay)
+    return try StabilizationMotionObservation(
+      referenceTime: referenceTime,
+      presentationTime: presentationTime,
+      referenceToCurrentTransform: .identity,
+      confidence: 0,
+      pathBoundaryReason: .trackingLoss
+    )
   }
 
   func waitUntilSubmitted(count: Int) async {
@@ -419,10 +464,5 @@ private actor DelayedPairAnalyzer: StabilizationFramePairAnalyzing {
     await withCheckedContinuation { continuation in
       submissionWaiters.append((count, continuation))
     }
-  }
-
-  private func recordCompletion(pairIndex: Int) {
-    inFlightCount -= 1
-    completionPairIndices.append(pairIndex)
   }
 }

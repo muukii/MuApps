@@ -123,13 +123,10 @@ public struct StabilizationAssetAnalysisProgress: Equatable, Sendable {
 ///
 /// The analyzer reads every sample from the first video track in presentation
 /// order. It does not resample, drop, or synthesize timestamps, so HFR and VFR
-/// cadence remain available to the planner. At most five adjacent pairs are
-/// outstanding, and only compact value observations survive completion.
+/// cadence remain available to the planner. A fixed bounded pipeline retains
+/// throughput without allowing native multi-pass work to grow unbounded beside
+/// live Preview playback; only compact value observations survive completion.
 public struct StabilizationAssetAnalyzer: Sendable {
-
-  // Five requests retain at most six adjacent 960px BGRA frames while leaving
-  // one observed device CPU core available for UI and system responsiveness.
-  private static let maximumInFlightPairCount = 5
 
   /// Spatial and hardware policy captured for this analysis operation.
   public let configuration: StabilizationAssetAnalysisConfiguration
@@ -167,11 +164,15 @@ public struct StabilizationAssetAnalyzer: Sendable {
 
   /// Analyzes every decoded sample from the asset's first video track.
   ///
+  /// Decode, conversion, and motion estimation run on a concurrent executor so
+  /// a caller's UI actor is never used for synchronous media work.
+  ///
   /// - Parameters:
   ///   - asset: Source whose authored video-track timeline must be retained.
   ///   - progress: Optional callback invoked on the analysis task's executor.
   ///     UI callers should explicitly hop to `MainActor` before mutating state.
   /// - Returns: Immutable observations in the asset track's presentation time.
+  @concurrent
   public func analyze(
     asset: AVAsset,
     progress: (@Sendable (StabilizationAssetAnalysisProgress) -> Void)? = nil
@@ -261,7 +262,8 @@ public struct StabilizationAssetAnalyzer: Sendable {
 
       do {
         let result = try await StabilizationBoundedAnalysis.run(
-          maximumInFlightPairCount: Self.maximumInFlightPairCount,
+          maximumInFlightPairCount:
+            StabilizationMotionRequestPolicy.maximumInFlightPairCount,
           analyzer: pairAnalyzer,
           nextFrame: {
             guard let sampleBuffer = output.copyNextSampleBuffer() else {
@@ -311,9 +313,16 @@ public struct StabilizationAssetAnalyzer: Sendable {
           )
         )
         return analysis
-      } catch is CancellationError {
-        cancellationHandle.cancel()
-        throw CancellationError()
+      } catch {
+        if Self.isCancellation(
+          error: error,
+          taskIsCancelled: Task.isCancelled,
+          readerStatus: reader.status
+        ) {
+          cancellationHandle.cancel()
+          throw CancellationError()
+        }
+        throw error
       }
     } onCancel: {
       // AVAssetReader's cancellation API is synchronous and documented to
@@ -347,6 +356,20 @@ public struct StabilizationAssetAnalyzer: Sendable {
   private static func errorCode(_ error: (any Error)?) -> Int {
     guard let error else { return 0 }
     return (error as NSError).code
+  }
+
+  /// Gives intentional cancellation precedence over any racing native error.
+  ///
+  /// Once the owning task or reader is cancelled, its terminal user intent is
+  /// cancellation; an AVFoundation error arriving concurrently must not replace
+  /// the editor's idle state with a retryable failure. Errors remain unchanged
+  /// when neither cancellation signal is present.
+  static func isCancellation(
+    error: any Error,
+    taskIsCancelled: Bool,
+    readerStatus: AVAssetReader.Status
+  ) -> Bool {
+    taskIsCancelled || readerStatus == .cancelled || error is CancellationError
   }
 }
 
@@ -400,15 +423,13 @@ protocol StabilizationFramePairAnalyzing: Sendable {
     at presentationTime: CMTime
   ) async throws -> StabilizationMotionObservation
 
-  func submit(
+  func analyze(
     referenceFrame: CVReadOnlyPixelBuffer,
     referenceTime: CMTime,
     currentFrame: CVReadOnlyPixelBuffer,
     presentationTime: CMTime,
     currentFrameWillBeNextReference: Bool
-  ) async throws -> StabilizationFramePairRequest
-
-  func completeFrames() async throws
+  ) async throws -> StabilizationMotionObservation
 }
 
 extension StabilizationMotionAnalyzer: StabilizationFramePairAnalyzing {}
@@ -449,7 +470,7 @@ struct StabilizationAnalysisAccumulator {
           current: frame.presentationTime
         )
       }
-      let request = try await analyzer.submit(
+      observation = try await analyzer.analyze(
         referenceFrame: referenceFrame.pixelBuffer,
         referenceTime: referenceFrame.presentationTime,
         currentFrame: frame.pixelBuffer,
@@ -458,8 +479,6 @@ struct StabilizationAnalysisAccumulator {
         // exists, so it cannot truthfully promise VideoToolbox frame reuse.
         currentFrameWillBeNextReference: false
       )
-      let input = try await request.value()
-      observation = try input.makeObservation()
     } else {
       observation = try await analyzer.makeInitialObservation(
         at: frame.presentationTime
@@ -479,7 +498,10 @@ struct StabilizationAnalysisAccumulator {
   }
 }
 
-/// Runs a streaming, bounded set of pair requests and restores source order.
+/// Runs streaming analysis with a fixed number of adjacent frame pairs in flight.
+///
+/// Public async operations may complete out of order, so observations are
+/// restored to source order before they leave the low-level module.
 enum StabilizationBoundedAnalysis {
 
   struct Result: Sendable {
@@ -495,108 +517,88 @@ enum StabilizationBoundedAnalysis {
   ) async throws -> Result {
     precondition(maximumInFlightPairCount > 0)
 
-    return try await withTaskCancellationHandler {
-      try await withThrowingTaskGroup(
-        of: (Int, StabilizationMotionObservation).self
-      ) { group in
-        var observationsByIndex: [Int: StabilizationMotionObservation] = [:]
-        var completedFrameCount = 0
-        var inFlightPairCount = 0
-        var previousFrame: StabilizationDecodedAnalysisFrame?
-        var nextIndex = 0
-        var latestProgressTime: CMTime?
+    return try await withThrowingTaskGroup(
+      of: (Int, StabilizationMotionObservation).self
+    ) { group in
+      var observationsByIndex: [Int: StabilizationMotionObservation] = [:]
+      var completedFrameCount = 0
+      var inFlightPairCount = 0
+      var previousFrame: StabilizationDecodedAnalysisFrame?
+      var nextIndex = 0
+      var latestProgressTime: CMTime?
 
-        func record(_ indexedObservation: (Int, StabilizationMotionObservation)) {
-          observationsByIndex[indexedObservation.0] = indexedObservation.1
-          completedFrameCount += 1
-          let progressTime = max(
-            latestProgressTime ?? indexedObservation.1.presentationTime,
-            indexedObservation.1.presentationTime
-          )
-          latestProgressTime = progressTime
-          didCompleteFrame(
-            completedFrameCount,
-            progressTime
-          )
+      func record(_ indexedObservation: (Int, StabilizationMotionObservation)) {
+        observationsByIndex[indexedObservation.0] = indexedObservation.1
+        completedFrameCount += 1
+        let progressTime = max(
+          latestProgressTime ?? indexedObservation.1.presentationTime,
+          indexedObservation.1.presentationTime
+        )
+        latestProgressTime = progressTime
+        didCompleteFrame(completedFrameCount, progressTime)
+      }
+
+      while let frame = try nextFrame() {
+        try Task.checkCancellation()
+        guard frame.presentationTime.isNumeric else {
+          throw StabilizationError.invalidPresentationTime(frame.presentationTime)
         }
 
-        do {
-          while let frame = try nextFrame() {
-            try Task.checkCancellation()
-            guard frame.presentationTime.isNumeric else {
-              throw StabilizationError.invalidPresentationTime(frame.presentationTime)
-            }
-
-            if let previousFrame {
-              guard frame.presentationTime > previousFrame.presentationTime else {
-                throw StabilizationError.nonIncreasingPresentationTime(
-                  previous: previousFrame.presentationTime,
-                  current: frame.presentationTime
-                )
-              }
-              if inFlightPairCount == maximumInFlightPairCount,
-                let completed = try await group.next()
-              {
-                inFlightPairCount -= 1
-                record(completed)
-              }
-              let request = try await analyzer.submit(
-                referenceFrame: previousFrame.pixelBuffer,
-                referenceTime: previousFrame.presentationTime,
-                currentFrame: frame.pixelBuffer,
-                presentationTime: frame.presentationTime,
-                currentFrameWillBeNextReference: false
-              )
-              let index = nextIndex
-              group.addTask {
-                let input = try await request.value()
-                try Task.checkCancellation()
-                return (index, try input.makeObservation())
-              }
-              inFlightPairCount += 1
-            } else {
-              record(
-                (
-                  nextIndex,
-                  try await analyzer.makeInitialObservation(
-                    at: frame.presentationTime
-                  )
-                )
-              )
-            }
-            previousFrame = frame
-            nextIndex += 1
+        if let previousFrame {
+          guard frame.presentationTime > previousFrame.presentationTime else {
+            throw StabilizationError.nonIncreasingPresentationTime(
+              previous: previousFrame.presentationTime,
+              current: frame.presentationTime
+            )
           }
-
-          try await analyzer.completeFrames()
-          while let completed = try await group.next() {
+          if inFlightPairCount == maximumInFlightPairCount,
+            let completed = try await group.next()
+          {
             inFlightPairCount -= 1
             record(completed)
           }
-        } catch {
-          // VideoToolbox has no per-request cancellation. Drain before leaving
-          // the task group so every native callback can release its frame pair.
-          try? await analyzer.completeFrames()
-          throw error
-        }
-
-        let observations = try (0..<nextIndex).map { index in
-          guard let observation = observationsByIndex[index] else {
-            throw StabilizationError.missingObservations
+          let index = nextIndex
+          group.addTask {
+            let observation = try await analyzer.analyze(
+              referenceFrame: previousFrame.pixelBuffer,
+              referenceTime: previousFrame.presentationTime,
+              currentFrame: frame.pixelBuffer,
+              presentationTime: frame.presentationTime,
+              currentFrameWillBeNextReference: false
+            )
+            try Task.checkCancellation()
+            return (index, observation)
           }
-          return observation
+          inFlightPairCount += 1
+        } else {
+          record(
+            (
+              nextIndex,
+              try await analyzer.makeInitialObservation(
+                at: frame.presentationTime
+              )
+            )
+          )
         }
-        return Result(
-          observations: observations,
-          completedFrameCount: completedFrameCount
-        )
+        previousFrame = frame
+        nextIndex += 1
       }
-    } onCancel: {
-      // Cancellation handlers are synchronous. One bounded cleanup task is
-      // required to enter the analyzer actor and unblock native callbacks.
-      Task {
-        try? await analyzer.completeFrames()
+
+      while let completed = try await group.next() {
+        inFlightPairCount -= 1
+        record(completed)
       }
+
+      let observations = try (0..<nextIndex).map { index in
+        guard let observation = observationsByIndex[index] else {
+          throw StabilizationError.missingObservations
+        }
+        return observation
+      }
+      return Result(
+        observations: observations,
+        completedFrameCount: completedFrameCount
+      )
     }
   }
 }

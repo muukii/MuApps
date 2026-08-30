@@ -242,7 +242,8 @@ final class VideoClipStabilization {
       ) -> Void = { [weak self] progress in
         guard let self, self.activeRequestID == requestID else { return }
         guard case .analyzing(let currentProgress) = self.state else { return }
-        guard currentProgress.map({ progress.completedFrameCount >= $0.completedFrameCount }) ?? true
+        guard
+          currentProgress.map({ progress.completedFrameCount >= $0.completedFrameCount }) ?? true
         else { return }
         self.state = .analyzing(progress: progress)
       }
@@ -257,41 +258,49 @@ final class VideoClipStabilization {
         }
       }
 
-    analysisTask = Task { [weak self, relayProgress] in
+    // `@concurrent` keeps synchronous reader/converter work off MainActor under
+    // approachable concurrency. Bounded native admission controls media pressure;
+    // utility priority additionally favors live Preview.
+    analysisTask = Task(priority: .utility) { @concurrent [weak self, relayProgress] in
       do {
         let analysis = try await analysisOperation(
           source.asset,
           relayProgress
         )
         try Task.checkCancellation()
-        if let finalProgress = progressCoalescer.latestPublishedProgress {
-          // The final callback may still be queued behind this continuation.
-          // Install it synchronously before the model transitions to ready.
-          updateProgress(finalProgress)
+        await MainActor.run {
+          if let finalProgress = progressCoalescer.latestPublishedProgress {
+            // The final callback may still be queued behind this continuation.
+            // Install it synchronously before the model transitions to ready.
+            updateProgress(finalProgress)
+          }
+          guard
+            let self,
+            self.isEnabled,
+            self.activeRequestID == requestID,
+            self.activeSourceID == source.id
+          else {
+            return
+          }
+          self.cachedAnalysis = CachedAnalysis(
+            sourceID: source.id,
+            analysis: analysis
+          )
+          self.activeRequestID = nil
+          self.analysisTask = nil
+          self.state = .ready
+          self.advanceRenderRevision()
         }
-        guard
-          let self,
-          self.isEnabled,
-          self.activeRequestID == requestID,
-          self.activeSourceID == source.id
-        else {
-          return
-        }
-        self.cachedAnalysis = CachedAnalysis(
-          sourceID: source.id,
-          analysis: analysis
-        )
-        self.activeRequestID = nil
-        self.analysisTask = nil
-        self.state = .ready
-        self.advanceRenderRevision()
       } catch is CancellationError {
         return
       } catch {
-        guard let self, self.activeRequestID == requestID else { return }
-        self.activeRequestID = nil
-        self.analysisTask = nil
-        self.state = .failed(message: error.localizedDescription)
+        let message = error.localizedDescription
+        await MainActor.run {
+          guard let self, self.activeRequestID == requestID else { return }
+          self.activeRequestID = nil
+          self.analysisTask = nil
+          self.state = .failed(message: message)
+        }
       }
     }
   }
