@@ -40,7 +40,7 @@ nonisolated struct LUTPreviewRequestID: Hashable, Sendable {
   /// Invalidates every look when its shared pre-LUT Tone Curve changes.
   var toneCurveIdentity: ToneCurveRenderIdentity? = nil
   /// Invalidates LUT results when this clip's source interpretation changes.
-  var lutInputColorProfile: LUTInputColorProfile = .asRecorded
+  var lutInputColorSpace: ColorSpaceDescriptor? = nil
 }
 
 /// The source and library state shared by every LUT model on one screen.
@@ -52,7 +52,7 @@ nonisolated struct LUTPreviewContextID: Hashable, Sendable {
   var whiteBalanceTemperature: Double = 0
   var whiteBalanceTint: Double = 0
   var toneCurveIdentity: ToneCurveRenderIdentity? = nil
-  var lutInputColorProfile: LUTInputColorProfile = .asRecorded
+  var lutInputColorSpace: ColorSpaceDescriptor? = nil
 }
 
 /// Holds one LUT's preview result independently of a lazy cell's lifetime.
@@ -114,7 +114,7 @@ final class LUTPreviewModel: Identifiable {
     whiteBalance: WhiteBalanceAdjustment,
     exposure: ExposureAdjustment,
     toneCurve: ToneCurveEditorValue = .neutral,
-    lutInputColorProfile: LUTInputColorProfile
+    lutInputColorSpace: ColorSpaceDescriptor?
   ) {
     isVisible = true
     Self.logger.debug(
@@ -146,7 +146,7 @@ final class LUTPreviewModel: Identifiable {
           whiteBalance: whiteBalance,
           exposure: exposure,
           toneCurve: toneCurve,
-          lutInputColorProfile: lutInputColorProfile,
+          lutInputColorSpace: lutInputColorSpace,
           libraryRevision: requestID.libraryRevision
         )
         guard
@@ -233,8 +233,8 @@ final class LUTPreviewModel: Identifiable {
         == activeRequestID.whiteBalanceTemperature,
       contextID.whiteBalanceTint == activeRequestID.whiteBalanceTint,
       contextID.toneCurveIdentity == activeRequestID.toneCurveIdentity,
-      contextID.lutInputColorProfile
-        == activeRequestID.lutInputColorProfile
+      contextID.lutInputColorSpace
+        == activeRequestID.lutInputColorSpace
     else {
       invalidate()
       return

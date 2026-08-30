@@ -350,7 +350,7 @@ struct LUTDeliveryVideoCompositionTests {
         document: EditingDocument(),
         motionBlur: .disabled,
         lutOutputColorSpace: .rec709,
-        lutInputColorProfile: .appleLog,
+        lutInputColorSpace: .Apple.appleLogBT2020,
         usesInputColorTransform: true
       ),
     ]

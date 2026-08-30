@@ -34,7 +34,7 @@ struct StabilizationPlannerTests {
   }
 
   @Test
-  func localLinearSmoothingPreservesConstantVelocityAtIrregularTimes() throws {
+  func stateSpaceSmoothingPreservesConstantVelocityAtIrregularTimes() throws {
     let times = [0.0, 0.07, 0.19, 0.34, 0.52, 0.79]
     let cameraPositions = times.map { 0.08 * $0 }
     let analysis = try makeTranslationAnalysis(

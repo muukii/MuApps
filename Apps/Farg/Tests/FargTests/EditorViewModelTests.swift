@@ -38,6 +38,58 @@ struct EditorViewModelTests {
   }
 
   @Test
+  func reconciliationKeepsAnUnknownExistingLUT() throws {
+    let library = LUTLibrary()
+    let lut = try #require(library.luts.first)
+    try library.setColorSpaceContract(
+      for: lut.id,
+      inputColorSpaceID: nil,
+      outputColorSpaceID: nil
+    )
+    let model = EditorViewModel(
+      library: library,
+      defaultVideoFolder: DefaultVideoFolderStore(),
+      previewSamples: LUTPreviewSampleLibrary(),
+      initialClips: []
+    )
+    model.selectedLUTID = lut.id
+
+    model.reconcileSelectedLUT()
+
+    #expect(model.selectedLUTID == lut.id)
+  }
+
+  @Test
+  func reconciliationKeepsANonRec709OutputWithSupportedFinalTransform() throws {
+    let library = LUTLibrary()
+    let lut = try #require(library.luts.first)
+    try library.setColorSpaceContract(
+      for: lut.id,
+      inputColorSpaceID: ColorSpaceDescriptor.Standard.rec709Gamma24.id,
+      outputColorSpaceID:
+        ColorSpaceDescriptor.DaVinci.wideGamutIntermediate.id
+    )
+    defer {
+      try? library.setColorSpaceContract(
+        for: lut.id,
+        inputColorSpaceID: nil,
+        outputColorSpaceID: nil
+      )
+    }
+    let model = EditorViewModel(
+      library: library,
+      defaultVideoFolder: DefaultVideoFolderStore(),
+      previewSamples: LUTPreviewSampleLibrary(),
+      initialClips: []
+    )
+    model.selectedLUTID = lut.id
+
+    model.reconcileSelectedLUT()
+
+    #expect(model.selectedLUTID == lut.id)
+  }
+
+  @Test
   func separateEditorSessionsHaveSeparateOwnersAndAuthoredState() {
     let library = LUTLibrary()
     let defaultVideoFolder = DefaultVideoFolderStore()

@@ -21,13 +21,18 @@ struct LUTColorManagementGuideView: View {
   }
 }
 
-/// Summarizes the fixed color space expected from every selected LUT.
+/// Summarizes the per-LUT contract and current final-delivery boundary.
 private struct LUTOutputContractSection: View {
 
   var body: some View {
     Section {
-      LabeledContent("Output Color Space") {
-        Text(verbatim: "SDR Rec.709")
+      LabeledContent("Final Delivery") {
+        Text(verbatim: "Rec.709 / Gamma 2.4")
+          .foregroundStyle(.secondary)
+      }
+
+      LabeledContent("Non-Rec.709 LUT Output") {
+        Text("Converted with Warning")
           .foregroundStyle(.secondary)
       }
 
@@ -41,10 +46,16 @@ private struct LUTOutputContractSection: View {
     } footer: {
       VStack(alignment: .leading, spacing: 8) {
         Text(
-          "Färg treats the final output of every selected LUT as display-referred SDR Rec.709. LUT files do not reliably declare their output color space, so Färg cannot infer a different one."
+          "LUT files do not reliably declare their Input or Output. Set both values on each LUT in Settings; new and changed files begin as Unknown."
         )
         Text(
-          "Choosing a camera Log under LUT Input changes the values received by the LUT. Every LUT remains selectable, and its final output must still be SDR Rec.709."
+          "An Unknown LUT remains selectable in the Editor. Färg shows LUT Diagnostics because the compatibility result may differ from the LUT author's intended color pipeline."
+        )
+        Text(
+          "Färg decodes the declared LUT Output into its linear working space, then converts it to Rec.709 for Preview and Export. LUT Diagnostics also identifies an active LUT that needs this final transform."
+        )
+        Text(
+          "The final transform is a technical transfer-and-gamut conversion. It adds no manufacturer display look, OOTF, or tone mapping, so highlights or appearance can differ from the LUT maker's intended pipeline."
         )
       }
     }
@@ -58,7 +69,7 @@ private struct CameraLogInputSection: View {
     Section {
       Label {
         Text(
-          "A selected camera profile converts its exact transfer and gamut to DaVinci Wide Gamut / Intermediate before the LUT."
+          "A selected camera profile decodes its exact transfer and gamut into Färg's linear working space before adjustments."
         )
       } icon: {
         Image(systemName: "camera.aperture")
@@ -66,7 +77,7 @@ private struct CameraLogInputSection: View {
 
       Label {
         Text(
-          "The conversion is scene-referred. It adds no OOTF, tone mapping, or default display look."
+          "After adjustments, Färg encodes pixels into the selected LUT's own Input, such as S-Log3 / S-Gamut3.Cine or DaVinci Wide Gamut / Intermediate."
         )
       } icon: {
         Image(systemName: "circle.lefthalf.filled")
@@ -83,7 +94,7 @@ private struct CameraLogInputSection: View {
       Text("Camera Log Input")
     } footer: {
       Text(
-        "Färg includes a profile only when its manufacturer publishes the complete numeric transfer, source gamut and white point or matrix, and reference code-range normalization. A display LUT or Log name alone is not a specification."
+        "The source decode and LUT Input encode are scene-referred. They add no OOTF, tone mapping, or default display look."
       )
     }
   }
@@ -94,15 +105,15 @@ private struct SupportedCameraLogSection: View {
 
   var body: some View {
     Section {
-      ForEach(LUTInputColorProfile.Manufacturer.allCases) { manufacturer in
+      ForEach(ColorSpaceDescriptor.lutInputVendors) { vendor in
         DisclosureGroup {
-          ForEach(manufacturer.profiles) { profile in
-            Text(profile.title)
+          ForEach(vendor.lutInputColorSpaces) { colorSpace in
+            Text(colorSpace.name)
               .font(.subheadline)
               .foregroundStyle(.secondary)
           }
         } label: {
-          Text(manufacturer.title)
+          Text(vendor.name)
         }
       }
     } header: {

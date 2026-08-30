@@ -7,7 +7,7 @@ import CoreGraphics
 import CoreImage
 import Foundation
 
-/// Decodes one explicitly selected camera Log profile into Färg's
+/// Decodes one explicitly selected camera Log color space into Färg's
 /// extended-linear Display-P3 working space.
 ///
 /// The source `CIImage` must be created with color management disabled so the
@@ -21,12 +21,12 @@ nonisolated struct CameraLogDecodeFeature: ImageEffectFeatureType {
   /// Source interpretation always participates when this feature is present.
   let isEnabled = true
 
-  /// The camera encoding selected for this clip.
-  let profile: LUTInputColorProfile
+  /// The complete camera transfer-and-gamut pairing selected for this clip.
+  let inputColorSpace: ColorSpaceDescriptor
 
-  init(profile: LUTInputColorProfile) {
-    precondition(profile.hasAnalyticTransform)
-    self.profile = profile
+  init(inputColorSpace: ColorSpaceDescriptor) {
+    precondition(inputColorSpace.cameraLogSpecification != nil)
+    self.inputColorSpace = inputColorSpace
   }
 
   func apply(
@@ -35,21 +35,21 @@ nonisolated struct CameraLogDecodeFeature: ImageEffectFeatureType {
   ) throws -> CIImage {
     try InputColorTransformRenderer.decodeCameraLog(
       image,
-      profile: profile
+      inputColorSpace: inputColorSpace
     )
   }
 }
 
-/// Converts adjusted linear Display-P3 pixels to DaVinci Wide Gamut /
-/// Intermediate, evaluates one LUT, and blends its display-referred result over
-/// the adjusted linear source.
+/// Encodes adjusted linear Display-P3 pixels into one LUT's declared Input,
+/// evaluates the LUT, decodes its declared Output back into the working space,
+/// and blends that result over the adjusted linear source.
 ///
 /// Keeping the conversion and blend in one feature preserves Färg's LUT amount
 /// contract: zero is the pre-LUT image and one is the full LUT result. The
 /// nested `ColorCubeFeature` continues to own Färg's established Device-RGB
-/// cube evaluation, while this wrapper reinterprets its numeric output using
-/// Färg's Rec.709 mastering contract before blending.
-nonisolated struct DaVinciIntermediateLUTFeature: ImageEffectFeatureType {
+/// cube evaluation, while this wrapper gives the numeric result the exact
+/// output interpretation declared by the LUT contract before blending.
+nonisolated struct ColorManagedLUTFeature: ImageEffectFeatureType {
 
   /// Stable identity distinct from the nested LUT's own feature identity.
   let id: FeatureID
@@ -63,14 +63,30 @@ nonisolated struct DaVinciIntermediateLUTFeature: ImageEffectFeatureType {
   /// The selected LUT materialized at full strength.
   let lut: ColorCubeFeature
 
+  /// The numeric color space expected at the cube input.
+  let inputColorSpace: ColorSpaceDescriptor
+
+  /// The numeric color space authored at the cube output.
+  let outputColorSpace: ColorSpaceDescriptor
+
   var childFeatures: [any Feature] { [lut] }
 
-  init(lut: ColorCubeFeature, amount: Double) {
+  init(
+    lut: ColorCubeFeature,
+    amount: Double,
+    inputColorSpace: ColorSpaceDescriptor,
+    outputColorSpace: ColorSpaceDescriptor
+  ) {
+    precondition(inputColorSpace.supportsLUTInputEncoding)
+    precondition(outputColorSpace.supportsLUTOutputDecoding)
     self.id = FeatureID(
-      rawValue: "farg.davinci-intermediate-lut.\(lut.identifier)"
+      rawValue:
+        "farg.color-managed-lut.\(lut.identifier).\(inputColorSpace.id).\(outputColorSpace.id)"
     )
     self.isEnabled = lut.isEnabled
     self.amount = min(max(amount, 0), 1)
+    self.inputColorSpace = inputColorSpace
+    self.outputColorSpace = outputColorSpace
     self.lut = ColorCubeFeature(
       id: lut.id,
       isEnabled: lut.isEnabled,
@@ -92,7 +108,7 @@ nonisolated struct DaVinciIntermediateLUTFeature: ImageEffectFeatureType {
   ) throws -> CIImage {
     let encoded =
       try InputColorTransformRenderer
-      .encodeDaVinciIntermediate(image)
+      .encodeLUTInput(image, colorSpace: inputColorSpace)
 
     // Brightroom's established color-cube feature evaluates both its input and
     // output in Device RGB. Pre-matching from that same space preserves the raw
@@ -107,20 +123,20 @@ nonisolated struct DaVinciIntermediateLUTFeature: ImageEffectFeatureType {
     }
     let deviceRGBResult = try lut.apply(to: cubeInput, context: context)
 
-    // The LUT's numeric output is authored as display-referred Rec.709, not
-    // Device RGB. Recover those numbers from Brightroom's assumed cube space,
-    // then interpret them with Färg's explicit mastering color space before
-    // the result participates in the working-space amount blend.
+    // Recover the untouched cube numbers from Brightroom's assumed Device RGB,
+    // then decode the LUT's declared Output into Färg's linear working space.
+    // This is a real transform rather than relabeling non-Rec.709 values.
     guard
       let numericLUTResult = deviceRGBResult.matchedFromWorkingSpace(
         to: cubeColorSpace
-      ),
-      let graded = numericLUTResult.matchedToWorkingSpace(
-        from: FargLUTOutputColorSpace.rec709.lutResultColorSpace
       )
     else {
       throw InputColorTransformError.cannotApplyKernel
     }
+    let graded = try InputColorTransformRenderer.decodeLUTOutput(
+      numericLUTResult,
+      colorSpace: outputColorSpace
+    )
     return try Self.blend(
       foreground: graded,
       background: image,
@@ -158,6 +174,24 @@ nonisolated struct DaVinciIntermediateLUTFeature: ImageEffectFeatureType {
   }
 }
 
+/// Source-compatible name retained for the pre-contract DWG/Intermediate path.
+///
+/// New production call sites should provide an explicit Input and Output to
+/// `ColorManagedLUTFeature`.
+typealias DaVinciIntermediateLUTFeature = ColorManagedLUTFeature
+
+extension ColorManagedLUTFeature {
+
+  init(lut: ColorCubeFeature, amount: Double) {
+    self.init(
+      lut: lut,
+      amount: amount,
+      inputColorSpace: .DaVinci.wideGamutIntermediate,
+      outputColorSpace: .Standard.rec709Gamma24
+    )
+  }
+}
+
 /// CPU reference implementation of Färg's camera-Log and Intermediate math.
 ///
 /// Production frames use the matching Metal kernels. These scalar functions
@@ -169,9 +203,9 @@ nonisolated enum InputColorTransformReference {
   /// extended-linear Display-P3.
   static func decodeToLinearDisplayP3(
     _ encoded: SIMD3<Double>,
-    profile: LUTInputColorProfile
+    inputColorSpace: ColorSpaceDescriptor
   ) -> SIMD3<Double> {
-    guard let specification = profile.cameraLogSpecification else {
+    guard let specification = inputColorSpace.cameraLogSpecification else {
       return encoded
     }
     let linear = SIMD3(
@@ -195,12 +229,54 @@ nonisolated enum InputColorTransformReference {
     )
   }
 
+  /// Decodes DaVinci Intermediate and converts DWG primaries to linear P3.
+  static func decodeDaVinciIntermediate(
+    _ encoded: SIMD3<Double>
+  ) -> SIMD3<Double> {
+    let linearDWG = SIMD3(
+      decodeDaVinciIntermediateChannel(encoded.x),
+      decodeDaVinciIntermediateChannel(encoded.y),
+      decodeDaVinciIntermediateChannel(encoded.z)
+    )
+    return multiply(daVinciWideGamutToDisplayP3, linearDWG)
+  }
+
+  /// Converts linear Display-P3 into one camera Log LUT-input encoding.
+  static func encodeCameraLog(
+    _ linearDisplayP3: SIMD3<Double>,
+    inputColorSpace: ColorSpaceDescriptor
+  ) -> SIMD3<Double> {
+    guard let specification = inputColorSpace.cameraLogSpecification else {
+      return linearDisplayP3
+    }
+    let sourceLinear = specification.linearDisplayP3ToSource.applying(
+      to: linearDisplayP3
+    )
+    return SIMD3(
+      specification.transfer.encode(sourceLinear.x),
+      specification.transfer.encode(sourceLinear.y),
+      specification.transfer.encode(sourceLinear.z)
+    )
+  }
+
+  /// Converts linear Display-P3 into display-referred Rec.709 / Gamma 2.4.
+  static func encodeRec709Gamma24(
+    _ linearDisplayP3: SIMD3<Double>
+  ) -> SIMD3<Double> {
+    let linearRec709 = multiply(displayP3ToRec709, linearDisplayP3)
+    return SIMD3(
+      encodeGamma24(linearRec709.x),
+      encodeGamma24(linearRec709.y),
+      encodeGamma24(linearRec709.z)
+    )
+  }
+
   /// Evaluates only the selected camera's inverse transfer function.
   static func decodeChannel(
     _ encoded: Double,
-    profile: LUTInputColorProfile
+    inputColorSpace: ColorSpaceDescriptor
   ) -> Double {
-    profile.cameraLogSpecification?.transfer.decode(encoded) ?? encoded
+    inputColorSpace.cameraLogSpecification?.transfer.decode(encoded) ?? encoded
   }
 
   /// Evaluates the DaVinci Intermediate opto-electronic transfer function.
@@ -209,6 +285,14 @@ nonisolated enum InputColorTransformReference {
       return (log2(linear + 0.0075) + 7) * 0.07329248
     }
     return linear * 10.44426855
+  }
+
+  /// Evaluates the inverse DaVinci Intermediate transfer function.
+  static func decodeDaVinciIntermediateChannel(_ encoded: Double) -> Double {
+    if encoded > 0.027406700659369 {
+      return pow(2, encoded / 0.07329248 - 7) - 0.0075
+    }
+    return encoded / 10.44426855
   }
 
   private typealias Matrix3x3 = (
@@ -222,6 +306,22 @@ nonisolated enum InputColorTransformReference {
     SIMD3(0.060329060102, 0.750034218489, 0.189636728136),
     SIMD3(0.056543796577, 0.127074171749, 0.816382029064)
   )
+
+  private static let daVinciWideGamutToDisplayP3: Matrix3x3 = (
+    SIMD3(1.531543717448730, -0.387184954273267, -0.144358760151243),
+    SIMD3(-0.100317668947894, 1.413254736652383, -0.312937078080384),
+    SIMD3(-0.090461951740329, -0.193163570760066, 1.283625527103028)
+  )
+
+  private static let displayP3ToRec709: Matrix3x3 = (
+    SIMD3(1.224940176280560, -0.224940176280560, 0),
+    SIMD3(-0.042056954709687, 1.042056954709689, 0),
+    SIMD3(-0.019637554590334, -0.078636045550631, 1.098273600140967)
+  )
+
+  private static func encodeGamma24(_ linear: Double) -> Double {
+    copysign(pow(abs(linear), 1 / 2.4), linear)
+  }
 
   private static func multiply(
     _ matrix: Matrix3x3,
@@ -266,17 +366,86 @@ nonisolated enum InputColorTransformError: LocalizedError {
 /// Applies Färg's compiled analytic color kernels to Core Image graphs.
 nonisolated enum InputColorTransformRenderer {
 
+  /// Decodes one LUT's declared numeric Output into linear Display-P3.
+  static func decodeLUTOutput(
+    _ image: CIImage,
+    colorSpace: ColorSpaceDescriptor
+  ) throws -> CIImage {
+    if colorSpace == .Standard.rec709Gamma24 {
+      guard
+        let output = image.matchedToWorkingSpace(
+          from: FargLUTOutputColorSpace.rec709.lutResultColorSpace
+        )
+      else {
+        throw InputColorTransformError.cannotApplyKernel
+      }
+      return output.cropped(to: image.extent)
+    }
+    if colorSpace == .DaVinci.wideGamutIntermediate {
+      return try decodeDaVinciIntermediate(image)
+    }
+    if colorSpace.cameraLogSpecification != nil {
+      return try decodeCameraLog(image, inputColorSpace: colorSpace)
+    }
+    throw InputColorTransformError.cannotApplyKernel
+  }
+
+  static func encodeLUTInput(
+    _ image: CIImage,
+    colorSpace: ColorSpaceDescriptor
+  ) throws -> CIImage {
+    if colorSpace == .DaVinci.wideGamutIntermediate {
+      return try encodeDaVinciIntermediate(image)
+    }
+    if colorSpace == .Standard.rec709Gamma24 {
+      return try encodeRec709Gamma24(image)
+    }
+    if colorSpace.cameraLogSpecification != nil {
+      return try encodeCameraLog(image, inputColorSpace: colorSpace)
+    }
+    throw InputColorTransformError.cannotApplyKernel
+  }
+
   static func decodeCameraLog(
     _ image: CIImage,
-    profile: LUTInputColorProfile
+    inputColorSpace: ColorSpaceDescriptor
   ) throws -> CIImage {
-    guard let specification = profile.cameraLogSpecification else {
+    guard let specification = inputColorSpace.cameraLogSpecification else {
       throw InputColorTransformError.cannotApplyKernel
     }
     let transfer = specification.transfer
     let matrix = specification.linearSourceToDisplayP3
     guard
       let output = try InputColorTransformKernelStore.cameraLogDecode()
+        .apply(
+          extent: image.extent,
+          arguments: [
+            image,
+            transfer.kernelCode,
+            Self.vector(transfer.kernelParameters0),
+            Self.vector(transfer.kernelParameters1),
+            Self.vector(matrix.row0),
+            Self.vector(matrix.row1),
+            Self.vector(matrix.row2),
+          ]
+        )
+    else {
+      throw InputColorTransformError.cannotApplyKernel
+    }
+    return output.cropped(to: image.extent)
+  }
+
+  static func encodeCameraLog(
+    _ image: CIImage,
+    inputColorSpace: ColorSpaceDescriptor
+  ) throws -> CIImage {
+    guard let specification = inputColorSpace.cameraLogSpecification else {
+      throw InputColorTransformError.cannotApplyKernel
+    }
+    let transfer = specification.transfer
+    let matrix = specification.linearDisplayP3ToSource
+    guard
+      let output = try InputColorTransformKernelStore.cameraLogEncode()
         .apply(
           extent: image.extent,
           arguments: [
@@ -323,22 +492,61 @@ nonisolated enum InputColorTransformRenderer {
     }
     return output.cropped(to: image.extent)
   }
+
+  static func decodeDaVinciIntermediate(
+    _ image: CIImage
+  ) throws -> CIImage {
+    guard
+      let output = try InputColorTransformKernelStore.davinciIntermediateDecode()
+        .apply(extent: image.extent, arguments: [image])
+    else {
+      throw InputColorTransformError.cannotApplyKernel
+    }
+    return output.cropped(to: image.extent)
+  }
+
+  static func encodeRec709Gamma24(
+    _ image: CIImage
+  ) throws -> CIImage {
+    guard
+      let output = try InputColorTransformKernelStore.rec709Gamma24Encode()
+        .apply(extent: image.extent, arguments: [image])
+    else {
+      throw InputColorTransformError.cannotApplyKernel
+    }
+    return output.cropped(to: image.extent)
+  }
 }
 
-/// Loads the two color kernels from Färg's shared Core Image Metal library.
+/// Loads Färg's color kernels from the shared Core Image Metal library.
 private nonisolated enum InputColorTransformKernelStore {
 
   static func cameraLogDecode() throws -> CIColorKernel {
     try loadedKernels.get().cameraLogDecode
   }
 
+  static func cameraLogEncode() throws -> CIColorKernel {
+    try loadedKernels.get().cameraLogEncode
+  }
+
   static func davinciIntermediateEncode() throws -> CIColorKernel {
     try loadedKernels.get().davinciIntermediateEncode
   }
 
+  static func davinciIntermediateDecode() throws -> CIColorKernel {
+    try loadedKernels.get().davinciIntermediateDecode
+  }
+
+  static func rec709Gamma24Encode() throws -> CIColorKernel {
+    try loadedKernels.get().rec709Gamma24Encode
+  }
+
   private struct Kernels: @unchecked Sendable {
     let cameraLogDecode: CIColorKernel
+    let cameraLogEncode: CIColorKernel
     let davinciIntermediateEncode: CIColorKernel
+    let davinciIntermediateDecode: CIColorKernel
+    let rec709Gamma24Encode: CIColorKernel
   }
 
   private static let loadedKernels: Result<Kernels, InputColorTransformError> = {
@@ -358,8 +566,20 @@ private nonisolated enum InputColorTransformKernelStore {
             functionName: "cameraLogDecode",
             fromMetalLibraryData: data
           ),
+          cameraLogEncode: try CIColorKernel(
+            functionName: "cameraLogEncode",
+            fromMetalLibraryData: data
+          ),
           davinciIntermediateEncode: try CIColorKernel(
             functionName: "davinciIntermediateEncode",
+            fromMetalLibraryData: data
+          ),
+          davinciIntermediateDecode: try CIColorKernel(
+            functionName: "davinciIntermediateDecode",
+            fromMetalLibraryData: data
+          ),
+          rec709Gamma24Encode: try CIColorKernel(
+            functionName: "rec709Gamma24Encode",
             fromMetalLibraryData: data
           )
         )

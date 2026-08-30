@@ -1074,30 +1074,54 @@ fileprivate struct LUTLibraryRow: View {
   let library: LUTLibrary
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      HStack {
-        Image(systemName: symbolName)
-          .foregroundStyle(.secondary)
-        VStack(alignment: .leading, spacing: 2) {
-          Text(lut.name)
-          Text("\(formatTitle) • \(lut.dimension)³")
-            .font(.caption)
+    NavigationLink {
+      LUTColorSpaceContractEditorView(lut: lut, library: library)
+    } label: {
+      VStack(alignment: .leading, spacing: 10) {
+        HStack {
+          Image(systemName: symbolName)
             .foregroundStyle(.secondary)
+            .accessibilityHidden(true)
+          VStack(alignment: .leading, spacing: 2) {
+            Text(lut.name)
+            Text("\(formatTitle) • \(lut.dimension)³")
+              .font(.caption)
+              .foregroundStyle(.secondary)
+          }
+          Spacer()
+          Label(contractStatus.title, systemImage: contractStatus.symbolName)
+            .font(.caption)
+            .foregroundStyle(contractStatus.color)
+            .labelStyle(.titleAndIcon)
         }
-        Spacer()
-      }
 
-      LUTPreviewImageView(
-        source: previewSource,
-        lut: lut,
-        library: library
-      )
-      .aspectRatio(16 / 10, contentMode: .fit)
-      .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-      .accessibilityLabel("\(lut.name) applied preview")
+        LUTPreviewImageView(
+          source: previewSource,
+          lut: lut.resolvedColorSpaceContract == nil ? nil : lut,
+          library: library
+        )
+        .aspectRatio(16 / 10, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay {
+          if lut.resolvedColorSpaceContract == nil {
+            ZStack {
+              Color.black.opacity(0.32)
+              Label(contractStatus.title, systemImage: contractStatus.symbolName)
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(.white)
+            }
+          }
+        }
+        .accessibilityLabel("\(lut.name) applied preview")
+      }
+      .padding(.vertical, 4)
+      .accessibilityElement(children: .contain)
     }
-    .padding(.vertical, 4)
-    .accessibilityElement(children: .contain)
+    .buttonStyle(.plain)
+  }
+
+  private var contractStatus: LUTContractPresentation {
+    LUTContractPresentation(lut.colorSpaceContractStatus)
   }
 
   private var symbolName: String {
@@ -1116,6 +1140,63 @@ fileprivate struct LUTLibraryRow: View {
     case .image:
       return "Image"
     }
+  }
+}
+
+/// Compact Settings presentation for one effective LUT contract state.
+private struct LUTContractPresentation {
+
+  var title: String
+  var symbolName: String
+  var color: Color
+
+  init(_ status: LUTColorSpaceContractStatus) {
+    switch status {
+    case .unknown:
+      self.init(
+        title: "Unknown",
+        symbolName: "questionmark.circle",
+        color: .secondary
+      )
+    case .needsReview:
+      self.init(
+        title: "Needs Review",
+        symbolName: "exclamationmark.triangle",
+        color: .orange
+      )
+    case .unsupportedInput:
+      self.init(
+        title: "Unsupported Input",
+        symbolName: "exclamationmark.triangle",
+        color: .orange
+      )
+    case .unsupportedOutput:
+      self.init(
+        title: "Output Transform",
+        symbolName: "exclamationmark.triangle",
+        color: .orange
+      )
+    case .ready(let contract):
+      if contract.requiresFinalRec709Transform {
+        self.init(
+          title: "Final Transform",
+          symbolName: "exclamationmark.triangle",
+          color: .orange
+        )
+      } else {
+        self.init(
+          title: "Ready",
+          symbolName: "checkmark.circle",
+          color: .green
+        )
+      }
+    }
+  }
+
+  private init(title: String, symbolName: String, color: Color) {
+    self.title = title
+    self.symbolName = symbolName
+    self.color = color
   }
 }
 

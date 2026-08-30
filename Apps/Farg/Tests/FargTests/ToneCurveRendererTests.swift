@@ -63,6 +63,19 @@ struct ToneCurveRendererTests {
     #expect(diagonalValue.isNeutral == false)
     #expect(ToneCurveRenderPlan(value: diagonalValue) == nil)
 
+    var inwardDiagonalEndpoint = ToneCurve()
+    inwardDiagonalEndpoint.movePoint(
+      id: .blackEndpoint,
+      input: 0.2,
+      output: 0.2
+    )
+    #expect(inwardDiagonalEndpoint.isIdentityMapping == false)
+    #expect(
+      ToneCurveRenderPlan(
+        value: ToneCurveEditorValue(red: inwardDiagonalEndpoint)
+      ) != nil
+    )
+
     let source = Self.makeImage([
       SIMD4(0.2, 0.1, 0.05, 1)
     ])
@@ -321,7 +334,7 @@ struct ToneCurveRendererTests {
   }
 
   @Test
-  func sampledPlanContinuesMovedEndpointTangentsBeyondTheNormalizedDomain()
+  func sampledPlanFlattensMovedEndpointsInsideAndBeyondTheNormalizedDomain()
     throws
   {
     var curve = ToneCurve()
@@ -331,17 +344,45 @@ struct ToneCurveRendererTests {
     let plan = try #require(ToneCurveRenderPlan(value: value))
     let evaluator = ToneCurveEvaluator(curve: curve)
 
+    #expect(plan.lowerTangents.y == 0)
+    #expect(plan.upperTangents.y == 0)
+    for input in [-0.2, 0, 0.1] {
+      expectToneCurveClose(
+        plan.normalizedOutput(for: .red, input: input),
+        0.04,
+        tolerance: 0.000_002
+      )
+    }
+    for input in [0.9, 1, 1.2] {
+      expectToneCurveClose(
+        plan.normalizedOutput(for: .red, input: input),
+        0.97,
+        tolerance: 0.000_002
+      )
+    }
+    // A uniform LUT can straddle the derivative discontinuity at an arbitrary
+    // authored endpoint. Its one-cell interpolation error stays below 1e-4.
+    expectToneCurveClose(
+      plan.normalizedOutput(for: .red, input: 0.15),
+      0.04,
+      tolerance: 0.000_1
+    )
+    expectToneCurveClose(
+      plan.normalizedOutput(for: .red, input: 0.86),
+      0.97,
+      tolerance: 0.000_1
+    )
     for input in [-0.2, 0, 0.1, 0.15, 0.5, 0.86, 1, 1.2] {
       expectToneCurveClose(
         plan.normalizedOutput(for: .red, input: input),
         evaluator.output(at: input),
-        tolerance: 0.000_002
+        tolerance: 0.000_1
       )
     }
   }
 
   @Test
-  func compiledMetalKernelMatchesMovedEndpointExtensions() throws {
+  func compiledMetalKernelMatchesFlatMovedEndpointExtensions() throws {
     var curve = ToneCurve()
     curve.movePoint(id: .blackEndpoint, input: 0.15, output: 0.04)
     curve.movePoint(id: .whiteEndpoint, input: 0.86, output: 0.97)
@@ -380,19 +421,7 @@ struct ToneCurveRendererTests {
         sourcePixel,
         plan: plan
       )
-      // The 1.2 normalized sample expands beyond 1,000 scene-linear units.
-      // Keep a strict absolute floor near black and a 2 ppm Float32 allowance
-      // for that intentionally extended highlight.
-      let tolerance = max(
-        0.001,
-        max(
-          abs(expected.x),
-          abs(expected.y),
-          abs(expected.z),
-          abs(expected.w)
-        ) * 0.000_002
-      )
-      expectToneCurveClose(actual[index], expected, tolerance: tolerance)
+      expectToneCurveClose(actual[index], expected, tolerance: 0.001)
     }
   }
 
@@ -423,7 +452,7 @@ struct ToneCurveRendererTests {
   }
 
   @Test
-  func rgbRunsBeforeTrueYAndYDefinesFinalDisplayP3Luminance() throws {
+  func rgbCurvesPreserveInputLuminanceBeforeYDefinesTheFinalLuminance() throws {
     let rgbValue = ToneCurveEditorValue(
       red: try Self.makeCurve(interiors: [(0.32, 0.52)]),
       green: try Self.makeCurve(interiors: [(0.55, 0.38)]),
@@ -447,24 +476,21 @@ struct ToneCurveRendererTests {
       source,
       value: rgbValue
     )
-    let expected = ToneCurveReferenceProcessor.processPremultiplied(
-      rgbResult,
-      value: yValue
-    )
     let actual = ToneCurveReferenceProcessor.processPremultiplied(
       source,
       value: combinedValue
     )
-    expectToneCurveClose(actual, expected)
-
-    let yFirst = ToneCurveReferenceProcessor.processPremultiplied(
-      ToneCurveReferenceProcessor.processPremultiplied(source, value: yValue),
-      value: rgbValue
+    let yResult = ToneCurveReferenceProcessor.processPremultiplied(
+      source,
+      value: yValue
     )
-    #expect(Self.maximumChannelDelta(actual, yFirst) > 0.001)
+    expectToneCurveClose(actual, rgbResult + yResult - source)
 
+    let straightInput = SIMD3(source.x, source.y, source.z) / source.w
     let straightRGB = SIMD3(rgbResult.x, rgbResult.y, rgbResult.z) / rgbResult.w
-    let inputY = Self.displayP3Luminance(straightRGB)
+    let inputY = Self.displayP3Luminance(straightInput)
+    expectToneCurveClose(Self.displayP3Luminance(straightRGB), inputY)
+
     let normalizedInput =
       ToneCurveSceneLinearShaper.normalizedCurveCoordinate(for: inputY)
     let normalizedOutput = ToneCurveEvaluator(curve: yCurve).output(
@@ -475,6 +501,40 @@ struct ToneCurveRendererTests {
     )
     let straightOutput = SIMD3(actual.x, actual.y, actual.z) / actual.w
     expectToneCurveClose(Self.displayP3Luminance(straightOutput), expectedY)
+  }
+
+  @Test
+  func identicalGangedYRGBCurvesApplyOnceToANeutralInput() throws {
+    let curve = try Self.makeCurve(
+      interiors: [(0.28, 0.2), (0.72, 0.84)]
+    )
+    let source = SIMD4(0.18, 0.18, 0.18, 1.0)
+    let yOnly = ToneCurveReferenceProcessor.processPremultiplied(
+      source,
+      value: ToneCurveEditorValue(y: curve)
+    )
+    let rgbOnly = ToneCurveReferenceProcessor.processPremultiplied(
+      source,
+      value: ToneCurveEditorValue(red: curve, green: curve, blue: curve)
+    )
+    let ganged = ToneCurveReferenceProcessor.processPremultiplied(
+      source,
+      value: ToneCurveEditorValue(
+        y: curve,
+        red: curve,
+        green: curve,
+        blue: curve
+      )
+    )
+    let serialDoubleApplication =
+      ToneCurveReferenceProcessor.processPremultiplied(
+        yOnly,
+        value: ToneCurveEditorValue(y: curve)
+      )
+
+    expectToneCurveClose(rgbOnly, source)
+    expectToneCurveClose(ganged, yOnly)
+    #expect(Self.maximumChannelDelta(ganged, serialDoubleApplication) > 0.001)
   }
 
   @Test

@@ -101,8 +101,11 @@ when a person searches for **Farg** without the diacritic.
   among clips, and exposes **Delete Video** in each ready clip's context menu.
   Removing the last clip returns to the picker instead of showing an empty
   editor.
-- The selected video plays in the editor preview. White Balance, Exposure, Tone
-  Curve, LUT, motion-blur, and grain settings remain shared across the collection.
+- The selected video plays in the editor preview. Switching clips preserves the
+  current transport intent: a paused preview remains paused, while an actively
+  playing preview continues playback after the new item is ready. White Balance,
+  Exposure, Tone Curve, LUT, motion-blur, and grain settings remain shared across
+  the collection.
   Stabilization and LUT Input remain specific to each clip, so a batch may mix
   independent camera motion and camera/Log encodings.
 - The preview uses Färg-owned playback controls instead of the system video
@@ -158,12 +161,12 @@ when a person searches for **Farg** without the diacritic.
   editing controls. **Videos** stays outside the editing controls' vertical
   scroll view while its own filmstrip remains horizontally scrollable.
 - Below **Videos**, a fixed bottom tab bar switches the editing controls among
-  **Input**, **Look**, **Adjust**, **Motion**, and **Grain**. **Input** authors
-  LUT Input for the selected video only. **Adjust** opens a nested toolbar
-  containing **White Balance**, **Exposure**, and **Curve** while preserving the
-  active adjustment selection. **Motion** opens a nested toolbar containing
-  **Stabilization** and **Motion Blur** while preserving the active motion
-  selection. Switching controls does not change the current video.
+  **Input**, **Look**, **Adjust**, and **Effect**. **Input** authors LUT Input
+  for the selected video only. **Adjust** opens a nested toolbar containing
+  **White Balance**, **Exposure**, and **Curve** while preserving the active
+  adjustment selection. **Effect** opens a nested toolbar containing
+  **Stabilization**, **Motion Blur**, and **Grain** while preserving the active
+  effect selection. Switching controls does not change the current video.
   The editor reserves the bar's measured height in both the viewport and the
   scroll content's trailing space. Final controls can therefore move entirely
   above the bar, whose complete footprint prevents touches from reaching
@@ -186,6 +189,12 @@ when a person searches for **Farg** without the diacritic.
   White Balance, Exposure, and Tone Curve plus disabled motion blur and grain.
   An earlier interactive edit cannot leak its authored settings into a Shortcut
   request.
+- Shortcuts lists only LUTs whose current file digest has a complete, supported
+  color-space contract. A previously saved Shortcut also revalidates that
+  contract when it runs; Unknown, Needs Review, and unsupported Input or Output
+  LUTs fail closed because this noninteractive path cannot present the Editor's
+  diagnostic warning before rendering. A supported non-Rec.709 Output remains
+  available and is labeled as converting to Rec.709.
 - On iOS 26, background App Intent runtime is system-bounded, so sufficiently
   long renders may be cancelled. The action's rendering boundary is prepared
   to adopt iOS 27 long-running intent execution when that SDK is used.
@@ -194,7 +203,7 @@ when a person searches for **Farg** without the diacritic.
 
 - Every clip starts with **As Recorded**, subtitled **No input color transform**.
   This preserves the existing Core Image source-metadata path and inserts no
-  camera Log decode or DaVinci Wide Gamut / Intermediate conversion.
+  camera Log source decode.
 - Färg adds an analytic camera profile only when the camera manufacturer
   publishes a complete numeric recording contract that can be reproduced
   without treating a display LUT as a specification. The required contract is:
@@ -247,18 +256,19 @@ when a person searches for **Farg** without the diacritic.
   - **Sony**
     - **Sony S-Log3 / S-Gamut3**
     - **Sony S-Log3 / S-Gamut3.Cine**
-- An analytic profile is active only while a LUT is selected. Färg converts
-  camera Log code values to scene-linear source RGB, converts source primaries
-  to the extended-linear Display-P3 working space, evaluates White Balance,
-  Exposure, and Tone Curve, then converts to **DaVinci Wide Gamut /
-  Intermediate** before the LUT. Film Grain follows the LUT.
+- An analytic source profile is active only while a renderable LUT is selected.
+  Färg converts camera Log code values to scene-linear source RGB, converts
+  source primaries to the extended-linear Display-P3 working space, evaluates
+  White Balance, Exposure, and Tone Curve, then encodes the result into the
+  selected LUT's declared **Input** color space before cube evaluation. Film
+  Grain follows the LUT.
 - The input conversion is scene-referred and includes no OOTF, tone mapping, or
   default display rendering. An OOTF is not required for a camera-Log-to-linear
   source interpretation; it would introduce a display/system rendering intent
   that belongs to the selected LUT's output contract. **No LUT** therefore
-  keeps the profile inert; emitting unrendered DWG/Intermediate would have
-  neither a supported display transform nor a truthful delivery tag in the
-  current product.
+  keeps the profile inert; emitting scene-linear camera values without a
+  selected display-producing LUT would have neither a supported display
+  transform nor a truthful delivery tag in the current product.
 - The profile's published code-value normalization and the media file's actual
   **Video/Full Data Levels metadata** are separate contracts. AVFoundation must
   first expand the stored nominal range correctly; the analytic profile then
@@ -266,14 +276,14 @@ when a person searches for **Farg** without the diacritic.
   repair incorrect or missing range metadata. A range mismatch can therefore
   change black level and contrast even when the transfer/gamut profile is
   correct.
-- All bundled, individually imported, and linked LUTs remain visible and
-  selectable with **As Recorded** and every analytic profile, including in a
-  mixed-camera batch. Changing LUT Input does not clear the selected LUT.
-- For an intended color-managed result, a LUT paired with an analytic profile
-  should be authored for DaVinci Wide Gamut / Intermediate input and
-  display-referred SDR Rec.709 output. `.cube` and image LUT files do not carry a
-  standardized input-color-space declaration, so Färg neither infers
-  compatibility nor filters or rejects a LUT selection.
+- All bundled, individually imported, and linked LUTs remain visible with **As
+  Recorded** and every analytic source profile, including in a mixed-camera
+  batch. An Unknown LUT remains selectable through the warned compatibility
+  path. Needs Review and unsupported Input or Output states remain unavailable.
+- The clip's source profile and the LUT's Input are independent contracts. For
+  example, a Sony S-Log3 source can be decoded to linear Display-P3, adjusted,
+  and re-encoded to S-Log3 / S-Gamut3.Cine for a Sony Base LUT; a
+  DWG/Intermediate-authored LUT instead receives DWG/Intermediate values.
 - Core Image source color management is disabled only for active analytic input
   recipes, allowing the inverse-Log kernel to receive the recorded RGB code
   values. **As Recorded** retains automatic source color management.
@@ -321,13 +331,15 @@ when a person searches for **Farg** without the diacritic.
   - RED's [REDWideGamutRGB / Log3G10 white paper](https://docs.red.com/955-0187/PDF/915-0187%20Rev-C%20%20%20RED%20OPS,%20White%20Paper%20on%20REDWideGamutRGB%20and%20Log3G10.pdf)
   - Sony's [S-Log3 / S-Gamut3 technical summary](https://pro.sony/s3/cms-static-content/uploadfile/06/1237494271406.pdf)
 - **AppleLog1 Example** consumes Apple Log code values directly and is not a
-  DWG/Intermediate LUT. It nevertheless remains available with every LUT Input
-  and is evaluated like any other LUT. Selecting it with an analytic profile
-  feeds DWG/Intermediate values into a LUT authored for Apple Log, so the result
-  may differ from that starter's intended look; Färg does not block the pairing.
-- Live Preview, Editor LUT stills, and Export share the same analytic feature
-  order: camera Log decode → White Balance → Exposure → Tone Curve →
-  DaVinci Wide Gamut / Intermediate → LUT. LUT still capture requests
+  DWG/Intermediate LUT. Like every new LUT, its initial contract is Unknown; it
+  can be selected immediately through the warned compatibility path and becomes
+  deterministically color-managed after the user assigns its exact Apple Log
+  Input and Rec.709 / Gamma 2.4 Output.
+- For configured LUTs, Live Preview, Editor LUT stills, and Export share the
+  same analytic feature order: camera Log decode → White Balance → Exposure →
+  Tone Curve → declared LUT Input encode → LUT → declared LUT Output decode →
+  final Rec.709 delivery transform.
+  LUT still capture requests
   source-matched dynamic range and includes the clip's LUT Input and Tone Curve
   coordinates in its cache identity. Exact code-value preservation by
   `AVAssetImageGenerator` remains an Apple Log / Apple Log 2 real-file device
@@ -339,23 +351,45 @@ when a person searches for **Farg** without the diacritic.
 ## LUT editing
 
 - **No LUT** disables LUT processing.
-- Färg currently supports LUTs whose final output is display-referred SDR
-  Rec.709. Because supported LUT file formats do not provide a reliable
-  standardized output-color-space declaration, every imported and bundled LUT
-  is interpreted under that contract; LUTs authored for another output color
-  space are not supported.
+- Every LUT stores an independent **Input** and **Output** color-space contract.
+  New, bundled, and legacy-migrated LUTs begin with both values **Unknown**;
+  Färg does not infer them from a filename, directory, or `.cube` title.
+- Every color-space selector uses the same hierarchy. **As Recorded** or
+  **Unknown** remains at the menu root, while every concrete color space is
+  nested under its **Standard**, camera-manufacturer, or **DaVinci** vendor
+  submenu in stable catalog order.
+- Settings shows each LUT's **Unknown**, **Needs Review**, **Ready**, unsupported
+  Input, or required Output-transform state. Opening a LUT row presents separate
+  Input and Output pickers and saves stable `ColorSpaceDescriptor` identifiers.
+- An **Unknown** LUT remains selectable in the Editor and available to Preview,
+  LUT stills, and Editor-initiated Export. Färg does not infer a contract: with
+  **As Recorded** it applies the LUT directly after adjustments; with an
+  explicit analytic camera Log Input it preserves the pre-contract DaVinci
+  Intermediate-to-Rec.709 compatibility boundary. This best-effort result may
+  differ from the LUT author's intent until both tags are confirmed.
+- A supported non-Rec.709 Output remains selectable in Editor Preview and
+  Export. Färg analytically decodes its numeric values into the linear
+  Display-P3 working space, then performs the existing final Rec.709 delivery
+  transform; it never merely relabels those pixels as Rec.709.
+- The Editor shows an orange **LUT Diagnostics** button in the top-right toolbar
+  only while the selected LUT has a warning. For Unknown it explains the
+  compatibility path and unverified color result. For a supported non-Rec.709
+  Output it names the declared Output and explains the technical conversion to
+  Rec.709. That conversion adds no manufacturer display look, OOTF, or tone
+  mapping. Direct non-Rec.709 file delivery is not currently offered.
 - Färg treats the authored Rec.709 result as a Gamma 2.4 mastering intent, then
   materializes Preview, LUT thumbnails, and Export through Core Media's Rec.709
   delivery color space. This compensates the final pixel values for standard
   Apple 1-1-1 playback without adding an Apple Log-specific processing branch
   or changing the LUT's source-input contract.
-- Settings exposes **Help > LUT Color Management**. The page explains the fixed
-  display-referred SDR Rec.709 LUT-output contract and its NCLC 1-1-1 export
-  metadata. Its Resolve comparison checklist requires a matching final Rec.709
-  output transform plus Rec.709 Color Space and Gamma tags, and identifies
-  1-2-1 unspecified-transfer output as a different delivery contract. The page
-  also separates metadata from pixel transforms and directs comparison toward
-  video playback because Photos thumbnails can differ from playback.
+- Settings exposes **Help > LUT Color Management**. The page explains per-LUT
+  Input/Output contracts, non-Rec.709 Output conversion, the final Rec.709
+  boundary, and NCLC 1-1-1 export metadata. Its Resolve comparison checklist
+  requires a matching final Rec.709 output transform plus Rec.709 Color Space
+  and Gamma tags, and identifies 1-2-1 unspecified-transfer output as a
+  different delivery contract. The page also separates metadata from pixel
+  transforms and directs comparison toward video playback because Photos
+  thumbnails can differ from playback.
 - Färg installs **AppleLog1 Example** from its app bundle into the private LUT
   library on launch when that initial LUT record or stored copy is absent.
   The starter LUT uses the same validation and Application Support storage as
@@ -365,6 +399,8 @@ when a person searches for **Farg** without the diacritic.
   from Files.
 - The LUT library imports `.cube`, `.png`, `.jpg`, and `.jpeg` LUT files from
   Files and stores private copies in Application Support.
+- Each app-owned LUT copy has a SHA-256 content identity. A saved color-space
+  contract is valid only for the exact digest it was confirmed against.
 - LUT display names use the source file name without its extension. Embedded
   `.cube` `TITLE` metadata is not used because authoring tools commonly write
   the same generic title into multiple LUT files.
@@ -374,6 +410,11 @@ when a person searches for **Farg** without the diacritic.
 - Linked-folder changes are synchronized automatically. Added and updated LUTs
   are validated before Färg replaces the app-owned copies used for
   preview and export; removing a source LUT removes only its synchronized copy.
+- Folder scans continue to use file size and modification date as a lightweight
+  diff. Färg hashes only copied change candidates: identical bytes preserve the
+  existing contract, while changed bytes clear Input and Output to Unknown and
+  mark the LUT Needs Review. Rename or move remains remove plus add, so the new
+  path begins Unknown.
 - While a large folder is synchronizing, its row reports the active phase and
   completed file count instead of remaining at an indeterminate waiting state.
 - Linked LUTs preserve their Files directory hierarchy in the LUT library and
@@ -386,6 +427,13 @@ when a person searches for **Farg** without the diacritic.
   returns to the parent directory without flattening the Files hierarchy.
 - The editor keeps the currently selected LUT visible when the selection
   changes, including selections supplied by Shortcuts or linked folders.
+- Unknown LUTs stay visible and selectable in the editor's hierarchy, carry an
+  **Input/Output Unknown** subtitle and warning badge, and render through the
+  warned compatibility path. Needs Review and unsupported-input/output LUTs
+  remain disabled. A supported non-Rec.709 Output is enabled and carries a
+  **Final Rec.709 Transform** subtitle. If sync invalidates the currently
+  selected LUT, the selection is cleared; recipe creation also revalidates the
+  contract and fails closed against a stale selection.
 - Unlinking a folder stops future synchronization but preserves its current LUT
   copies as regular imported LUTs.
 - LUTs imported individually from Files can be deleted from the LUT library.
@@ -398,8 +446,8 @@ when a person searches for **Farg** without the diacritic.
   source video's first frame on load and refreshes that still when playback
   stops or a paused scrub settles. It does not evaluate every LUT continuously
   while the video is playing. Editor stills evaluate the current White Balance,
-  Exposure, and Tone Curve before the optional DaVinci Intermediate conversion
-  and LUT so each choice matches the live recipe.
+  Exposure, and Tone Curve before the configured color-managed or warned
+  compatibility LUT boundary so each available choice matches the live recipe.
 - Settings includes a built-in color test and lets the user add multiple sample
   images from Photos. Each custom sample is copied into Application Support,
   normalized to a bounded JPEG, and given a required user-authored label such
@@ -410,15 +458,19 @@ when a person searches for **Farg** without the diacritic.
   each custom sample exposes Rename and Delete through its context menu.
 - The active Settings sample is applied to every LUT under identical input
   conditions. Each LUT row shows only the rendered result at the same aspect
-  ratio as the source preview. Custom sample labels can be renamed and their
-  app-owned copies can be deleted without changing the LUT library.
+  ratio as the source preview when its contract is Ready; unavailable rows show
+  the source beneath their contract status. Custom sample labels can be renamed
+  and their app-owned copies can be deleted without changing the LUT library.
 
 ## White Balance
 
 - White Balance is a shared part of the current video collection's recipe. Its
   **Temperature** and **Tint** controls appear together under **Adjust > White
   Balance** and represent relative creative corrections rather than absolute
-  capture metadata.
+  capture metadata. Each title sits beside its Slider in a shared Grid; the two
+  Slider tracks therefore have identical horizontal bounds. Cool/Warm and
+  Green/Magenta remain directly below their corresponding tracks, with each
+  current value centered between its endpoint labels.
 - Temperature covers -3000 through +3000 K in 50 K increments. Negative values
   are cooler and positive values are warmer. Tint covers -100 through +100 in
   increments of 1; negative values move toward green and positive values move
@@ -427,8 +479,7 @@ when a person searches for **Farg** without the diacritic.
   Temperature and Tint to zero without changing Exposure.
 - Brightroom evaluates both axes as one `CITemperatureAndTint` white-point
   transformation. White Balance is applied after optional Optical Flow motion
-  blur and before Exposure, Tone Curve, and the optional DaVinci Intermediate +
-  LUT boundary.
+  blur and before Exposure, Tone Curve, and the optional LUT boundary.
 - White Balance changes update the live Brightroom parametric document without
   replacing the Preview composition, player item, or playhead.
 - Editor LUT stills include both White Balance axes in their request identity
@@ -445,7 +496,7 @@ when a person searches for **Farg** without the diacritic.
 - The slider covers -2.0 through +2.0 EV in 0.1 EV increments. New sessions
   start at 0.0 EV, and **Reset** returns the adjustment to 0.0 EV.
 - Exposure is applied after optional Optical Flow motion blur and White Balance,
-  and before Tone Curve and the optional DaVinci Intermediate + LUT boundary. It
+  and before Tone Curve and the optional LUT boundary. It
   therefore changes both the Tone Curve's input and the selected LUT's input and
   color response rather than only brightening the final display-referred result.
 - Exposure changes update the live Brightroom parametric document without
@@ -464,14 +515,16 @@ when a person searches for **Farg** without the diacritic.
   supplied by Farg-local `ToneCurveCore` and explicitly depends on Shared
   `MuDesignSystem`; Färg owns the working-space, channel-order, cache, and render
   semantics. Tone Curve is shared across the current video collection.
-- **Y**, **R**, **G**, and **B** each start as an independent neutral diagonal.
-  New sessions therefore render identically until at least one point leaves the
-  diagonal.
+- **Y**, **R**, **G**, and **B** remain independently stored curves and each
+  starts as a neutral diagonal. The chain-link control starts enabled, so the
+  default contrast workflow edits all four together. Turning Link off edits
+  only the selected channel; changing the Link state never copies or discards
+  existing curve values by itself.
 - Every channel uses normalized **Input** and **Output** coordinates from 0 to 1.
   Its lower and upper endpoints are non-removable but move on both axes through
   the same relative trackpad gesture as interior points. Every point stays
   ordered, preserves minimum horizontal spacing, and cannot cross its neighbor.
-- Tapping a numbered handle activates it without changing its coordinates.
+- Tapping a dot handle activates it without changing its coordinates.
   Touching and holding an interior handle presents a context menu with a
   destructive **Delete Point** action. Endpoints remain protected from deletion
   and expose no destructive context-menu action.
@@ -483,34 +536,42 @@ when a person searches for **Farg** without the diacritic.
 - The chart always draws all four shape-preserving YRGB curves. The active
   channel is fully opaque, while the other three curves remain visible at 50%
   opacity. Only the active channel displays handles and accepts editing.
+- While Link is enabled, insertion gives the corresponding point one shared
+  identity in Y/R/G/B, and movement applies the same normalized delta from each
+  curve's own starting coordinate. Deletion removes that shared point from all
+  linked curves. If a point was created while unlinked, its counterparts are
+  created transactionally only when a linked edit actually moves it; merely
+  enabling Link does not alter any curve.
 - Touching and holding the active curve inserts and selects an interior point.
   Its horizontal press location chooses Input, while Output is projected onto
-  the visible curve so the new point starts on the line. A numbered point list
-  remains temporarily as a dense-point selection and deletion fallback while
-  this gesture model is reviewed.
+  each affected curve so the new point starts on its visible line. Compact dot
+  handles keep control points directly selectable without a separate point list.
 - Visible Input/Output steppers and their 1%/5% selector are removed. The chart
-  explains drag, line-hold insertion, and point-hold deletion next to the
-  surface. **Add Point** in the temporary list still inserts into the widest
-  legal interval, and **Reset** restores only the active channel's neutral
-  diagonal.
+  explains Link state, drag, line-hold insertion, and point-hold deletion next
+  to the surface. **Reset** restores all four curves while Link is enabled and
+  only the selected curve while Link is disabled.
 - Färg evaluates Tone Curve on unpremultiplied extended-linear Display-P3 after
   optional camera Log decode, White Balance, and Exposure, and before the
-  optional DaVinci Wide Gamut / Intermediate conversion and LUT. The canonical
+  optional LUT boundary. The canonical
   shape-preserving cubic spline is shared by the editor and renderer.
-- When an endpoint moves inward, its tangent extends the visible curve to Input
-  0 or 1. The renderer samples that complete normalized mapping and continues
-  from those evaluated boundary values with the same tangent for negative and
-  super-white inputs.
+- Moving the lower or upper endpoint inward makes it an input clipping
+  threshold. The curve remains horizontal from that endpoint to normalized
+  Input 0 or 1, and all further negative or super-white inputs on that side
+  keep the endpoint's Output. An endpoint that remains at Input 0 or 1 instead
+  keeps its spline-tangent extrapolation for extended-range working values.
 - The normalized curve domain uses a scene-linear stop shaper. Input `0` is
   scene-linear black, `0.5` is 18% gray, and `1` is seven stops above 18% gray;
   the complete normalized interval spans -7 through +7 stops. A linear toe and
   endpoint-tangent extrapolation preserve finite negative and extended-range
-  working values instead of clipping them to the authored interval.
-- Färg evaluates the **R**, **G**, and **B** component curves first. It then
-  computes **Y** from the resulting Display-P3 luminance using coefficients
-  `(0.2289745641, 0.6917385218, 0.0792869141)`, evaluates the Y curve, and adds
-  the luminance difference equally to the three RGB components. This is the
-  accepted Y-channel meaning and order.
+  working values unless horizontal endpoint movement explicitly clips them.
+- Färg computes the original straight-RGB **Y** using Display-P3 luminance
+  coefficients `(0.2289745641, 0.6917385218, 0.0792869141)`, then evaluates the
+  **R**, **G**, and **B** component curves independently. It computes the
+  curved RGB luminance and adds `fY(inputY) - curvedY` equally to the three
+  components. With neutral Y this preserves the original luminance through
+  RGB-only color corrections; with active Y, that curve defines the final
+  luminance. Identical linked YRGB curves therefore affect a neutral input once
+  instead of being composed serially as `f(f(x))`.
 - The renderer compiles the authored coordinates into an immutable 4,096-sample
   Float32 table per channel when the document changes and reuses that plan for
   frame evaluation. Point UUIDs are not render-significant. A neutral curve, or
@@ -531,7 +592,7 @@ when a person searches for **Farg** without the diacritic.
 ## Stabilization
 
 - Stabilization is an optional per-video part of the recipe. Its enable switch,
-  analysis status, and **Strength** control appear under **Motion >
+  analysis status, and **Strength** control appear under **Effect >
   Stabilization**. A mixed batch may enable it with a different Strength for
   each clip.
 - Enabling the effect analyzes the selected source on device. The control shows
@@ -551,11 +612,18 @@ when a person searches for **Farg** without the diacritic.
   pair: translation, rotation, and uniform scale. Tracking loss starts a new
   independent camera path. This contract does not claim rolling-shutter,
   perspective, local-mesh, or gyroscope-assisted correction.
+- Each continuous path is optimized independently in authored presentation-time
+  space. A bidirectional confidence-weighted constant-velocity state-space model
+  uses the actual source timing to preserve deliberate low-frequency camera
+  motion while reducing high-frequency translation, rotation, and uniform-scale
+  jitter. Samples on opposite sides of a path boundary never influence one
+  another.
 - **Strength** runs from 0% through 100% and is the requested correction target.
-  Changing it rebuilds only the smoothed path and automatic-crop plan from the
-  clip's cached analysis; it does not rerun VideoToolbox. Preview resolves that
-  CPU work outside the UI actor, cancels obsolete edits, and installs only the
-  latest completed generation while retaining the existing frame. That
+  Changing it rebuilds only the optimized camera path and automatic-crop plan
+  from the clip's cached analysis; it does not rerun VideoToolbox. Preview
+  resolves that CPU work outside the UI actor, cancels obsolete edits, and
+  installs only the latest completed generation while retaining the existing
+  frame. That
   last-good surface remains playable, but Export stays disabled until the
   selected Preview confirms that the latest authored recipe generation is
   installed. Zero is an exact render bypass with no automatic crop or extra
@@ -580,8 +648,8 @@ when a person searches for **Farg** without the diacritic.
   itself begins at time zero.
 - Stabilization is applied independently to each temporal input before Motion
   Blur blends previous, current, and next frames. Optional camera Log decode,
-  White Balance, Exposure, Tone Curve, the optional DaVinci Intermediate + LUT
-  boundary, and Grain remain after both motion effects in that order.
+  White Balance, Exposure, Tone Curve, the optional LUT boundary, and Grain
+  remain after both motion effects in that order.
 - The iOS Simulator reports Stabilization as unavailable before attempting to
   create a VideoToolbox motion-estimation session. A physical-device session or
   analysis failure is shown in the control and can be retried. Export remains
@@ -591,7 +659,7 @@ when a person searches for **Farg** without the diacritic.
 ## Optical Flow motion blur
 
 - Motion blur is an optional shared part of the current video collection's
-  recipe. Its enable switch and Strength control appear under **Motion > Motion
+  recipe. Its enable switch and Strength control appear under **Effect > Motion
   Blur**.
 - Färg prepares previous, current, and next source frames and sends them to the
   iOS 26 VideoToolbox motion-blur processor with internal Optical Flow
@@ -602,12 +670,13 @@ when a person searches for **Farg** without the diacritic.
   copied audio timing do not change.
 - Motion blur consumes Stabilization-corrected temporal inputs when both effects
   are enabled, then runs before optional camera Log decode, White Balance,
-  Exposure, Tone Curve, and the optional DaVinci Intermediate + LUT boundary,
+  Exposure, Tone Curve, and the optional LUT boundary,
   matching a temporal capture stage followed by color processing.
-- Decoded source color is preserved through the temporal stage. When a LUT is
-  selected, only the post-LUT image is rendered and tagged as Rec.709; the
-  composition must not convert an Apple Log or wide-gamut source to Rec.709
-  before the LUT evaluates it.
+- Decoded source color is preserved through the temporal stage. A configured
+  LUT's declared Output is decoded before the final Rec.709 delivery transform;
+  an Unknown LUT uses its warned compatibility boundary. The composition must
+  not convert an Apple Log or wide-gamut source to Rec.709 before either LUT
+  path evaluates it.
 - Preview and export use the same temporal samples, ordering, and `Strength`
   value. Preview runs Optical Flow at its fixed orientation-aware 1080p working
   resolution; export runs at the source display resolution. `Strength` follows
@@ -649,8 +718,8 @@ when a person searches for **Farg** without the diacritic.
 ## Film grain
 
 - Grain is an optional shared part of the current video collection's recipe.
-  Its enable switch and the **Intensity** and **Size** controls appear in the
-  dedicated **Grain** tab.
+  Its enable switch and the **Intensity** and **Size** controls appear under
+  **Effect > Grain**.
 - Grain is rendered by a custom Metal Core Image kernel from deterministic
   band-limited value noise, producing round organic clumps rather than
   per-pixel digital noise. Each output frame samples a different noise region
@@ -661,8 +730,8 @@ when a person searches for **Farg** without the diacritic.
   and pure white clean. It is composited additively in gamma-encoded space and
   carries a subtle per-channel decorrelation so color footage shows organic
   dye-layer texture instead of purely monochrome speckle.
-- Grain is applied after Tone Curve and the optional DaVinci Intermediate + LUT
-  boundary, modeling a post-grade film-emulation stage; Optical Flow motion blur,
+- Grain is applied after Tone Curve and the optional LUT boundary, modeling a
+  post-grade film-emulation stage; Optical Flow motion blur,
   when enabled, runs before all of them.
 - Grain is a Färg-owned Brightroom parametric feature. Its authored parameters
   live in the same ordered editing document as Tone Curve and the LUT, while the
@@ -700,8 +769,9 @@ when a person searches for **Farg** without the diacritic.
 - An export with a selected LUT carries Rec.709 primaries, transfer, and matrix
   metadata from the video-composition output through the asset reader and HEVC
   writer as NCLC 1-1-1. The output contract is determined by the LUT rather than
-  copied from the source movie; the Core Media delivery transform changes the
-  materialized pixel values, not these tags.
+  copied from the source movie. When the declared LUT Output is not Rec.709,
+  Färg first decodes it to the linear working space; the following Core Media
+  delivery transform changes the materialized pixel values, not only these tags.
 - Before a rendered video sample reaches the HEVC writer, its format dimensions
   must exactly match the composition's source-resolution encoder dimensions.
   A portrait geometry mismatch fails at this boundary with expected and actual
@@ -788,8 +858,8 @@ camera-path planning, and the plan-to-frame geometry adapter. Neither sibling
 imports the other; the app-level render pipeline supplies a generic pre-temporal
 frame hook to combine both in one Preview/Export pass. Preview and Export
 evaluate Stabilization → Motion Blur → optional Camera Log decode → White
-Balance → Exposure → Tone Curve → optional DaVinci Intermediate + LUT → Grain
-→ Delivery. Tone Curve and Film Grain are Färg-owned host-defined parametric
-features. Their Metal Core Image kernels are compiled into the app's
-ordinary `default.metallib`; Tone Curve evaluates before the optional LUT
-boundary, and Film Grain evaluates after it.
+Balance → Exposure → Tone Curve → optional color-managed or warned compatibility
+LUT stage → Grain → Rec.709 Delivery. Tone Curve and Film Grain are Färg-owned
+host-defined parametric features. Their Metal Core Image kernels
+are compiled into the app's ordinary `default.metallib`; Tone Curve evaluates
+before the optional LUT boundary, and Film Grain evaluates after it.

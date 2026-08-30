@@ -27,7 +27,7 @@ public struct ToneCurve: Equatable, Sendable {
   /// The coarse coordinate increment offered by an editor.
   public static let coarseCoordinateStep = 0.05
 
-  /// Keeps both a graph and numbered point list legible on a touch screen.
+  /// Keeps dense direct manipulation practical on a touch screen.
   public static let maximumPointCount = 12
 
   /// The two-point identity mapping used by a new channel.
@@ -86,6 +86,21 @@ public struct ToneCurve: Equatable, Sendable {
     points == Self.neutralPoints
   }
 
+  /// Whether evaluation is the identity mapping across the complete domain.
+  ///
+  /// Diagonal interior points do not change the mapping while both endpoints
+  /// remain at normalized Input 0 and 1. An inward endpoint is never an
+  /// identity, even when its own Input equals Output, because its exterior
+  /// interval becomes a horizontal clipping plateau.
+  public var isIdentityMapping: Bool {
+    guard points.first?.input == Self.normalizedRange.lowerBound,
+      points.last?.input == Self.normalizedRange.upperBound
+    else {
+      return false
+    }
+    return points.allSatisfy { $0.input == $0.output }
+  }
+
   /// Whether another interior point can be added to this curve.
   public var canInsertPoint: Bool {
     points.count < Self.maximumPointCount
@@ -111,6 +126,29 @@ public struct ToneCurve: Equatable, Sendable {
     input: Double,
     output: Double
   ) -> Point.ID? {
+    insertPoint(
+      id: .interior(UUID()),
+      input: input,
+      output: output
+    )
+  }
+
+  /// Inserts an interior point with a caller-supplied stable identity.
+  ///
+  /// Editors use this overload when one logical point is shared by multiple
+  /// independently stored curves. Endpoint identities and duplicate interior
+  /// identities are rejected.
+  ///
+  /// - Returns: The supplied identity, or `nil` when it is not a new interior
+  ///   identity, no legal interval remains, or the point-count limit has been
+  ///   reached.
+  @discardableResult
+  public mutating func insertPoint(
+    id: Point.ID,
+    input: Double,
+    output: Double
+  ) -> Point.ID? {
+    guard case .interior = id, point(id: id) == nil else { return nil }
     guard points.count < Self.maximumPointCount else { return nil }
 
     let requestedInput = Self.clamped(input)
@@ -128,7 +166,6 @@ public struct ToneCurve: Equatable, Sendable {
       points[insertionIndex].input - Self.minimumInputSpacing
     guard lowerInput <= upperInput else { return nil }
 
-    let id = Point.ID.interior(UUID())
     points.insert(
       Point(
         id: id,

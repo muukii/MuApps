@@ -46,6 +46,28 @@ struct VideoPreviewModelTests {
   }
 
   @Test
+  nonisolated func sourceReplacementPreservesPlaybackIntent() {
+    #expect(
+      VideoPreviewModel.shouldRequestPlaybackAfterLoadingSource(
+        hasLoadedSource: false,
+        isPlaybackRequested: false
+      )
+    )
+    #expect(
+      VideoPreviewModel.shouldRequestPlaybackAfterLoadingSource(
+        hasLoadedSource: true,
+        isPlaybackRequested: true
+      )
+    )
+    #expect(
+      VideoPreviewModel.shouldRequestPlaybackAfterLoadingSource(
+        hasLoadedSource: true,
+        isPlaybackRequested: false
+      ) == false
+    )
+  }
+
+  @Test
   nonisolated func compositionPreparationAcceptsOnlyTheLatestSourceGeneration() {
     let sourceID = UUID()
     let otherSourceID = UUID()

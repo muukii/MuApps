@@ -43,8 +43,11 @@ struct OpenVideoWithLUTIntent: AppIntent {
 
   @MainActor
   func perform() async throws -> some IntentResult {
-    guard LUTLibrary().luts.contains(where: { $0.id == lutID }) else {
+    guard let lut = LUTLibrary().lut(id: lutID) else {
       throw OpenVideoWithLUTError.lutUnavailable
+    }
+    guard lut.resolvedColorSpaceContract != nil else {
+      throw OpenVideoWithLUTError.lutColorSpaceContractNotReady(lut.name)
     }
 
     let videoURL: URL
@@ -65,12 +68,16 @@ struct OpenVideoWithLUTIntent: AppIntent {
 /// User-facing failures reported by the Shortcuts action.
 private nonisolated enum OpenVideoWithLUTError: LocalizedError {
   case lutUnavailable
+  case lutColorSpaceContractNotReady(String)
   case videoImportFailed(String)
 
   var errorDescription: String? {
     switch self {
     case .lutUnavailable:
       return "That LUT is no longer available. Choose another LUT."
+    case .lutColorSpaceContractNotReady(let name):
+      return
+        "Set a supported Input and Output for \(name) in Farg before using it in Shortcuts."
     case .videoImportFailed(let reason):
       return "Färg couldn't import that video. \(reason)"
     }

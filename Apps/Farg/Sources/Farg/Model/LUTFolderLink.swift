@@ -150,7 +150,7 @@ private struct LUTFolderTreeEntry {
 ///
 /// Size and modification time avoid reading every LUT during routine scans.
 /// The file is parsed again before a detected change is applied.
-struct LUTFileFingerprint: Hashable, Codable, Sendable {
+nonisolated struct LUTFileFingerprint: Hashable, Codable, Sendable {
 
   /// The file size reported by its File Provider.
   var byteCount: Int64

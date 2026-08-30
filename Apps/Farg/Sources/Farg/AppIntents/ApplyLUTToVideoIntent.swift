@@ -52,6 +52,9 @@ struct ApplyLUTToVideoIntent: ProgressReportingIntent {
     guard let lut = library.lut(id: lutID) else {
       throw ApplyLUTToVideoError.lutUnavailable
     }
+    guard let lutContract = lut.resolvedColorSpaceContract else {
+      throw ApplyLUTToVideoError.lutColorSpaceContractNotReady(lut.name)
+    }
 
     let inputURL: URL
     do {
@@ -62,8 +65,14 @@ struct ApplyLUTToVideoIntent: ProgressReportingIntent {
     defer { try? FileManager.default.removeItem(at: inputURL) }
 
     let feature = try library.feature(for: lut, amount: 1)
+    let colorManagedLUT = ColorManagedLUTFeature(
+      lut: feature,
+      amount: 1,
+      inputColorSpace: lutContract.inputColorSpace,
+      outputColorSpace: lutContract.outputColorSpace
+    )
     let document = EditingDocument(
-      mainTree: MainTree(features: [.effect(feature)])
+      mainTree: MainTree(features: [.effect(colorManagedLUT)])
     )
     let asset = AVURLAsset(url: inputURL)
     let colorInfo = await VideoColorInfo.resolve(from: asset)
@@ -78,7 +87,8 @@ struct ApplyLUTToVideoIntent: ProgressReportingIntent {
           recipe: FargVideoRenderRecipe(
             document: document,
             motionBlur: .disabled,
-            lutOutputColorSpace: .rec709
+            lutOutputColorSpace: .rec709,
+            lutExpectedInputColorSpace: lutContract.inputColorSpace
           ),
           colorInfo: colorInfo,
           to: outputURL,
@@ -91,16 +101,16 @@ struct ApplyLUTToVideoIntent: ProgressReportingIntent {
 
     do {
       #if compiler(>=6.4)
-      if #available(iOS 27.0, *) {
-        try await performBackgroundTask(
-          options: .requiresGPU,
-          operation: render
-        )
-      } else {
-        try await render()
-      }
+        if #available(iOS 27.0, *) {
+          try await performBackgroundTask(
+            options: .requiresGPU,
+            operation: render
+          )
+        } else {
+          try await render()
+        }
       #else
-      try await render()
+        try await render()
       #endif
     } catch {
       try? FileManager.default.removeItem(at: outputURL)
@@ -119,19 +129,23 @@ struct ApplyLUTToVideoIntent: ProgressReportingIntent {
 }
 
 #if compiler(>=6.4)
-@available(iOS 27.0, *)
-extension ApplyLUTToVideoIntent: LongRunningIntent, CancellableIntent {}
+  @available(iOS 27.0, *)
+  extension ApplyLUTToVideoIntent: LongRunningIntent, CancellableIntent {}
 #endif
 
 /// User-facing failures reported by the background rendering action.
 private nonisolated enum ApplyLUTToVideoError: LocalizedError {
   case lutUnavailable
+  case lutColorSpaceContractNotReady(String)
   case videoImportFailed(String)
 
   var errorDescription: String? {
     switch self {
     case .lutUnavailable:
       return "That LUT is no longer available. Choose another LUT."
+    case .lutColorSpaceContractNotReady(let name):
+      return
+        "Set a supported Input and Output for \(name) in Farg before using it in Shortcuts."
     case .videoImportFailed(let reason):
       return "Färg couldn't import that video. \(reason)"
     }

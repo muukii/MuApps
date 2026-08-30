@@ -22,12 +22,13 @@ struct EditorVideoPlayer: View {
 
   var body: some View {
     ZStack {
-      VStack(spacing: Self.controlsSpacing) {
+      VStack(spacing: 4) {
         previewSurface
           .aspectRatio(model.presentationAspectRatio, contentMode: .fit)
-          .clipShape(.rect(cornerRadius: 8))
+          .clipShape(
+            ConcentricRectangle.init(corners: .concentric(minimum: 8), isUniform: true)
+          )
           .accessibilityHidden(true)
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
 
         EditorPlaybackControls(model: model)
           .padding(.horizontal, 16)
@@ -58,7 +59,6 @@ struct EditorVideoPlayer: View {
     }
   }
 
-  private static let controlsSpacing: CGFloat = 8
   private static let controlsBottomPadding: CGFloat = 12
 
   @ViewBuilder
@@ -168,13 +168,12 @@ private struct EditorPlaybackControlsComponent: View {
           .frame(minWidth: 28, alignment: .trailing)
           .foregroundStyle(.secondary)
 
-        Slider(
+        ThumblessSlider(
           value: $scrubberProgress,
-          in: 0...1,
+          range: 0...1,
+          step: 0.001,
           onEditingChanged: setScrubbing
-        ) {
-          Text("Video position")
-        }
+        )
         .tint(.primary)
         .disabled(playbackDuration <= 0)
         .accessibilityValue(
@@ -200,8 +199,7 @@ private struct EditorPlaybackControlsComponent: View {
     }
     .font(.caption.monospacedDigit())
     .foregroundStyle(.primary)
-    .padding(.horizontal, 12)
-    .padding(.vertical, 8)
+    .padding(.horizontal, 4)
     .background(
       Capsule()
         .foregroundStyle(.background.secondary)
@@ -405,3 +403,15 @@ private final class PlayerLayerContainerView: UIView {
   }
 
 #endif
+
+#Preview {
+  
+  ConcentricRectangle()
+    .overlay {
+      ConcentricRectangle.init(corners: .concentric(minimum: 10), isUniform: true)
+        .foregroundStyle(.red)
+        .padding(30)
+    }
+    .containerShape(.rect(cornerRadius:34))
+  
+}

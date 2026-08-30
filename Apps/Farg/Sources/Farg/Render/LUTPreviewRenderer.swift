@@ -15,6 +15,8 @@ struct LUTPreviewRecipe: Sendable {
   var name: String
   var format: LUT.Format
   var fileURL: URL
+  /// Confirmed color management or the visibly warned compatibility path.
+  var renderMode: LUTEditorRenderMode
 }
 
 /// Holds a decoded LUT as an object suitable for actor-owned `NSCache` storage.
@@ -37,7 +39,7 @@ private nonisolated struct LUTPreviewRenderKey: Hashable, Sendable {
   let whiteBalanceTint: Double
   let exposureEV: Double
   let toneCurveIdentity: ToneCurveRenderIdentity?
-  let lutInputColorProfile: LUTInputColorProfile
+  let lutInputColorSpace: ColorSpaceDescriptor?
 }
 
 /// Bridges the value-semantic render key to `NSCache`'s object-key contract.
@@ -92,7 +94,7 @@ actor LUTPreviewRenderer {
     whiteBalance: WhiteBalanceAdjustment = .neutral,
     exposure: ExposureAdjustment = .neutral,
     toneCurve: ToneCurveEditorValue = .neutral,
-    lutInputColorProfile: LUTInputColorProfile = .asRecorded,
+    lutInputColorSpace: ColorSpaceDescriptor? = nil,
     libraryRevision: UInt
   ) async throws -> CGImage {
     let toneCurveIdentity = ToneCurveRenderIdentity(activeValue: toneCurve)
@@ -113,7 +115,7 @@ actor LUTPreviewRenderer {
       whiteBalanceTint: whiteBalance.tint,
       exposureEV: exposure.ev,
       toneCurveIdentity: toneCurveIdentity,
-      lutInputColorProfile: lutInputColorProfile
+      lutInputColorSpace: lutInputColorSpace
     )
     let cacheKey = LUTPreviewRenderCacheKey(key)
     if let cached = imageCache.object(forKey: cacheKey) {
@@ -136,10 +138,11 @@ actor LUTPreviewRenderer {
       return try Self.makeImage(
         source: source,
         feature: lutFeature,
+        lutRenderMode: recipe?.renderMode,
         whiteBalance: whiteBalance,
         exposure: exposure,
         toneCurve: toneCurve,
-        lutInputColorProfile: lutInputColorProfile
+        lutInputColorSpace: lutInputColorSpace
       )
     }
     renderingTasks[key] = renderingTask
@@ -220,39 +223,56 @@ actor LUTPreviewRenderer {
   private nonisolated static func makeImage(
     source: LUTPreviewSourceImage,
     feature: ColorCubeFeature?,
+    lutRenderMode: LUTEditorRenderMode?,
     whiteBalance: WhiteBalanceAdjustment,
     exposure: ExposureAdjustment,
     toneCurve: ToneCurveEditorValue,
-    lutInputColorProfile: LUTInputColorProfile
+    lutInputColorSpace: ColorSpaceDescriptor?
   ) throws -> CGImage {
     try autoreleasepool {
-      let usesInputColorTransform =
-        feature != nil && lutInputColorProfile.hasAnalyticTransform
+      let usesSourceInputTransform =
+        feature != nil && lutInputColorSpace?.cameraLogSpecification != nil
       var features: [MainFeature] = []
-      if usesInputColorTransform {
+      if usesSourceInputTransform, let lutInputColorSpace {
         features.append(
-          .effect(CameraLogDecodeFeature(profile: lutInputColorProfile))
+          .effect(
+            CameraLogDecodeFeature(inputColorSpace: lutInputColorSpace)
+          )
         )
       }
       features.append(.effect(whiteBalance.feature))
       features.append(.effect(exposure.feature))
       features.append(.effect(FargToneCurveFeature(value: toneCurve)))
-      if let feature {
-        if usesInputColorTransform {
+      if let feature, let lutRenderMode {
+        switch lutRenderMode {
+        case .unmanaged:
+          if usesSourceInputTransform {
+            features.append(
+              .effect(
+                DaVinciIntermediateLUTFeature(lut: feature, amount: 1)
+              )
+            )
+          } else {
+            features.append(.effect(feature))
+          }
+        case .colorManaged(let contract):
           features.append(
             .effect(
-              DaVinciIntermediateLUTFeature(lut: feature, amount: 1)
+              ColorManagedLUTFeature(
+                lut: feature,
+                amount: 1,
+                inputColorSpace: contract.inputColorSpace,
+                outputColorSpace: contract.outputColorSpace
+              )
             )
           )
-        } else {
-          features.append(.effect(feature))
         }
       }
       let document = EditingDocument(
         mainTree: MainTree(features: features)
       )
       let sourceImage =
-        usesInputColorTransform
+        usesSourceInputTransform
         ? CIImage(
           cgImage: source.image,
           options: [.colorSpace: NSNull()]

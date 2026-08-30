@@ -156,7 +156,7 @@ private struct EditorStabilizationControls: View {
           .monospacedDigit()
         }
 
-        Slider(value: strength, in: 0...100, step: 1)
+        ThumblessSlider(value: strength, range: 0...100, step: 1)
           .tint(.primary)
           .accessibilityLabel("Stabilization strength")
           .accessibilityValue(

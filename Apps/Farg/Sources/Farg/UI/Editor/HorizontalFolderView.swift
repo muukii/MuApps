@@ -162,7 +162,7 @@ struct HorizontalFolderView<
 
     var body: some View {
       ScrollView(.horizontal, showsIndicators: false) {
-        LazyHStack(spacing: 24) {
+        LazyHStack(alignment: .top, spacing: 12) {
           ForEach(items, id: \.stableID) { item in
             ItemCell(
               item: item,
@@ -185,24 +185,26 @@ struct HorizontalFolderView<
     let folderView: (String) -> FolderView
 
     var body: some View {
-      switch item {
-      case .file(_, let value):
-        itemView(value)
-      case .directory(let directory):
-        Button {
-          stackedView.wrappedValue.append(
-            AnyView(
-              ItemsView(
-                items: FileSystemNode.ordered(directory.contents),
-                itemView: itemView,
-                folderView: folderView
+      Group {
+        switch item {
+        case .file(_, let value):
+          itemView(value)
+        case .directory(let directory):
+          Button {
+            stackedView.wrappedValue.append(
+              AnyView(
+                ItemsView(
+                  items: FileSystemNode.ordered(directory.contents),
+                  itemView: itemView,
+                  folderView: folderView
+                )
               )
             )
-          )
-        } label: {
-          folderView(directory.name)
+          } label: {
+            folderView(directory.name)
+          }
+          .buttonStyle(.plain)
         }
-        .buttonStyle(.plain)
       }
     }
   }

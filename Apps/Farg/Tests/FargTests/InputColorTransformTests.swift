@@ -19,28 +19,28 @@ struct InputColorTransformTests {
     expectClose(
       InputColorTransformReference.decodeChannel(
         0.09,
-        profile: .leicaLLogRec2020
+        inputColorSpace: .Leica.lLogBT2020
       ),
       0
     )
     expectClose(
       InputColorTransformReference.decodeChannel(
         0.138,
-        profile: .leicaLLogRec2020
+        inputColorSpace: .Leica.lLogBT2020
       ),
       0.006
     )
     expectClose(
       InputColorTransformReference.decodeChannel(
         0.435313904044,
-        profile: .leicaLLogRec2020
+        inputColorSpace: .Leica.lLogBT2020
       ),
       0.18
     )
     expectClose(
       InputColorTransformReference.decodeChannel(
         1,
-        profile: .leicaLLogRec2020
+        inputColorSpace: .Leica.lLogBT2020
       ),
       23.300931406664585
     )
@@ -48,14 +48,14 @@ struct InputColorTransformTests {
     expectClose(
       InputColorTransformReference.decodeChannel(
         0.09055934,
-        profile: .insta360ILog10Bit
+        inputColorSpace: .Insta360.iLog10BitBT2020
       ),
       0
     )
     expectClose(
       InputColorTransformReference.decodeChannel(
         0.154402,
-        profile: .insta360ILog10Bit
+        inputColorSpace: .Insta360.iLog10BitBT2020
       ),
       0.011048551979189218,
       tolerance: 1e-12
@@ -63,27 +63,33 @@ struct InputColorTransformTests {
     expectClose(
       InputColorTransformReference.decodeChannel(
         0.422003339715,
-        profile: .insta360ILog10Bit
+        inputColorSpace: .Insta360.iLog10BitBT2020
       ),
       0.18
     )
     expectClose(
       InputColorTransformReference.decodeChannel(
         1,
-        profile: .insta360ILog10Bit
+        inputColorSpace: .Insta360.iLog10BitBT2020
       ),
       22.0000984415578
     )
 
-    for profile in [LUTInputColorProfile.appleLog, .appleLog2] {
+    for colorSpace in [
+      ColorSpaceDescriptor.Apple.appleLogBT2020,
+      .Apple.appleLog2WideGamut,
+    ] {
       expectClose(
-        InputColorTransformReference.decodeChannel(0, profile: profile),
+        InputColorTransformReference.decodeChannel(
+          0,
+          inputColorSpace: colorSpace
+        ),
         -0.05641088
       )
       expectClose(
         InputColorTransformReference.decodeChannel(
           0.20855531595464202,
-          profile: profile
+          inputColorSpace: colorSpace
         ),
         0.009999999562404,
         tolerance: 1e-12
@@ -91,12 +97,15 @@ struct InputColorTransformTests {
       expectClose(
         InputColorTransformReference.decodeChannel(
           0.488272458527,
-          profile: profile
+          inputColorSpace: colorSpace
         ),
         0.18
       )
       expectClose(
-        InputColorTransformReference.decodeChannel(1, profile: profile),
+        InputColorTransformReference.decodeChannel(
+          1,
+          inputColorSpace: colorSpace
+        ),
         12.000002102816
       )
     }
@@ -107,7 +116,7 @@ struct InputColorTransformTests {
     expectClose(
       InputColorTransformReference.decodeChannel(
         0.149657834105,
-        profile: .arriLogC3EI800
+        inputColorSpace: .ARRI.logC3EI800WideGamut3
       ),
       0.010591,
       tolerance: 1e-12
@@ -115,7 +124,7 @@ struct InputColorTransformTests {
     expectClose(
       InputColorTransformReference.decodeChannel(
         0.14,
-        profile: .djiDLogZenmuseX9
+        inputColorSpace: .DJI.dLogDGamutZenmuseX9
       ),
       0.007817427385892,
       tolerance: 1e-12
@@ -124,63 +133,87 @@ struct InputColorTransformTests {
 
   @Test
   func publishedMiddleGrayReferencesCoverEveryAnalyticProfile() {
-    let logC3Profiles: [LUTInputColorProfile] = [
-      .arriLogC3EI160,
-      .arriLogC3EI200,
-      .arriLogC3EI250,
-      .arriLogC3EI320,
-      .arriLogC3EI400,
-      .arriLogC3EI500,
-      .arriLogC3EI640,
-      .arriLogC3EI800,
-      .arriLogC3EI1000,
-      .arriLogC3EI1280,
-      .arriLogC3EI1600,
+    let logC3ColorSpaces: [ColorSpaceDescriptor] = [
+      .ARRI.logC3EI160WideGamut3,
+      .ARRI.logC3EI200WideGamut3,
+      .ARRI.logC3EI250WideGamut3,
+      .ARRI.logC3EI320WideGamut3,
+      .ARRI.logC3EI400WideGamut3,
+      .ARRI.logC3EI500WideGamut3,
+      .ARRI.logC3EI640WideGamut3,
+      .ARRI.logC3EI800WideGamut3,
+      .ARRI.logC3EI1000WideGamut3,
+      .ARRI.logC3EI1280WideGamut3,
+      .ARRI.logC3EI1600WideGamut3,
     ]
     let references:
       [(
-        profiles: [LUTInputColorProfile],
+        colorSpaces: [ColorSpaceDescriptor],
         encoded: Double,
         tolerance: Double
       )] = [
-        ([.appleLog, .appleLog2], 0.488272458527, 1e-8),
-        (logC3Profiles, 400.0 / 1023, 1e-6),
-        ([.arriLogC4], 0.2783958365, 1e-8),
-        ([.blackmagicFilmGen5], 0.383561643835616, 1e-8),
-        ([.canonLogBT709, .canonLogCinemaGamut], 351.0 / 1023, 0.001),
         (
-          [.canonLog2BT709, .canonLog2BT2020, .canonLog2CinemaGamut],
+          [.Apple.appleLogBT2020, .Apple.appleLog2WideGamut],
+          0.488272458527,
+          1e-8
+        ),
+        (logC3ColorSpaces, 400.0 / 1023, 1e-6),
+        ([.ARRI.logC4WideGamut4], 0.2783958365, 1e-8),
+        ([.BlackmagicDesign.filmGen5WideGamutGen45], 0.383561643835616, 1e-8),
+        (
+          [.Canon.canonLogBT709, .Canon.canonLogCinemaGamut],
+          351.0 / 1023,
+          0.001
+        ),
+        (
+          [
+            .Canon.canonLog2BT709,
+            .Canon.canonLog2BT2020,
+            .Canon.canonLog2CinemaGamut,
+          ],
           407.0 / 1023,
           0.001
         ),
         (
-          [.canonLog3BT709, .canonLog3BT2020, .canonLog3CinemaGamut],
+          [
+            .Canon.canonLog3BT709,
+            .Canon.canonLog3BT2020,
+            .Canon.canonLog3CinemaGamut,
+          ],
           351.0 / 1023,
           0.001
         ),
-        ([.djiDLogZenmuseX9], 408.0 / 1023, 0.0002),
-        ([.fujifilmFLog], 470.0 / 1023, 0.0002),
-        ([.fujifilmFLog2, .fujifilmFLog2C], 400.0 / 1023, 0.000002),
-        ([.goProGPLog2], 0.541601097159814, 1e-8),
-        ([.insta360ILog10Bit], 0.422003339715, 1e-8),
-        ([.leicaLLogRec2020], 0.435313904044, 1e-8),
-        ([.nikonNLog], 372.032 / 1023, 1e-6),
-        ([.panasonicVLog], 433.0 / 1023, 0.0002),
-        ([.redLog3G10], 1.0 / 3, 1e-6),
-        ([.sonySLog3SGamut3, .sonySLog3SGamut3Cine], 420.0 / 1023, 1e-8),
+        ([.DJI.dLogDGamutZenmuseX9], 408.0 / 1023, 0.0002),
+        ([.Fujifilm.fLogFGamut], 470.0 / 1023, 0.0002),
+        (
+          [.Fujifilm.fLog2FGamut, .Fujifilm.fLog2CFGamutC],
+          400.0 / 1023,
+          0.000002
+        ),
+        ([.GoPro.gpLog2BT2020], 0.541601097159814, 1e-8),
+        ([.Insta360.iLog10BitBT2020], 0.422003339715, 1e-8),
+        ([.Leica.lLogBT2020], 0.435313904044, 1e-8),
+        ([.Nikon.nLogBT2020], 372.032 / 1023, 1e-6),
+        ([.Panasonic.vLogVGamut], 433.0 / 1023, 0.0002),
+        ([.RED.log3G10WideGamutRGB], 1.0 / 3, 1e-6),
+        (
+          [.Sony.sLog3SGamut3, .Sony.sLog3SGamut3Cine],
+          420.0 / 1023,
+          1e-8
+        ),
       ]
 
-    var coveredProfiles: Set<LUTInputColorProfile> = []
+    var coveredColorSpaces: Set<ColorSpaceDescriptor> = []
     for reference in references {
-      for profile in reference.profiles {
+      for colorSpace in reference.colorSpaces {
         #expect(
-          coveredProfiles.insert(profile).inserted,
-          "Duplicate middle-gray reference for \(profile.rawValue)"
+          coveredColorSpaces.insert(colorSpace).inserted,
+          "Duplicate middle-gray reference for \(colorSpace.id)"
         )
         expectClose(
           InputColorTransformReference.decodeChannel(
             reference.encoded,
-            profile: profile
+            inputColorSpace: colorSpace
           ),
           0.18,
           tolerance: reference.tolerance
@@ -188,10 +221,7 @@ struct InputColorTransformTests {
       }
     }
 
-    let analyticProfiles = Set(
-      LUTInputColorProfile.allCases.filter(\.hasAnalyticTransform)
-    )
-    #expect(coveredProfiles == analyticProfiles)
+    #expect(coveredColorSpaces == Set(ColorSpaceDescriptor.lutInputOptions))
   }
 
   @Test
@@ -204,10 +234,19 @@ struct InputColorTransformTests {
       (1, 0.513837441116, 1e-8),
     ]
     for vector in vectors {
+      let encoded =
+        InputColorTransformReference.encodeDaVinciIntermediateChannel(
+          vector.linear
+        )
       expectClose(
-        InputColorTransformReference.encodeDaVinciIntermediateChannel(vector.linear),
+        encoded,
         vector.expected,
         tolerance: vector.tolerance
+      )
+      expectClose(
+        InputColorTransformReference.decodeDaVinciIntermediateChannel(encoded),
+        vector.linear,
+        tolerance: max(vector.tolerance, 1e-9)
       )
     }
   }
@@ -226,27 +265,27 @@ struct InputColorTransformTests {
     )
     let vectors:
       [(
-        profile: LUTInputColorProfile,
+        colorSpace: ColorSpaceDescriptor,
         encoded: SIMD3<Double>,
         expected: SIMD3<Double>
       )] = [
         (
-          .leicaLLogRec2020,
+          .Leica.lLogBT2020,
           SIMD3(0.631797439630, 0.435313904044, 0.214988442286),
           bt2020Expected
         ),
         (
-          .insta360ILog10Bit,
+          .Insta360.iLog10BitBT2020,
           SIMD3(0.625202222335, 0.422003339715, 0.197502192991),
           bt2020Expected
         ),
         (
-          .appleLog,
+          .Apple.appleLogBT2020,
           SIMD3(0.694552983055, 0.488272458527, 0.259322730164),
           bt2020Expected
         ),
         (
-          .appleLog2,
+          .Apple.appleLog2WideGamut,
           SIMD3(0.694552983055, 0.488272458527, 0.259322730164),
           appleWideGamutExpected
         ),
@@ -255,7 +294,7 @@ struct InputColorTransformTests {
     for vector in vectors {
       let linearP3 = InputColorTransformReference.decodeToLinearDisplayP3(
         vector.encoded,
-        profile: vector.profile
+        inputColorSpace: vector.colorSpace
       )
       let actual = InputColorTransformReference.encodeDaVinciIntermediate(
         linearP3
@@ -269,58 +308,58 @@ struct InputColorTransformTests {
     let linearSource = SIMD3(0.37, 0.18, 0.05)
     let vectors:
       [(
-        profile: LUTInputColorProfile,
+        colorSpace: ColorSpaceDescriptor,
         expectedLinearP3: SIMD3<Double>
       )] = [
         (
-          .canonLogBT709,
+          .Canon.canonLogBT709,
           SIMD3(0.336267774055729, 0.186306897781682, 0.064878109117074)
         ),
         (
-          .arriLogC3EI800,
+          .ARRI.logC3EI800WideGamut3,
           SIMD3(0.445059488940531, 0.210769908208042, 0.035562523974078)
         ),
         (
-          .arriLogC4,
+          .ARRI.logC4WideGamut4,
           SIMD3(0.484001940894738, 0.171550130613105, 0.044747289586780)
         ),
         (
-          .blackmagicFilmGen5,
+          .BlackmagicDesign.filmGen5WideGamutGen45,
           SIMD3(0.433037527918816, 0.206727293441217, 0.023404851252803)
         ),
         (
-          .canonLogCinemaGamut,
+          .Canon.canonLogCinemaGamut,
           SIMD3(0.493851256167086, 0.191791066557344, 0.011457986336405)
         ),
         (
-          .djiDLogZenmuseX9,
+          .DJI.dLogDGamutZenmuseX9,
           SIMD3(0.454001056043373, 0.202601163585591, 0.027422894547766)
         ),
         (
-          .fujifilmFLog2C,
+          .Fujifilm.fLog2CFGamutC,
           SIMD3(0.511494671517468, 0.169109676301661, 0.044852752244122)
         ),
         (
-          .panasonicVLog,
+          .Panasonic.vLogVGamut,
           SIMD3(0.471562209737082, 0.177704436747836, 0.041053233451599)
         ),
         (
-          .redLog3G10,
+          .RED.log3G10WideGamutRGB,
           SIMD3(0.499867393135092, 0.200639749938844, -0.024188259841518)
         ),
         (
-          .sonySLog3SGamut3,
+          .Sony.sLog3SGamut3,
           SIMD3(0.480468046571493, 0.181620341110924, 0.041918396602519)
         ),
         (
-          .sonySLog3SGamut3Cine,
+          .Sony.sLog3SGamut3Cine,
           SIMD3(0.443025258304969, 0.187935644239244, 0.030765827537119)
         ),
       ]
 
     for vector in vectors {
       let specification = try #require(
-        vector.profile.cameraLogSpecification
+        vector.colorSpace.cameraLogSpecification
       )
       expectClose(
         specification.linearSourceToDisplayP3.applying(to: linearSource),
@@ -339,7 +378,7 @@ struct InputColorTransformTests {
     )
     let linearP3 = InputColorTransformReference.decodeToLinearDisplayP3(
       encodedPureBlue,
-      profile: .appleLog2
+      inputColorSpace: .Apple.appleLog2WideGamut
     )
     let actual = InputColorTransformReference.encodeDaVinciIntermediate(
       linearP3
@@ -351,28 +390,73 @@ struct InputColorTransformTests {
   }
 
   @Test
+  func cameraLogDecodeAndEncodeRoundTripEverySupportedLUTInput() {
+    let encoded = SIMD3(0.21, 0.43, 0.67)
+    for colorSpace in ColorSpaceDescriptor.lutInputOptions {
+      let linearP3 = InputColorTransformReference.decodeToLinearDisplayP3(
+        encoded,
+        inputColorSpace: colorSpace
+      )
+      let roundTrip = InputColorTransformReference.encodeCameraLog(
+        linearP3,
+        inputColorSpace: colorSpace
+      )
+      expectClose(roundTrip, encoded, tolerance: 1e-9)
+    }
+  }
+
+  @Test
   func metalKernelsMatchTheIndependentlyVerifiedCPUReference() throws {
     let encoded = SIMD3(0.625202222335, 0.422003339715, 0.197502192991)
-    for profile in LUTInputColorProfile.allCases where profile.hasAnalyticTransform {
+    for colorSpace in ColorSpaceDescriptor.lutInputOptions {
       let source = Self.makeUnmanagedImage(encoded)
       let decoded = try InputColorTransformRenderer.decodeCameraLog(
         source,
-        profile: profile
+        inputColorSpace: colorSpace
+      )
+      let reencoded = try InputColorTransformRenderer.encodeCameraLog(
+        decoded,
+        inputColorSpace: colorSpace
       )
       let output = try InputColorTransformRenderer.encodeDaVinciIntermediate(
         decoded
       )
+      let actualRoundTrip = Self.sample(reencoded)
       let actual = Self.sample(output)
       let expected = InputColorTransformReference.encodeDaVinciIntermediate(
         InputColorTransformReference.decodeToLinearDisplayP3(
           encoded,
-          profile: profile
+          inputColorSpace: colorSpace
         )
       )
 
+      expectClose(actualRoundTrip, encoded, tolerance: 0.002)
       expectClose(actual, expected, tolerance: 0.002)
       #expect(output.extent == source.extent)
     }
+
+    let linearP3 = SIMD3(0.18, 0.37, 0.05)
+    let rec709Output = try InputColorTransformRenderer.encodeRec709Gamma24(
+      Self.makeUnmanagedImage(linearP3)
+    )
+    expectClose(
+      Self.sample(rec709Output),
+      InputColorTransformReference.encodeRec709Gamma24(linearP3),
+      tolerance: 0.002
+    )
+
+    let davinciOutput = try InputColorTransformRenderer.encodeDaVinciIntermediate(
+      Self.makeUnmanagedImage(linearP3)
+    )
+    let decodedDaVinciOutput = try InputColorTransformRenderer.decodeLUTOutput(
+      davinciOutput,
+      colorSpace: .DaVinci.wideGamutIntermediate
+    )
+    expectClose(
+      Self.sample(decodedDaVinciOutput),
+      linearP3,
+      tolerance: 0.002
+    )
   }
 
   @Test
@@ -411,6 +495,51 @@ struct InputColorTransformTests {
       SIMD3(repeating: 0.4301783),
       tolerance: 0.001
     )
+  }
+
+  @Test
+  func lutOutputDecodesDaVinciIntermediateBeforeBlending() throws {
+    let expectedLinearP3 = SIMD3(0.18, 0.37, 0.05)
+    let encodedOutput = InputColorTransformReference.encodeDaVinciIntermediate(
+      expectedLinearP3
+    )
+    var cubeValues: [Float] = []
+    cubeValues.reserveCapacity(2 * 2 * 2 * 4)
+    for _ in 0..<(2 * 2 * 2) {
+      cubeValues.append(
+        contentsOf: [
+          Float(encodedOutput.x),
+          Float(encodedOutput.y),
+          Float(encodedOutput.z),
+          1,
+        ]
+      )
+    }
+    let cubeData = cubeValues.withUnsafeBufferPointer { Data(buffer: $0) }
+    let lut = ColorCubeFeature(
+      id: FeatureID(rawValue: "davinci-output-probe"),
+      name: "DaVinci Output Probe",
+      identifier: "davinci-output-probe",
+      amount: 1,
+      dimension: 2,
+      cubeData: cubeData
+    )
+    let feature = ColorManagedLUTFeature(
+      lut: lut,
+      amount: 1,
+      inputColorSpace: .Standard.rec709Gamma24,
+      outputColorSpace: .DaVinci.wideGamutIntermediate
+    )
+
+    let output = try feature.apply(
+      to: Self.makeUnmanagedImage(SIMD3(repeating: 0.1)),
+      context: FeatureEvaluationContext()
+    )
+
+    // CIColorCubeWithColorSpace crosses Device RGB twice and Farg's shared
+    // context evaluates the graph in half-float, so this integration boundary
+    // has a wider tolerance than the direct Metal-kernel round-trip above.
+    expectClose(Self.sample(output), expectedLinearP3, tolerance: 0.005)
   }
 
   private static func makeUnmanagedImage(
@@ -462,10 +591,8 @@ struct InputColorTransformTests {
 struct LUTInputRecipeTests {
 
   @Test
-  func officialProfileLabelsStayExplicit() {
-    let labels = LUTInputColorProfile.allCases.map {
-      String(localized: $0.title)
-    }
+  func officialInputColorSpaceLabelsStayExplicit() {
+    let labels = ["As Recorded"] + ColorSpaceDescriptor.lutInputOptions.map(\.name)
     #expect(
       labels == [
         "As Recorded",
@@ -509,25 +636,46 @@ struct LUTInputRecipeTests {
   }
 
   @Test
-  func manufacturerSectionsContainEveryAnalyticProfileExactlyOnce() {
-    let groupedProfiles = LUTInputColorProfile.Manufacturer.allCases.flatMap(
-      \.profiles
-    )
-    let analyticProfiles = LUTInputColorProfile.allCases.filter(
-      \.hasAnalyticTransform
+  func vendorSectionsContainEveryAnalyticColorSpaceExactlyOnce() {
+    let groupedColorSpaces = ColorSpaceDescriptor.lutInputVendors.flatMap(
+      \.lutInputColorSpaces
     )
 
-    #expect(LUTInputColorProfile.allCases.count == 36)
-    #expect(LUTInputColorProfile.asRecorded.manufacturer == nil)
-    #expect(groupedProfiles.count == Set(groupedProfiles).count)
-    #expect(Set(groupedProfiles) == Set(analyticProfiles))
+    #expect(ColorSpaceDescriptor.all.count == 37)
+    #expect(ColorSpaceDescriptor.lutInputOptions.count == 35)
+    #expect(groupedColorSpaces.count == Set(groupedColorSpaces).count)
+    #expect(
+      Set(groupedColorSpaces) == Set(ColorSpaceDescriptor.lutInputOptions)
+    )
+    #expect(
+      ColorSpaceDescriptor.lutInputOptions.allSatisfy {
+        $0.cameraLogSpecification != nil
+      }
+    )
+    #expect(
+      ColorSpaceDescriptor.lutInputOptions.contains(
+        .DaVinci.wideGamutIntermediate
+      ) == false
+    )
   }
 
   @Test
   func asRecordedOrdersAdjustmentsDirectLUTAndGrain() throws {
     let library = LUTLibrary()
     let lut = try #require(library.luts.first)
-    let clip = Self.makeClip(profile: .asRecorded)
+    try library.setColorSpaceContract(
+      for: lut.id,
+      inputColorSpaceID: ColorSpaceDescriptor.Standard.rec709Gamma24.id,
+      outputColorSpaceID: ColorSpaceDescriptor.Standard.rec709Gamma24.id
+    )
+    defer {
+      try? library.setColorSpaceContract(
+        for: lut.id,
+        inputColorSpaceID: nil,
+        outputColorSpaceID: nil
+      )
+    }
+    let clip = Self.makeClip()
     let model = Self.makeModel(
       library: library,
       clips: [clip],
@@ -543,18 +691,53 @@ struct LUTInputRecipeTests {
     #expect(effect(at: 1, in: features) is ExposureFeature)
     let toneCurve = effect(at: 2, in: features) as? FargToneCurveFeature
     #expect(toneCurve?.isEnabled == true)
-    #expect(effect(at: 3, in: features) is ColorCubeFeature)
+    let managedLUT = effect(at: 3, in: features) as? ColorManagedLUTFeature
+    #expect(managedLUT?.inputColorSpace == .Standard.rec709Gamma24)
     #expect(effect(at: 4, in: features) is FilmGrainFeature)
     #expect(recipe.usesInputColorTransform == false)
     #expect(recipe.sourceColorManagement == .automatic)
   }
 
   @Test
-  func analyticProfileOrdersDecodeAdjustCurveIntermediateLUTAndGrain() throws {
+  func asRecordedUnknownContractUsesTheUnmanagedCompatibilityPath() throws {
     let library = LUTLibrary()
     let importedLUT = try Self.importIdentityLUT(into: library)
     defer { try? library.delete(importedLUT) }
-    let clip = Self.makeClip(profile: .appleLog2)
+    let clip = Self.makeClip()
+    let model = Self.makeModel(
+      library: library,
+      clips: [clip],
+      selectedLUTID: importedLUT.id
+    )
+    model.amount = 0.75
+    model.toneCurve = try Self.makeToneCurveValue()
+
+    let previewRecipe = try library.previewRecipe(for: importedLUT)
+    let recipe = try model.makeRenderRecipe(for: clip)
+    let features = recipe.document.mainTree.features
+
+    #expect(previewRecipe.renderMode == .unmanaged)
+    #expect(model.selectedLUTID == importedLUT.id)
+    #expect(features.count == 5)
+    #expect(effect(at: 0, in: features) is TemperatureFeature)
+    #expect(effect(at: 1, in: features) is ExposureFeature)
+    #expect(effect(at: 2, in: features) is FargToneCurveFeature)
+    let unmanagedLUT = effect(at: 3, in: features) as? ColorCubeFeature
+    #expect(unmanagedLUT?.identifier == importedLUT.id)
+    #expect(unmanagedLUT?.amount == 0.75)
+    #expect(effect(at: 4, in: features) is FilmGrainFeature)
+    #expect(recipe.usesInputColorTransform == false)
+    #expect(recipe.sourceColorManagement == .automatic)
+    #expect(recipe.lutOutputColorSpace == .rec709)
+    #expect(recipe.lutExpectedInputColorSpace == nil)
+  }
+
+  @Test
+  func analyticSourceUnknownContractUsesTheLegacyDaVinciBoundary() throws {
+    let library = LUTLibrary()
+    let importedLUT = try Self.importIdentityLUT(into: library)
+    defer { try? library.delete(importedLUT) }
+    let clip = Self.makeClip(inputColorSpace: .Apple.appleLog2WideGamut)
     let model = Self.makeModel(
       library: library,
       clips: [clip],
@@ -568,26 +751,77 @@ struct LUTInputRecipeTests {
 
     #expect(features.count == 6)
     let decode = effect(at: 0, in: features) as? CameraLogDecodeFeature
-    #expect(decode?.profile == .appleLog2)
+    #expect(decode?.inputColorSpace == .Apple.appleLog2WideGamut)
     #expect(effect(at: 1, in: features) is TemperatureFeature)
     #expect(effect(at: 2, in: features) is ExposureFeature)
-    let toneCurve = effect(at: 3, in: features) as? FargToneCurveFeature
-    #expect(toneCurve?.isEnabled == true)
-    let transformedLUT =
-      effect(at: 4, in: features)
-      as? DaVinciIntermediateLUTFeature
-    #expect(transformedLUT?.amount == 0.75)
-    #expect(transformedLUT?.lut.amount == 1)
+    #expect(effect(at: 3, in: features) is FargToneCurveFeature)
+    let compatibilityLUT =
+      effect(at: 4, in: features) as? DaVinciIntermediateLUTFeature
+    #expect(compatibilityLUT?.lut.identifier == importedLUT.id)
+    #expect(compatibilityLUT?.amount == 0.75)
+    #expect(
+      compatibilityLUT?.inputColorSpace
+        == .DaVinci.wideGamutIntermediate
+    )
+    #expect(
+      compatibilityLUT?.outputColorSpace == .Standard.rec709Gamma24
+    )
     #expect(effect(at: 5, in: features) is FilmGrainFeature)
     #expect(recipe.usesInputColorTransform)
     #expect(recipe.sourceColorManagement == .unmanaged)
     #expect(recipe.lutOutputColorSpace == .rec709)
+    #expect(recipe.lutExpectedInputColorSpace == nil)
   }
 
   @Test
-  func analyticProfileIsInertWithoutAnActiveLUT() throws {
+  func analyticSourceOrdersDecodeAdjustCurveDeclaredInputLUTAndGrain() throws {
     let library = LUTLibrary()
-    let clip = Self.makeClip(profile: .appleLog)
+    let importedLUT = try Self.importIdentityLUT(into: library)
+    defer { try? library.delete(importedLUT) }
+    try library.setColorSpaceContract(
+      for: importedLUT.id,
+      inputColorSpaceID: ColorSpaceDescriptor.Sony.sLog3SGamut3Cine.id,
+      outputColorSpaceID: ColorSpaceDescriptor.Standard.rec709Gamma24.id
+    )
+    let clip = Self.makeClip(
+      inputColorSpace: .Apple.appleLog2WideGamut
+    )
+    let model = Self.makeModel(
+      library: library,
+      clips: [clip],
+      selectedLUTID: importedLUT.id
+    )
+    model.amount = 0.75
+    model.toneCurve = try Self.makeToneCurveValue()
+
+    let recipe = try model.makeRenderRecipe(for: clip)
+    let features = recipe.document.mainTree.features
+
+    #expect(features.count == 6)
+    let decode = effect(at: 0, in: features) as? CameraLogDecodeFeature
+    #expect(decode?.inputColorSpace == .Apple.appleLog2WideGamut)
+    #expect(effect(at: 1, in: features) is TemperatureFeature)
+    #expect(effect(at: 2, in: features) is ExposureFeature)
+    let toneCurve = effect(at: 3, in: features) as? FargToneCurveFeature
+    #expect(toneCurve?.isEnabled == true)
+    let transformedLUT = effect(at: 4, in: features) as? ColorManagedLUTFeature
+    #expect(transformedLUT?.amount == 0.75)
+    #expect(transformedLUT?.lut.amount == 1)
+    #expect(transformedLUT?.inputColorSpace == .Sony.sLog3SGamut3Cine)
+    #expect(transformedLUT?.outputColorSpace == .Standard.rec709Gamma24)
+    #expect(effect(at: 5, in: features) is FilmGrainFeature)
+    #expect(recipe.usesInputColorTransform)
+    #expect(recipe.sourceColorManagement == .unmanaged)
+    #expect(recipe.lutOutputColorSpace == .rec709)
+    #expect(
+      recipe.lutExpectedInputColorSpace == .Sony.sLog3SGamut3Cine
+    )
+  }
+
+  @Test
+  func analyticColorSpaceIsInertWithoutAnActiveLUT() throws {
+    let library = LUTLibrary()
+    let clip = Self.makeClip(inputColorSpace: .Apple.appleLogBT2020)
     let model = Self.makeModel(library: library, clips: [clip])
     model.toneCurve = try Self.makeToneCurveValue()
 
@@ -612,59 +846,81 @@ struct LUTInputRecipeTests {
   }
 
   @Test
-  func profilesRemainIndependentAcrossMixedCameraClips() {
-    let first = Self.makeClip(profile: .asRecorded)
-    let second = Self.makeClip(profile: .insta360ILog10Bit)
+  func inputColorSpacesRemainIndependentAcrossMixedCameraClips() {
+    let first = Self.makeClip()
+    let second = Self.makeClip(
+      inputColorSpace: .Insta360.iLog10BitBT2020
+    )
 
-    first.lutInputColorProfile = .leicaLLogRec2020
+    first.lutInputColorSpace = .Leica.lLogBT2020
 
-    #expect(first.lutInputColorProfile == .leicaLLogRec2020)
-    #expect(second.lutInputColorProfile == .insta360ILog10Bit)
+    #expect(first.lutInputColorSpace == .Leica.lLogBT2020)
+    #expect(
+      second.lutInputColorSpace == .Insta360.iLog10BitBT2020
+    )
   }
 
   @Test
-  func bundledStarterRemainsSelectedForEveryInputProfile() throws {
+  func configuredStarterRemainsSelectedForEverySourceInputColorSpace() throws {
     let library = LUTLibrary()
     let starter = try #require(
       library.luts.first { $0.name == "AppleLog1 Example" }
     )
-    let clip = Self.makeClip(profile: .asRecorded)
-    let otherClip = Self.makeClip(profile: .appleLog2)
+    try library.setColorSpaceContract(
+      for: starter.id,
+      inputColorSpaceID:
+        ColorSpaceDescriptor.DaVinci.wideGamutIntermediate.id,
+      outputColorSpaceID: ColorSpaceDescriptor.Standard.rec709Gamma24.id
+    )
+    defer {
+      try? library.setColorSpaceContract(
+        for: starter.id,
+        inputColorSpaceID: nil,
+        outputColorSpaceID: nil
+      )
+    }
+    let clip = Self.makeClip()
+    let otherClip = Self.makeClip(
+      inputColorSpace: .Apple.appleLog2WideGamut
+    )
     let model = Self.makeModel(
       library: library,
       clips: [clip, otherClip],
       selectedLUTID: starter.id
     )
 
-    for profile in LUTInputColorProfile.allCases {
-      clip.lutInputColorProfile = profile
+    let inputColorSpaces: [ColorSpaceDescriptor?] =
+      [nil]
+      + ColorSpaceDescriptor.lutInputOptions.map { Optional($0) }
+    for inputColorSpace in inputColorSpaces {
+      clip.lutInputColorSpace = inputColorSpace
       model.reconcileSelectedLUT()
 
       let recipe = try model.makeRenderRecipe(for: clip)
       let features = recipe.document.mainTree.features
 
       #expect(model.selectedLUTID == starter.id)
-      #expect(recipe.usesInputColorTransform == profile.hasAnalyticTransform)
-      if profile.hasAnalyticTransform {
+      #expect(recipe.usesInputColorTransform == (inputColorSpace != nil))
+      if inputColorSpace != nil {
         let transformedLUT =
-          effect(at: 4, in: features)
-          as? DaVinciIntermediateLUTFeature
+          effect(at: 4, in: features) as? ColorManagedLUTFeature
         #expect(transformedLUT?.lut.identifier == starter.id)
       } else {
-        let directLUT = effect(at: 3, in: features) as? ColorCubeFeature
-        #expect(directLUT?.identifier == starter.id)
+        let transformedLUT =
+          effect(at: 3, in: features) as? ColorManagedLUTFeature
+        #expect(transformedLUT?.lut.identifier == starter.id)
       }
     }
   }
 
   @Test
   func exportItemFreezesItsClipSpecificRecipe() throws {
-    let profile = LUTInputColorProfile.appleLog2
+    let inputColorSpace = ColorSpaceDescriptor.Apple.appleLog2WideGamut
     let recipe = FargVideoRenderRecipe(
       document: EditingDocument(),
       motionBlur: .disabled,
       lutOutputColorSpace: .rec709,
-      lutInputColorProfile: profile,
+      lutInputColorSpace: inputColorSpace,
       usesInputColorTransform: true
     )
     let source = VideoSource(
@@ -681,7 +937,7 @@ struct LUTInputRecipeTests {
       position: 1
     )
 
-    #expect(item.recipe.lutInputColorProfile == profile)
+    #expect(item.recipe.lutInputColorSpace == inputColorSpace)
     #expect(item.recipe.usesInputColorTransform)
     #expect(item.recipe.sourceColorManagement == .unmanaged)
   }
@@ -689,8 +945,10 @@ struct LUTInputRecipeTests {
   @Test
   func batchRecipesFreezeTheSharedToneCurveSnapshot() throws {
     let library = LUTLibrary()
-    let firstClip = Self.makeClip(profile: .asRecorded)
-    let secondClip = Self.makeClip(profile: .appleLog2)
+    let firstClip = Self.makeClip()
+    let secondClip = Self.makeClip(
+      inputColorSpace: .Apple.appleLog2WideGamut
+    )
     let model = Self.makeModel(
       library: library,
       clips: [firstClip, secondClip]
@@ -720,44 +978,44 @@ struct LUTInputRecipeTests {
   }
 
   @Test
-  func lutPreviewIdentityIncludesInputProfile() {
+  func lutPreviewIdentityIncludesInputColorSpace() {
     let recordedRequest = LUTPreviewRequestID(
       sourceID: "source",
       itemID: .lut("look"),
       libraryRevision: 1,
       exposureEV: 0,
-      lutInputColorProfile: .asRecorded
+      lutInputColorSpace: nil
     )
     let logRequest = LUTPreviewRequestID(
       sourceID: "source",
       itemID: .lut("look"),
       libraryRevision: 1,
       exposureEV: 0,
-      lutInputColorProfile: .appleLog
+      lutInputColorSpace: .Apple.appleLogBT2020
     )
     #expect(recordedRequest != logRequest)
 
     let recordedContext = LUTPreviewContextID(
       sourceID: "source",
       libraryRevision: 1,
-      lutInputColorProfile: .asRecorded
+      lutInputColorSpace: nil
     )
     let logContext = LUTPreviewContextID(
       sourceID: "source",
       libraryRevision: 1,
-      lutInputColorProfile: .appleLog
+      lutInputColorSpace: .Apple.appleLogBT2020
     )
     #expect(recordedContext != logContext)
   }
 
   @Test
-  func noLUTPreviewRemainsOriginalForAnAnalyticProfile() async throws {
+  func noLUTPreviewRemainsOriginalForAnAnalyticColorSpace() async throws {
     let image = try #require(Self.makeSourceImage())
     let source = LUTPreviewSourceImage(id: "log-no-lut", image: image)
     let result = try await LUTPreviewRenderer().render(
       source: source,
       recipe: nil,
-      lutInputColorProfile: .appleLog,
+      lutInputColorSpace: .Apple.appleLogBT2020,
       libraryRevision: 0
     )
 
@@ -779,7 +1037,7 @@ struct LUTInputRecipeTests {
   }
 
   private static func makeClip(
-    profile: LUTInputColorProfile
+    inputColorSpace: ColorSpaceDescriptor? = nil
   ) -> VideoClip {
     VideoClip(
       source: VideoSource(
@@ -787,9 +1045,9 @@ struct LUTInputRecipeTests {
           .appendingPathComponent(UUID().uuidString)
           .appendingPathExtension("mov")
       ),
-      displayName: String(localized: profile.title),
+      displayName: inputColorSpace?.name ?? "As Recorded",
       colorInfo: .sdrRec709,
-      lutInputColorProfile: profile
+      lutInputColorSpace: inputColorSpace
     )
   }
 

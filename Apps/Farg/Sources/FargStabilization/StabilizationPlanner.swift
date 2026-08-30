@@ -79,10 +79,10 @@ public struct StabilizationPlanner: Sendable {
     for (pathSegmentIndex, range) in pathSegmentRanges.enumerated() {
       let observations = Array(analysis.observations[range])
       let cameraPaths = try Self.accumulatedCameraPaths(observations)
-      let smoothedPaths = try Self.smoothedCameraPaths(
-        cameraPaths,
+      let smoothedPaths = try StabilizationCameraPathSmoother.smooth(
+        paths: cameraPaths,
         observations: observations,
-        radius: settings.smoothingRadius
+        nominalRadius: settings.smoothingRadius
       )
 
       for index in observations.indices {
@@ -298,10 +298,10 @@ public struct StabilizationPlanner: Sendable {
         evaluationTimes[segmentEvaluationTimeStartIndex..<evaluationTimeIndex]
       )
       let cameraPaths = try accumulatedCameraPaths(observations)
-      let smoothedPaths = try smoothedCameraPaths(
-        cameraPaths,
+      let smoothedPaths = try StabilizationCameraPathSmoother.smooth(
+        paths: cameraPaths,
         observations: observations,
-        radius: settings.smoothingRadius
+        nominalRadius: settings.smoothingRadius
       )
       var selectedKeyframes: [StabilizationPlanKeyframe]?
       var selectedStrength = settings.strength
@@ -493,115 +493,6 @@ public struct StabilizationPlanner: Sendable {
     }
   }
 
-  private static func smoothedCameraPaths(
-    _ paths: [StabilizationSimilarityTransform],
-    observations: [StabilizationMotionObservation],
-    radius: TimeInterval
-  ) throws -> [StabilizationSimilarityTransform] {
-    guard paths.count > 1, radius > 0 else { return paths }
-    let timedPaths = zip(paths, observations)
-      .map { path, observation in
-        TimedCameraPath(
-          presentationTime: observation.presentationTime,
-          confidenceWeight: max(observation.confidence, 0.05),
-          components: CameraPathComponents(path)
-        )
-      }
-      .sorted { $0.presentationTime < $1.presentationTime }
-    let originTime = timedPaths[0].presentationTime
-    let times = timedPaths.map {
-      ($0.presentationTime - originTime).seconds
-    }
-    let confidenceWeights = timedPaths.map(\.confidenceWeight)
-    let components = timedPaths.map(\.components)
-    var lowerWindowIndex = 0
-    var upperWindowIndex = 0
-    var smoothedPaths: [StabilizationSimilarityTransform] = []
-    smoothedPaths.reserveCapacity(paths.count)
-
-    for targetIndex in timedPaths.indices {
-      if targetIndex.isMultiple(of: 256) {
-        try Task.checkCancellation()
-      }
-      let targetTime = times[targetIndex]
-      while lowerWindowIndex < times.count,
-        targetTime - times[lowerWindowIndex] >= radius
-      {
-        lowerWindowIndex += 1
-      }
-      upperWindowIndex = max(upperWindowIndex, lowerWindowIndex)
-      while upperWindowIndex < times.count,
-        times[upperWindowIndex] - targetTime < radius
-      {
-        upperWindowIndex += 1
-      }
-
-      let smoothed = localLinearComponents(
-        values: components,
-        times: times,
-        confidenceWeights: confidenceWeights,
-        targetIndex: targetIndex,
-        window: lowerWindowIndex..<upperWindowIndex,
-        radius: radius
-      )
-      smoothedPaths.append(try smoothed.similarityTransform())
-    }
-    return smoothedPaths
-  }
-
-  /// Zero-phase local-linear regression preserves a constant-velocity pan,
-  /// rotation, or zoom while suppressing higher-frequency handheld jitter.
-  /// The shared temporal weights are accumulated once for all four similarity
-  /// channels, and the monotonic window keeps work proportional to the samples
-  /// inside `radius` instead of the complete scene length.
-  private static func localLinearComponents(
-    values: [CameraPathComponents],
-    times: [Double],
-    confidenceWeights: [Double],
-    targetIndex: Int,
-    window: Range<Int>,
-    radius: TimeInterval
-  ) -> CameraPathComponents {
-    let targetTime = times[targetIndex]
-    var weightSum = 0.0
-    var weightedTime = 0.0
-    var weightedTimeSquared = 0.0
-    var weightedValue = CameraPathComponents.zero
-    var weightedTimeValue = CameraPathComponents.zero
-
-    for index in window {
-      let relativeTime = times[index] - targetTime
-      let normalizedDistance = abs(relativeTime) / radius
-      guard normalizedDistance < 1 else { continue }
-      let distanceCubed = normalizedDistance * normalizedDistance * normalizedDistance
-      let kernelBase = 1 - distanceCubed
-      let kernel = kernelBase * kernelBase * kernelBase
-      let weight = kernel * confidenceWeights[index]
-      weightSum += weight
-      weightedTime += weight * relativeTime
-      weightedTimeSquared += weight * relativeTime * relativeTime
-      weightedValue.add(values[index], multipliedBy: weight)
-      weightedTimeValue.add(
-        values[index],
-        multipliedBy: weight * relativeTime
-      )
-    }
-
-    guard weightSum > .ulpOfOne else { return values[targetIndex] }
-    let determinant =
-      weightSum * weightedTimeSquared
-      - weightedTime * weightedTime
-    guard abs(determinant) > .ulpOfOne else {
-      return weightedValue.scaled(by: 1 / weightSum)
-    }
-    return
-      weightedValue
-      .scaled(by: weightedTimeSquared / determinant)
-      .adding(
-        weightedTimeValue.scaled(by: -weightedTime / determinant)
-      )
-  }
-
   private static func applyingPathSegmentCrop(
     to keyframes: [StabilizationPlanKeyframe],
     evaluationTimes: [CMTime],
@@ -745,85 +636,6 @@ public struct StabilizationPlanner: Sendable {
     let width = displaySize.width / longerDimension
     let height = displaySize.height / longerDimension
     return CGRect(x: -width / 2, y: -height / 2, width: width, height: height)
-  }
-}
-
-private struct TimedCameraPath {
-  let presentationTime: CMTime
-  let confidenceWeight: Double
-  let components: CameraPathComponents
-}
-
-/// Scalar representation used to smooth every similarity channel with one set
-/// of temporal regression weights.
-private struct CameraPathComponents {
-  static let zero = CameraPathComponents(
-    translationX: 0,
-    translationY: 0,
-    rotationRadians: 0,
-    logScale: 0
-  )
-
-  var translationX: Double
-  var translationY: Double
-  var rotationRadians: Double
-  var logScale: Double
-
-  init(_ transform: StabilizationSimilarityTransform) {
-    self.init(
-      translationX: Double(transform.translation.x),
-      translationY: Double(transform.translation.y),
-      rotationRadians: transform.rotationRadians,
-      logScale: log(transform.scale)
-    )
-  }
-
-  init(
-    translationX: Double,
-    translationY: Double,
-    rotationRadians: Double,
-    logScale: Double
-  ) {
-    self.translationX = translationX
-    self.translationY = translationY
-    self.rotationRadians = rotationRadians
-    self.logScale = logScale
-  }
-
-  mutating func add(
-    _ other: CameraPathComponents,
-    multipliedBy multiplier: Double
-  ) {
-    translationX += other.translationX * multiplier
-    translationY += other.translationY * multiplier
-    rotationRadians += other.rotationRadians * multiplier
-    logScale += other.logScale * multiplier
-  }
-
-  func scaled(by multiplier: Double) -> CameraPathComponents {
-    CameraPathComponents(
-      translationX: translationX * multiplier,
-      translationY: translationY * multiplier,
-      rotationRadians: rotationRadians * multiplier,
-      logScale: logScale * multiplier
-    )
-  }
-
-  func adding(_ other: CameraPathComponents) -> CameraPathComponents {
-    CameraPathComponents(
-      translationX: translationX + other.translationX,
-      translationY: translationY + other.translationY,
-      rotationRadians: rotationRadians + other.rotationRadians,
-      logScale: logScale + other.logScale
-    )
-  }
-
-  func similarityTransform() throws -> StabilizationSimilarityTransform {
-    try StabilizationSimilarityTransform(
-      translation: CGPoint(x: translationX, y: translationY),
-      rotationRadians: rotationRadians,
-      scale: exp(logScale)
-    )
   }
 }
 

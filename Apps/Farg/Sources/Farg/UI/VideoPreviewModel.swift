@@ -255,6 +255,13 @@ final class VideoPreviewModel {
   /// Selects a source while withholding raw frames until its recipe is ready.
   func load(_ source: VideoSource) {
     guard loadedSource?.id != source.id else { return }
+    // The first selected clip keeps the editor's existing autoplay behavior.
+    // Subsequent VideoStrip selections preserve the user's transport intent so
+    // replacing the player item does not turn an explicit Pause into Play.
+    let shouldRequestPlayback = Self.shouldRequestPlaybackAfterLoadingSource(
+      hasLoadedSource: loadedSource != nil,
+      isPlaybackRequested: isPlaybackRequested
+    )
     invalidateCompositionPreparation()
     sourcePreparationTask?.cancel()
     sourcePreparationTask = nil
@@ -268,7 +275,7 @@ final class VideoPreviewModel {
     stabilizationSummary = nil
     lutPreviewSource = nil
     lastScheduledFrameTime = nil
-    isPlaybackRequested = true
+    isPlaybackRequested = shouldRequestPlayback
     player.pause()
     isPlaying = false
     playbackTime = 0
@@ -287,6 +294,15 @@ final class VideoPreviewModel {
     player.replaceCurrentItem(with: nil)
     stopObservingCurrentItem()
     scheduleFrameCapture(at: .zero, debounce: false)
+  }
+
+  /// Keeps initial Preview autoplay while preserving explicit Pause across
+  /// subsequent source replacements.
+  nonisolated static func shouldRequestPlaybackAfterLoadingSource(
+    hasLoadedSource: Bool,
+    isPlaybackRequested: Bool
+  ) -> Bool {
+    hasLoadedSource == false || isPlaybackRequested
   }
 
   /// Releases the current preview when the last video leaves the collection.

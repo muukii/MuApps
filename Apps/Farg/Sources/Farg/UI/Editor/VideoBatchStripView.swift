@@ -62,6 +62,7 @@ private struct VideoBatchFilmstrip: View {
               onSelectPhotos: onSelectPhotos,
               onSelectFiles: onSelectFiles
             )
+            .padding(8)
           }
           .aspectRatio(contentMode: .fit)
           .frame(width: 64)
@@ -91,7 +92,7 @@ extension View {
   func selectionOverlay(isSelected: Bool) -> some View {
     overlay {
       RoundedRectangle(cornerRadius: 9, style: .continuous)
-        .stroke(
+        .strokeBorder(
           .tint,
           lineWidth: isSelected ? 2 : 0
         )

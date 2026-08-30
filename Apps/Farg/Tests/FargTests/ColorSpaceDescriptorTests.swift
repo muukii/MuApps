@@ -21,6 +21,7 @@ struct ColorSpaceDescriptorTests {
       ColorTransferFunctionDescriptor.Fujifilm.fLog,
       ColorTransferFunctionDescriptor.Fujifilm.fLog2,
       ColorTransferFunctionDescriptor.Fujifilm.fLog2C,
+      ColorTransferFunctionDescriptor.GoPro.gpLog2,
       ColorTransferFunctionDescriptor.Insta360.iLog,
       ColorTransferFunctionDescriptor.Leica.lLog,
       ColorTransferFunctionDescriptor.Nikon.nLog,
@@ -48,6 +49,7 @@ struct ColorSpaceDescriptorTests {
         "Fujifilm F-Log",
         "Fujifilm F-Log2",
         "Fujifilm F-Log2 C",
+        "GoPro GP-Log2",
         "Insta360 I-Log",
         "Leica L-Log",
         "Nikon N-Log",
@@ -62,7 +64,8 @@ struct ColorSpaceDescriptorTests {
     )
     #expect(
       ColorTransferFunctionDescriptor.all
-        == adoptedCameraLogs
+        == [ColorTransferFunctionDescriptor.Standard.gamma24]
+        + adoptedCameraLogs
         + [ColorTransferFunctionDescriptor.DaVinci.intermediate]
     )
   }
@@ -106,9 +109,20 @@ struct ColorSpaceDescriptorTests {
   func completeColorSpacesHaveStablePersistableIdentityAndOrder() {
     #expect(
       ColorSpaceDescriptor.all.map(\.id) == [
+        "color-space.standard.rec-709.gamma-2-4",
         "color-space.apple.log.bt-2020",
         "color-space.apple.log-2.wide-gamut",
-        "color-space.arri.log-c3.wide-gamut-3",
+        "color-space.arri.log-c3.wide-gamut-3.ei-160",
+        "color-space.arri.log-c3.wide-gamut-3.ei-200",
+        "color-space.arri.log-c3.wide-gamut-3.ei-250",
+        "color-space.arri.log-c3.wide-gamut-3.ei-320",
+        "color-space.arri.log-c3.wide-gamut-3.ei-400",
+        "color-space.arri.log-c3.wide-gamut-3.ei-500",
+        "color-space.arri.log-c3.wide-gamut-3.ei-640",
+        "color-space.arri.log-c3.wide-gamut-3.ei-800",
+        "color-space.arri.log-c3.wide-gamut-3.ei-1000",
+        "color-space.arri.log-c3.wide-gamut-3.ei-1280",
+        "color-space.arri.log-c3.wide-gamut-3.ei-1600",
         "color-space.arri.log-c4.wide-gamut-4",
         "color-space.blackmagic-design.film-gen-5.wide-gamut",
         "color-space.canon.log.bt-709",
@@ -123,6 +137,7 @@ struct ColorSpaceDescriptorTests {
         "color-space.fujifilm.f-log.f-gamut",
         "color-space.fujifilm.f-log-2.f-gamut",
         "color-space.fujifilm.f-log-2-c.f-gamut-c",
+        "color-space.gopro.gp-log-2.bt-2020",
         "color-space.insta360.i-log-10-bit.bt-2020",
         "color-space.leica.l-log.bt-2020",
         "color-space.nikon.n-log.bt-2020",
@@ -135,11 +150,22 @@ struct ColorSpaceDescriptorTests {
     )
     #expect(
       ColorSpaceDescriptor.all.map(\.name) == [
+        "Rec.709 / Gamma 2.4",
         "Apple Log / BT.2020",
         "Apple Log 2 / Apple Wide Gamut",
-        "ARRI LogC3 / ARRI Wide Gamut 3",
-        "ARRI LogC4 / ARRI Wide Gamut 4",
-        "Blackmagic Design Film Gen 5 / Blackmagic Wide Gamut Gen 4/5",
+        "ARRI LogC3 / AWG3 (EI 160)",
+        "ARRI LogC3 / AWG3 (EI 200)",
+        "ARRI LogC3 / AWG3 (EI 250)",
+        "ARRI LogC3 / AWG3 (EI 320)",
+        "ARRI LogC3 / AWG3 (EI 400)",
+        "ARRI LogC3 / AWG3 (EI 500)",
+        "ARRI LogC3 / AWG3 (EI 640)",
+        "ARRI LogC3 / AWG3 (EI 800)",
+        "ARRI LogC3 / AWG3 (EI 1000)",
+        "ARRI LogC3 / AWG3 (EI 1280)",
+        "ARRI LogC3 / AWG3 (EI 1600)",
+        "ARRI LogC4 / AWG4",
+        "Blackmagic Film Gen 5 / Wide Gamut",
         "Canon Log / BT.709",
         "Canon Log / Cinema Gamut",
         "Canon Log 2 / BT.709",
@@ -152,6 +178,7 @@ struct ColorSpaceDescriptorTests {
         "Fujifilm F-Log / F-Gamut",
         "Fujifilm F-Log2 / F-Gamut",
         "Fujifilm F-Log2 C / F-Gamut C",
+        "GoPro GP-Log2 / BT.2020",
         "Insta360 I-Log (10-bit) / BT.2020",
         "Leica L-Log / BT.2020",
         "Nikon N-Log / BT.2020",
@@ -171,6 +198,7 @@ struct ColorSpaceDescriptorTests {
         == ColorSpaceDescriptor(
           id: "color-space.davinci.wide-gamut.intermediate",
           name: "DaVinci Wide Gamut / Intermediate",
+          vendor: .daVinci,
           transferFunction:
             ColorTransferFunctionDescriptor.DaVinci.intermediate,
           gamut: ColorGamutDescriptor.DaVinci.wideGamut
@@ -179,6 +207,37 @@ struct ColorSpaceDescriptorTests {
     #expect(
       ColorSpaceDescriptor.Sony.sLog3SGamut3Cine.name
         == "Sony S-Log3 / S-Gamut3.Cine"
+    )
+  }
+
+  @Test
+  func everyCurrentContractOutputHasAnAnalyticDecode() {
+    let unsupportedOutputs = ColorSpaceDescriptor.lutContractOutputOptions
+      .filter { !$0.supportsLUTOutputDecoding }
+    #expect(unsupportedOutputs.isEmpty)
+  }
+
+  @Test
+  func arbitraryCatalogsGroupByStableVendorAndDescriptorOrder() {
+    let catalog: [ColorSpaceDescriptor] = [
+      .Sony.sLog3SGamut3Cine,
+      .Apple.appleLog2WideGamut,
+      .Sony.sLog3SGamut3,
+      .DaVinci.wideGamutIntermediate,
+    ]
+
+    #expect(
+      ColorSpaceDescriptor.vendors(in: catalog) == [
+        .apple,
+        .daVinci,
+        .sony,
+      ]
+    )
+    #expect(
+      ColorSpaceDescriptor.Vendor.sony.colorSpaces(in: catalog) == [
+        .Sony.sLog3SGamut3Cine,
+        .Sony.sLog3SGamut3,
+      ]
     )
   }
 

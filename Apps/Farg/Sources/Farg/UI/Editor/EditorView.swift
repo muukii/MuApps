@@ -26,6 +26,7 @@ struct EditorView: View {
   @State private var videoInformationPresentation: VideoInformationPresentation?
   @State private var selectedEffect: EditorEffectTab = .lut
   @State private var exportSession: VideoExportSessionModel?
+  @State private var isLUTDiagnosticsPresented = false
   @State private var errorMessage: String?
   @State private var videoLoadRequestID: UUID?
   @State private var videoLoadTask: Task<Void, Never>?
@@ -40,6 +41,25 @@ struct EditorView: View {
   private var preview: VideoPreviewModel { viewModel.preview }
   private var lutPreviewModels: LUTPreviewModelStore {
     viewModel.lutPreviewModels
+  }
+
+  private var lutDiagnostic: LUTDiagnosticPresentation? {
+    guard
+      let selectedLUTID = viewModel.selectedLUTID,
+      let lut = library.lut(id: selectedLUTID),
+      let diagnostic = lut.editorDiagnostic
+    else {
+      return nil
+    }
+    switch diagnostic {
+    case .unknown:
+      return .unknown(lutName: lut.name)
+    case .finalRec709Transform(let outputColorSpace):
+      return .finalRec709Transform(
+        lutName: lut.name,
+        outputColorSpaceName: outputColorSpace.name
+      )
+    }
   }
 
   private var isErrorPresented: Binding<Bool> {
@@ -76,9 +96,13 @@ struct EditorView: View {
             && preview.renderState == .ready
             && preview.isLatestRecipeReady,
           canShowVideoInformation: viewModel.selectedClip?.content != nil,
+          showsLUTDiagnostics: lutDiagnostic != nil,
           onDiscard: finishEditing,
           onShowSettings: { isSettingsPresented = true },
           onShowVideoInformation: showSelectedVideoInformation,
+          onShowLUTDiagnostics: {
+            isLUTDiagnosticsPresented = true
+          },
           onExport: startExport
         )
       )
@@ -93,7 +117,7 @@ struct EditorView: View {
       .onChange(of: viewModel.selectedClip?.content?.source.id) { _, _ in
         reloadPreview()
       }
-      .onChange(of: viewModel.selectedClip?.lutInputColorProfile) { _, _ in
+      .onChange(of: viewModel.selectedClip?.lutInputColorSpace) { _, _ in
         applyComposition()
         updateLUTPreviewContext()
       }
@@ -195,6 +219,24 @@ struct EditorView: View {
         handleVideoFileImport(result)
       }
       .fileDialogDefaultDirectory(defaultVideoFolderAccess?.url)
+      .alert(
+        "LUT Diagnostics",
+        isPresented: $isLUTDiagnosticsPresented,
+        presenting: lutDiagnostic
+      ) { _ in
+        Button("OK", role: .cancel) {}
+      } message: { diagnostic in
+        switch diagnostic {
+        case .unknown(let lutName):
+          Text(
+            "\(lutName) has an Unknown Input or Output. With As Recorded, Färg applies the LUT directly. With a camera Log Input, it uses the legacy DaVinci Intermediate compatibility path. Preview and Export remain available, but the result may differ from the LUT author's intent. Set both values in Settings for color-managed rendering."
+          )
+        case .finalRec709Transform(let lutName, let outputColorSpaceName):
+          Text(
+            "\(lutName) declares \(outputColorSpaceName) output. Färg decodes that space and converts it to Rec.709 for Preview and Export. This technical conversion adds no manufacturer display look or tone mapping."
+          )
+        }
+      }
       .alert(
         "Something went wrong",
         isPresented: isErrorPresented,
@@ -396,8 +438,7 @@ struct EditorView: View {
         toneCurveIdentity: ToneCurveRenderIdentity(
           activeValue: viewModel.toneCurve
         ),
-        lutInputColorProfile:
-          viewModel.selectedClip?.lutInputColorProfile ?? .asRecorded
+        lutInputColorSpace: viewModel.selectedClip?.lutInputColorSpace
       )
     )
   }
@@ -481,9 +522,11 @@ private struct EditorToolbarModifier: ViewModifier {
 
   let canExport: Bool
   let canShowVideoInformation: Bool
+  let showsLUTDiagnostics: Bool
   let onDiscard: @MainActor @Sendable () -> Void
   let onShowSettings: @MainActor @Sendable () -> Void
   let onShowVideoInformation: @MainActor @Sendable () -> Void
+  let onShowLUTDiagnostics: @MainActor @Sendable () -> Void
   let onExport: @MainActor @Sendable () -> Void
 
   func body(content: Content) -> some View {
@@ -491,9 +534,11 @@ private struct EditorToolbarModifier: ViewModifier {
       EditorToolbarContent(
         canExport: canExport,
         canShowVideoInformation: canShowVideoInformation,
+        showsLUTDiagnostics: showsLUTDiagnostics,
         onDiscard: onDiscard,
         onShowSettings: onShowSettings,
         onShowVideoInformation: onShowVideoInformation,
+        onShowLUTDiagnostics: onShowLUTDiagnostics,
         onExport: onExport
       )
     }
@@ -506,12 +551,22 @@ private struct VideoInformationPresentation: Identifiable {
   let content: VideoClip.Content
 }
 
+/// One warning the active LUT exposes through the Editor diagnostics button.
+private enum LUTDiagnosticPresentation {
+  /// The LUT is intentionally usable without a confirmed numeric boundary.
+  case unknown(lutName: String)
+  /// The LUT needs a supported technical conversion before Rec.709 delivery.
+  case finalRec709Transform(
+    lutName: String,
+    outputColorSpaceName: String
+  )
+}
+
 /// Binds the LUT control to session graph state at the edge of the display tree.
 private struct EditorLUTStripBindingView: View {
 
   @Environment(EditorViewModel.self) private var viewModel
 
-  let contentPadding: CGFloat
   let source: LUTPreviewSourceImage?
   let whiteBalance: WhiteBalanceAdjustment
   let exposure: ExposureAdjustment
@@ -519,14 +574,12 @@ private struct EditorLUTStripBindingView: View {
 
   var body: some View {
     LUTStripView(
-      contentPadding: contentPadding,
       library: viewModel.library,
       source: source,
       whiteBalance: whiteBalance,
       exposure: exposure,
       toneCurve: toneCurve,
-      lutInputColorProfile:
-        viewModel.selectedClip?.lutInputColorProfile ?? .asRecorded,
+      lutInputColorSpace: viewModel.selectedClip?.lutInputColorSpace,
       _selectedLUTID: viewModel.$selectedLUTID
     )
   }
@@ -569,36 +622,28 @@ private struct EditorLUTInputControls: View {
           .foregroundStyle(.secondary)
       }
 
-      Picker(
+      ColorSpaceSelectionMenu(
         "LUT Input",
-        selection: $clip.lutInputColorProfile
-      ) {
-        Text(LUTInputColorProfile.asRecorded.title)
-          .tag(LUTInputColorProfile.asRecorded)
-
-        ForEach(LUTInputColorProfile.Manufacturer.allCases) { manufacturer in
-          Section {
-            ForEach(manufacturer.profiles) { profile in
-              Text(profile.title).tag(profile)
-            }
-          } header: {
-            Text(manufacturer.title)
-          }
-        }
-      }
-      .pickerStyle(.menu)
+        selection: $clip.lutInputColorSpace,
+        colorSpaces: ColorSpaceDescriptor.lutInputOptions,
+        noSelectionTitle: "As Recorded"
+      )
       .accessibilityIdentifier("lut-input-color-profile-picker")
 
       VStack(alignment: .leading, spacing: 4) {
-        Text(clip.lutInputColorProfile.title)
+        Text(clip.lutInputColorSpace?.name ?? "As Recorded")
           .font(.callout.weight(.medium))
 
-        Text(clip.lutInputColorProfile.detail)
-          .font(.caption)
-          .foregroundStyle(.secondary)
+        Text(
+          clip.lutInputColorSpace?.cameraLogSpecification == nil
+            ? "No input color transform"
+            : "DaVinci Wide Gamut / Intermediate before LUT"
+        )
+        .font(.caption)
+        .foregroundStyle(.secondary)
       }
 
-      if clip.lutInputColorProfile.hasAnalyticTransform {
+      if clip.lutInputColorSpace?.cameraLogSpecification != nil {
         Text(
           "Log footage is converted to DaVinci Wide Gamut / Intermediate before the LUT. Every LUT remains available; choose one designed for that input when color accuracy matters."
         )
@@ -626,6 +671,7 @@ private struct EditorLayout: View {
 
   @State var hasAppeared: Bool = false
   @State private var effectTabBarHeight: CGFloat = 0
+  @State private var lowerPanelHeight: CGFloat = 0
 
   let preview: VideoPreviewModel
   let lutPreviewSource: LUTPreviewSourceImage?
@@ -646,43 +692,67 @@ private struct EditorLayout: View {
   var body: some View {
     VStack(spacing: 0) {
 
-      EditorPreviewStage(preview: preview)
+      EditorVideoPlayer(model: preview)
         .frame(
           minWidth: 0,
           maxWidth: .infinity,
           minHeight: 120,
-          maxHeight: .infinity
+          maxHeight: .infinity,
+          alignment: .top
         )
-        .padding(16)
+        .padding(4)
+      //        .aspectRatio(.init(width: 4, height: 5), contentMode: .fit)
+      //        .fixedSize(horizontal: false, vertical: true)
 
-      // The lower panel contains its own vertical control scroller. Keeping it
-      // in the available layout proposal prevents a tall control such as Curve
-      // from expanding the whole editor beyond the persistent bottom toolbar.
-      EditorLowerPanel(
-        controlBottomInset: effectTabBarHeight,
+      VideoBatchStripView(
+        contentPadding: 12,
         clips: clips,
         selectedClipID: selectedClipID,
-        hdrVideoCount: hdrVideoCount,
-        lutPreviewSource: lutPreviewSource,
-        whiteBalance: $whiteBalance,
-        exposure: $exposure,
-        toneCurve: $toneCurve,
-        motionBlur: $motionBlur,
-        grain: $grain,
-        selectedEffect: $selectedEffect,
         onSelectClip: onSelectClip,
         onRemoveClip: onRemoveClip,
         onSelectPhotos: onSelectPhotos,
         onSelectFiles: onSelectFiles
       )
+
+      GeometryReader { proxy in
+        SizingContainer(height: $lowerPanelHeight) {
+          EditorLowerPanel(
+            selectedClipID: selectedClipID,
+            lutPreviewSource: lutPreviewSource,
+            whiteBalance: $whiteBalance,
+            exposure: $exposure,
+            toneCurve: $toneCurve,
+            motionBlur: $motionBlur,
+            grain: $grain,
+            selectedEffect: $selectedEffect,
+            onSelectClip: onSelectClip,
+            onRemoveClip: onRemoveClip,
+            onSelectPhotos: onSelectPhotos,
+            onSelectFiles: onSelectFiles
+          )
+          .background(
+            Rectangle()
+              .foregroundStyle(.background.secondary)
+          )
+          .clipShape(
+            ConcentricRectangle()
+          )
+          .containerShape(.rect(cornerRadius: 30))
+          .padding(4)
+          .frame(maxHeight: proxy.size.height)
+        }
+        .frame(maxHeight: .infinity, alignment: .bottom)
+      }
+
     }
     .background(
       Rectangle()
         .foregroundStyle(.background)
     )
     .clipShape(
-      RoundedRectangle(cornerRadius: 34)
+      ConcentricRectangle()
     )
+    .containerShape(.rect(cornerRadius: 34))
     .padding(4)
     .safeAreaInset(edge: .bottom) {
       SizingContainer(height: $effectTabBarHeight) {
@@ -695,30 +765,17 @@ private struct EditorLayout: View {
       }
     }
     .animation(.snappy, value: effectTabBarHeight)
+    .animation(.snappy, value: lowerPanelHeight)
     .onAppear {
       hasAppeared = true
     }
   }
 }
 
-/// Displays the live video for the editor's current nonempty collection.
-private struct EditorPreviewStage: View {
-
-  let preview: VideoPreviewModel
-
-  var body: some View {
-    EditorVideoPlayer(model: preview)
-  }
-}
-
 /// Separates the fixed video collection from the scrollable edit controls.
 private struct EditorLowerPanel: View {
 
-  /// Extra scrollable space that keeps the final control above the fixed toolbar.
-  let controlBottomInset: CGFloat
-  let clips: [VideoClip]
   let selectedClipID: VideoClip.ID?
-  let hdrVideoCount: Int
   let lutPreviewSource: LUTPreviewSourceImage?
   @Binding var whiteBalance: WhiteBalanceAdjustment
   @Binding var exposure: ExposureAdjustment
@@ -734,10 +791,7 @@ private struct EditorLowerPanel: View {
   var body: some View {
     EditorLowerPanelContent(
       contentPadding: 16,
-      controlBottomInset: controlBottomInset,
-      clips: clips,
       selectedClipID: selectedClipID,
-      hdrVideoCount: hdrVideoCount,
       lutPreviewSource: lutPreviewSource,
       whiteBalance: $whiteBalance,
       exposure: $exposure,
@@ -756,10 +810,7 @@ private struct EditorLowerPanel: View {
   private struct EditorLowerPanelContent: View {
 
     let contentPadding: CGFloat
-    let controlBottomInset: CGFloat
-    let clips: [VideoClip]
     let selectedClipID: VideoClip.ID?
-    let hdrVideoCount: Int
     let lutPreviewSource: LUTPreviewSourceImage?
     @Binding var whiteBalance: WhiteBalanceAdjustment
     @Binding var exposure: ExposureAdjustment
@@ -773,57 +824,10 @@ private struct EditorLowerPanel: View {
     let onSelectFiles: @MainActor @Sendable () -> Void
 
     var body: some View {
-      VStack(spacing: 0) {
-        VideoBatchStripView(
-          contentPadding: contentPadding,
-          clips: clips,
-          selectedClipID: selectedClipID,
-          onSelectClip: onSelectClip,
-          onRemoveClip: onRemoveClip,
-          onSelectPhotos: onSelectPhotos,
-          onSelectFiles: onSelectFiles
-        )
-        .padding(.vertical, contentPadding)
-
-        EditorEditControl(
-          contentPadding: contentPadding,
-          controlBottomInset: controlBottomInset,
-          videoCount: clips.count,
-          hdrVideoCount: hdrVideoCount,
-          lutPreviewSource: lutPreviewSource,
-          whiteBalance: $whiteBalance,
-          exposure: $exposure,
-          toneCurve: $toneCurve,
-          motionBlur: $motionBlur,
-          grain: $grain,
-          selectedEffect: $selectedEffect
-        )
-      }
-    }
-  }
-
-  /// Owns the effect tabs below the fixed video collection.
-  private struct EditorEditControl: View {
-
-    let contentPadding: CGFloat
-    let controlBottomInset: CGFloat
-    let videoCount: Int
-    let hdrVideoCount: Int
-    let lutPreviewSource: LUTPreviewSourceImage?
-    @Binding var whiteBalance: WhiteBalanceAdjustment
-    @Binding var exposure: ExposureAdjustment
-    @Binding var toneCurve: ToneCurveEditorValue
-    @Binding var motionBlur: MotionBlurSettings
-    @Binding var grain: FilmGrainFeature
-    @Binding var selectedEffect: EditorEffectTab
-
-    var body: some View {
       ScrollView {
         EditorControlContent(
           contentPadding: contentPadding,
           selectedEffect: selectedEffect,
-          videoCount: videoCount,
-          hdrVideoCount: hdrVideoCount,
           lutPreviewSource: lutPreviewSource,
           whiteBalance: $whiteBalance,
           exposure: $exposure,
@@ -831,117 +835,138 @@ private struct EditorLowerPanel: View {
           motionBlur: $motionBlur,
           grain: $grain
         )
-        .padding(.top, contentPadding)
-        // `safeAreaInset` protects the viewport, while this trailing space
-        // lets the final control scroll completely above the fixed toolbar.
-        .padding(.bottom, contentPadding + controlBottomInset)
+        .padding(.vertical, 12)
       }
       .scrollBounceBehavior(.basedOnSize)
-
     }
+  }
 
-    /// Orders effect-specific controls and the shared export summary.
-    fileprivate struct EditorControlContent: View {
+  /// Orders effect-specific controls and the shared export summary.
+  fileprivate struct EditorControlContent: View {
 
-      let contentPadding: CGFloat
-      let selectedEffect: EditorEffectTab
-      let videoCount: Int
-      let hdrVideoCount: Int
-      let lutPreviewSource: LUTPreviewSourceImage?
-      @Binding var whiteBalance: WhiteBalanceAdjustment
-      @Binding var exposure: ExposureAdjustment
-      @Binding var toneCurve: ToneCurveEditorValue
-      @Binding var motionBlur: MotionBlurSettings
-      @Binding var grain: FilmGrainFeature
+    let contentPadding: CGFloat
+    let selectedEffect: EditorEffectTab
+    let lutPreviewSource: LUTPreviewSourceImage?
+    @Binding var whiteBalance: WhiteBalanceAdjustment
+    @Binding var exposure: ExposureAdjustment
+    @Binding var toneCurve: ToneCurveEditorValue
+    @Binding var motionBlur: MotionBlurSettings
+    @Binding var grain: FilmGrainFeature
 
-      var body: some View {
-        ZStack(alignment: .topLeading) {
-          switch selectedEffect {
-          case .lutInput:
-            EditorLUTInputBindingView(contentPadding: contentPadding)
-              .transition(.opacity)
-
-          case .lut:
-            EditorLUTStripBindingView(
-              contentPadding: contentPadding,
-              source: lutPreviewSource,
-              whiteBalance: whiteBalance,
-              exposure: exposure,
-              toneCurve: toneCurve
-            )
+    var body: some View {
+      ZStack(alignment: .topLeading) {
+        switch selectedEffect {
+        case .lutInput:
+          EditorLUTInputBindingView(contentPadding: contentPadding)
             .transition(.opacity)
 
-          case .whiteBalance:
-            EditorWhiteBalanceControls(whiteBalance: $whiteBalance)
-              .padding(.horizontal, contentPadding)
-              .transition(.opacity)
+        case .lut:
+          EditorLUTStripBindingView(
+            source: lutPreviewSource,
+            whiteBalance: whiteBalance,
+            exposure: exposure,
+            toneCurve: toneCurve
+          )
+          .transition(.opacity)
 
-          case .exposure:
-            EditorExposureControls(exposure: $exposure)
-              .padding(.horizontal, contentPadding)
-              .transition(.opacity)
+        case .whiteBalance:
+          EditorWhiteBalanceControls(whiteBalance: $whiteBalance)
+            .padding(.horizontal, contentPadding)
+            .transition(.opacity)
 
-          case .toneCurve:
-            ToneCurveEditor(value: $toneCurve)
-              .padding(.horizontal, contentPadding)
-              .transition(.opacity)
+        case .exposure:
+          EditorExposureControls(exposure: $exposure)
+            .padding(.horizontal, contentPadding)
+            .transition(.opacity)
 
-          case .stabilization:
-            EditorStabilizationBindingView()
-              .padding(.horizontal, contentPadding)
-              .transition(.opacity)
+        case .toneCurve:
+          ToneCurveEditor(value: $toneCurve)
+            .padding(.horizontal, contentPadding)
+            .transition(.opacity)
 
-          case .motionBlur:
-            EditorMotionBlurControls(settings: $motionBlur)
-              .padding(.horizontal, contentPadding)
-              .transition(.opacity)
+        case .stabilization:
+          EditorStabilizationBindingView()
+            .padding(.horizontal, contentPadding)
+            .transition(.opacity)
 
-          case .grain:
-            EditorGrainControls(settings: $grain)
-              .padding(.horizontal, contentPadding)
-              .transition(.opacity)
-          }
+        case .motionBlur:
+          EditorMotionBlurControls(settings: $motionBlur)
+            .padding(.horizontal, contentPadding)
+            .transition(.opacity)
+
+        case .grain:
+          EditorGrainControls(settings: $grain)
+            .padding(.horizontal, contentPadding)
+            .transition(.opacity)
         }
-        .animation(.smooth, value: selectedEffect)
       }
+      .animation(.smooth, value: selectedEffect)
     }
+  }
 
-    /// Authors relative Temperature and Tint before Exposure, Curve, and LUT.
-    fileprivate struct EditorWhiteBalanceControls: View {
+  /// Authors relative Temperature and Tint before Exposure, Curve, and LUT.
+  ///
+  /// One Grid shares title and Slider column widths across both axes.
+  /// Current values stay centered between the endpoint labels below each track.
+  fileprivate struct EditorWhiteBalanceControls: View {
 
-      @Binding var whiteBalance: WhiteBalanceAdjustment
+    @Binding var whiteBalance: WhiteBalanceAdjustment
 
-      var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-          HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-              Text("White Balance")
-                .font(.caption.weight(.semibold))
-                .tracking(0.8)
-                .foregroundStyle(.secondary)
+    var body: some View {
+      VStack(alignment: .leading, spacing: 14) {
+        HStack(alignment: .center, spacing: 12) {
+          VStack(alignment: .leading, spacing: 3) {
+            Text("White Balance")
+              .font(.caption.weight(.semibold))
+              .tracking(0.8)
+              .foregroundStyle(.secondary)
 
-              Text("Before LUT")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-            }
-
-            Spacer(minLength: 12)
-
-            Button("Reset") {
-              whiteBalance = .neutral
-            }
-            .font(.caption)
-            .disabled(whiteBalance.isNeutral)
-            .accessibilityIdentifier("white-balance-reset")
+            Text("Before LUT")
+              .font(.caption2)
+              .foregroundStyle(.secondary)
           }
 
-          VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-              Text("Temperature")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+          Spacer(minLength: 12)
 
-              Spacer(minLength: 12)
+          Button("Reset") {
+            whiteBalance = .neutral
+          }
+          .font(.caption)
+          .disabled(whiteBalance.isNeutral)
+          .accessibilityIdentifier("white-balance-reset")
+        }
+
+        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
+          GridRow(alignment: .center) {
+            Text("Temperature")
+              .font(.caption)
+              .foregroundStyle(.secondary)
+              .gridColumnAlignment(.leading)
+
+            ThumblessSlider(
+              value: $whiteBalance.temperature,
+              range: WhiteBalanceAdjustment.supportedTemperatureRange,
+              step: WhiteBalanceAdjustment.temperatureStep
+            )
+            .frame(maxWidth: .infinity)
+            .tint(.primary)
+            .accessibilityLabel("Temperature")
+            .accessibilityValue(
+              Text(
+                "\(whiteBalance.temperature, format: .number.sign(strategy: .always(includingZero: false)).precision(.fractionLength(0))) K"
+              )
+            )
+            .accessibilityIdentifier("white-balance-temperature-slider")
+          }
+
+          GridRow {
+            Color.clear
+              .frame(width: 0, height: 0)
+
+            HStack(spacing: 0) {
+              Text("Cool")
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .foregroundStyle(.tertiary)
 
               HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(
@@ -955,55 +980,26 @@ private struct EditorLowerPanel: View {
               .font(.caption)
               .monospacedDigit()
               .foregroundStyle(.primary)
-            }
+              .frame(maxWidth: .infinity)
 
-            Slider(
-              value: $whiteBalance.temperature,
-              in: WhiteBalanceAdjustment.supportedTemperatureRange,
-              step: WhiteBalanceAdjustment.temperatureStep
-            )
-            .tint(.primary)
-            .accessibilityLabel("Temperature")
-            .accessibilityValue(
-              Text(
-                "\(whiteBalance.temperature, format: .number.sign(strategy: .always(includingZero: false)).precision(.fractionLength(0))) K"
-              )
-            )
-            .accessibilityIdentifier("white-balance-temperature-slider")
-
-            HStack {
-              Text("Cool")
-              Spacer()
               Text("Warm")
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .foregroundStyle(.tertiary)
             }
             .font(.caption2)
-            .foregroundStyle(.tertiary)
           }
 
-          VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-              Text("Tint")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-              Spacer(minLength: 12)
-
-              Text(
-                whiteBalance.tint,
-                format: .number
-                  .sign(strategy: .always(includingZero: false))
-                  .precision(.fractionLength(0))
-              )
+          GridRow(alignment: .center) {
+            Text("Tint")
               .font(.caption)
-              .monospacedDigit()
-              .foregroundStyle(.primary)
-            }
+              .foregroundStyle(.secondary)
 
-            Slider(
+            ThumblessSlider(
               value: $whiteBalance.tint,
-              in: WhiteBalanceAdjustment.supportedTintRange,
+              range: WhiteBalanceAdjustment.supportedTintRange,
               step: WhiteBalanceAdjustment.tintStep
             )
+            .frame(maxWidth: .infinity)
             .tint(.primary)
             .accessibilityLabel("Tint")
             .accessibilityValue(
@@ -1015,278 +1011,285 @@ private struct EditorLowerPanel: View {
               )
             )
             .accessibilityIdentifier("white-balance-tint-slider")
-
-            HStack {
-              Text("Green")
-              Spacer()
-              Text("Magenta")
-            }
-            .font(.caption2)
-            .foregroundStyle(.tertiary)
           }
 
+          GridRow {
+            Color.clear
+              .frame(width: 0, height: 0)
+
+            HStack(spacing: 0) {
+              Text("Green")
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .foregroundStyle(.tertiary)
+
+              Text(
+                whiteBalance.tint,
+                format: .number
+                  .sign(strategy: .always(includingZero: false))
+                  .precision(.fractionLength(0))
+              )
+              .font(.caption)
+              .monospacedDigit()
+              .foregroundStyle(.primary)
+              .frame(maxWidth: .infinity)
+
+              Text("Magenta")
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .foregroundStyle(.tertiary)
+            }
+            .font(.caption2)
+          }
+        }
+
+        Text(
+          "Corrects the source white point before Exposure and the LUT."
+        )
+        .font(.caption)
+        .foregroundStyle(.secondary)
+      }
+    }
+  }
+
+  /// Authors a photographic exposure offset before Curve and the selected LUT.
+  fileprivate struct EditorExposureControls: View {
+
+    @Binding var exposure: ExposureAdjustment
+
+    var body: some View {
+      VStack(alignment: .leading, spacing: 10) {
+        HStack(alignment: .center, spacing: 12) {
+          VStack(alignment: .leading, spacing: 3) {
+            Text("Exposure")
+              .font(.caption.weight(.semibold))
+              .tracking(0.8)
+              .foregroundStyle(.secondary)
+
+            Text("Before LUT")
+              .font(.caption2)
+              .foregroundStyle(.secondary)
+          }
+
+          Spacer(minLength: 12)
+
+          Button("Reset") {
+            exposure = .neutral
+          }
+          .font(.caption)
+          .disabled(exposure.isNeutral)
+          .accessibilityIdentifier("exposure-reset")
+        }
+
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+          Text("Exposure")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+
+          Spacer(minLength: 12)
+
+          HStack(alignment: .firstTextBaseline, spacing: 3) {
+            Text(
+              exposure.ev,
+              format: .number.precision(.fractionLength(1))
+            )
+            Text("EV")
+          }
+          .font(.caption)
+          .monospacedDigit()
+          .foregroundStyle(.primary)
+        }
+
+        ThumblessSlider(
+          value: $exposure.ev,
+          range: ExposureAdjustment.supportedEVRange,
+          step: ExposureAdjustment.evStep
+        )
+        .tint(.primary)
+        .accessibilityLabel("Exposure")
+        .accessibilityValue(
           Text(
-            "Corrects the source white point before Exposure and the LUT."
+            "\(exposure.ev, format: .number.precision(.fractionLength(1))) EV"
+          )
+        )
+        .accessibilityIdentifier("exposure-slider")
+
+        Text(
+          "Adjusts light before the LUT changes the image's color response."
+        )
+        .font(.caption)
+        .foregroundStyle(.secondary)
+      }
+    }
+  }
+
+  /// Exposes Apple's Optical Flow motion blur without presenting backend tuning
+  /// as a physical shutter angle.
+  fileprivate struct EditorMotionBlurControls: View {
+
+    @Binding var settings: MotionBlurSettings
+    var isSupported = MotionBlurAvailability.isSupported
+
+    private var strength: Binding<Double> {
+      Binding(
+        get: { Double(settings.strength) },
+        set: { settings.strength = Int($0.rounded()) }
+      )
+    }
+
+    private var strengthRange: ClosedRange<Double> {
+      Double(
+        MotionBlurSettings.strengthRange.lowerBound
+      )...Double(MotionBlurSettings.strengthRange.upperBound)
+    }
+
+    var body: some View {
+      VStack(alignment: .leading, spacing: 10) {
+        HStack(alignment: .center, spacing: 12) {
+          VStack(alignment: .leading, spacing: 3) {
+            Text("Motion Blur")
+              .font(.caption.weight(.semibold))
+              .tracking(0.8)
+              .foregroundStyle(.secondary)
+
+            Text("Optical Flow")
+              .font(.caption2)
+              .foregroundStyle(.secondary)
+          }
+
+          Spacer(minLength: 12)
+
+          Toggle("Motion Blur", isOn: $settings.isEnabled)
+            .labelsHidden()
+            .tint(.primary)
+            .disabled(isSupported == false)
+            .accessibilityIdentifier("motion-blur-toggle")
+        }
+
+        if isSupported == false {
+          Text(
+            "Requires a supported iPhone. Optical Flow isn't available in Simulator."
           )
           .font(.caption)
           .foregroundStyle(.secondary)
-        }
-      }
-    }
-
-    /// Authors a photographic exposure offset before Curve and the selected LUT.
-    fileprivate struct EditorExposureControls: View {
-
-      @Binding var exposure: ExposureAdjustment
-
-      var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-          HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-              Text("Exposure")
-                .font(.caption.weight(.semibold))
-                .tracking(0.8)
-                .foregroundStyle(.secondary)
-
-              Text("Before LUT")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-            }
-
-            Spacer(minLength: 12)
-
-            Button("Reset") {
-              exposure = .neutral
-            }
-            .font(.caption)
-            .disabled(exposure.isNeutral)
-            .accessibilityIdentifier("exposure-reset")
-          }
-
+        } else if settings.isEnabled {
           HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text("Exposure")
+            Text("Strength")
               .font(.caption)
               .foregroundStyle(.secondary)
 
             Spacer(minLength: 12)
 
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-              Text(
-                exposure.ev,
-                format: .number.precision(.fractionLength(1))
-              )
-              Text("EV")
-            }
-            .font(.caption)
-            .monospacedDigit()
-            .foregroundStyle(.primary)
+            Text(settings.strength, format: .number)
+              .font(.caption)
+              .monospacedDigit()
+              .foregroundStyle(.primary)
           }
 
-          Slider(
-            value: $exposure.ev,
-            in: ExposureAdjustment.supportedEVRange,
-            step: ExposureAdjustment.evStep
-          )
-          .tint(.primary)
-          .accessibilityLabel("Exposure")
-          .accessibilityValue(
-            Text(
-              "\(exposure.ev, format: .number.precision(.fractionLength(1))) EV"
-            )
-          )
-          .accessibilityIdentifier("exposure-slider")
-
-          Text(
-            "Adjusts light before the LUT changes the image's color response."
-          )
-          .font(.caption)
-          .foregroundStyle(.secondary)
-        }
-      }
-    }
-
-    /// Exposes Apple's Optical Flow motion blur without presenting backend tuning
-    /// as a physical shutter angle.
-    fileprivate struct EditorMotionBlurControls: View {
-
-      @Binding var settings: MotionBlurSettings
-      var isSupported = MotionBlurAvailability.isSupported
-
-      private var strength: Binding<Double> {
-        Binding(
-          get: { Double(settings.strength) },
-          set: { settings.strength = Int($0.rounded()) }
-        )
-      }
-
-      private var strengthRange: ClosedRange<Double> {
-        Double(
-          MotionBlurSettings.strengthRange.lowerBound
-        )...Double(MotionBlurSettings.strengthRange.upperBound)
-      }
-
-      var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-          HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-              Text("Motion Blur")
-                .font(.caption.weight(.semibold))
-                .tracking(0.8)
-                .foregroundStyle(.secondary)
-
-              Text("Optical Flow")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-            }
-
-            Spacer(minLength: 12)
-
-            Toggle("Motion Blur", isOn: $settings.isEnabled)
-              .labelsHidden()
-              .tint(.primary)
-              .disabled(isSupported == false)
-              .accessibilityIdentifier("motion-blur-toggle")
-          }
-
-          if isSupported == false {
-            Text(
-              "Requires a supported iPhone. Optical Flow isn't available in Simulator."
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
-          } else if settings.isEnabled {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-              Text("Strength")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-              Spacer(minLength: 12)
-
-              Text(settings.strength, format: .number)
-                .font(.caption)
-                .monospacedDigit()
-                .foregroundStyle(.primary)
-            }
-
-            Slider(
-              value: strength,
-              in: strengthRange,
-              step: 1
-            )
+          ThumblessSlider(value: strength, range: strengthRange, step: 1)
             .tint(.primary)
             .accessibilityLabel("Motion blur strength")
             .accessibilityValue(settings.strength.formatted())
-          } else {
-            Text("Uses adjacent frames to create ND-like motion trails.")
-              .font(.caption)
-              .foregroundStyle(.secondary)
-          }
+        } else {
+          Text("Uses adjacent frames to create ND-like motion trails.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
         }
-        .animation(.snappy, value: settings.isEnabled)
       }
+      .animation(.snappy, value: settings.isEnabled)
+    }
+  }
+
+  /// Exposes the Core Image film-grain overlay applied after the selected
+  /// LUT. Grain has no device-support requirement, so unlike Motion Blur it
+  /// presents no availability state.
+  fileprivate struct EditorGrainControls: View {
+
+    @Binding var settings: FilmGrainFeature
+
+    private var intensity: Binding<Double> {
+      Binding(
+        get: { Double(settings.intensity) },
+        set: { settings.intensity = Int($0.rounded()) }
+      )
     }
 
-    /// Exposes the Core Image film-grain overlay applied after the selected
-    /// LUT. Grain has no device-support requirement, so unlike Motion Blur it
-    /// presents no availability state.
-    fileprivate struct EditorGrainControls: View {
+    private var size: Binding<Double> {
+      Binding(
+        get: { Double(settings.size) },
+        set: { settings.size = Int($0.rounded()) }
+      )
+    }
 
-      @Binding var settings: FilmGrainFeature
+    private var valueRange: ClosedRange<Double> {
+      Double(
+        FilmGrainFeature.valueRange.lowerBound
+      )...Double(FilmGrainFeature.valueRange.upperBound)
+    }
 
-      private var intensity: Binding<Double> {
-        Binding(
-          get: { Double(settings.intensity) },
-          set: { settings.intensity = Int($0.rounded()) }
-        )
-      }
+    var body: some View {
+      VStack(alignment: .leading, spacing: 10) {
+        HStack(alignment: .center, spacing: 12) {
+          VStack(alignment: .leading, spacing: 3) {
+            Text("Grain")
+              .font(.caption.weight(.semibold))
+              .tracking(0.8)
+              .foregroundStyle(.secondary)
 
-      private var size: Binding<Double> {
-        Binding(
-          get: { Double(settings.size) },
-          set: { settings.size = Int($0.rounded()) }
-        )
-      }
+            Text("Film Grain")
+              .font(.caption2)
+              .foregroundStyle(.secondary)
+          }
 
-      private var valueRange: ClosedRange<Double> {
-        Double(
-          FilmGrainFeature.valueRange.lowerBound
-        )...Double(FilmGrainFeature.valueRange.upperBound)
-      }
+          Spacer(minLength: 12)
 
-      var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-          HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-              Text("Grain")
-                .font(.caption.weight(.semibold))
-                .tracking(0.8)
-                .foregroundStyle(.secondary)
+          Toggle("Grain", isOn: $settings.isEnabled)
+            .labelsHidden()
+            .tint(.primary)
+            .accessibilityIdentifier("grain-toggle")
+        }
 
-              Text("Film Grain")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-            }
+        if settings.isEnabled {
+          HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text("Intensity")
+              .font(.caption)
+              .foregroundStyle(.secondary)
 
             Spacer(minLength: 12)
 
-            Toggle("Grain", isOn: $settings.isEnabled)
-              .labelsHidden()
-              .tint(.primary)
-              .accessibilityIdentifier("grain-toggle")
+            Text(settings.intensity, format: .number)
+              .font(.caption)
+              .monospacedDigit()
+              .foregroundStyle(.primary)
           }
 
-          if settings.isEnabled {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-              Text("Intensity")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-              Spacer(minLength: 12)
-
-              Text(settings.intensity, format: .number)
-                .font(.caption)
-                .monospacedDigit()
-                .foregroundStyle(.primary)
-            }
-
-            Slider(
-              value: intensity,
-              in: valueRange,
-              step: 1
-            )
+          ThumblessSlider(value: intensity, range: valueRange, step: 1)
             .tint(.primary)
             .accessibilityLabel("Grain intensity")
             .accessibilityValue(settings.intensity.formatted())
 
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-              Text("Size")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+          HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text("Size")
+              .font(.caption)
+              .foregroundStyle(.secondary)
 
-              Spacer(minLength: 12)
+            Spacer(minLength: 12)
 
-              Text(settings.size, format: .number)
-                .font(.caption)
-                .monospacedDigit()
-                .foregroundStyle(.primary)
-            }
+            Text(settings.size, format: .number)
+              .font(.caption)
+              .monospacedDigit()
+              .foregroundStyle(.primary)
+          }
 
-            Slider(
-              value: size,
-              in: valueRange,
-              step: 1
-            )
+          ThumblessSlider(value: size, range: valueRange, step: 1)
             .tint(.primary)
             .accessibilityLabel("Grain size")
             .accessibilityValue(settings.size.formatted())
-          } else {
-            Text("Adds film-like grain texture over the graded image.")
-              .font(.caption)
-              .foregroundStyle(.secondary)
-          }
+        } else {
+          Text("Adds film-like grain texture over the graded image.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
         }
-        .animation(.snappy, value: settings.isEnabled)
       }
+      .animation(.snappy, value: settings.isEnabled)
     }
   }
 
@@ -1306,10 +1309,12 @@ private struct EditorToolbarContent: ToolbarContent {
 
   let canExport: Bool
   let canShowVideoInformation: Bool
+  let showsLUTDiagnostics: Bool
   /// Finishes the editor after the user selects the destructive discard action.
   let onDiscard: @MainActor @Sendable () -> Void
   let onShowSettings: @MainActor @Sendable () -> Void
   let onShowVideoInformation: @MainActor @Sendable () -> Void
+  let onShowLUTDiagnostics: @MainActor @Sendable () -> Void
   let onExport: @MainActor @Sendable () -> Void
 
   var body: some ToolbarContent {
@@ -1339,6 +1344,17 @@ private struct EditorToolbarContent: ToolbarContent {
       .disabled(canShowVideoInformation == false)
       .accessibilityLabel("Video Information")
       .accessibilityIdentifier("show-video-information")
+    }
+
+    if showsLUTDiagnostics {
+      ToolbarItem(placement: .topBarTrailing) {
+        Button(action: onShowLUTDiagnostics) {
+          Image(systemName: "exclamationmark.triangle.fill")
+        }
+        .tint(.orange)
+        .accessibilityLabel("LUT Diagnostics")
+        .accessibilityIdentifier("show-lut-diagnostics")
+      }
     }
 
     ToolbarSpacer(.fixed, placement: .topBarTrailing)

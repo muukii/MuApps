@@ -43,6 +43,8 @@ public enum StabilizationError: LocalizedError, Equatable, Sendable {
   )
   case invalidConfidence(Double)
   case invalidSimilarityTransform
+  /// The camera-path state-space solver encountered invalid numeric state.
+  case cannotSmoothCameraPath
   case missingObservations
   /// The first observation does not explicitly begin the first camera path.
   case missingInitialPathSegment
@@ -102,6 +104,8 @@ public enum StabilizationError: LocalizedError, Equatable, Sendable {
       return "A stabilization confidence value is invalid (\(confidence))."
     case .invalidSimilarityTransform:
       return "A stabilization transform contains non-finite or non-invertible values."
+    case .cannotSmoothCameraPath:
+      return "The stabilization camera path could not be smoothed reliably."
     case .missingObservations:
       return "The source does not contain any stabilization observations."
     case .missingInitialPathSegment:

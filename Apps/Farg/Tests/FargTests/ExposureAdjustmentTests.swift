@@ -104,6 +104,18 @@ struct ExposureDocumentOrderTests {
   func editorViewModelPlacesToneCurveAfterExposureAndBeforeLUTAndGrain() throws {
     let library = LUTLibrary()
     let lut = try #require(library.luts.first)
+    try library.setColorSpaceContract(
+      for: lut.id,
+      inputColorSpaceID: ColorSpaceDescriptor.Standard.rec709Gamma24.id,
+      outputColorSpaceID: ColorSpaceDescriptor.Standard.rec709Gamma24.id
+    )
+    defer {
+      try? library.setColorSpaceContract(
+        for: lut.id,
+        inputColorSpaceID: nil,
+        outputColorSpaceID: nil
+      )
+    }
     let model = EditorViewModel(
       library: library,
       defaultVideoFolder: DefaultVideoFolderStore(),
@@ -149,7 +161,7 @@ struct ExposureDocumentOrderTests {
       Issue.record("Expected LUT as the fourth image effect.")
       return
     }
-    #expect(fourthEffect is ColorCubeFeature)
+    #expect(fourthEffect is ColorManagedLUTFeature)
 
     guard case .effect(let fifthEffect) = features[4] else {
       Issue.record("Expected Grain as the fifth image effect.")

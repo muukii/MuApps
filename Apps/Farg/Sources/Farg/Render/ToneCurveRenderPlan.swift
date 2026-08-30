@@ -9,8 +9,8 @@ import ToneCurveCore
 ///
 /// The table stores normalized curve outputs rather than scene-linear values.
 /// The GPU therefore uses the same stop shaper for values inside and outside
-/// the authored interval, while endpoint values and tangents provide explicit
-/// extrapolation without sampling beyond the table extent.
+/// the authored interval, while boundary values and effective derivatives
+/// provide explicit behavior without sampling beyond the table extent.
 nonisolated struct ToneCurveRenderPlan: Equatable, Sendable {
 
   /// The number of uniformly spaced samples compiled for every channel.
@@ -26,7 +26,10 @@ nonisolated struct ToneCurveRenderPlan: Equatable, Sendable {
   let lowerOutputs: SIMD4<Float>
   let upperOutputs: SIMD4<Float>
 
-  /// Endpoint derivatives in Y, Red, Green, Blue order.
+  /// Effective boundary derivatives in Y, Red, Green, Blue order.
+  ///
+  /// A zero derivative preserves an inward endpoint's clipping plateau beyond
+  /// the sampled domain. Endpoints at Input 0 or 1 retain their spline tangent.
   let lowerTangents: SIMD4<Float>
   let upperTangents: SIMD4<Float>
 
@@ -41,9 +44,7 @@ nonisolated struct ToneCurveRenderPlan: Equatable, Sendable {
 
     let curves = [value.y, value.red, value.green, value.blue]
     let evaluators = curves.map(ToneCurveEvaluator.init(curve:))
-    let active = curves.map { curve in
-      curve.points.contains { point in point.input != point.output }
-    }
+    let active = curves.map { !$0.isIdentityMapping }
 
     self.identity = identity
     activeChannels = SIMD4(
@@ -53,9 +54,9 @@ nonisolated struct ToneCurveRenderPlan: Equatable, Sendable {
       active[3] ? 1 : 0
     )
 
-    // Moved endpoints can sit inside 0...1. The table already contains their
-    // tangent extensions, so out-of-domain evaluation must continue from the
-    // evaluated table boundaries rather than from the authored endpoints.
+    // Moved endpoints can sit inside 0...1. The table includes their flat
+    // plateaus, so out-of-domain evaluation continues from the evaluated table
+    // boundaries using the evaluator's effective derivative.
     let lower = evaluators.map { $0.output(at: 0) }
     let upper = evaluators.map { $0.output(at: 1) }
     lowerOutputs = SIMD4(
@@ -71,16 +72,16 @@ nonisolated struct ToneCurveRenderPlan: Equatable, Sendable {
       Float(upper[3])
     )
     lowerTangents = SIMD4(
-      Float(evaluators[0].lowerEndpointTangent),
-      Float(evaluators[1].lowerEndpointTangent),
-      Float(evaluators[2].lowerEndpointTangent),
-      Float(evaluators[3].lowerEndpointTangent)
+      Float(evaluators[0].lowerExtrapolationTangent),
+      Float(evaluators[1].lowerExtrapolationTangent),
+      Float(evaluators[2].lowerExtrapolationTangent),
+      Float(evaluators[3].lowerExtrapolationTangent)
     )
     upperTangents = SIMD4(
-      Float(evaluators[0].upperEndpointTangent),
-      Float(evaluators[1].upperEndpointTangent),
-      Float(evaluators[2].upperEndpointTangent),
-      Float(evaluators[3].upperEndpointTangent)
+      Float(evaluators[0].upperExtrapolationTangent),
+      Float(evaluators[1].upperExtrapolationTangent),
+      Float(evaluators[2].upperExtrapolationTangent),
+      Float(evaluators[3].upperExtrapolationTangent)
     )
     sampleTable = ToneCurveSampleTable(evaluators: evaluators)
   }
@@ -137,8 +138,8 @@ nonisolated struct ToneCurveRenderIdentity: Hashable, Sendable {
     let output: Double
   }
 
-  /// Increment when the shaper, channel order, or table interpretation changes.
-  let semanticVersion = 2
+  /// Increment when the shaper, channel composition, or table interpretation changes.
+  let semanticVersion = 4
   let y: [Coordinate]
   let red: [Coordinate]
   let green: [Coordinate]
@@ -157,7 +158,7 @@ nonisolated struct ToneCurveRenderIdentity: Hashable, Sendable {
   /// therefore identify neutral work without compiling the 4,096-sample table.
   init?(activeValue value: ToneCurveEditorValue) {
     self.init(value: value)
-    guard [y, red, green, blue].contains(where: Self.isActive) else {
+    guard [y, red, green, blue].contains(where: { !$0.isEmpty }) else {
       return nil
     }
   }
@@ -170,14 +171,7 @@ nonisolated struct ToneCurveRenderIdentity: Hashable, Sendable {
 
   /// Omits authored structure that cannot change this channel's pixels.
   private static func activeCoordinates(_ curve: ToneCurve) -> [Coordinate] {
-    let coordinates = coordinates(curve)
-    return isActive(coordinates) ? coordinates : []
-  }
-
-  private static func isActive(_ coordinates: [Coordinate]) -> Bool {
-    coordinates.contains { coordinate in
-      coordinate.input != coordinate.output
-    }
+    curve.isIdentityMapping ? [] : coordinates(curve)
   }
 }
 
@@ -262,7 +256,9 @@ nonisolated enum ToneCurveReferenceProcessor {
       return pixel
     }
 
-    var rgb = SIMD3(pixel.x, pixel.y, pixel.z) / pixel.w
+    let inputRGB = SIMD3(pixel.x, pixel.y, pixel.z) / pixel.w
+    let inputY = dot(inputRGB, displayP3Luminance)
+    var rgb = inputRGB
     let red = ToneCurveEvaluator(curve: value.red)
     let green = ToneCurveEvaluator(curve: value.green)
     let blue = ToneCurveEvaluator(curve: value.blue)
@@ -277,11 +273,9 @@ nonisolated enum ToneCurveReferenceProcessor {
     if Self.isActive(value.blue) {
       rgb.z = apply(blue, to: rgb.z)
     }
-    if Self.isActive(value.y) {
-      let inputY = dot(rgb, displayP3Luminance)
-      let outputY = apply(y, to: inputY)
-      rgb += SIMD3(repeating: outputY - inputY)
-    }
+    let curvedY = dot(rgb, displayP3Luminance)
+    let outputY = Self.isActive(value.y) ? apply(y, to: inputY) : inputY
+    rgb += SIMD3(repeating: outputY - curvedY)
 
     return SIMD4(rgb * pixel.w, pixel.w)
   }
@@ -293,7 +287,9 @@ nonisolated enum ToneCurveReferenceProcessor {
   ) -> SIMD4<Double> {
     guard pixel.w > 0 else { return pixel }
 
-    var rgb = SIMD3(pixel.x, pixel.y, pixel.z) / pixel.w
+    let inputRGB = SIMD3(pixel.x, pixel.y, pixel.z) / pixel.w
+    let inputY = dot(inputRGB, displayP3Luminance)
+    var rgb = inputRGB
     if plan.isChannelActive(.red) {
       rgb.x = apply(.red, to: rgb.x, plan: plan)
     }
@@ -303,11 +299,12 @@ nonisolated enum ToneCurveReferenceProcessor {
     if plan.isChannelActive(.blue) {
       rgb.z = apply(.blue, to: rgb.z, plan: plan)
     }
-    if plan.isChannelActive(.y) {
-      let inputY = dot(rgb, displayP3Luminance)
-      let outputY = apply(.y, to: inputY, plan: plan)
-      rgb += SIMD3(repeating: outputY - inputY)
-    }
+    let curvedY = dot(rgb, displayP3Luminance)
+    let outputY =
+      plan.isChannelActive(.y)
+      ? apply(.y, to: inputY, plan: plan)
+      : inputY
+    rgb += SIMD3(repeating: outputY - curvedY)
     return SIMD4(rgb * pixel.w, pixel.w)
   }
 
@@ -340,7 +337,7 @@ nonisolated enum ToneCurveReferenceProcessor {
   }
 
   private static func isActive(_ curve: ToneCurve) -> Bool {
-    curve.points.contains { point in point.input != point.output }
+    !curve.isIdentityMapping
   }
 
   private static func dot(

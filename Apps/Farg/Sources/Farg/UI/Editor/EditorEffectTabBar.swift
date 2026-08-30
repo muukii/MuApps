@@ -109,37 +109,27 @@ struct EditorEffectTabBar: View {
       }
 
       EditorEffectTabBar.EditorEffectTabButton(
-        title: "Motion",
-        systemImage: "app.background.dotted",
-        accessibilityIdentifier: "editor-effect-tab-motion",
-        isSelected: isMotionSelected
+        title: "Effect",
+        systemImage: "sparkles",
+        accessibilityIdentifier: "editor-effect-tab-effect",
+        isSelected: isEffectSelected
       ) { stackedView in
 
-        if isMotionSelected == false {
+        if isEffectSelected == false {
           selection = .stabilization
         }
 
         stackedView.wrappedValue.append(
           AnyView(
-            MotionMenu(selection: $selection)
+            EffectMenu(selection: $selection)
           )
         )
-      }
-
-      EditorEffectTabBar.EditorEffectTabButton(
-        title: "Grain",
-        systemImage: "water.waves",
-        accessibilityIdentifier: "editor-effect-tab-grain",
-        isSelected: selection == .grain
-      ) { _ in
-        selection = .grain
       }
     }
   }
 
-  /// Keeps the nested motion selection live while NavigationToolbar owns the
-  /// type-erased level in its navigation stack.
-  private struct MotionMenu: View {
+  /// Groups all effect controls below the single Effect folder.
+  private struct EffectMenu: View {
 
     @Binding var selection: EditorEffectTab
 
@@ -162,6 +152,15 @@ struct EditorEffectTabBar: View {
         ) { _ in
           selection = .motionBlur
         }
+
+        EditorEffectTabBar.EditorEffectTabButton(
+          title: "Grain",
+          systemImage: "water.waves",
+          accessibilityIdentifier: "editor-effect-tab-grain",
+          isSelected: selection == .grain
+        ) { _ in
+          selection = .grain
+        }
       }
     }
   }
@@ -175,7 +174,7 @@ struct EditorEffectTabBar: View {
     var body: some View {
       Container {
         EditorEffectTabBar.EditorEffectTabButton(
-          title: "White Balance",
+          title: "WB",
           systemImage: "thermometer.medium",
           accessibilityIdentifier: "editor-effect-tab-white-balance",
           isSelected: selection == .whiteBalance
@@ -194,7 +193,7 @@ struct EditorEffectTabBar: View {
 
         EditorEffectTabBar.EditorEffectTabButton(
           title: "Curve",
-          systemImage: "chart.line.uptrend.xyaxis",
+          systemImage: "alternatingcurrent",
           accessibilityIdentifier: "editor-effect-tab-tone-curve",
           isSelected: selection == .toneCurve
         ) { _ in
@@ -213,11 +212,11 @@ struct EditorEffectTabBar: View {
     }
   }
 
-  private var isMotionSelected: Bool {
+  private var isEffectSelected: Bool {
     switch selection {
-    case .stabilization, .motionBlur:
+    case .stabilization, .motionBlur, .grain:
       return true
-    case .lutInput, .lut, .whiteBalance, .exposure, .toneCurve, .grain:
+    case .lutInput, .lut, .whiteBalance, .exposure, .toneCurve:
       return false
     }
   }

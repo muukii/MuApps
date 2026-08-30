@@ -9,13 +9,12 @@ import FargMotionBlur
 import FargStabilization
 import Foundation
 
-/// The display-referred color space produced by a LUT supported by Färg.
+/// The display-referred delivery space produced after Färg's LUT stage.
 ///
 /// A `.cube` file does not carry a standardized input/output color-space
 /// declaration. Färg therefore owns this contract separately from Brightroom's
-/// color-cube data. The current library accepts only LUTs whose final output is
-/// SDR Rec.709; additional cases must be introduced together with matching
-/// render and encoder support.
+/// color-cube data. Each declared LUT Output is decoded inside the document;
+/// this type owns the separate final mastering and encoder contract.
 nonisolated enum FargLUTOutputColorSpace: Equatable, Sendable {
   case rec709
 
@@ -67,15 +66,28 @@ nonisolated struct FargVideoRenderRecipe: Sendable {
   /// safely snapshot and share the exact same source-derived observations.
   let stabilization: FargVideoStabilizationRecipe?
 
-  /// The color space produced by the recipe's LUT, or `nil` for pass-through.
+  /// Final delivery selected after the declared LUT Output is decoded.
+  ///
+  /// This is `nil` for pass-through and Rec.709 for every current LUT recipe,
+  /// including LUTs whose own Output requires a final technical transform.
   let lutOutputColorSpace: FargLUTOutputColorSpace?
 
-  /// Clip-specific source interpretation selected for LUT evaluation.
-  let lutInputColorProfile: LUTInputColorProfile
+  /// Clip-specific source interpretation selected before linear adjustments.
+  ///
+  /// `nil` preserves the recorded source path. Non-`nil` values identify the
+  /// exact transfer-and-gamut pairing decoded before the LUT stage.
+  let lutInputColorSpace: ColorSpaceDescriptor?
+
+  /// The selected LUT's declared numeric Input, after contract resolution.
+  ///
+  /// This intentionally differs from `lutInputColorSpace`: source pixels are
+  /// decoded from the clip's space, adjusted in linear Display-P3, and then
+  /// encoded into this LUT-specific space at the cube boundary.
+  let lutExpectedInputColorSpace: ColorSpaceDescriptor?
 
   /// Whether this recipe actually evaluates the analytic input transform.
   ///
-  /// A selected profile remains inert while there is no LUT because Färg does
+  /// A selected color space remains inert while there is no LUT because Färg does
   /// not silently invent a DWG/Intermediate-to-display transform.
   let usesInputColorTransform: Bool
 
@@ -89,14 +101,16 @@ nonisolated struct FargVideoRenderRecipe: Sendable {
     motionBlur: MotionBlurSettings,
     stabilization: FargVideoStabilizationRecipe? = nil,
     lutOutputColorSpace: FargLUTOutputColorSpace? = nil,
-    lutInputColorProfile: LUTInputColorProfile = .asRecorded,
+    lutInputColorSpace: ColorSpaceDescriptor? = nil,
+    lutExpectedInputColorSpace: ColorSpaceDescriptor? = nil,
     usesInputColorTransform: Bool = false
   ) {
     self.document = document
     self.motionBlur = motionBlur
     self.stabilization = stabilization
     self.lutOutputColorSpace = lutOutputColorSpace
-    self.lutInputColorProfile = lutInputColorProfile
+    self.lutInputColorSpace = lutInputColorSpace
+    self.lutExpectedInputColorSpace = lutExpectedInputColorSpace
     self.usesInputColorTransform = usesInputColorTransform
   }
 

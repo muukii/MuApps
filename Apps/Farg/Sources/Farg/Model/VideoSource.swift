@@ -62,26 +62,26 @@ nonisolated struct VideoSource: Identifiable, Equatable, Sendable {
   static func == (lhs: VideoSource, rhs: VideoSource) -> Bool {
     lhs.id == rhs.id
   }
-  
+
   @concurrent
   func loadThumbnail(size: CGSize) async throws -> CGImage {
-    
+
     let generator = AVAssetImageGenerator(
       asset: asset
     )
-    
+
     generator.appliesPreferredTrackTransform = true
     generator.maximumSize = CGSize(
       width: 216,
       height: 156
     )
-    
+
     generator.dynamicRangePolicy = .forceSDR
-  
+
     let result = try await generator.image(
       at: CMTime(seconds: 0.1, preferredTimescale: 600)
     )
-    
+
     return result.image
   }
 }
@@ -127,7 +127,8 @@ final class VideoClip: Identifiable {
   ///
   /// This remains clip-specific because one editor batch may mix cameras and
   /// Log encodings while sharing its creative LUT and adjustment controls.
-  var lutInputColorProfile: LUTInputColorProfile
+  /// `nil` preserves the movie's recorded color-management path.
+  var lutInputColorSpace: ColorSpaceDescriptor?
 
   private(set) var state: State
 
@@ -165,12 +166,12 @@ final class VideoClip: Identifiable {
     source: VideoSource,
     displayName: String,
     colorInfo: VideoColorInfo,
-    lutInputColorProfile: LUTInputColorProfile = .asRecorded,
+    lutInputColorSpace: ColorSpaceDescriptor? = nil,
     stabilization: VideoClipStabilization = VideoClipStabilization()
   ) {
     self.id = source.id
     self.stabilization = stabilization
-    self.lutInputColorProfile = lutInputColorProfile
+    self.lutInputColorSpace = lutInputColorSpace
     self.state = .ready(
       Content(
         source: source,
@@ -183,13 +184,13 @@ final class VideoClip: Identifiable {
   /// Creates a queued clip whose source will be resolved on demand.
   init(
     id: UUID = UUID(),
-    lutInputColorProfile: LUTInputColorProfile = .asRecorded,
+    lutInputColorSpace: ColorSpaceDescriptor? = nil,
     stabilization: VideoClipStabilization = VideoClipStabilization(),
     loadingOperation: @escaping LoadingOperation
   ) {
     self.id = id
     self.stabilization = stabilization
-    self.lutInputColorProfile = lutInputColorProfile
+    self.lutInputColorSpace = lutInputColorSpace
     self.state = .queued
     self.loadingOperation = loadingOperation
   }

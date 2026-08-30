@@ -33,11 +33,20 @@ final class LUTLibrary {
 
   enum LibraryError: LocalizedError {
     case unsupportedType(String)
+    case missingLUT
+    case lutContentChanged
+    case colorSpaceContractNotReady(String)
 
     var errorDescription: String? {
       switch self {
       case .unsupportedType(let ext):
         return "Unsupported LUT type: .\(ext). Import a .cube, .png, or .jpg file."
+      case .missingLUT:
+        return "This LUT is no longer in the library."
+      case .lutContentChanged:
+        return "This LUT changed. Review the new file before saving its color-space contract."
+      case .colorSpaceContractNotReady(let name):
+        return "Set a supported Input and Output for \(name)."
       }
     }
   }
@@ -125,7 +134,8 @@ final class LUTLibrary {
         name: BundledStarterLUT.resourceName,
         format: .cube,
         dimension: feature.dimension,
-        storedFileName: storedFileName
+        storedFileName: storedFileName,
+        contentDigest: try LUTContentDigest.sha256(of: destinationURL)
       )
       let updatedLUTs =
         [starterLUT]
@@ -186,7 +196,8 @@ final class LUTLibrary {
         name: feature.name,
         format: format,
         dimension: feature.dimension,
-        storedFileName: storedName
+        storedFileName: storedName,
+        contentDigest: try LUTContentDigest.sha256(of: destination)
       )
       let updatedLUTs = [lut] + luts
       try persist(luts: updatedLUTs, linkedFolders: linkedFolders)
@@ -465,6 +476,7 @@ final class LUTLibrary {
           )
           return (name: feature.name, dimension: feature.dimension)
         }
+        let contentDigest = try LUTContentDigest.sha256(of: stagedURL)
 
         prepared.append(
           PreparedLinkedLUT(
@@ -475,6 +487,7 @@ final class LUTLibrary {
               format: format,
               dimension: metadata.dimension,
               storedFileName: stagedURL.lastPathComponent,
+              contentDigest: contentDigest,
               linkedFolderOrigin: LUT.LinkedFolderOrigin(
                 folderID: folder.id,
                 relativePath: change.relativePath,
@@ -571,8 +584,11 @@ final class LUTLibrary {
         else {
           continue
         }
-        obsoleteFileNames.append(updatedLUTs[index].storedFileName)
-        updatedLUTs[index] = item.lut
+        let previous = updatedLUTs[index]
+        var replacement = item.lut
+        replacement.reconcileColorSpaceContract(afterReplacing: previous)
+        obsoleteFileNames.append(previous.storedFileName)
+        updatedLUTs[index] = replacement
       case .removed:
         guard let id = change.existingLUTID else { continue }
         if let old = existingByID[id] {
@@ -644,16 +660,83 @@ final class LUTLibrary {
     luts.first { $0.id == id }
   }
 
+  /// Persists a LUT's Input and Output tags against its current app-owned bytes.
+  ///
+  /// Legacy records acquire their digest lazily here. A later linked-folder
+  /// replacement can therefore distinguish a metadata-only provider update
+  /// from a genuine content change without trusting path or modification date.
+  func setColorSpaceContract(
+    for lutID: LUT.ID,
+    inputColorSpaceID: ColorSpaceDescriptor.ID?,
+    outputColorSpaceID: ColorSpaceDescriptor.ID?
+  ) throws {
+    guard let lut = lut(id: lutID) else {
+      throw LibraryError.missingLUT
+    }
+    try setColorSpaceContract(
+      for: lutID,
+      expectedContentDigest: lut.contentDigest,
+      inputColorSpaceID: inputColorSpaceID,
+      outputColorSpaceID: outputColorSpaceID
+    )
+  }
+
+  /// Saves a contract only while the editor still describes the same payload.
+  ///
+  /// Linked-folder synchronization is serialized on the main actor, but its
+  /// completed replacement can arrive while a contract form is open. Comparing
+  /// the observed digest prevents that form from reattaching old selections to
+  /// newly synchronized bytes before SwiftUI refreshes its local fields.
+  func setColorSpaceContract(
+    for lutID: LUT.ID,
+    expectedContentDigest: String?,
+    inputColorSpaceID: ColorSpaceDescriptor.ID?,
+    outputColorSpaceID: ColorSpaceDescriptor.ID?
+  ) throws {
+    guard let index = luts.firstIndex(where: { $0.id == lutID }) else {
+      throw LibraryError.missingLUT
+    }
+    guard luts[index].contentDigest == expectedContentDigest else {
+      throw LibraryError.lutContentChanged
+    }
+
+    var updatedLUTs = luts
+    let digest: String
+    if let existingDigest = updatedLUTs[index].contentDigest {
+      digest = existingDigest
+    } else {
+      digest = try LUTContentDigest.sha256(
+        of: resolveURL(updatedLUTs[index])
+      )
+    }
+    updatedLUTs[index].contentDigest = digest
+    updatedLUTs[index].colorSpaceContract = LUTColorSpaceContract(
+      contentDigest: digest,
+      inputColorSpaceID: inputColorSpaceID,
+      outputColorSpaceID: outputColorSpaceID
+    )
+    updatedLUTs[index].colorSpaceContractRequiresReview = false
+
+    try persist(luts: updatedLUTs, linkedFolders: linkedFolders)
+    luts = updatedLUTs
+    rebuildOrganization()
+    revision &+= 1
+  }
+
   /// Resolves only the file metadata needed by the thumbnail renderer.
   ///
   /// Unlike `feature(for:)`, this path does not retain every decoded cube in the
   /// live editing cache. The preview renderer owns a separate cost-limited cache.
   func previewRecipe(for lut: LUT) throws -> LUTPreviewRecipe {
-    LUTPreviewRecipe(
+    guard let renderMode = lut.editorRenderMode else {
+      throw LibraryError.colorSpaceContractNotReady(lut.name)
+    }
+    return LUTPreviewRecipe(
       lutID: lut.id,
       name: lut.name,
       format: lut.format,
-      fileURL: resolveURL(lut)
+      fileURL: resolveURL(lut),
+      renderMode: renderMode
     )
   }
 

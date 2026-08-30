@@ -48,8 +48,8 @@ final class EditorViewModel: GraphObject, Identifiable {
 
   /// Stable identifier of the batch-shared LUT. `nil` means no LUT.
   ///
-  /// Per-clip LUT Input profiles change how this LUT is evaluated, but never
-  /// change its availability or authored selection.
+  /// Per-clip source interpretation changes how pixels enter the linear
+  /// working space. The LUT's own contract separately defines the cube input.
   @GraphStored var selectedLUTID: LUT.ID? = nil
 
   /// LUT intensity, where zero is the original image and one is the full LUT.
@@ -123,7 +123,8 @@ final class EditorViewModel: GraphObject, Identifiable {
     self.clips = initialClips
     self.selectedClipID = initialClips.first?.id
     self.selectedLUTID = initialSelectedLUTID.flatMap { id in
-      library.lut(id: id)?.id
+      guard let lut = library.lut(id: id) else { return nil }
+      return lut.editorRenderMode == nil ? nil : lut.id
     }
   }
 
@@ -182,10 +183,15 @@ final class EditorViewModel: GraphObject, Identifiable {
     }
   }
 
-  /// Clears a selection whose LUT was removed by a library revision.
+  /// Clears a selection whose LUT was removed or has no Editor render mode.
   func reconcileSelectedLUT() {
-    if let selectedLUTID, library.lut(id: selectedLUTID) == nil {
+    guard let selectedLUTID else { return }
+    guard
+      let lut = library.lut(id: selectedLUTID),
+      lut.editorRenderMode != nil
+    else {
       self.selectedLUTID = nil
+      return
     }
   }
 
@@ -201,17 +207,34 @@ final class EditorViewModel: GraphObject, Identifiable {
     requiresReadyStabilization: Bool = false
   ) throws -> FargVideoRenderRecipe {
     let resolvedClip = clip ?? selectedClip
-    let profile = resolvedClip?.lutInputColorProfile ?? .asRecorded
-    let activeLUT =
-      selectedLUTID
-      .flatMap(library.lut(id:))
-      .flatMap { amount > Self.minimumAmount ? $0 : nil }
+    let sourceInputColorSpace = resolvedClip?.lutInputColorSpace
+    let selectedLUT = selectedLUTID.flatMap(library.lut(id:))
+    let activeLUT = amount > Self.minimumAmount ? selectedLUT : nil
+    let lutRenderMode: LUTEditorRenderMode?
+    if let activeLUT {
+      guard let renderMode = activeLUT.editorRenderMode else {
+        throw EditorRenderRecipeError.lutColorSpaceContractNotReady(
+          activeLUT.name
+        )
+      }
+      lutRenderMode = renderMode
+    } else {
+      lutRenderMode = nil
+    }
+    let lutExpectedInputColorSpace: ColorSpaceDescriptor?
+    switch lutRenderMode {
+    case .colorManaged(let contract):
+      lutExpectedInputColorSpace = contract.inputColorSpace
+    case .unmanaged, nil:
+      lutExpectedInputColorSpace = nil
+    }
     let usesInputColorTransform =
-      profile.hasAnalyticTransform && activeLUT != nil
+      sourceInputColorSpace?.cameraLogSpecification != nil && activeLUT != nil
     return FargVideoRenderRecipe(
       document: try makeDocument(
-        profile: profile,
-        activeLUT: activeLUT
+        sourceInputColorSpace: sourceInputColorSpace,
+        activeLUT: activeLUT,
+        lutRenderMode: lutRenderMode
       ),
       motionBlur: motionBlur,
       stabilization: try makeStabilizationRecipe(
@@ -219,7 +242,8 @@ final class EditorViewModel: GraphObject, Identifiable {
         requiresReadyAnalysis: requiresReadyStabilization
       ),
       lutOutputColorSpace: activeLUT == nil ? nil : .rec709,
-      lutInputColorProfile: profile,
+      lutInputColorSpace: sourceInputColorSpace,
+      lutExpectedInputColorSpace: lutExpectedInputColorSpace,
       usesInputColorTransform: usesInputColorTransform
     )
   }
@@ -249,32 +273,57 @@ final class EditorViewModel: GraphObject, Identifiable {
 
   /// Compiles the current single-frame adjustments in their evaluation order.
   ///
-  /// An analytic profile decodes before the shared linear adjustments and
-  /// converts to DaVinci Wide Gamut / Intermediate only inside the selected
-  /// LUT stage. Without a LUT, the profile is intentionally inert because the
-  /// app has no implicit DWG/Intermediate display transform or delivery tag.
+  /// An analytic source interpretation decodes before the shared linear
+  /// adjustments. A resolved contract defines both cube boundaries. Unknown
+  /// uses the pre-contract compatibility path and remains visibly diagnosed in
+  /// the Editor rather than being mistaken for a confirmed color contract.
   private func makeDocument(
-    profile: LUTInputColorProfile,
-    activeLUT: LUT?
+    sourceInputColorSpace: ColorSpaceDescriptor?,
+    activeLUT: LUT?,
+    lutRenderMode: LUTEditorRenderMode?
   ) throws -> EditingDocument {
     var features: [MainFeature] = []
-    if profile.hasAnalyticTransform, activeLUT != nil {
-      features.append(.effect(CameraLogDecodeFeature(profile: profile)))
+    if let sourceInputColorSpace,
+      sourceInputColorSpace.cameraLogSpecification != nil,
+      activeLUT != nil
+    {
+      features.append(
+        .effect(
+          CameraLogDecodeFeature(inputColorSpace: sourceInputColorSpace)
+        )
+      )
     }
     features.append(.effect(whiteBalance.feature))
     features.append(.effect(exposure.feature))
     features.append(.effect(FargToneCurveFeature(value: toneCurve)))
 
-    if let activeLUT {
-      let lut = try library.feature(for: activeLUT, amount: 1)
-      if profile.hasAnalyticTransform {
+    if let activeLUT, let lutRenderMode {
+      switch lutRenderMode {
+      case .unmanaged:
+        if sourceInputColorSpace?.cameraLogSpecification != nil {
+          let lut = try library.feature(for: activeLUT, amount: 1)
+          features.append(
+            .effect(
+              DaVinciIntermediateLUTFeature(lut: lut, amount: amount)
+            )
+          )
+        } else {
+          features.append(
+            .effect(try library.feature(for: activeLUT, amount: amount))
+          )
+        }
+      case .colorManaged(let contract):
+        let lut = try library.feature(for: activeLUT, amount: 1)
         features.append(
           .effect(
-            DaVinciIntermediateLUTFeature(lut: lut, amount: amount)
+            ColorManagedLUTFeature(
+              lut: lut,
+              amount: amount,
+              inputColorSpace: contract.inputColorSpace,
+              outputColorSpace: contract.outputColorSpace
+            )
           )
         )
-      } else {
-        features.append(.effect(try library.feature(for: activeLUT, amount: amount)))
       }
     }
 
@@ -287,11 +336,15 @@ final class EditorViewModel: GraphObject, Identifiable {
 private nonisolated enum EditorRenderRecipeError: LocalizedError, Sendable {
   /// Stabilization is enabled but has not produced source-matched analysis.
   case stabilizationAnalysisNotReady
+  /// The selected LUT has stale or unsupported color-space tags.
+  case lutColorSpaceContractNotReady(String)
 
   var errorDescription: String? {
     switch self {
     case .stabilizationAnalysisNotReady:
       return "Stabilization must finish analyzing this video before it can be rendered."
+    case .lutColorSpaceContractNotReady(let name):
+      return "Set a supported Input and Output for \(name) before rendering it."
     }
   }
 }

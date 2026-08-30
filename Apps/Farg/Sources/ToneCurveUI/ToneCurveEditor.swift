@@ -17,6 +17,7 @@ public struct ToneCurveEditor: View {
   @Binding private var value: ToneCurveEditorValue
   @State private var selectedChannel: ToneCurveChannel = .y
   @State private var selectedPointID: ToneCurve.Point.ID? = .blackEndpoint
+  @State private var isGanged = true
 
   /// Creates an editor for a bound YRGB value.
   public init(value: Binding<ToneCurveEditorValue>) {
@@ -27,60 +28,41 @@ public struct ToneCurveEditor: View {
     VStack(alignment: .leading, spacing: 16) {
       ToneCurveEditorHeader(
         channel: selectedChannel,
-        isResetDisabled: value[selectedChannel].isNeutral,
+        isGanged: isGanged,
+        isResetDisabled: isGanged ? value.isNeutral : value[selectedChannel].isNeutral,
         onReset: resetSelectedChannel
       )
-      
+
       Grid {
-        GridRow { 
-          ZStack {
-            switch selectedChannel {
-            case .y:
-              ToneCurveChannelEditor(
-                channel: .y,
-                value: value,
-                curve: $value.y,
-                selectedPointID: $selectedPointID
-              )
-            case .red:
-              ToneCurveChannelEditor(
-                channel: .red,
-                value: value,
-                curve: $value.red,
-                selectedPointID: $selectedPointID
-              )
-            case .green:
-              ToneCurveChannelEditor(
-                channel: .green,
-                value: value,
-                curve: $value.green,
-                selectedPointID: $selectedPointID
-              )
-            case .blue:
-              ToneCurveChannelEditor(
-                channel: .blue,
-                value: value,
-                curve: $value.blue,
-                selectedPointID: $selectedPointID
-              )
-            }
-          }
-          
+        GridRow {
+          ToneCurveChannelEditor(
+            channel: selectedChannel,
+            value: $value,
+            selectedPointID: $selectedPointID,
+            isGanged: isGanged
+          )
+          .id(selectedChannel)
+
           ToneCurveChannelPicker(
-            selection: $selectedChannel
+            selection: $selectedChannel,
+            isGanged: $isGanged
           )
           .padding(.horizontal, 8)
           .fixedSize(horizontal: true, vertical: false)
         }
-        GridRow { 
+        GridRow {
           ToneCurveAxisLabels()
           EmptyView()
         }
       }
-          
-      ToneCurveGestureGuide()
-        .frame(maxWidth: 300)
+
+      ToneCurveGestureGuide(
+        channel: selectedChannel,
+        isGanged: isGanged
+      )
+      .frame(maxWidth: 300)
     }
+    .sensoryFeedback(.impact, trigger: selectedPointID)
     .onChange(of: selectedChannel) {
       selectedPointID = .blackEndpoint
     }
@@ -88,7 +70,11 @@ public struct ToneCurveEditor: View {
 
   private func resetSelectedChannel() {
     withAnimation(.snappy) {
-      value.reset(channel: selectedChannel)
+      ToneCurveGangEditing.reset(
+        &value,
+        activeChannel: selectedChannel,
+        isGanged: isGanged
+      )
       selectedPointID = .blackEndpoint
     }
   }
@@ -98,6 +84,7 @@ public struct ToneCurveEditor: View {
 private struct ToneCurveEditorHeader: View {
 
   let channel: ToneCurveChannel
+  let isGanged: Bool
   let isResetDisabled: Bool
   let onReset: @MainActor @Sendable () -> Void
 
@@ -129,9 +116,9 @@ private struct ToneCurveEditorHeader: View {
           Text(
             "Reset",
             bundle: #bundle,
-            comment: "Restores the active tone curve channel."
+            comment: "Restores the linked or active tone curve channels."
           )
-          Text(verbatim: channel.shortName)
+          Text(verbatim: isGanged ? "YRGB" : channel.shortName)
         }
       }
       .font(.caption)
@@ -145,9 +132,64 @@ private struct ToneCurveEditorHeader: View {
 private struct ToneCurveChannelPicker: View {
 
   @Binding var selection: ToneCurveChannel
+  @Binding var isGanged: Bool
 
   var body: some View {
-    VStack {
+    VStack(spacing: 6) {
+      Button {
+        isGanged.toggle()
+      } label: {
+        Image(systemName: "link")
+          .font(.caption.weight(.semibold))
+          .foregroundStyle(isGanged ? MuColors.primary : Color.secondary)
+          .frame(width: 28, height: 28)
+          .background(
+            isGanged
+              ? MuColors.primary.opacity(0.16)
+              : Color.primary.opacity(0.05),
+            in: Circle()
+          )
+          .overlay {
+            Circle()
+              .stroke(
+                isGanged
+                  ? MuColors.primary.opacity(0.65)
+                  : Color.secondary.opacity(0.22),
+                lineWidth: 1
+              )
+          }
+          .frame(width: 32, height: 32)
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel(
+        Text(
+          "Link YRGB curves",
+          bundle: #bundle,
+          comment: "Label for the tone curve Gang mode toggle."
+        )
+      )
+      .accessibilityValue(
+        isGanged
+          ? Text(
+            "On",
+            bundle: #bundle,
+            comment: "The YRGB tone curve link is enabled."
+          )
+          : Text(
+            "Off",
+            bundle: #bundle,
+            comment: "The YRGB tone curve link is disabled."
+          )
+      )
+      .accessibilityHint(
+        Text(
+          "When on, point edits apply to Y, Red, Green, and Blue together.",
+          bundle: #bundle,
+          comment: "Explains the linked YRGB tone curve editing mode."
+        )
+      )
+      .accessibilityIdentifier("tone-curve-gang")
+
       ForEach(ToneCurveChannel.allCases) { channel in
         Button {
           selection = channel
@@ -184,39 +226,45 @@ private struct ToneCurveChannelPicker: View {
             )
             .frame(width: 32, height: 32)
         }
+        .accessibilityLabel(Text(verbatim: "\(channel.accessibilityName) curve"))
+        .accessibilityAddTraits(channel == selection ? .isSelected : [])
+        .accessibilityIdentifier("tone-curve-channel-\(channel.identifierComponent)")
       }
     }
     .sensoryFeedback(.impact, trigger: selection)
-    .accessibilityIdentifier("tone-curve-channel-picker")
+    .sensoryFeedback(.selection, trigger: isGanged)
   }
 
 }
 
-/// Composes the direct-manipulation graph, guidance, and fallback point list.
+/// Composes the direct-manipulation graph for one selected channel.
 private struct ToneCurveChannelEditor: View {
 
   let channel: ToneCurveChannel
-  let value: ToneCurveEditorValue
-  @Binding var curve: ToneCurve
+  @Binding var value: ToneCurveEditorValue
   @Binding var selectedPointID: ToneCurve.Point.ID?
+  let isGanged: Bool
+
+  private var curve: ToneCurve {
+    value[channel]
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
       VStack(spacing: 8) {
         ToneCurvePlot(
-          value: value,
+          value: $value,
           activeChannel: channel,
-          curve: $curve,
           selectedPointID: $selectedPointID,
           tint: channel.tint,
+          isGanged: isGanged,
           onDeletePoint: deletePoint
-        )  
+        )
       }
       .frame(maxWidth: .infinity)
-
     }
     .sensoryFeedback(
-      .impact,
+      .impact(weight: .light, intensity: 0.5),
       trigger: curve.points
     )
     .onChange(of: curve.points) { _, points in
@@ -229,12 +277,6 @@ private struct ToneCurveChannelEditor: View {
     }
   }
 
-  private func addPoint() {
-    withAnimation(.snappy) {
-      selectedPointID = curve.insertPointInLargestGap() ?? selectedPointID
-    }
-  }
-
   private func deletePoint(_ pointID: ToneCurve.Point.ID) {
     guard let index = curve.points.firstIndex(where: { $0.id == pointID }) else {
       return
@@ -242,10 +284,20 @@ private struct ToneCurveChannelEditor: View {
     let wasSelected = selectedPointID == pointID
 
     withAnimation(.snappy) {
-      guard curve.removePoint(id: pointID) else { return }
+      guard
+        ToneCurveGangEditing.removePoint(
+          from: &value,
+          activeChannel: channel,
+          pointID: pointID,
+          isGanged: isGanged
+        )
+      else {
+        return
+      }
       if wasSelected {
-        let replacementIndex = min(index, curve.points.count - 1)
-        selectedPointID = curve.points[replacementIndex].id
+        let remainingPoints = value[channel].points
+        let replacementIndex = min(index, remainingPoints.count - 1)
+        selectedPointID = remainingPoints[replacementIndex].id
       }
     }
   }
@@ -257,14 +309,18 @@ private struct ToneCurvePlot: View {
 
   private static let plotInset: CGFloat = 18
 
-  let value: ToneCurveEditorValue
+  @Binding var value: ToneCurveEditorValue
   let activeChannel: ToneCurveChannel
-  @Binding var curve: ToneCurve
   @Binding var selectedPointID: ToneCurve.Point.ID?
   let tint: Color
+  let isGanged: Bool
   let onDeletePoint: @MainActor @Sendable (ToneCurve.Point.ID) -> Void
 
-  @State private var relativeDrag: ToneCurveRelativeDrag?
+  @State private var gangDrag: ToneCurveGangDrag?
+
+  private var curve: ToneCurve {
+    value[activeChannel]
+  }
 
   var body: some View {
     GeometryReader { geometry in
@@ -283,7 +339,11 @@ private struct ToneCurvePlot: View {
         ToneCurveLineInsertionTarget(
           curve: curve,
           plotRect: plotRect,
-          isEnabled: curve.canInsertPoint,
+          isEnabled: ToneCurveGangEditing.canInsertPoint(
+            in: value,
+            activeChannel: activeChannel,
+            isGanged: isGanged
+          ),
           onInsert: { location in
             insertPoint(at: location, plotRect: plotRect)
           }
@@ -291,17 +351,20 @@ private struct ToneCurvePlot: View {
 
         ForEach(curve.points.enumerated(), id: \.element.id) { index, point in
           ToneCurvePointHandle(
-            number: index + 1,
+            accessibilityOrdinal: index + 1,
             point: point,
             isSelected: point.id == selectedPointID,
             tint: tint,
             onSelect: { selectedPointID = point.id },
             onOffset: { inputDelta, outputDelta in
               selectedPointID = point.id
-              curve.offsetPoint(
-                id: point.id,
+              ToneCurveGangEditing.offsetPoint(
+                in: &value,
+                activeChannel: activeChannel,
+                pointID: point.id,
                 inputDelta: inputDelta,
-                outputDelta: outputDelta
+                outputDelta: outputDelta,
+                isGanged: isGanged
               )
             },
             onDelete: { onDeletePoint(point.id) }
@@ -321,7 +384,7 @@ private struct ToneCurvePlot: View {
             )
           }
           .onEnded { _ in
-            relativeDrag = nil
+            gangDrag = nil
           }
       )
       .overlay {
@@ -340,7 +403,7 @@ private struct ToneCurvePlot: View {
     )
     .accessibilityHint(
       Text(
-        "Tap a numbered point to select it. Drag anywhere to move its Input and Output precisely, or touch and hold the active curve to add a point.",
+        "Tap a point to select it. Drag anywhere to move its Input and Output precisely, or touch and hold the active curve to add a point.",
         bundle: #bundle,
         comment:
           "Explains selection, relative dragging, and line insertion in the tone curve chart."
@@ -353,10 +416,13 @@ private struct ToneCurvePlot: View {
     translation: CGSize,
     plotSize: CGSize
   ) {
-    guard let activeDrag = relativeDrag else {
-      guard let point = selectedPointID.flatMap(curve.point(id:)) else { return }
-      relativeDrag = ToneCurveRelativeDrag(
-        point: point,
+    guard let activeDrag = gangDrag else {
+      guard let selectedPointID else { return }
+      gangDrag = ToneCurveGangDrag(
+        value: value,
+        activeChannel: activeChannel,
+        pointID: selectedPointID,
+        isGanged: isGanged,
         recognitionTranslation: translation
       )
       // The first callback establishes where tracking begins. Its touch-down-
@@ -364,14 +430,10 @@ private struct ToneCurvePlot: View {
       return
     }
 
-    let coordinate = activeDrag.coordinate(
-      for: translation,
+    activeDrag.movePoint(
+      in: &value,
+      translation: translation,
       plotSize: plotSize
-    )
-    curve.movePoint(
-      id: activeDrag.pointID,
-      input: coordinate.input,
-      output: coordinate.output
     )
   }
 
@@ -387,9 +449,11 @@ private struct ToneCurvePlot: View {
 
     withAnimation(.snappy) {
       selectedPointID =
-        curve.insertPoint(
+        ToneCurveGangEditing.insertPoint(
+          in: &value,
+          activeChannel: activeChannel,
           input: insertion.input,
-          output: insertion.output
+          isGanged: isGanged
         ) ?? selectedPointID
     }
   }
@@ -511,7 +575,7 @@ private struct ToneCurveCanvas: View {
 }
 
 /// Builds the same shape-preserving path for drawing and insertion hit tests.
-private struct ToneCurvePlotPath {
+struct ToneCurvePlotPath {
 
   static func path(
     curve: ToneCurve,
@@ -599,10 +663,10 @@ private struct ToneCurvePlotPath {
   }
 }
 
-/// Shows an ordered point number inside a 44-point selection target.
+/// Shows a compact point dot inside a 44-point selection target.
 private struct ToneCurvePointHandle: View {
 
-  let number: Int
+  let accessibilityOrdinal: Int
   let point: ToneCurve.Point
   let isSelected: Bool
   let tint: Color
@@ -614,14 +678,12 @@ private struct ToneCurvePointHandle: View {
     Group {
       if point.isEndpoint {
         ToneCurvePointHandleButton(
-          number: number,
           isSelected: isSelected,
           tint: tint,
           onSelect: onSelect
         )
       } else {
         ToneCurvePointHandleButton(
-          number: number,
           isSelected: isSelected,
           tint: tint,
           onSelect: onSelect
@@ -646,9 +708,9 @@ private struct ToneCurvePointHandle: View {
     }
     .accessibilityLabel(
       Text(
-        "Point \(number)",
+        "Point \(accessibilityOrdinal)",
         bundle: #bundle,
-        comment: "Label for a numbered tone curve control point."
+        comment: "Label for an ordered tone curve control point."
       )
     )
     .accessibilityValue(
@@ -710,30 +772,21 @@ private struct ToneCurvePointHandle: View {
   }
 }
 
-/// Draws one numbered point as a conventional accessible button.
+/// Draws one point dot as a conventional accessible button.
 private struct ToneCurvePointHandleButton: View {
 
-  let number: Int
   let isSelected: Bool
   let tint: Color
   let onSelect: @MainActor @Sendable () -> Void
 
   var body: some View {
     Button(action: onSelect) {
-      Text(number, format: .number)
-        .font(.caption2.weight(.bold))
-        .monospacedDigit()
-        .foregroundStyle(
-          isSelected ? Color(uiColor: .systemBackground) : tint
-        )
-        .frame(width: 26, height: 26)
-        .background(
-          isSelected ? tint : Color(uiColor: .systemBackground),
-          in: Circle()
-        )
+      Circle()
+        .fill(isSelected ? tint : Color(uiColor: .systemBackground))
+        .frame(width: 16, height: 16)
         .overlay {
           Circle()
-            .stroke(tint, lineWidth: isSelected ? 2 : 1.5)
+            .stroke(tint, lineWidth: 2)
         }
         .frame(width: 44, height: 44)
         .contentShape(Circle())
@@ -773,8 +826,25 @@ private struct ToneCurveAxisLabels: View {
 /// Explains every direct graph gesture near the editing surface.
 private struct ToneCurveGestureGuide: View {
 
+  let channel: ToneCurveChannel
+  let isGanged: Bool
+
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
+      ToneCurveGestureHint(
+        title: isGanged
+          ? Text(
+            "Link on · edit YRGB together",
+            bundle: #bundle,
+            comment: "Explains that Tone Curve edits are linked."
+          )
+          : Text(
+            "Link off · edit \(channel.shortName) only",
+            bundle: #bundle,
+            comment: "Explains that only the active Tone Curve channel changes."
+          ),
+        systemImage: "link"
+      )
       ToneCurveGestureHint(
         title: Text(
           "Drag anywhere · move Input + Output",
@@ -822,233 +892,35 @@ private struct ToneCurveGestureHint: View {
   }
 }
 
-/// Lists every point by stable identity while displaying its current ordinal.
-private struct ToneCurvePointList: View {
-
-  let points: [ToneCurve.Point]
-  let selectedPointID: ToneCurve.Point.ID?
-  let tint: Color
-  let canAddPoint: Bool
-  let onAddPoint: @MainActor @Sendable () -> Void
-  let onSelectPoint: @MainActor @Sendable (ToneCurve.Point.ID) -> Void
-  let onDeletePoint: @MainActor @Sendable (ToneCurve.Point.ID) -> Void
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      HStack(spacing: 12) {
-        Text(
-          "Points",
-          bundle: #bundle,
-          comment: "Heading for the ordered tone curve point list."
-        )
-        .font(.caption.weight(.semibold))
-
-        Text(points.count, format: .number)
-          .font(.caption2)
-          .foregroundStyle(.secondary)
-          .padding(.horizontal, 7)
-          .padding(.vertical, 3)
-          .background(Color.primary.opacity(0.06), in: Capsule())
-
-        Spacer(minLength: 12)
-
-        Button(action: onAddPoint) {
-          Label {
-            Text(
-              "Add Point",
-              bundle: #bundle,
-              comment: "Adds a tone curve point in the widest interval."
-            )
-          } icon: {
-            Image(systemName: "plus")
-          }
-        }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
-        .disabled(canAddPoint == false)
-        .accessibilityIdentifier("tone-curve-add-point")
-      }
-
-      VStack(spacing: 6) {
-        ForEach(points.enumerated(), id: \.element.id) { index, point in
-          ToneCurvePointRow(
-            number: index + 1,
-            point: point,
-            isSelected: point.id == selectedPointID,
-            tint: tint,
-            onSelect: { onSelectPoint(point.id) },
-            onDelete: { onDeletePoint(point.id) }
-          )
-        }
-      }
-    }
-  }
-}
-
-/// Makes selection and deletion possible without targeting a dense chart.
-private struct ToneCurvePointRow: View {
-
-  let number: Int
-  let point: ToneCurve.Point
-  let isSelected: Bool
-  let tint: Color
-  let onSelect: @MainActor @Sendable () -> Void
-  let onDelete: @MainActor @Sendable () -> Void
-
-  var body: some View {
-    HStack(spacing: 6) {
-      Button(action: onSelect) {
-        HStack(spacing: 10) {
-          Text(number, format: .number)
-            .font(.caption2.weight(.bold))
-            .monospacedDigit()
-            .foregroundStyle(
-              isSelected ? Color(uiColor: .systemBackground) : tint
-            )
-            .frame(width: 26, height: 26)
-            .background(
-              isSelected ? tint : Color(uiColor: .systemBackground),
-              in: Circle()
-            )
-            .overlay {
-              Circle().stroke(tint, lineWidth: 1.5)
-            }
-
-          ToneCurvePointRowDescription(point: point)
-
-          Spacer(minLength: 8)
-
-          ToneCurvePointCoordinates(
-            input: point.input,
-            output: point.output
-          )
-        }
-        .padding(.leading, 10)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-        .contentShape(Rectangle())
-      }
-      .buttonStyle(.plain)
-      .accessibilityAddTraits(isSelected ? .isSelected : [])
-      .accessibilityIdentifier(
-        "tone-curve-point-row-\(point.id.accessibilityIdentifierComponent)"
-      )
-
-      if point.isEndpoint {
-        Image(systemName: "trash.slash")
-          .font(.caption)
-          .foregroundStyle(.tertiary)
-          .frame(width: 44, height: 44)
-          .accessibilityLabel(
-            Text(
-              "Endpoint cannot be deleted",
-              bundle: #bundle,
-              comment: "Explains why a tone curve endpoint has no delete action."
-            )
-          )
-      } else {
-        Button(role: .destructive, action: onDelete) {
-          Image(systemName: "trash")
-            .frame(width: 44, height: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(
-          Text(
-            "Delete Point \(number)",
-            bundle: #bundle,
-            comment: "Deletes one numbered interior tone curve point."
-          )
-        )
-        .accessibilityIdentifier(
-          "tone-curve-delete-\(point.id.accessibilityIdentifierComponent)"
-        )
-      }
-    }
-    .padding(.trailing, 4)
-    .background(
-      isSelected ? tint.opacity(0.12) : Color.primary.opacity(0.035),
-      in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-    )
-  }
-}
-
-/// Describes whether a point is an endpoint or an interior control point.
-private struct ToneCurvePointRowDescription: View {
-
-  let point: ToneCurve.Point
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 1) {
-      switch point.id {
-      case .blackEndpoint:
-        Text(
-          "Black",
-          bundle: #bundle,
-          comment: "Name of the black endpoint in a tone curve point list."
-        )
-      case .whiteEndpoint:
-        Text(
-          "White",
-          bundle: #bundle,
-          comment: "Name of the white endpoint in a tone curve point list."
-        )
-      case .interior:
-        Text(
-          "Control Point",
-          bundle: #bundle,
-          comment: "Name of an interior tone curve point."
-        )
-      }
-
-      if point.isEndpoint {
-        Text(
-          "Editable Endpoint",
-          bundle: #bundle,
-          comment: "Marks a movable but non-removable endpoint in a tone curve point list."
-        )
-        .font(.caption2)
-        .foregroundStyle(.secondary)
-      } else {
-        Text(
-          "Editable",
-          bundle: #bundle,
-          comment: "Marks an interior tone curve point that can be edited."
-        )
-        .font(.caption2)
-        .foregroundStyle(.secondary)
-      }
-    }
-    .font(.caption)
-  }
-}
-
-/// Displays compact, locale-aware coordinates in a point row.
-private struct ToneCurvePointCoordinates: View {
-
-  let input: Double
-  let output: Double
-
-  var body: some View {
-    VStack(alignment: .trailing, spacing: 1) {
-      Text(
-        "In \(input, format: .percent.precision(.fractionLength(0)))",
-        bundle: #bundle,
-        comment: "Compact input coordinate in a tone curve point row."
-      )
-      Text(
-        "Out \(output, format: .percent.precision(.fractionLength(0)))",
-        bundle: #bundle,
-        comment: "Compact output coordinate in a tone curve point row."
-      )
-    }
-    .font(.caption2)
-    .monospacedDigit()
-    .foregroundStyle(.secondary)
-  }
-}
-
 extension ToneCurveChannel {
+
+  /// A stable lowercase token suitable for local accessibility identifiers.
+  fileprivate var identifierComponent: String {
+    switch self {
+    case .y:
+      "y"
+    case .red:
+      "red"
+    case .green:
+      "green"
+    case .blue:
+      "blue"
+    }
+  }
+
+  /// A concise spoken name for the channel picker.
+  fileprivate var accessibilityName: String {
+    switch self {
+    case .y:
+      "Y"
+    case .red:
+      "Red"
+    case .green:
+      "Green"
+    case .blue:
+      "Blue"
+    }
+  }
 
   fileprivate var shortName: String {
     switch self {

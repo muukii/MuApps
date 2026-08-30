@@ -17,6 +17,18 @@ struct ToneCurveTests {
     #expect(curve.points[1].id == .whiteEndpoint)
     #expect(curve.points[1].input == 1)
     #expect(curve.points[1].output == 1)
+    #expect(curve.isIdentityMapping)
+  }
+
+  @Test
+  func diagonalInteriorPointsAreIdentityButInwardEndpointsAreNot() throws {
+    var curve = ToneCurve()
+    let diagonalPointID = curve.insertPoint(input: 0.4, output: 0.4)
+    _ = try #require(diagonalPointID)
+    #expect(curve.isIdentityMapping)
+
+    curve.movePoint(id: .blackEndpoint, input: 0.2, output: 0.2)
+    #expect(curve.isIdentityMapping == false)
   }
 
   @Test
@@ -124,6 +136,36 @@ struct ToneCurveTests {
 
     #expect(value == .neutral)
   }
+
+  @Test
+  func callerSuppliedInteriorIdentityCanLinkIndependentCurves() throws {
+    var y = ToneCurve()
+    let insertedPointID = y.insertPoint(input: 0.4, output: 0.6)
+    let pointID = try #require(insertedPointID)
+    var red = ToneCurve()
+
+    let linkedPointID = red.insertPoint(
+      id: pointID,
+      input: 0.4,
+      output: 0.7
+    )
+    let duplicatePointID = red.insertPoint(
+      id: pointID,
+      input: 0.6,
+      output: 0.5
+    )
+    let endpointIdentity = red.insertPoint(
+      id: .blackEndpoint,
+      input: 0.6,
+      output: 0.5
+    )
+
+    #expect(linkedPointID == pointID)
+    #expect(red.point(id: pointID)?.output == 0.7)
+    #expect(duplicatePointID == nil)
+    #expect(endpointIdentity == nil)
+    #expect(red.points.count == 3)
+  }
 }
 
 @Suite("Tone Curve evaluation")
@@ -203,19 +245,44 @@ struct ToneCurveEvaluatorTests {
   }
 
   @Test
-  func extrapolationUsesTheExposedEndpointTangents() {
+  func movedEndpointsFlattenInputsOutsideTheAuthoredInterval() {
     var curve = ToneCurve()
     curve.movePoint(id: .blackEndpoint, input: 0.2, output: 0.1)
     curve.movePoint(id: .whiteEndpoint, input: 0.8, output: 0.9)
     let evaluator = ToneCurveEvaluator(curve: curve)
 
+    #expect(evaluator.lowerExtrapolationTangent == 0)
+    #expect(evaluator.upperExtrapolationTangent == 0)
+    for input in [-0.25, 0, 0.1, 0.2] {
+      #expect(evaluator.output(at: input) == 0.1)
+    }
+    for input in [0.8, 0.9, 1, 1.25] {
+      #expect(evaluator.output(at: input) == 0.9)
+    }
+  }
+
+  @Test
+  func endpointsAtNormalizedBoundsRetainTheirSplineTangents() throws {
+    var curve = ToneCurve()
+    let insertedPointID = curve.insertPoint(input: 0.4, output: 0.7)
+    _ = try #require(insertedPointID)
+    let evaluator = ToneCurveEvaluator(curve: curve)
+
+    #expect(
+      evaluator.lowerExtrapolationTangent
+        == evaluator.lowerEndpointTangent
+    )
+    #expect(
+      evaluator.upperExtrapolationTangent
+        == evaluator.upperEndpointTangent
+    )
     #expect(
       evaluator.output(at: -0.25)
-        == 0.1 + evaluator.lowerEndpointTangent * (-0.25 - 0.2)
+        == evaluator.lowerEndpointTangent * -0.25
     )
     #expect(
       evaluator.output(at: 1.25)
-        == 0.9 + evaluator.upperEndpointTangent * (1.25 - 0.8)
+        == 1 + evaluator.upperEndpointTangent * 0.25
     )
   }
 

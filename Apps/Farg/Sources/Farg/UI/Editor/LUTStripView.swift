@@ -12,13 +12,12 @@ import ToneCurveCore
 /// selector useful without evaluating every LUT for every playback frame.
 struct LUTStripView: View {
 
-  let contentPadding: CGFloat
   let library: LUTLibrary
   let source: LUTPreviewSourceImage?
   let whiteBalance: WhiteBalanceAdjustment
   let exposure: ExposureAdjustment
   var toneCurve: ToneCurveEditorValue = .neutral
-  var lutInputColorProfile: LUTInputColorProfile = .asRecorded
+  var lutInputColorSpace: ColorSpaceDescriptor? = nil
   let _selectedLUTID: Stored<LUT.ID?>
 
   private var selectedLUTID: LUT.ID? {
@@ -36,7 +35,6 @@ struct LUTStripView: View {
     )
     // Selection invalidates retained cells; only a new tree resets navigation.
     .id(library.revision)
-//    .padding(.horizontal, contentPadding)
   }
 
   /// The top-level selector entries keep linked LUTs out of the flat root.
@@ -123,25 +121,32 @@ struct LUTStripView: View {
         whiteBalance: whiteBalance,
         exposure: exposure,
         toneCurve: toneCurve,
-        lutInputColorProfile: lutInputColorProfile,
+        lutInputColorSpace: lutInputColorSpace,
         isSelected: selectedLUTID == nil
       ) {
         _selectedLUTID.wrappedValue = nil
       }
+//      .frame(height: 200)
 
     case .lut(let lut):
+      let warningReason = warningReason(for: lut)
+      let unavailableReason = unavailableReason(for: lut)
       LUTPreviewCell(
         title: lut.name,
-        subtitle: originLabel(for: lut),
+        subtitle:
+          warningReason ?? unavailableReason ?? availableSubtitle(for: lut),
         source: source,
-        lut: lut,
+        lut: unavailableReason == nil ? lut : nil,
         library: library,
         whiteBalance: whiteBalance,
         exposure: exposure,
         toneCurve: toneCurve,
-        lutInputColorProfile: lutInputColorProfile,
+        lutInputColorSpace: lutInputColorSpace,
+        warningReason: warningReason,
+        unavailableReason: unavailableReason,
         isSelected: selectedLUTID == lut.id
       ) {
+        guard unavailableReason == nil else { return }
         _selectedLUTID.wrappedValue = lut.id
       }
     }
@@ -162,6 +167,37 @@ struct LUTStripView: View {
       .compactMap { $0 }
       .filter { $0.isEmpty == false }
     return components.isEmpty ? "Linked" : components.joined(separator: " / ")
+  }
+
+  private func availableSubtitle(for lut: LUT) -> String? {
+    if lut.resolvedColorSpaceContract?.requiresFinalRec709Transform == true {
+      return "Final Rec.709 Transform"
+    }
+    return originLabel(for: lut)
+  }
+
+  private func unavailableReason(for lut: LUT) -> String? {
+    switch lut.colorSpaceContractStatus {
+    case .unknown:
+      nil
+    case .needsReview:
+      "Needs Review"
+    case .unsupportedInput:
+      "Unsupported Input"
+    case .unsupportedOutput:
+      "Output Transform"
+    case .ready:
+      nil
+    }
+  }
+
+  private func warningReason(for lut: LUT) -> String? {
+    switch lut.editorDiagnostic {
+    case .unknown:
+      "Input/Output Unknown"
+    case .finalRec709Transform, nil:
+      nil
+    }
   }
 }
 
@@ -189,7 +225,7 @@ private struct LUTFolderCell: View {
         .foregroundStyle(.primary)
         .lineLimit(1)
     }
-    .frame(width: 64)
+    .frame(width: 44)
     .contentShape(Rectangle())
   }
 }
@@ -202,7 +238,7 @@ private struct OriginalCell: View {
   let whiteBalance: WhiteBalanceAdjustment
   let exposure: ExposureAdjustment
   let toneCurve: ToneCurveEditorValue
-  let lutInputColorProfile: LUTInputColorProfile
+  let lutInputColorSpace: ColorSpaceDescriptor?
   let isSelected: Bool
   let action: @MainActor @Sendable () -> Void
 
@@ -216,7 +252,7 @@ private struct OriginalCell: View {
           whiteBalance: whiteBalance,
           exposure: exposure,
           toneCurve: toneCurve,
-          lutInputColorProfile: lutInputColorProfile
+          lutInputColorSpace: lutInputColorSpace
         )
         .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         .selectionOverlay(isSelected: isSelected)
@@ -227,7 +263,7 @@ private struct OriginalCell: View {
           .foregroundStyle(.primary)
           .lineLimit(1)
       }
-      .frame(width: 64)
+      .frame(width: 50)
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
@@ -248,7 +284,9 @@ private struct LUTPreviewCell: View {
   let whiteBalance: WhiteBalanceAdjustment
   let exposure: ExposureAdjustment
   let toneCurve: ToneCurveEditorValue
-  let lutInputColorProfile: LUTInputColorProfile
+  let lutInputColorSpace: ColorSpaceDescriptor?
+  let warningReason: String?
+  let unavailableReason: String?
   let isSelected: Bool
   let action: @MainActor @Sendable () -> Void
 
@@ -262,9 +300,30 @@ private struct LUTPreviewCell: View {
           whiteBalance: whiteBalance,
           exposure: exposure,
           toneCurve: toneCurve,
-          lutInputColorProfile: lutInputColorProfile
+          lutInputColorSpace: lutInputColorSpace
         )
         .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay {
+          if unavailableReason != nil {
+            ZStack {
+              Color.black.opacity(0.32)
+              Image(systemName: "exclamationmark.triangle.fill")
+                .font(.caption)
+                .foregroundStyle(.white)
+            }
+          }
+        }
+        .overlay(alignment: .topTrailing) {
+          if warningReason != nil {
+            Image(systemName: "exclamationmark.triangle.fill")
+              .font(.caption2)
+              .foregroundStyle(.orange)
+              .padding(5)
+              .background(.ultraThinMaterial, in: Circle())
+              .padding(3)
+              .accessibilityHidden(true)
+          }
+        }
         .selectionOverlay(isSelected: isSelected)
         .aspectRatio(1, contentMode: .fill)
 
@@ -287,13 +346,26 @@ private struct LUTPreviewCell: View {
           }
         }
       }
-      .frame(width: 64)
+      .frame(width: 50)
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
+    .disabled(unavailableReason != nil)
+    .opacity(unavailableReason == nil ? 1 : 0.72)
     .accessibilityLabel(title)
     .accessibilityValue(subtitle ?? "")
+    .accessibilityHint(accessibilityHint)
     .accessibilityAddTraits(isSelected ? .isSelected : [])
+  }
+
+  private var accessibilityHint: LocalizedStringResource {
+    if unavailableReason != nil {
+      return "Configure this LUT in Settings before selecting it"
+    }
+    if warningReason != nil {
+      return "Selects this LUT with an unresolved color-space warning"
+    }
+    return "Selects this LUT"
   }
 }
 
@@ -304,7 +376,6 @@ private struct LUTPreviewCell: View {
   let source = LUTPreviewSampleLibrary.makePreviewSource()
 
   LUTStripView(
-    contentPadding: 16,
     library: library,
     source: source,
     whiteBalance: .neutral,

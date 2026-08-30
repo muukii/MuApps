@@ -5,9 +5,10 @@
 // Scene-linear YRGB Tone Curve for Färg.
 //
 // The first half of curveTable stores normalized Y/Red outputs in RG; the
-// second half stores Green/Blue. The table includes tangent extensions from
-// moved endpoints through normalized Input 0...1. Inputs beyond that domain
-// continue from the table boundary with the same endpoint tangent.
+// second half stores Green/Blue. The table includes flat plateaus between moved
+// endpoints and normalized Input 0...1. Inputs beyond that domain continue from
+// the table boundary with an effective derivative: zero for a moved endpoint,
+// or its spline tangent when it remains at normalized Input 0 or 1.
 
 #include <CoreImage/CoreImage.h>
 using namespace metal;
@@ -55,8 +56,11 @@ static float toneCurveNormalizedOutput(
   }
 
   const float x = tableBase + 0.5 + normalizedInput * 4095.0;
-  const float2 sampled = curveTable.sample(
-    curveTable.transform(float2(x, 0.5))
+  // Use Core Image's free-function sampler ABI. The equivalent member wrappers
+  // have returned transparent black in physical-device Metal builds.
+  const float2 sampled = coreimage::sample(
+    curveTable,
+    coreimage::samplerTransform(curveTable, float2(x, 0.5))
   ).rg;
   return mix(sampled.x, sampled.y, tableComponent);
 }
@@ -87,7 +91,7 @@ static float toneCurveApply(
 
 extern "C" { namespace coreimage {
 
-  /// Applies Red/Green/Blue curves followed by true Display-P3 luminance Y.
+  /// Preserves original Display-P3 luminance through RGB curves, then applies Y.
   float4 fargToneCurve(
     sampler inputImage,
     sampler curveTable,
@@ -97,12 +101,19 @@ extern "C" { namespace coreimage {
     float4 upperTangents,
     float4 activeChannels
   ) {
-    const float4 source = inputImage.sample(inputImage.coord());
+    const float4 source = sample(inputImage, samplerCoord(inputImage));
     if (source.a <= 0.0) {
       return source;
     }
 
     float4 straight = unpremultiply(source);
+    constexpr float3 displayP3Luminance = float3(
+      0.2289745641,
+      0.6917385218,
+      0.0792869141
+    );
+    const float inputY = dot(straight.rgb, displayP3Luminance);
+
     if (activeChannels.y > 0.5) {
       straight.r = toneCurveApply(
         straight.r,
@@ -140,14 +151,10 @@ extern "C" { namespace coreimage {
       );
     }
 
+    const float curvedY = dot(straight.rgb, displayP3Luminance);
+    float outputY = inputY;
     if (activeChannels.x > 0.5) {
-      constexpr float3 displayP3Luminance = float3(
-        0.2289745641,
-        0.6917385218,
-        0.0792869141
-      );
-      const float inputY = dot(straight.rgb, displayP3Luminance);
-      const float outputY = toneCurveApply(
+      outputY = toneCurveApply(
         inputY,
         curveTable,
         0.0,
@@ -157,8 +164,8 @@ extern "C" { namespace coreimage {
         lowerTangents.x,
         upperTangents.x
       );
-      straight.rgb += outputY - inputY;
     }
+    straight.rgb += outputY - curvedY;
 
     return premultiply(straight);
   }

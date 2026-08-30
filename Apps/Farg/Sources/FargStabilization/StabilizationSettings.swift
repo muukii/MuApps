@@ -24,10 +24,11 @@ public struct StabilizationSettings: Equatable, Sendable {
     }
   }
 
-  /// Half of the temporal window, in seconds, used to smooth each camera path.
+  /// Nominal temporal scale, in seconds, used to smooth each camera path.
   ///
-  /// Samples outside this distance never influence one another. Path boundaries
-  /// remain a harder limit and are never crossed by the window.
+  /// A larger value preserves a lower-frequency camera path and therefore
+  /// removes more rapid motion. The bidirectional state-space response has no
+  /// hard cutoff, but path boundaries remain strict and are never crossed.
   public var smoothingRadius: TimeInterval {
     didSet {
       smoothingRadius = Self.normalizedSmoothingRadius(smoothingRadius)
