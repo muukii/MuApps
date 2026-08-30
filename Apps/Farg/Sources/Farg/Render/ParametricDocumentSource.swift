@@ -7,12 +7,11 @@ import Synchronization
 
 /// Supplies one coherent parametric document to each Preview frame evaluation.
 ///
-/// An installed video composition owns one source. Grain-only edits replace the
-/// stored value so subsequent compositor requests see the latest authored
-/// parameters without replacing the composition or player item. Changes that
-/// affect LUT color delivery create a new source together with a new
-/// composition, preventing the old color contract from observing the new
-/// document.
+/// The app-owned Metal renderer keeps one source while recipe edits replace the
+/// stored value. A cached player frame can therefore observe the latest authored
+/// parameters without replacing the item, moving the playhead, or waiting for a
+/// new video-composition request. The complete-render helper also uses this type
+/// when a test or offline caller evaluates the older combined composition path.
 nonisolated final class ParametricDocumentSource: Sendable {
 
   private let storage: Mutex<EditingDocument>

@@ -213,19 +213,23 @@ private struct LUTFolderCell: View {
   let title: String
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 7) {
-      Image(systemName: "folder.fill")
-        .font(.title2)
-        .foregroundStyle(.tint)
-        .frame(width: 64, height: 64)
-        .background(.quaternary, in: RoundedRectangle(cornerRadius: 9))
+    VStack(spacing: 7) {
+      ZStack {
+        RoundedRectangle(cornerRadius: 8)
+          .foregroundStyle(.quaternary)
+        Image(systemName: "folder.fill")
+          .resizable()
+          .frame(width: 16, height: 16)
+          .foregroundStyle(.tint)
+      }
+      .aspectRatio(contentMode: .fit)
 
       Text(title)
         .font(.caption)
         .foregroundStyle(.primary)
         .lineLimit(1)
     }
-    .frame(width: 44)
+    .frame(width: 50)
     .contentShape(Rectangle())
   }
 }
@@ -394,4 +398,8 @@ private struct LUTPreviewCell: View {
   }
   .padding()
   .background(.background)
+}
+
+#Preview("Folder") {
+  LUTFolderCell(title: "Folder")
 }

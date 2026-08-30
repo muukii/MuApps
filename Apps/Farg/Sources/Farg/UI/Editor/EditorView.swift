@@ -263,11 +263,11 @@ struct EditorView: View {
       clips: viewModel.clips,
       selectedClipID: viewModel.selectedClipID,
       hdrVideoCount: viewModel.hdrVideoCount,
-      whiteBalance: viewModel.$whiteBalance.binding,
-      exposure: viewModel.$exposure.binding,
-      toneCurve: viewModel.$toneCurve.binding,
-      motionBlur: viewModel.$motionBlur.binding,
-      grain: viewModel.$grain.binding,
+      whiteBalance: viewModel.$whiteBalance,
+      exposure: viewModel.$exposure,
+      toneCurve: viewModel.$toneCurve,
+      motionBlur: viewModel.$motionBlur,
+      grain: viewModel.$grain,
       selectedEffect: $selectedEffect,
       onSelectClip: viewModel.selectClip,
       onRemoveClip: removeClip,
@@ -678,11 +678,11 @@ private struct EditorLayout: View {
   let clips: [VideoClip]
   let selectedClipID: VideoClip.ID?
   let hdrVideoCount: Int
-  @Binding var whiteBalance: WhiteBalanceAdjustment
-  @Binding var exposure: ExposureAdjustment
-  @Binding var toneCurve: ToneCurveEditorValue
-  @Binding var motionBlur: MotionBlurSettings
-  @Binding var grain: FilmGrainFeature
+  let whiteBalance: Stored<WhiteBalanceAdjustment>
+  let exposure: Stored<ExposureAdjustment>
+  let toneCurve: Stored<ToneCurveEditorValue>
+  let motionBlur: Stored<MotionBlurSettings>
+  let grain: Stored<FilmGrainFeature>
   @Binding var selectedEffect: EditorEffectTab
   let onSelectClip: @MainActor @Sendable (VideoClip.ID) -> Void
   let onRemoveClip: @MainActor @Sendable (VideoClip.ID) -> Void
@@ -719,12 +719,12 @@ private struct EditorLayout: View {
           EditorLowerPanel(
             selectedClipID: selectedClipID,
             lutPreviewSource: lutPreviewSource,
-            whiteBalance: $whiteBalance,
-            exposure: $exposure,
-            toneCurve: $toneCurve,
-            motionBlur: $motionBlur,
-            grain: $grain,
-            selectedEffect: $selectedEffect,
+            whiteBalance: whiteBalance,
+            exposure: exposure,
+            toneCurve: toneCurve,
+            motionBlur: motionBlur,
+            grain: grain,
+            selectedEffect: selectedEffect,
             onSelectClip: onSelectClip,
             onRemoveClip: onRemoveClip,
             onSelectPhotos: onSelectPhotos,
@@ -777,12 +777,12 @@ private struct EditorLowerPanel: View {
 
   let selectedClipID: VideoClip.ID?
   let lutPreviewSource: LUTPreviewSourceImage?
-  @Binding var whiteBalance: WhiteBalanceAdjustment
-  @Binding var exposure: ExposureAdjustment
-  @Binding var toneCurve: ToneCurveEditorValue
-  @Binding var motionBlur: MotionBlurSettings
-  @Binding var grain: FilmGrainFeature
-  @Binding var selectedEffect: EditorEffectTab
+  let whiteBalance: Stored<WhiteBalanceAdjustment>
+  let exposure: Stored<ExposureAdjustment>
+  let toneCurve: Stored<ToneCurveEditorValue>
+  let motionBlur: Stored<MotionBlurSettings>
+  let grain: Stored<FilmGrainFeature>
+  let selectedEffect: EditorEffectTab
   let onSelectClip: @MainActor @Sendable (VideoClip.ID) -> Void
   let onRemoveClip: @MainActor @Sendable (VideoClip.ID) -> Void
   let onSelectPhotos: @MainActor @Sendable () -> Void
@@ -793,12 +793,12 @@ private struct EditorLowerPanel: View {
       contentPadding: 16,
       selectedClipID: selectedClipID,
       lutPreviewSource: lutPreviewSource,
-      whiteBalance: $whiteBalance,
-      exposure: $exposure,
-      toneCurve: $toneCurve,
-      motionBlur: $motionBlur,
-      grain: $grain,
-      selectedEffect: $selectedEffect,
+      whiteBalance: whiteBalance,
+      exposure: exposure,
+      toneCurve: toneCurve,
+      motionBlur: motionBlur,
+      grain: grain,
+      selectedEffect: selectedEffect,
       onSelectClip: onSelectClip,
       onRemoveClip: onRemoveClip,
       onSelectPhotos: onSelectPhotos,
@@ -812,12 +812,12 @@ private struct EditorLowerPanel: View {
     let contentPadding: CGFloat
     let selectedClipID: VideoClip.ID?
     let lutPreviewSource: LUTPreviewSourceImage?
-    @Binding var whiteBalance: WhiteBalanceAdjustment
-    @Binding var exposure: ExposureAdjustment
-    @Binding var toneCurve: ToneCurveEditorValue
-    @Binding var motionBlur: MotionBlurSettings
-    @Binding var grain: FilmGrainFeature
-    @Binding var selectedEffect: EditorEffectTab
+    let whiteBalance: Stored<WhiteBalanceAdjustment>
+    let exposure: Stored<ExposureAdjustment>
+    let toneCurve: Stored<ToneCurveEditorValue>
+    let motionBlur: Stored<MotionBlurSettings>
+    let grain: Stored<FilmGrainFeature>
+    let selectedEffect: EditorEffectTab
     let onSelectClip: @MainActor @Sendable (VideoClip.ID) -> Void
     let onRemoveClip: @MainActor @Sendable (VideoClip.ID) -> Void
     let onSelectPhotos: @MainActor @Sendable () -> Void
@@ -829,11 +829,11 @@ private struct EditorLowerPanel: View {
           contentPadding: contentPadding,
           selectedEffect: selectedEffect,
           lutPreviewSource: lutPreviewSource,
-          whiteBalance: $whiteBalance,
-          exposure: $exposure,
-          toneCurve: $toneCurve,
-          motionBlur: $motionBlur,
-          grain: $grain
+          whiteBalance: whiteBalance,
+          exposure: exposure,
+          toneCurve: toneCurve,
+          motionBlur: motionBlur,
+          grain: grain
         )
         .padding(.vertical, 12)
       }
@@ -847,11 +847,11 @@ private struct EditorLowerPanel: View {
     let contentPadding: CGFloat
     let selectedEffect: EditorEffectTab
     let lutPreviewSource: LUTPreviewSourceImage?
-    @Binding var whiteBalance: WhiteBalanceAdjustment
-    @Binding var exposure: ExposureAdjustment
-    @Binding var toneCurve: ToneCurveEditorValue
-    @Binding var motionBlur: MotionBlurSettings
-    @Binding var grain: FilmGrainFeature
+    let whiteBalance: Stored<WhiteBalanceAdjustment>
+    let exposure: Stored<ExposureAdjustment>
+    let toneCurve: Stored<ToneCurveEditorValue>
+    let motionBlur: Stored<MotionBlurSettings>
+    let grain: Stored<FilmGrainFeature>
 
     var body: some View {
       ZStack(alignment: .topLeading) {
@@ -863,24 +863,24 @@ private struct EditorLowerPanel: View {
         case .lut:
           EditorLUTStripBindingView(
             source: lutPreviewSource,
-            whiteBalance: whiteBalance,
-            exposure: exposure,
-            toneCurve: toneCurve
+            whiteBalance: whiteBalance.wrappedValue,
+            exposure: exposure.wrappedValue,
+            toneCurve: toneCurve.wrappedValue
           )
           .transition(.opacity)
 
         case .whiteBalance:
-          EditorWhiteBalanceControls(whiteBalance: $whiteBalance)
+          EditorWhiteBalanceControls(whiteBalance: whiteBalance.binding)
             .padding(.horizontal, contentPadding)
             .transition(.opacity)
 
         case .exposure:
-          EditorExposureControls(exposure: $exposure)
+          EditorExposureControls(exposure: exposure.binding)
             .padding(.horizontal, contentPadding)
             .transition(.opacity)
 
         case .toneCurve:
-          ToneCurveEditor(value: $toneCurve)
+          ToneCurveEditor(value: toneCurve.binding)
             .padding(.horizontal, contentPadding)
             .transition(.opacity)
 
@@ -890,12 +890,12 @@ private struct EditorLowerPanel: View {
             .transition(.opacity)
 
         case .motionBlur:
-          EditorMotionBlurControls(settings: $motionBlur)
+          EditorMotionBlurControls(settings: motionBlur.binding)
             .padding(.horizontal, contentPadding)
             .transition(.opacity)
 
         case .grain:
-          EditorGrainControls(settings: $grain)
+          EditorGrainControls(settings: grain.binding)
             .padding(.horizontal, contentPadding)
             .transition(.opacity)
         }

@@ -114,7 +114,7 @@ when a person searches for **Farg** without the diacritic.
   the video surface available for future editor-specific controls.
 - The video surface is centered and fitted to the selected movie's presentation
   aspect ratio. Any remaining letterbox area belongs to the neutral editor
-  stage instead of enlarging the player layer beyond the movie.
+  stage instead of enlarging the video surface beyond the movie.
 - Live Preview uses a fixed orientation-aware 1080p processing ceiling:
   1920×1080 for a landscape source, 1080×1920 for a portrait source, and
   1080×1080 for a square source. The display-oriented source is uniformly fitted
@@ -123,22 +123,28 @@ when a person searches for **Farg** without the diacritic.
 - Preview resolution is independent of Editor bounds, display scale, effect-tab
   layout, and presentation transitions. Changing the visible player size cannot
   change the fixed Preview processing target.
+- Simulator and physical-device Live Preview both pull player frames through
+  `AVPlayerItemVideoOutput` and present them through one Färg-owned Core Image /
+  Metal surface. The renderer retains the latest player frame independently of
+  playback. White Balance, Exposure, Tone Curve, LUT, and Grain changes
+  immediately reevaluate that cached frame while paused, without replacing the
+  item or composition, seeking, or moving the playhead.
 - On physical devices, Preview prepares one temporal source topology per selected
-  movie. LUT, Stabilization, and Motion Blur enablement changes replace only the
-  video composition on the existing player item. Motion Blur Strength updates
-  its live temporal parameter, while White Balance, Exposure, Tone Curve, and
-  Grain changes update the live parametric document. Stabilization Strength
-  rebuilds a plan from cached source analysis and replaces the composition
-  without replacing the player item. These edits do not seek or reset the
-  current playback position.
+  movie. Its custom video composition owns display orientation, Stabilization,
+  and optional Optical Flow, then emits a display-oriented frame at the fixed
+  Preview processing size. That intermediate preserves source numeric channels
+  and source color tags without deciding whether they are recorded color or an
+  authored camera-Log input. Motion Blur enablement and Stabilization changes
+  replace only that temporal composition on the existing player item. Motion
+  Blur Strength updates its live temporal parameter. The final Metal surface
+  interprets the current source policy and applies the current-frame document,
+  preserving the same temporal-then-color order as Export.
 - Simulator Live Preview keeps `AVPlayerItem.videoComposition` unset and pulls
-  decoded current frames through `AVPlayerItemVideoOutput` into a Färg-owned
-  Core Image / Metal surface. This compatibility path preserves orientation,
-  the fixed 1080p feature extent, LUT Input, White Balance, Exposure, Tone
-  Curve, LUT, Grain, audio, and transport without relying on the iOS 27
-  Simulator's failing video-composition playback graph. Physical-device Preview
-  and Export retain the custom compositor; Simulator does not synthesize
-  unavailable Stabilization analysis or Optical Flow.
+  raw decoded frames into that same Metal surface. This compatibility path
+  preserves orientation, the fixed 1080p feature extent, LUT Input, White
+  Balance, Exposure, Tone Curve, LUT, Grain, audio, and transport without relying
+  on the iOS 27 Simulator's failing video-composition playback graph. Simulator
+  does not synthesize unavailable Stabilization analysis or Optical Flow.
 - Preview audio mixes with music, podcasts, or other audio already playing
   outside Färg instead of interrupting it.
 - The editor navigation bar places its close menu and **Settings** at the
@@ -577,10 +583,10 @@ when a person searches for **Farg** without the diacritic.
   frame evaluation. Point UUIDs are not render-significant. A neutral curve, or
   a curve with any number of points that all remain mathematically diagonal, is
   an exact node, table, and cache-identity bypass.
-- Physical-device Live Preview updates the active parametric document without
-  replacing the player item, composition, or playhead. Simulator Live Preview
-  evaluates the same Tone Curve through its Core Image / Metal compatibility
-  surface.
+- Live Preview on Simulator and physical devices updates the active parametric
+  document in the shared Metal renderer without replacing the player item,
+  composition, or playhead. A paused Preview immediately redraws its cached
+  current frame with the new Tone Curve.
 - One-video, batch, and background-eligible exports snapshot and evaluate the
   same shared Tone Curve as Preview. Tone Curve does not by itself make an
   export foreground-only; Motion Blur retains that restriction.

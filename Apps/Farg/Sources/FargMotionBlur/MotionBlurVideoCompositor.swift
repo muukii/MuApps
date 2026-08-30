@@ -691,14 +691,23 @@ public final class MotionBlurVideoCompositor:
       preprocessingSourceTime: preprocessingSourceTime,
       compositionTime: request.compositionTime
     )
-    let renderColorSpace =
-      instruction.outputColorSpace
-      ?? CVImageBufferGetColorSpace(outputBuffer)?.takeUnretainedValue()
-      ?? sourceImage.colorSpace
-      ?? instruction.sourceColorManagement.makeSourceImage(
-        from: currentBuffer
-      ).colorSpace
-      ?? CGColorSpace(name: CGColorSpace.itur_709)
+    let renderColorSpace: CGColorSpace?
+    switch instruction.sourceColorManagement {
+    case .automatic:
+      renderColorSpace =
+        instruction.outputColorSpace
+        ?? CVImageBufferGetColorSpace(outputBuffer)?.takeUnretainedValue()
+        ?? sourceImage.colorSpace
+        ?? instruction.sourceColorManagement.makeSourceImage(
+          from: currentBuffer
+        ).colorSpace
+        ?? CGColorSpace(name: CGColorSpace.itur_709)
+    case .unmanaged:
+      // A temporal-only Preview stage must preserve camera-encoded numeric
+      // channels for the downstream analytic Log decoder. Export and other
+      // final renders still provide an explicit delivery color space here.
+      renderColorSpace = instruction.outputColorSpace
+    }
     // Keep render-context geometry attachments intact; the composition's
     // color properties tag the final pixel buffer and encoded movie.
     instruction.ciContext.render(

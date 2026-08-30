@@ -54,7 +54,7 @@ struct LUTDeliveryVideoCompositionTests {
 
       let model = VideoPreviewModel()
       let drawDelegate = SimulatorPreviewDrawDelegate(
-        renderer: model.simulatorPreviewRenderer
+        renderer: model.previewRenderer
       )
       metalView.delegate = drawDelegate
       defer {
@@ -127,6 +127,56 @@ struct LUTDeliveryVideoCompositionTests {
         throw FixtureError.previewDidNotRenderFrame
       }
 
+      model.pause()
+      try await Task.sleep(for: .milliseconds(100))
+      metalView.draw()
+      if let renderingError = drawDelegate.renderingError {
+        throw renderingError
+      }
+      let pausedItem = try #require(model.player.currentItem)
+      let pausedTime = model.player.currentTime()
+      let frameCountBeforePausedEdit = drawDelegate.renderedFrameCount
+
+      var pausedCurve = ToneCurve()
+      let pausedPointID = pausedCurve.insertPoint(input: 0.5, output: 0.75)
+      _ = try #require(pausedPointID)
+      let pausedEditDocument = EditingDocument(
+        mainTree: MainTree(
+          features: [
+            .effect(
+              FargToneCurveFeature(
+                value: ToneCurveEditorValue(y: pausedCurve)
+              )
+            )
+          ]
+        )
+      )
+      model.apply(
+        recipe: FargVideoRenderRecipe(
+          document: pausedEditDocument,
+          motionBlur: .disabled
+        ),
+        for: source,
+        colorInfo: .sdrRec709,
+        change: .parametricDocument
+      )
+      #expect(model.player.currentItem === pausedItem)
+      #expect(model.player.timeControlStatus == .paused)
+      #expect(model.isLatestRecipeReady)
+
+      metalView.draw()
+      if let renderingError = drawDelegate.renderingError {
+        throw renderingError
+      }
+      #expect(
+        drawDelegate.renderedFrameCount == frameCountBeforePausedEdit + 1,
+        "A paused recipe edit did not redraw the cached player frame."
+      )
+      #expect(
+        abs(model.player.currentTime().seconds - pausedTime.seconds) <= 0.01,
+        "A paused recipe edit moved the player playhead."
+      )
+
       let drawableUnavailableView = DrawableUnavailableMetalView(
         frame: CGRect(x: 0, y: 0, width: 320, height: 180),
         device: device
@@ -142,12 +192,12 @@ struct LUTDeliveryVideoCompositionTests {
         colorInfo: .sdrRec709
       )
       #expect(
-        try model.simulatorPreviewRenderer.draw(
+        try model.previewRenderer.draw(
           in: drawableUnavailableView,
           hostTime: CACurrentMediaTime() + (1 / 60)
         ) == false
       )
-      #expect(model.simulatorPreviewRenderer.needsDrawableRetry)
+      #expect(model.previewRenderer.needsDrawableRetry)
       guard case .ready = model.renderState else {
         throw FixtureError.previewEnteredUnknownState
       }
@@ -160,7 +210,7 @@ struct LUTDeliveryVideoCompositionTests {
         drawDelegate.renderedFrameCount
           == frameCountBeforeDrawableRecovery + 1
       )
-      #expect(model.simulatorPreviewRenderer.needsDrawableRetry == false)
+      #expect(model.previewRenderer.needsDrawableRetry == false)
 
       // Export temporarily detaches Preview. Reapplying the same source must
       // reinstall a raw item/output pair rather than updating the old cache.
@@ -360,7 +410,13 @@ struct LUTDeliveryVideoCompositionTests {
     ]
 
     for (recipe, expectedPolicy) in zip(recipes, expectedPolicies) {
-      let preview = try pipeline.makeTemporalPreview(
+      let temporalStage = try pipeline.makeTemporalPreviewStage(
+        source: previewSource,
+        recipe: recipe,
+        colorInfo: .sdrRec709,
+        strengthSource: MotionBlurStrengthSource(strength: 0)
+      )
+      let preview = try pipeline.makeCombinedPreviewRender(
         source: previewSource,
         recipe: recipe,
         colorInfo: .sdrRec709,
@@ -374,9 +430,68 @@ struct LUTDeliveryVideoCompositionTests {
         purpose: .export
       )
 
+      #expect(try sourcePolicy(in: temporalStage.videoComposition) == .unmanaged)
       #expect(try sourcePolicy(in: preview.videoComposition) == expectedPolicy)
       #expect(try sourcePolicy(in: export.videoComposition) == expectedPolicy)
     }
+  }
+
+  /// Protects the device Preview boundary: temporal output is cached before
+  /// current-frame edits, which are evaluated by `VideoPreviewRenderer`.
+  @Test
+  func temporalPreviewStageDoesNotBakeTheParametricDocument() async throws {
+    let fixtureURL = try await NeutralRec709VideoFixture.make()
+    defer { try? FileManager.default.removeItem(at: fixtureURL) }
+
+    var yCurve = ToneCurve()
+    let pointID = yCurve.insertPoint(input: 0.55, output: 0.8)
+    _ = try #require(pointID)
+    let curveDocument = EditingDocument(
+      mainTree: MainTree(
+        features: [
+          .effect(
+            FargToneCurveFeature(
+              value: ToneCurveEditorValue(y: yCurve)
+            )
+          )
+        ]
+      )
+    )
+    let recipe = FargVideoRenderRecipe(
+      document: curveDocument,
+      motionBlur: .disabled
+    )
+    let pipeline = FargVideoRenderPipeline()
+    let source = try await pipeline.prepareTemporalPreviewSource(
+      asset: AVURLAsset(url: fixtureURL)
+    )
+    let temporalStage = try pipeline.makeTemporalPreviewStage(
+      source: source,
+      recipe: recipe,
+      colorInfo: .sdrRec709,
+      strengthSource: MotionBlurStrengthSource(strength: 0)
+    )
+    let completePreview = try pipeline.makeCombinedPreviewRender(
+      source: source,
+      recipe: recipe,
+      colorInfo: .sdrRec709,
+      strengthSource: MotionBlurStrengthSource(strength: 0),
+      documentSource: ParametricDocumentSource(document: curveDocument)
+    )
+    let temporalStageAsRender = PreparedFargVideoRender(
+      asset: temporalStage.asset,
+      videoComposition: temporalStage.videoComposition,
+      outputColorInfo: .sdrRec709
+    )
+
+    let temporalLuma = try await EncoderFacingLuma.read(
+      from: temporalStageAsRender
+    )
+    let completeLuma = try await EncoderFacingLuma.read(from: completePreview)
+    #expect(
+      completeLuma >= temporalLuma + 8,
+      "The temporal-only stage unexpectedly baked the active tone curve."
+    )
   }
 
   /// Proves that the real current-frame video-composition route evaluates an
@@ -413,7 +528,7 @@ struct LUTDeliveryVideoCompositionTests {
     let previewSource = try await pipeline.prepareTemporalPreviewSource(
       asset: asset
     )
-    let preview = try pipeline.makeTemporalPreview(
+    let preview = try pipeline.makeCombinedPreviewRender(
       source: previewSource,
       recipe: curveRecipe,
       colorInfo: .sdrRec709,
@@ -426,7 +541,7 @@ struct LUTDeliveryVideoCompositionTests {
       colorInfo: .sdrRec709,
       purpose: .export
     )
-    let neutralPreview = try pipeline.makeTemporalPreview(
+    let neutralPreview = try pipeline.makeCombinedPreviewRender(
       source: previewSource,
       recipe: neutralRecipe,
       colorInfo: .sdrRec709,
@@ -464,7 +579,7 @@ struct LUTDeliveryVideoCompositionTests {
     let previewSource = try await pipeline.prepareTemporalPreviewSource(
       asset: asset
     )
-    let preview = try pipeline.makeTemporalPreview(
+    let preview = try pipeline.makeCombinedPreviewRender(
       source: previewSource,
       recipe: recipe,
       colorInfo: .sdrRec709,
@@ -573,11 +688,11 @@ struct LUTDeliveryVideoCompositionTests {
   @MainActor
   private final class SimulatorPreviewDrawDelegate: NSObject, MTKViewDelegate {
 
-    let renderer: SimulatorVideoPreviewRenderer
+    let renderer: VideoPreviewRenderer
     private(set) var renderedFrameCount = 0
     private(set) var renderingError: (any Error)?
 
-    init(renderer: SimulatorVideoPreviewRenderer) {
+    init(renderer: VideoPreviewRenderer) {
       self.renderer = renderer
     }
 

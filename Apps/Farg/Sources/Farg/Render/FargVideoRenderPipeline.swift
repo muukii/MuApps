@@ -174,6 +174,22 @@ nonisolated struct PreparedFargVideoRender: @unchecked Sendable {
   }
 }
 
+/// The temporal-only player stage consumed by Farg's Metal Preview renderer.
+///
+/// Its pixel buffers are display-oriented and fitted to `previewRenderSize`,
+/// but intentionally have not evaluated the parametric document or final
+/// delivery transform. Keeping that boundary explicit lets a paused player
+/// reuse the cached temporal frame when current-frame controls change.
+nonisolated struct PreparedFargVideoPreviewStage: @unchecked Sendable {
+  let asset: AVAsset
+  let videoComposition: AVVideoComposition
+  let sourceDisplaySize: CGSize
+  let previewRenderSize: CGSize
+
+  /// Requested and crop-limited Strength for the prepared Stabilization plan.
+  let stabilizationSummary: FargStabilizationPlanSummary?
+}
+
 /// Controls operational backpressure without changing the authored recipe.
 nonisolated enum FargVideoRenderPurpose: Equatable, Sendable {
   /// Realtime playback renders at the fixed orientation-aware 1080p policy.
@@ -235,16 +251,69 @@ nonisolated struct FargVideoRenderPipeline: Sendable {
     .prepareSource(asset: asset)
   }
 
-  /// Builds one Preview composition over an already prepared temporal source.
+  /// Builds the temporal-only stage installed upstream of Metal presentation.
   ///
-  /// Disabled Motion Blur still uses the temporal source asset, but its
-  /// current-frame mode avoids requesting temporal neighbors or starting
-  /// VideoToolbox. Enabled mode shares a live strength source, and the
-  /// parametric document source lets color and grain edits update without
-  /// replacing the composition or player item. Preview may supply a resolution
-  /// computed off the main actor; omitting it preserves the synchronous path
-  /// used by direct callers.
-  func makeTemporalPreview(
+  /// The composition owns orientation, Stabilization, and optional Optical
+  /// Flow. It preserves source numeric channels and source tags without
+  /// interpreting them, so the downstream current-frame graph can switch
+  /// between recorded and analytic camera-Log input while paused.
+  func makeTemporalPreviewStage(
+    source: PreparedMotionBlurSource,
+    recipe: FargVideoRenderRecipe,
+    colorInfo: VideoColorInfo,
+    strengthSource: MotionBlurStrengthSource,
+    stabilizationResolution: StabilizationPlanResolution? = nil
+  ) throws -> PreparedFargVideoPreviewStage {
+    strengthSource.update(strength: recipe.motionBlur.strength)
+    if recipe.motionBlur.isEnabled == false {
+      strengthSource.requestProcessorSessionReset()
+    }
+
+    let mode: MotionBlurRenderingMode =
+      recipe.motionBlur.isEnabled
+      ? .opticalFlow(strength: strengthSource)
+      : .currentFrame
+    let stabilization = try Self.makeStabilizationPreparation(
+      recipe: recipe.stabilization,
+      source: source,
+      mode: mode,
+      precomputedResolution: stabilizationResolution
+    )
+    let composition = try MotionBlurVideoCompositionBuilder(
+      quality: .normal,
+      ciContext: ciContext,
+      allowsRealtimeFrameDropping: true
+    )
+    .makeVideoComposition(
+      source: source,
+      mode: mode,
+      renderTarget: try FargVideoRenderPurpose.preview.motionBlurRenderTarget(
+        sourceDisplaySize: source.sourceDisplaySize
+      ),
+      sourceColorManagement: .unmanaged,
+      outputColorProperties: colorInfo.motionBlurOutputColorProperties,
+      preProcessor: stabilization?.preProcessor,
+      postProcessor: { image, renderExtent, _ in
+        image.cropped(to: renderExtent)
+      }
+    )
+    return PreparedFargVideoPreviewStage(
+      asset: source.asset,
+      videoComposition: composition,
+      sourceDisplaySize: source.sourceDisplaySize,
+      previewRenderSize: composition.renderSize,
+      stabilizationSummary: stabilization.map {
+        FargStabilizationPlanSummary($0.resolution)
+      }
+    )
+  }
+
+  /// Builds one combined Preview reference over a prepared temporal source.
+  ///
+  /// Production Live Preview splits `makeTemporalPreviewStage` from the final
+  /// Metal renderer. This combined path remains as a pixel-parity reference for
+  /// integration tests and diagnostics that need one materialized composition.
+  func makeCombinedPreviewRender(
     source: PreparedMotionBlurSource,
     recipe: FargVideoRenderRecipe,
     colorInfo: VideoColorInfo,

@@ -3,7 +3,6 @@
 //
 
 import AVFoundation
-import BrightroomParametric
 import FargMotionBlur
 import FargStabilization
 import Foundation
@@ -103,13 +102,13 @@ final class VideoPreviewModel {
   ///
   /// The three-track asset is independent of editor layout, LUT, enablement,
   /// Strength, and parametric features. The strength source and installed
-  /// document source expose only changes that are safe for the current
-  /// composition to consume live.
+  /// strength source exposes only changes that are safe for the temporal
+  /// composition to consume live. Current-frame documents live in the final
+  /// Metal renderer instead.
   private struct TemporalPreviewState: Sendable {
     let sourceID: VideoSource.ID
     let source: PreparedMotionBlurSource
     let strength: MotionBlurStrengthSource
-    var document: ParametricDocumentSource
   }
 
   /// Defers a newer composition while an initial replacement seek completes.
@@ -117,17 +116,17 @@ final class VideoPreviewModel {
   /// The generation travels with the composition so installing an older
   /// deferred result cannot mark a newer authored recipe ready.
   private struct PendingCompositionAfterReplacementSeek {
-    let prepared: PreparedFargVideoRender
-    var recipeGeneration: UInt
+    let prepared: PreparedFargVideoPreviewStage
+    var request: DesiredRenderRequest
   }
 
   let player = AVPlayer()
 
-  #if targetEnvironment(simulator)
-    /// Current-frame renderer used only where iOS 27 Simulator playback rejects
-    /// every `AVPlayerItem.videoComposition` configuration.
-    let simulatorPreviewRenderer = SimulatorVideoPreviewRenderer()
-  #endif
+  /// Final presentation renderer shared by Simulator and physical devices.
+  ///
+  /// It caches the current player frame so parametric edits remain visible
+  /// while `AVPlayer` is paused and issues no new composition requests.
+  let previewRenderer = VideoPreviewRenderer()
 
   /// The fixed source frame used by visible editor LUT thumbnails.
   private(set) var lutPreviewSource: LUTPreviewSourceImage?
@@ -208,7 +207,7 @@ final class VideoPreviewModel {
   private var preservedPlaybackPosition: CMTime?
   private var isRenderingSuspended = false
   #if targetEnvironment(simulator)
-    private var simulatorPreviewSource: SimulatorVideoPreviewSource?
+    private var simulatorPreviewSource: VideoPreviewRenderSource?
     private var simulatorPreviewSourceID: VideoSource.ID?
     private var preparingSimulatorSourceID: VideoSource.ID?
   #endif
@@ -228,11 +227,9 @@ final class VideoPreviewModel {
   init() {
     player.actionAtItemEnd = .none
     player.isMuted = isMuted
-    #if targetEnvironment(simulator)
-      simulatorPreviewRenderer.onRenderingFailure = { [weak self] error in
-        self?.failRender(message: error.localizedDescription)
-      }
-    #endif
+    previewRenderer.onRenderingFailure = { [weak self] error in
+      self?.failRender(message: error.localizedDescription)
+    }
     observePlaybackStatus()
     observePlaybackTime()
   }
@@ -288,8 +285,8 @@ final class VideoPreviewModel {
       simulatorPreviewSource = nil
       simulatorPreviewSourceID = nil
       preparingSimulatorSourceID = nil
-      simulatorPreviewRenderer.reset()
     #endif
+    previewRenderer.reset()
     player.currentItem?.cancelPendingSeeks()
     player.replaceCurrentItem(with: nil)
     stopObservingCurrentItem()
@@ -337,8 +334,8 @@ final class VideoPreviewModel {
       simulatorPreviewSource = nil
       simulatorPreviewSourceID = nil
       preparingSimulatorSourceID = nil
-      simulatorPreviewRenderer.reset()
     #endif
+    previewRenderer.reset()
     player.currentItem?.cancelPendingSeeks()
     player.replaceCurrentItem(with: nil)
     stopObservingCurrentItem()
@@ -346,16 +343,18 @@ final class VideoPreviewModel {
 
   /// Applies one immutable recipe to the source's reusable temporal topology.
   ///
-  /// Only a source change creates another topology and player item. Enablement
-  /// and LUT changes replace the item's video composition in place.
-  /// Strength and film-grain edits update values consumed by subsequent frames.
+  /// Only a source change creates another topology and player item. Temporal
+  /// enablement changes replace the item's video composition in place. Strength
+  /// remains live upstream; color and grain invalidate the final cached frame.
   func apply(
     recipe: FargVideoRenderRecipe,
     for source: VideoSource,
     colorInfo: VideoColorInfo?,
     change: VideoPreviewRecipeChange = .complete
   ) {
-    let previousRequest = desiredRenderRequest
+    #if !targetEnvironment(simulator)
+      let previousRequest = desiredRenderRequest
+    #endif
     recipeGeneration &+= 1
     let request = DesiredRenderRequest(
       recipe: recipe,
@@ -369,53 +368,55 @@ final class VideoPreviewModel {
 
     #if targetEnvironment(simulator)
       prepareSimulatorPreviewIfNeeded(for: request)
-      return
-    #endif
+    #else
+      guard
+        let temporalPreviewState,
+        temporalPreviewState.sourceID == source.id
+      else {
+        _ = beginCompositionPreparation()
+        renderState = .preparing
+        prepareTemporalSourceIfNeeded(for: source)
+        return
+      }
 
-    guard
-      let temporalPreviewState,
-      temporalPreviewState.sourceID == source.id
-    else {
-      _ = beginCompositionPreparation()
-      renderState = .preparing
-      prepareTemporalSourceIfNeeded(for: source)
-      return
-    }
+      temporalPreviewState.strength.update(
+        strength: recipe.motionBlur.strength
+      )
 
-    temporalPreviewState.strength.update(
-      strength: recipe.motionBlur.strength
-    )
-
-    if change == .motionBlur,
-      previousRequest?.source.id == source.id,
-      previousRequest?.recipe.motionBlur.isEnabled
-        == recipe.motionBlur.isEnabled,
-      player.currentItem?.asset === temporalPreviewState.source.asset
-    {
-      // Strength is sampled once at the start of each compositor request, so
-      // this edit neither invalidates queued playback nor resets the playhead.
-      // A pending Stabilization plan still owns an older complete recipe;
-      // restart it so its eventual composition cannot lose this live edit.
-      finishLiveRecipeUpdate(generation: request.recipeGeneration)
-      return
-    }
-
-    if change == .parametricDocument {
-      temporalPreviewState.document.update(document: recipe.document)
-      if previousRequest?.source.id == source.id,
+      if change == .motionBlur,
+        previousRequest?.source.id == source.id,
+        previousRequest?.recipe.motionBlur.isEnabled
+          == recipe.motionBlur.isEnabled,
         player.currentItem?.asset === temporalPreviewState.source.asset
       {
-        // The complete document is sampled once per compositor request, so
-        // color and grain edits update without replacing the composition or
-        // resetting the playhead.
-        // If Stabilization is still resolving, restart from the latest recipe
-        // so the new composition captures this document source as well.
+        // Strength is sampled once at the start of each compositor request, so
+        // this edit neither invalidates queued playback nor resets the playhead.
+        // A pending Stabilization plan still owns an older complete recipe;
+        // restart it so its eventual composition cannot lose this live edit.
         finishLiveRecipeUpdate(generation: request.recipeGeneration)
         return
       }
-    }
 
-    installLatestComposition()
+      if change == .parametricDocument {
+        if previousRequest?.source.id == source.id,
+          player.currentItem?.asset === temporalPreviewState.source.asset
+        {
+          // Recipe invalidation redraws the renderer's cached temporal frame, so
+          // color and grain edits do not require playback, a seek, or composition
+          // replacement.
+          // If Stabilization is still resolving, restart from the latest recipe
+          // so its eventual composition cannot commit an older complete recipe.
+          previewRenderer.update(
+            recipe: recipe,
+            sourceColorInfo: request.colorInfo
+          )
+          finishLiveRecipeUpdate(generation: request.recipeGeneration)
+          return
+        }
+      }
+
+      installLatestComposition()
+    #endif
   }
 
   /// Commits a live edit or carries it into the composition still in flight.
@@ -425,10 +426,15 @@ final class VideoPreviewModel {
       return
     }
     if var pendingCompositionAfterReplacementSeek {
-      // Both live sources are reference types already captured by the deferred
-      // composition. Advance only its generation so seek completion commits
-      // the combined latest recipe instead of an older authored snapshot.
-      pendingCompositionAfterReplacementSeek.recipeGeneration = generation
+      guard
+        let request = desiredRenderRequest,
+        request.recipeGeneration == generation
+      else {
+        return
+      }
+      // Strength remains live in the deferred composition, while the final
+      // renderer already owns the latest current-frame recipe.
+      pendingCompositionAfterReplacementSeek.request = request
       self.pendingCompositionAfterReplacementSeek =
         pendingCompositionAfterReplacementSeek
       return
@@ -442,7 +448,7 @@ final class VideoPreviewModel {
     ///
     /// Optical Flow is unavailable in Simulator independently of the iOS 27
     /// playback regression. All supported current-frame features continue to
-    /// run in `SimulatorVideoPreviewRenderer` rather than being bypassed.
+    /// run in `VideoPreviewRenderer` rather than being bypassed.
     private func prepareSimulatorPreviewIfNeeded(
       for request: DesiredRenderRequest
     ) {
@@ -496,7 +502,7 @@ final class VideoPreviewModel {
       let source = request.source
       sourcePreparationTask = Task { [weak self] in
         do {
-          let preparedSource = try await SimulatorVideoPreviewSource.prepare(
+          let preparedSource = try await VideoPreviewRenderSource.prepareRaw(
             asset: source.asset
           )
           try Task.checkCancellation()
@@ -552,13 +558,13 @@ final class VideoPreviewModel {
     /// Installs one raw item and preserves the transport state across sources.
     private func installSimulatorPreview(
       request: DesiredRenderRequest,
-      source: SimulatorVideoPreviewSource,
+      source: VideoPreviewRenderSource,
       recipeGeneration: UInt
     ) {
       if let item = player.currentItem,
         item.asset === request.source.asset
       {
-        simulatorPreviewRenderer.update(
+        previewRenderer.update(
           source: source,
           recipe: request.recipe,
           sourceColorInfo: request.colorInfo
@@ -585,7 +591,7 @@ final class VideoPreviewModel {
       pendingCompositionAfterReplacementSeek = nil
 
       let item = AVPlayerItem(asset: request.source.asset)
-      simulatorPreviewRenderer.install(
+      previewRenderer.install(
         item: item,
         source: source,
         recipe: request.recipe,
@@ -613,7 +619,7 @@ final class VideoPreviewModel {
             if let latestRequest = self.desiredRenderRequest,
               latestRequest.source.id == request.source.id
             {
-              self.simulatorPreviewRenderer.update(
+              self.previewRenderer.update(
                 source: source,
                 recipe: latestRequest.recipe,
                 sourceColorInfo: latestRequest.colorInfo
@@ -657,19 +663,13 @@ final class VideoPreviewModel {
             self.desiredRenderRequest?.recipe.motionBlur.strength
             ?? MotionBlurSettings.disabled.strength
         )
-        let document = ParametricDocumentSource(
-          document:
-            self.desiredRenderRequest?.recipe.document
-            ?? EditingDocument()
-        )
         self.updatePresentationAspectRatio(
           from: preparedSource.sourceDisplaySize
         )
         self.temporalPreviewState = TemporalPreviewState(
           sourceID: source.id,
           source: preparedSource,
-          strength: strength,
-          document: document
+          strength: strength
         )
         self.preparingTemporalSourceID = nil
         self.sourcePreparationTask = nil
@@ -719,8 +719,7 @@ final class VideoPreviewModel {
     guard let stabilizationRecipe = request.recipe.stabilization else {
       installLatestCompositionSynchronously(
         request: request,
-        temporalPreviewState: temporalPreviewState,
-        recipeGeneration: request.recipeGeneration
+        temporalPreviewState: temporalPreviewState
       )
       return
     }
@@ -771,27 +770,19 @@ final class VideoPreviewModel {
   private func installLatestCompositionSynchronously(
     request: DesiredRenderRequest,
     temporalPreviewState: TemporalPreviewState,
-    stabilizationResolution: StabilizationPlanResolution? = nil,
-    recipeGeneration: UInt
+    stabilizationResolution: StabilizationPlanResolution? = nil
   ) {
     do {
-      let documentSource = ParametricDocumentSource(
-        document: request.recipe.document
-      )
-      let prepared = try FargVideoRenderPipeline().makeTemporalPreview(
+      let prepared = try FargVideoRenderPipeline().makeTemporalPreviewStage(
         source: temporalPreviewState.source,
         recipe: request.recipe,
         colorInfo: request.colorInfo,
         strengthSource: temporalPreviewState.strength,
-        documentSource: documentSource,
         stabilizationResolution: stabilizationResolution
       )
-      var updatedTemporalPreviewState = temporalPreviewState
-      updatedTemporalPreviewState.document = documentSource
-      self.temporalPreviewState = updatedTemporalPreviewState
       install(
         prepared: prepared,
-        recipeGeneration: recipeGeneration
+        request: request
       )
     } catch {
       failRender(message: error.localizedDescription)
@@ -823,8 +814,7 @@ final class VideoPreviewModel {
     installLatestCompositionSynchronously(
       request: request,
       temporalPreviewState: temporalPreviewState,
-      stabilizationResolution: resolution,
-      recipeGeneration: request.recipeGeneration
+      stabilizationResolution: resolution
     )
   }
 
@@ -1229,16 +1219,14 @@ final class VideoPreviewModel {
     replacementSeekGeneration = nil
     pendingCompositionAfterReplacementSeek = nil
     player.pause()
-    #if targetEnvironment(simulator)
-      simulatorPreviewRenderer.reset()
-    #endif
+    previewRenderer.reset()
     player.replaceCurrentItem(with: nil)
     stopObservingCurrentItem()
   }
 
   private func install(
-    prepared: PreparedFargVideoRender,
-    recipeGeneration: UInt
+    prepared: PreparedFargVideoPreviewStage,
+    request: DesiredRenderRequest
   ) {
     if let summary = prepared.stabilizationSummary,
       let sourceID = loadedSource?.id
@@ -1250,9 +1238,18 @@ final class VideoPreviewModel {
     } else {
       stabilizationSummary = nil
     }
+    let renderSource = VideoPreviewRenderSource.displayOriented(
+      displaySize: prepared.sourceDisplaySize,
+      previewRenderSize: prepared.previewRenderSize
+    )
     if let item = player.currentItem,
       item.asset === prepared.asset
     {
+      previewRenderer.update(
+        source: renderSource,
+        recipe: request.recipe,
+        sourceColorInfo: request.colorInfo
+      )
       if replacementSeekGeneration == itemGeneration {
         // A recipe change can arrive while the initial replacement seek is
         // still positioning this item. Keep only the latest composition and
@@ -1260,14 +1257,14 @@ final class VideoPreviewModel {
         pendingCompositionAfterReplacementSeek =
           PendingCompositionAfterReplacementSeek(
             prepared: prepared,
-            recipeGeneration: recipeGeneration
+            request: request
           )
         return
       }
-      // Mode, LUT, and color changes remain on the same decoder, playhead, and
-      // audio clock.
+      // Temporal mode and Stabilization changes remain on the same decoder,
+      // playhead, output, and audio clock.
       item.videoComposition = prepared.videoComposition
-      completeRecipeInstallation(generation: recipeGeneration)
+      completeRecipeInstallation(generation: request.recipeGeneration)
       if item.status == .readyToPlay {
         renderState = .ready
       }
@@ -1291,7 +1288,13 @@ final class VideoPreviewModel {
     pendingCompositionAfterReplacementSeek = nil
     let item = AVPlayerItem(asset: prepared.asset)
     item.videoComposition = prepared.videoComposition
-    completeRecipeInstallation(generation: recipeGeneration)
+    previewRenderer.install(
+      item: item,
+      source: renderSource,
+      recipe: request.recipe,
+      sourceColorInfo: request.colorInfo
+    )
+    completeRecipeInstallation(generation: request.recipeGeneration)
     player.replaceCurrentItem(with: item)
     observe(item: item, itemGeneration: generation)
     player.seek(
@@ -1316,8 +1319,16 @@ final class VideoPreviewModel {
           {
             item.videoComposition =
               pendingComposition.prepared.videoComposition
+            self.previewRenderer.update(
+              source: .displayOriented(
+                displaySize: pendingComposition.prepared.sourceDisplaySize,
+                previewRenderSize: pendingComposition.prepared.previewRenderSize
+              ),
+              recipe: pendingComposition.request.recipe,
+              sourceColorInfo: pendingComposition.request.colorInfo
+            )
             self.completeRecipeInstallation(
-              generation: pendingComposition.recipeGeneration
+              generation: pendingComposition.request.recipeGeneration
             )
           }
           self.pendingCompositionAfterReplacementSeek = nil

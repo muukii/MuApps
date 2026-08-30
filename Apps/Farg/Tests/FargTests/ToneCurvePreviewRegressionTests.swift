@@ -10,7 +10,7 @@ import ToneCurveCore
 ///
 /// Renderer-unit coverage proves the sampled Metal curve itself. This suite
 /// additionally exercises the document source and video-frame facade used by
-/// both the Simulator surface and the physical-device composition.
+/// the shared Simulator and physical-device Metal surface.
 @Suite("Tone Curve Preview regression", .serialized)
 struct ToneCurvePreviewRegressionTests {
 
