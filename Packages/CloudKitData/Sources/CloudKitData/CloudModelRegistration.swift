@@ -21,6 +21,12 @@ public struct CloudModelRegistration {
   /// The deterministic wire manifest generated from the model source.
   public let descriptor: CloudModelDescriptor
 
+  /// Typed local relationship operations in source declaration order.
+  public let relationships: [CloudRelationshipRegistration]
+
+  /// Typed logical asset-slot operations in source declaration order.
+  public let assets: [CloudAssetRegistration]
+
   private let makeSnapshotImplementation: (any PersistentModel) throws -> CloudRecordSnapshot
   private let applySnapshotImplementation: (CloudRecordSnapshot, any PersistentModel) throws -> Void
   private let materializeImplementation: (CloudRecordSnapshot) throws -> any PersistentModel
@@ -33,6 +39,8 @@ public struct CloudModelRegistration {
   public init<Model: PersistentModel>(
     modelType: Model.Type,
     descriptor: CloudModelDescriptor,
+    relationships: [CloudRelationshipRegistration] = [],
+    assets: [CloudAssetRegistration] = [],
     fetch: @escaping (String, ModelContext) throws -> Model?,
     makeSnapshot: @escaping (Model) throws -> CloudRecordSnapshot,
     applySnapshot: @escaping (Model, CloudRecordSnapshot) throws -> Void,
@@ -40,6 +48,8 @@ public struct CloudModelRegistration {
   ) {
     self.modelType = modelType
     self.descriptor = descriptor
+    self.relationships = relationships
+    self.assets = assets
     self.fetchImplementation = { recordName, context in
       try fetch(recordName, context)
     }
@@ -100,6 +110,13 @@ public struct CloudModelRegistration {
     _ snapshot: CloudRecordSnapshot
   ) throws -> any PersistentModel {
     try materializeImplementation(snapshot)
+  }
+
+  /// Returns the generated asset operation for a typed computed slot.
+  public func asset<Model: PersistentModel>(
+    matching keyPath: KeyPath<Model, CloudAssetSlot>
+  ) -> CloudAssetRegistration? {
+    assets.first { $0.matches(keyPath) }
   }
 }
 

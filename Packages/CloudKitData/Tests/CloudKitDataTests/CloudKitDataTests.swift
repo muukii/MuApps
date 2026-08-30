@@ -16,10 +16,12 @@ struct CloudKitDataTests {
     #expect(schema.registration(forRecordType: "Card") != nil)
     #expect(schema.registration(forRecordType: "StringIdentity") != nil)
     #expect(schema.registration(forRecordType: "Attachment") == nil)
+    #expect(schema.zoneDomain == "vault")
     #expect(
       Card.cloudModelRegistration.descriptor
         == CloudModelDescriptor(
           recordType: "Card",
+          zoneDomain: "vault",
           recordNameKind: .uuid,
           fields: [
             .init(key: "kind", kind: .string, isOptional: false),
@@ -32,9 +34,117 @@ struct CloudKitDataTests {
             .init(key: "payload", kind: .data, isOptional: true),
             .init(key: "locationLatitude", kind: .double, isOptional: true),
             .init(key: "locationLongitude", kind: .double, isOptional: true),
-          ]
+          ],
+          relationships: []
         )
     )
+  }
+
+  @Test
+  func relationshipMetadataAndTypedOperationComeFromTheSourceModel() throws {
+    let schema = try CloudDataSchema(
+      models: [Card.self, CardEdge.self, Attachment.self]
+    )
+    let relationship = try #require(
+      CardEdge.cloudModelRegistration.descriptor.relationships.first
+    )
+    #expect(
+      relationship
+        == CloudRelationshipDescriptor(
+          key: "cardID",
+          targetModelType: Card.self,
+          localPropertyName: "card",
+          storage: .recordName,
+          requirement: .eventuallyRequired,
+          isOptional: false
+        )
+    )
+    #expect(schema.zoneDomain == "vault")
+
+    let card = Card(kind: .text, body: "target", createdAt: .now)
+    let edge = CardEdge(cardRecordName: card.id.uuidString)
+    let operation = try #require(
+      CardEdge.cloudModelRegistration.relationships.first
+    )
+    #expect(try operation.targetRecordName(from: edge) == card.id.uuidString)
+    try operation.assignTarget(card, to: edge)
+    #expect(edge.card === card)
+
+    let snapshot = try CardEdge.cloudModelRegistration.makeSnapshot(from: edge)
+    #expect(snapshot.fields["cardID"] == .string(card.id.uuidString))
+    let materialized = try #require(
+      try CardEdge.cloudModelRegistration.materialize(snapshot) as? CardEdge
+    )
+    #expect(materialized.cardRecordName == card.id.uuidString)
+    #expect(materialized.card == nil)
+  }
+
+  @Test
+  func assetMetadataAndTypedSlotsComeFromComputedProperties() throws {
+    let schema = try CloudDataSchema(models: [AttachmentResource.self])
+    let registration = AttachmentResource.cloudModelRegistration
+    #expect(schema.zoneDomain == "vault")
+    #expect(
+      registration.descriptor.assets == [
+        CloudAssetDescriptor(key: "file", propertyName: "fileAsset"),
+        CloudAssetDescriptor(key: "thumbnail", propertyName: "thumbnailAsset"),
+      ]
+    )
+    #expect(registration.assets.count == 2)
+
+    let resource = AttachmentResource(mediaType: "image/jpeg")
+    let fileOperation = try #require(
+      registration.asset(matching: \AttachmentResource.fileAsset)
+    )
+    #expect(
+      try fileOperation.slot(from: resource).localIdentifier
+        == "\(resource.id.uuidString)/file"
+    )
+    let snapshot = try registration.makeSnapshot(from: resource)
+    #expect(snapshot.fields == ["mediaType": .string("image/jpeg")])
+  }
+
+  @Test
+  func wireFingerprintIncludesAssetKeys() throws {
+    let twoAssets = try CloudDataSchema(models: [AttachmentResource.self])
+    let oneAsset = try CloudDataSchema(
+      models: [SingleAssetAttachmentResource.self]
+    )
+
+    #expect(twoAssets.wireSchemaFingerprint != oneAsset.wireSchemaFingerprint)
+  }
+
+  @Test
+  func schemaRejectsMissingAndCrossDomainRelationshipTargets() {
+    #expect(
+      throws: CloudDataSchemaError.missingRelationshipTarget(
+        sourceRecordType: "CardEdge",
+        key: "cardID",
+        targetModelType: String(reflecting: Card.self)
+      )
+    ) {
+      try CloudDataSchema(models: [CardEdge.self])
+    }
+
+    #expect(
+      throws: CloudDataSchemaError.relationshipZoneDomainMismatch(
+        sourceRecordType: "CrossDomainEdge",
+        key: "targetID",
+        sourceZoneDomain: "vault",
+        targetRecordType: "OtherDomain",
+        targetZoneDomain: "other"
+      )
+    ) {
+      try CloudDataSchema(
+        models: [CrossDomainEdge.self, OtherDomainModel.self]
+      )
+    }
+
+    #expect(
+      throws: CloudDataSchemaError.mixedZoneDomains(["other", "vault"])
+    ) {
+      try CloudDataSchema(models: [Card.self, OtherDomainModel.self])
+    }
   }
 
   @Test
@@ -189,6 +299,30 @@ struct CloudKitDataTests {
 
     #expect(first.wireSchemaFingerprint == second.wireSchemaFingerprint)
     #expect(first.replayGeneration != second.replayGeneration)
+  }
+
+  @Test
+  func wireFingerprintIncludesRelationshipRequirementAndOptionality() throws {
+    let required = try CloudDataSchema(
+      models: [Card.self, RequiredFingerprintEdge.self]
+    )
+    let optional = try CloudDataSchema(
+      models: [Card.self, OptionalFingerprintEdge.self]
+    )
+
+    #expect(required.wireSchemaFingerprint != optional.wireSchemaFingerprint)
+
+    let optionalEdge = OptionalFingerprintEdge()
+    let snapshot = try OptionalFingerprintEdge.cloudModelRegistration.makeSnapshot(
+      from: optionalEdge
+    )
+    #expect(snapshot.fields["cardID"] == nil)
+    let materialized = try #require(
+      try OptionalFingerprintEdge.cloudModelRegistration.materialize(snapshot)
+        as? OptionalFingerprintEdge
+    )
+    #expect(materialized.cardRecordName == nil)
+    #expect(materialized.card == nil)
   }
 
   @Test

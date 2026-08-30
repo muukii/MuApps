@@ -30,6 +30,26 @@ struct CloudDiagnostic: DiagnosticMessage {
     diagnosticID: .init(domain: "CloudKitData", id: "empty-record-type")
   )
 
+  static let zoneDomainRequired = CloudDiagnostic(
+    message: "@CloudSynced requires zoneDomain: with a string literal",
+    diagnosticID: .init(domain: "CloudKitData", id: "zone-domain-required")
+  )
+
+  static let zoneDomainLiteralRequired = CloudDiagnostic(
+    message: "@CloudSynced zoneDomain must be a string literal",
+    diagnosticID: .init(domain: "CloudKitData", id: "zone-domain-literal-required")
+  )
+
+  static let emptyZoneDomain = CloudDiagnostic(
+    message: "@CloudSynced zoneDomain cannot be empty",
+    diagnosticID: .init(domain: "CloudKitData", id: "empty-zone-domain")
+  )
+
+  static let invalidCloudSyncedArguments = CloudDiagnostic(
+    message: "@CloudSynced requires recordType: followed by zoneDomain:",
+    diagnosticID: .init(domain: "CloudKitData", id: "invalid-cloud-synced-arguments")
+  )
+
   static let missingIdentity = CloudDiagnostic(
     message: "@CloudSynced requires exactly one @CloudRecordName property",
     diagnosticID: .init(domain: "CloudKitData", id: "missing-identity")
@@ -70,15 +90,145 @@ struct CloudDiagnostic: DiagnosticMessage {
     diagnosticID: .init(domain: "CloudKitData", id: "empty-field-key")
   )
 
+  static let invalidAssetArguments = CloudDiagnostic(
+    message: "@CloudAsset accepts exactly one unlabeled field-key literal",
+    diagnosticID: .init(domain: "CloudKitData", id: "invalid-asset-arguments")
+  )
+
+  static let assetKeyLiteralRequired = CloudDiagnostic(
+    message: "@CloudAsset key must be a string literal",
+    diagnosticID: .init(domain: "CloudKitData", id: "asset-key-literal-required")
+  )
+
+  static let emptyAssetKey = CloudDiagnostic(
+    message: "@CloudAsset key cannot be empty",
+    diagnosticID: .init(domain: "CloudKitData", id: "empty-asset-key")
+  )
+
+  static let immutableAssetSlot = CloudDiagnostic(
+    message: "@CloudAsset slot must be declared as a computed var",
+    diagnosticID: .init(domain: "CloudKitData", id: "immutable-asset-slot")
+  )
+
+  static func explicitAssetSlotTypeRequired(_ name: String) -> CloudDiagnostic {
+    CloudDiagnostic(
+      message: "@CloudAsset property '\(name)' needs an explicit CloudAssetSlot type",
+      diagnosticID: .init(domain: "CloudKitData", id: "explicit-asset-slot-type-required")
+    )
+  }
+
+  static func invalidAssetSlotType(_ type: String) -> CloudDiagnostic {
+    CloudDiagnostic(
+      message: "@CloudAsset computed property must have type CloudAssetSlot, not '\(type)'",
+      diagnosticID: .init(domain: "CloudKitData", id: "invalid-asset-slot-type")
+    )
+  }
+
+  static func storedCloudAsset(_ name: String) -> CloudDiagnostic {
+    CloudDiagnostic(
+      message: "@CloudAsset property '\(name)' must be computed, not stored",
+      diagnosticID: .init(domain: "CloudKitData", id: "stored-cloud-asset")
+    )
+  }
+
+  static func writableAssetSlot(_ name: String) -> CloudDiagnostic {
+    CloudDiagnostic(
+      message: "@CloudAsset property '\(name)' must be read-only",
+      diagnosticID: .init(domain: "CloudKitData", id: "writable-asset-slot")
+    )
+  }
+
   static let immutableProperty = CloudDiagnostic(
     message: "synchronized stored properties must be declared with var",
     diagnosticID: .init(domain: "CloudKitData", id: "immutable-property")
   )
 
-  static func duplicateFieldKey(_ key: String) -> CloudDiagnostic {
+  static func duplicateWireKey(_ key: String) -> CloudDiagnostic {
     CloudDiagnostic(
-      message: "duplicate @CloudField key '\(key)'",
-      diagnosticID: .init(domain: "CloudKitData", id: "duplicate-field-key")
+      message: "duplicate Cloud wire key '\(key)'",
+      diagnosticID: .init(domain: "CloudKitData", id: "duplicate-wire-key")
+    )
+  }
+
+  static let invalidRelationshipArguments = CloudDiagnostic(
+    message:
+      "@CloudRelationship requires an explicit key, target:, local:, and requirement:",
+    diagnosticID: .init(domain: "CloudKitData", id: "invalid-relationship-arguments")
+  )
+
+  static let relationshipKeyLiteralRequired = CloudDiagnostic(
+    message: "@CloudRelationship key must be a string literal",
+    diagnosticID: .init(domain: "CloudKitData", id: "relationship-key-literal-required")
+  )
+
+  static let emptyRelationshipKey = CloudDiagnostic(
+    message: "@CloudRelationship key cannot be empty",
+    diagnosticID: .init(domain: "CloudKitData", id: "empty-relationship-key")
+  )
+
+  static let invalidRelationshipIdentityType = CloudDiagnostic(
+    message: "@CloudRelationship must be attached to a String or String? property",
+    diagnosticID: .init(domain: "CloudKitData", id: "invalid-relationship-identity-type")
+  )
+
+  static let relationshipTargetTypeRequired = CloudDiagnostic(
+    message: "@CloudRelationship target must be a concrete model type ending in .self",
+    diagnosticID: .init(domain: "CloudKitData", id: "relationship-target-type-required")
+  )
+
+  static func relationshipLocalKeyPathRequired(_ sourceType: String) -> CloudDiagnostic {
+    CloudDiagnostic(
+      message:
+        "@CloudRelationship local must be a direct key path rooted at \(sourceType)",
+      diagnosticID: .init(domain: "CloudKitData", id: "relationship-local-key-path-required")
+    )
+  }
+
+  static let invalidRelationshipRequirement = CloudDiagnostic(
+    message: "@CloudRelationship requirement must be .optional or .eventuallyRequired",
+    diagnosticID: .init(domain: "CloudKitData", id: "invalid-relationship-requirement")
+  )
+
+  static func relationshipRequirementTypeMismatch(_ requirement: String) -> CloudDiagnostic {
+    CloudDiagnostic(
+      message:
+        "@CloudRelationship requirement .\(requirement) does not match the raw String optionality",
+      diagnosticID: .init(domain: "CloudKitData", id: "relationship-requirement-type-mismatch")
+    )
+  }
+
+  static func duplicateRelationshipLocalProperty(_ name: String) -> CloudDiagnostic {
+    CloudDiagnostic(
+      message: "multiple @CloudRelationship properties target local relationship '\(name)'",
+      diagnosticID: .init(domain: "CloudKitData", id: "duplicate-relationship-local-property")
+    )
+  }
+
+  static func relationshipLocalPropertyMissing(_ name: String) -> CloudDiagnostic {
+    CloudDiagnostic(
+      message: "@CloudRelationship local property '\(name)' is not declared",
+      diagnosticID: .init(domain: "CloudKitData", id: "relationship-local-property-missing")
+    )
+  }
+
+  static func relationshipLocalPropertyRequiresRelationship(_ name: String) -> CloudDiagnostic {
+    CloudDiagnostic(
+      message: "@CloudRelationship local property '\(name)' must use @Relationship",
+      diagnosticID: .init(
+        domain: "CloudKitData",
+        id: "relationship-local-property-requires-relationship"
+      )
+    )
+  }
+
+  static func relationshipLocalPropertyTypeMismatch(
+    name: String,
+    targetType: String
+  ) -> CloudDiagnostic {
+    CloudDiagnostic(
+      message:
+        "@CloudRelationship local property '\(name)' must be a mutable \(targetType)?",
+      diagnosticID: .init(domain: "CloudKitData", id: "relationship-local-property-type-mismatch")
     )
   }
 

@@ -30,17 +30,18 @@ public struct CloudSyncedMacro: MemberMacro, ExtensionMacro {
       return []
     }
 
-    let recordTypeResult = parseRecordType(from: node)
-    let model = parseModel(declaration)
-    for issue in recordTypeResult.issues + model.issues {
+    let arguments = parseCloudSyncedArguments(from: node)
+    let model = parseModel(classDeclaration)
+    for issue in arguments.issues + model.issues {
       context.diagnose(
         Diagnostic(node: issue.node, message: issue.diagnostic)
       )
     }
     guard
-      let recordType = recordTypeResult.literal,
+      let recordType = arguments.recordType,
+      let zoneDomain = arguments.zoneDomain,
       model.identity != nil,
-      recordTypeResult.issues.isEmpty,
+      arguments.issues.isEmpty,
       model.issues.isEmpty
     else {
       return []
@@ -49,6 +50,7 @@ public struct CloudSyncedMacro: MemberMacro, ExtensionMacro {
     return generatedMembers(
       for: classDeclaration,
       recordType: recordType,
+      zoneDomain: zoneDomain,
       model: model
     )
   }
@@ -69,12 +71,13 @@ public struct CloudSyncedMacro: MemberMacro, ExtensionMacro {
       return []
     }
 
-    let recordTypeResult = parseRecordType(from: node)
-    let model = parseModel(declaration)
+    let arguments = parseCloudSyncedArguments(from: node)
+    let model = parseModel(classDeclaration)
     guard
-      recordTypeResult.literal != nil,
+      arguments.recordType != nil,
+      arguments.zoneDomain != nil,
       model.identity != nil,
-      recordTypeResult.issues.isEmpty,
+      arguments.issues.isEmpty,
       model.issues.isEmpty
     else {
       return []

@@ -18,6 +18,15 @@ enum CloudKitRecordAdapterError: Error, Sendable, Equatable {
   )
   case invalidField(key: String, expected: CloudPrimitiveKind)
   case integerOutOfRange(key: String)
+  case unexpectedAssetField(String)
+  case duplicateAssetMutation(String)
+  case missingAssetFile(String)
+  case invalidAssetField(String)
+}
+
+struct CloudKitDecodedRecord: Sendable, Hashable {
+  let snapshot: CloudRecordSnapshot
+  let assets: [CloudDataRemoteAssetChange]
 }
 
 /// Fixed primitive conversion between the CK-free snapshot and CKRecord.
@@ -65,7 +74,7 @@ enum CloudKitRecordAdapter {
 
     // Setting nil for known absent optional fields makes their deletion an
     // explicit changed key while leaving future unknown server fields alone.
-    for field in descriptor.fields {
+    for field in descriptor.wireFields {
       record[field.key] = nil
     }
     for (key, value) in outgoing.snapshot.fields {
@@ -86,6 +95,25 @@ enum CloudKitRecordAdapter {
         record[key] = value
       }
     }
+    let assetKeys = Set(descriptor.assets.map(\.key))
+    var changedAssetKeys = Set<String>()
+    for asset in outgoing.assets {
+      guard assetKeys.contains(asset.fieldKey) else {
+        throw CloudKitRecordAdapterError.unexpectedAssetField(asset.fieldKey)
+      }
+      guard changedAssetKeys.insert(asset.fieldKey).inserted else {
+        throw CloudKitRecordAdapterError.duplicateAssetMutation(asset.fieldKey)
+      }
+      switch asset.kind {
+      case .replace:
+        guard let fileURL = asset.stagedFileURL else {
+          throw CloudKitRecordAdapterError.missingAssetFile(asset.fieldKey)
+        }
+        record[asset.fieldKey] = CKAsset(fileURL: fileURL)
+      case .remove:
+        record[asset.fieldKey] = nil
+      }
+    }
     return record
   }
 
@@ -93,10 +121,17 @@ enum CloudKitRecordAdapter {
     from record: CKRecord,
     descriptor: CloudModelDescriptor
   ) throws -> CloudRecordSnapshot {
-    var fields: [String: CloudPrimitiveValue] = [:]
-    fields.reserveCapacity(descriptor.fields.count)
+    try decodedRecord(from: record, descriptor: descriptor).snapshot
+  }
 
-    for field in descriptor.fields {
+  static func decodedRecord(
+    from record: CKRecord,
+    descriptor: CloudModelDescriptor
+  ) throws -> CloudKitDecodedRecord {
+    var fields: [String: CloudPrimitiveValue] = [:]
+    fields.reserveCapacity(descriptor.wireFields.count)
+
+    for field in descriptor.wireFields {
       let rawValue: (any CKRecordValueProtocol)? = record[field.key]
       guard let rawValue else { continue }
       fields[field.key] = try primitiveValue(
@@ -104,9 +139,27 @@ enum CloudKitRecordAdapter {
         field: field
       )
     }
-    return CloudRecordSnapshot(
-      recordName: record.recordID.recordName,
-      fields: fields
+    let assets = try descriptor.assets.map { asset in
+      guard let value = record[asset.key] else {
+        return CloudDataRemoteAssetChange(fieldKey: asset.key, action: .remove)
+      }
+      guard
+        let cloudAsset = value as? CKAsset,
+        let fileURL = cloudAsset.fileURL
+      else {
+        throw CloudKitRecordAdapterError.invalidAssetField(asset.key)
+      }
+      return CloudDataRemoteAssetChange(
+        fieldKey: asset.key,
+        action: .replace(systemFileURL: fileURL)
+      )
+    }
+    return CloudKitDecodedRecord(
+      snapshot: CloudRecordSnapshot(
+        recordName: record.recordID.recordName,
+        fields: fields
+      ),
+      assets: assets
     )
   }
 
@@ -227,9 +280,9 @@ enum CloudKitRecordAdapter {
     descriptor: CloudModelDescriptor
   ) throws {
     let fieldsByKey = Dictionary(
-      uniqueKeysWithValues: descriptor.fields.map { ($0.key, $0) }
+      uniqueKeysWithValues: descriptor.wireFields.map { ($0.key, $0) }
     )
-    for field in descriptor.fields where field.isOptional == false {
+    for field in descriptor.wireFields where field.isOptional == false {
       guard snapshot.fields[field.key] != nil else {
         throw CloudKitRecordAdapterError.missingRequiredSnapshotField(
           field.key

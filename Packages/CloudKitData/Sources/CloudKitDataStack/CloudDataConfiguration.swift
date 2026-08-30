@@ -256,6 +256,10 @@ public enum CloudDataStackSetupError: Error, Sendable, Equatable {
   /// A CloudKit transport must select private, shared, or both.
   case noDatabaseScopes
 
+  /// A CloudKit schema containing asset slots requires consumer filesystem
+  /// hooks before transport can start.
+  case assetStoreRequired
+
   /// A known store cannot be synchronized by the selected engine scopes.
   case storeScopeNotEnabled(
     storeID: CloudDataStoreID,

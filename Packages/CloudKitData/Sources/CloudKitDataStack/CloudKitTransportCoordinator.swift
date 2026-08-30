@@ -37,6 +37,7 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
   private var blockedStatePersistenceScopes: Set<CloudDataDatabaseScope> = []
   private var automaticSendScopes: Set<CloudDataDatabaseScope> = []
   private var automaticResendScopes: Set<CloudDataDatabaseScope> = []
+  private var stagedRevisionsByRecordID: [CKRecord.ID: String] = [:]
   private var unresolvedAccountChange: CloudDataAccountChange?
   private var transportStartupFailure: CloudDataErrorSummary?
   private var eventQueue: [QueuedEngineEvent] = []
@@ -437,8 +438,11 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
         case (.saveRecord, .save):
           eligible.append(change)
         case (.deleteRecord, .delete):
-          if try await route.database.stageDelete(recordName: recordID.recordName) {
+          if let revision = try await route.database.stageDelete(
+            recordName: recordID.recordName
+          ) {
             guard Self.isCurrent(syncEngine, engines[scope]) else { return nil }
+            stagedRevisionsByRecordID[recordID] = revision
             eligible.append(change)
             let metrics = try await route.database.metrics()
             await observation.updateStoreMetrics(route.storeID, metrics: metrics)
@@ -563,6 +567,7 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
         descriptor: descriptor,
         recordID: recordID
       )
+      stagedRevisionsByRecordID[recordID] = outgoing.revision
       let metrics = try await route.database.metrics()
       await observation.updateStoreMetrics(route.storeID, metrics: metrics)
       return record
@@ -618,6 +623,7 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
     scope: CloudDataDatabaseScope
   ) async {
     let remoteZone = Self.remoteZone(scope: scope, zoneID: record.recordID.zoneID)
+    var resolvedRoute: CloudDataStoreRoute?
     guard let descriptor = descriptorsByRecordType[record.recordType] else {
       fetchFailureScopes.insert(scope)
       await recordUnknownRecordType(
@@ -633,20 +639,29 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
       guard let route = try await resolveRoute(for: remoteZone) else {
         throw CloudDataRoutingError.unknownRemoteZone(remoteZone)
       }
-      let snapshot = try CloudKitRecordAdapter.snapshot(
+      resolvedRoute = route
+      let decoded = try CloudKitRecordAdapter.decodedRecord(
         from: record,
         descriptor: descriptor
       )
       _ = try await route.database.applyRemoteSave(
         recordType: record.recordType,
-        snapshot: snapshot,
-        systemFieldsData: CloudKitRecordAdapter.encodeSystemFields(of: record)
+        snapshot: decoded.snapshot,
+        systemFieldsData: CloudKitRecordAdapter.encodeSystemFields(of: record),
+        assets: decoded.assets
       )
       let metrics = try await route.database.metrics()
       await observation.updateStoreMetrics(route.storeID, metrics: metrics)
     } catch {
       fetchFailureScopes.insert(scope)
       blockedStatePersistenceScopes.insert(scope)
+      // Asset installation can fail after its replay row is committed. Refresh
+      // metrics on that path so observation immediately exposes durable work.
+      if let resolvedRoute,
+        let metrics = try? await resolvedRoute.database.metrics()
+      {
+        await observation.updateStoreMetrics(resolvedRoute.storeID, metrics: metrics)
+      }
       await recordFailure(
         error,
         category: error is CloudKitRecordAdapterError ? .schema : .importFailure,
@@ -663,6 +678,7 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
     scope: CloudDataDatabaseScope
   ) async {
     let remoteZone = Self.remoteZone(scope: scope, zoneID: recordID.zoneID)
+    var resolvedRoute: CloudDataStoreRoute?
     guard descriptorsByRecordType[recordType] != nil else {
       fetchFailureScopes.insert(scope)
       await recordUnknownRecordType(
@@ -677,6 +693,7 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
       guard let route = try await resolveRoute(for: remoteZone) else {
         throw CloudDataRoutingError.unknownRemoteZone(remoteZone)
       }
+      resolvedRoute = route
       _ = try await route.database.applyRemoteDelete(
         recordType: recordType,
         recordName: recordID.recordName
@@ -686,6 +703,13 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
     } catch {
       fetchFailureScopes.insert(scope)
       blockedStatePersistenceScopes.insert(scope)
+      // A remote tombstone can leave durable consumer asset removals after an
+      // installer failure. Keep that retry depth visible immediately.
+      if let resolvedRoute,
+        let metrics = try? await resolvedRoute.database.metrics()
+      {
+        await observation.updateStoreMetrics(resolvedRoute.storeID, metrics: metrics)
+      }
       await recordFailure(
         error,
         category: .importFailure,
@@ -707,9 +731,19 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
         guard let route = try await resolveRoute(for: remoteZone) else {
           throw CloudDataRoutingError.unknownRemoteZone(remoteZone)
         }
+        guard
+          let stagedRevision = stagedRevisionsByRecordID.removeValue(
+            forKey: record.recordID
+          )
+        else {
+          throw CloudDataStoreRuntimeError.missingMutationRevision(
+            recordName: record.recordID.recordName
+          )
+        }
         let metrics = try await route.database.acknowledgeSavedRecord(
           recordType: record.recordType,
           recordName: record.recordID.recordName,
+          stagedRevision: stagedRevision,
           systemFieldsData: CloudKitRecordAdapter.encodeSystemFields(of: record)
         )
         await observation.updateStoreMetrics(route.storeID, metrics: metrics)
@@ -732,6 +766,7 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
     for failure in changes.failedRecordSaves {
       let error = failure.error
       let record = failure.record
+      stagedRevisionsByRecordID.removeValue(forKey: record.recordID)
       let remoteZone = Self.remoteZone(scope: scope, zoneID: record.recordID.zoneID)
       sendFailureScopes.insert(scope)
       await persistPendingFailure(
@@ -792,6 +827,7 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
       if error.code == .unknownItem || error.code == .zoneNotFound {
         await acknowledgeDelete(recordID, scope: scope)
       } else {
+        stagedRevisionsByRecordID.removeValue(forKey: recordID)
         sendFailureScopes.insert(scope)
         await persistPendingFailure(
           error,
@@ -812,8 +848,18 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
       guard let route = try await resolveRoute(for: remoteZone) else {
         throw CloudDataRoutingError.unknownRemoteZone(remoteZone)
       }
+      guard
+        let stagedRevision = stagedRevisionsByRecordID.removeValue(
+          forKey: recordID
+        )
+      else {
+        throw CloudDataStoreRuntimeError.missingMutationRevision(
+          recordName: recordID.recordName
+        )
+      }
       let metrics = try await route.database.acknowledgeDeletedRecord(
-        recordName: recordID.recordName
+        recordName: recordID.recordName,
+        stagedRevision: stagedRevision
       )
       await observation.updateStoreMetrics(route.storeID, metrics: metrics)
     } catch {
@@ -864,6 +910,7 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
 
   private func initializeEngines(usePersistedState: Bool) {
     engines.removeAll()
+    stagedRevisionsByRecordID.removeAll()
     for scope in configuration.databaseScopes.sorted(by: { $0.rawValue < $1.rawValue }) {
       let database = cloudDatabase(for: scope)
       var engineConfiguration = CKSyncEngine.Configuration(
@@ -900,6 +947,7 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
     unresolvedAccountChange = change
     automaticSendScopes.removeAll()
     automaticResendScopes.removeAll()
+    stagedRevisionsByRecordID.removeAll()
 
     do {
       try stateStore.savePendingAccountChange(change)

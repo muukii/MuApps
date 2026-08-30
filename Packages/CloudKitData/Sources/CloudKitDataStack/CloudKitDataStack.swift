@@ -18,6 +18,7 @@ public final class CloudKitDataStack {
 
   private let stores: CloudDataStoreDirectory
   private let transport: CloudDataTransportConfiguration
+  private let assetStore: CloudDataAssetStore?
   private let registry: CloudDataModelRegistry
   private let combinedSwiftDataSchema: Schema
   private var storesByID: [CloudDataStoreID: CloudDataStore] = [:]
@@ -30,13 +31,21 @@ public final class CloudKitDataStack {
   public init(
     schema: CloudDataSchema,
     stores: CloudDataStoreDirectory,
-    transport: CloudDataTransportConfiguration
+    transport: CloudDataTransportConfiguration,
+    assetStore: CloudDataAssetStore? = nil
   ) throws {
     try Self.validate(stores: stores, transport: transport)
+    if case .cloudKit = transport.storage,
+      schema.registrations.contains(where: { $0.assets.isEmpty == false }),
+      assetStore == nil
+    {
+      throw CloudDataStackSetupError.assetStoreRequired
+    }
 
     self.schema = schema
     self.stores = stores
     self.transport = transport
+    self.assetStore = assetStore
     self.registry = CloudDataModelRegistry(schema: schema)
     self.combinedSwiftDataSchema = Schema(
       schema.modelTypes + CloudDataSystemSchema.modelTypes,
@@ -72,6 +81,8 @@ public final class CloudKitDataStack {
   public func start() async {
     guard hasStarted == false else { return }
     hasStarted = true
+    await recoverAssets(operation: "startup asset recovery")
+    await repairRelationships(operation: "startup relationship repair")
 
     switch transport.storage {
     case .offline:
@@ -155,6 +166,8 @@ public final class CloudKitDataStack {
   /// Call this on app/extension activation to recover writes authored by
   /// another process that could not signal this stack instance directly.
   public func rescanPendingChanges() async {
+    await recoverAssets(operation: "asset rescan")
+    await repairRelationships(operation: "relationship rescan")
     for store in storesByID.values {
       do {
         let metrics = try store.currentMetrics()
@@ -172,6 +185,47 @@ public final class CloudKitDataStack {
       }
     }
     await coordinator?.reseedPendingChanges(resetStaging: false)
+  }
+
+  private func repairRelationships(operation: String) async {
+    for store in storesByID.values {
+      do {
+        try await store.syncDatabase.repairUnresolvedRelationships()
+      } catch {
+        observation.record(
+          .init(
+            category: .importFailure,
+            operation: operation,
+            message: String(error.localizedDescription.prefix(500)),
+            databaseScope: store.configuration.remoteZone.databaseScope,
+            zoneName: store.configuration.remoteZone.zoneID.zoneName
+          )
+        )
+      }
+    }
+  }
+
+  private func recoverAssets(operation: String) async {
+    for store in storesByID.values {
+      do {
+        try await store.syncDatabase.recoverAssetTransfers()
+        let metrics = try await store.syncDatabase.metrics()
+        observation.updateStoreMetrics(store.id, metrics: metrics)
+      } catch {
+        if let metrics = try? await store.syncDatabase.metrics() {
+          observation.updateStoreMetrics(store.id, metrics: metrics)
+        }
+        observation.record(
+          .init(
+            category: .importFailure,
+            operation: operation,
+            message: String(error.localizedDescription.prefix(500)),
+            databaseScope: store.configuration.remoteZone.databaseScope,
+            zoneName: store.configuration.remoteZone.zoneID.zoneName
+          )
+        )
+      }
+    }
   }
 
   private func openStore(
@@ -227,6 +281,11 @@ public final class CloudKitDataStack {
         configuration: configuration,
         modelContainer: container,
         registry: registry,
+        assetStore: assetStore,
+        assetFileStore: CloudDataAssetFileStore(
+          rootDirectoryURL: stores.engineStateDirectoryURL,
+          storeID: configuration.id
+        ),
         storeLock: CloudDataStoreLock()
       )
       store.setCommitHandler { [weak self] storeID, metrics in

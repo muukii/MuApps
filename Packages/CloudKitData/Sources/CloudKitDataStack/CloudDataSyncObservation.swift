@@ -98,6 +98,9 @@ public struct CloudDataDatabaseSyncState: Sendable, Hashable {
   /// Pending mutations currently handed to an outgoing batch.
   public internal(set) var stagedMutationCount = 0
 
+  /// Explicit outgoing asset intents and incoming installs awaiting completion.
+  public internal(set) var pendingAssetTransferCount = 0
+
   /// Most recent explicit or automatically-scheduled operation attempt.
   public internal(set) var lastAttemptAt: Date?
 
@@ -182,6 +185,11 @@ public final class CloudDataSyncObservation {
   /// Pending mutations currently staged into outgoing engine batches.
   public var stagedMutationCount: Int {
     databaseStates.values.reduce(0) { $0 + $1.stagedMutationCount }
+  }
+
+  /// Pending asset field operations across all open stores.
+  public var pendingAssetTransferCount: Int {
+    databaseStates.values.reduce(0) { $0 + $1.pendingAssetTransferCount }
   }
 
   func markLocalStoreReady(
@@ -292,6 +300,9 @@ public final class CloudDataSyncObservation {
     }
     state.pendingMutationCount = scopedMetrics.reduce(0) { $0 + $1.pendingCount }
     state.stagedMutationCount = scopedMetrics.reduce(0) { $0 + $1.stagedCount }
+    state.pendingAssetTransferCount = scopedMetrics.reduce(0) {
+      $0 + $1.pendingAssetTransferCount
+    }
     databaseStates[scope] = state
   }
 

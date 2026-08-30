@@ -34,4 +34,10 @@ struct CloudDataModelRegistry: @unchecked Sendable {
   ) -> CloudModelRegistration? {
     registrationsByModelType[ObjectIdentifier(modelType)]
   }
+
+  func registration(
+    for modelType: any PersistentModel.Type
+  ) -> CloudModelRegistration? {
+    registrationsByModelType[ObjectIdentifier(modelType)]
+  }
 }

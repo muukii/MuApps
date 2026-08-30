@@ -1,3 +1,5 @@
+import SwiftData
+
 /// Declares an application-owned SwiftData model as one synchronized record
 /// type.
 ///
@@ -15,7 +17,7 @@
   named(_applyCloudRecordSnapshot(_:))
 )
 @attached(extension, conformances: CloudSyncedModel)
-public macro CloudSynced(recordType: StaticString) =
+public macro CloudSynced(recordType: StaticString, zoneDomain: StaticString) =
   #externalMacro(
     module: "CloudKitDataMacros",
     type: "CloudSyncedMacro"
@@ -27,6 +29,35 @@ public macro CloudSynced(recordType: StaticString) =
 /// marker generates no accessor or backing storage.
 @attached(peer)
 public macro CloudField(_ key: StaticString) =
+  #externalMacro(
+    module: "CloudKitDataMacros",
+    type: "CloudMarkerMacro"
+  )
+
+/// Marks a String record-name property as one synchronized to-one
+/// relationship.
+///
+/// The stable wire key, target model, local optional relationship, and
+/// resolution requirement are always explicit. The typed writable key path
+/// lets Swift reject target/local shape mismatches before macro expansion.
+@attached(peer)
+public macro CloudRelationship<Root: PersistentModel, Target: PersistentModel>(
+  _ key: StaticString,
+  target: Target.Type,
+  local: ReferenceWritableKeyPath<Root, Target?>,
+  requirement: CloudRelationshipRequirement
+) =
+  #externalMacro(
+    module: "CloudKitDataMacros",
+    type: "CloudMarkerMacro"
+  )
+
+/// Marks a read-only computed `CloudAssetSlot` as one CKAsset-backed field.
+///
+/// The stable field key is always explicit. The computed property supplies a
+/// CK-free logical identifier; it does not persist a `CKAsset` or file URL.
+@attached(peer)
+public macro CloudAsset(_ key: StaticString) =
   #externalMacro(
     module: "CloudKitDataMacros",
     type: "CloudMarkerMacro"

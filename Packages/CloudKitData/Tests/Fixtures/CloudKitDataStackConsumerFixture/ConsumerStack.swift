@@ -26,6 +26,39 @@ public func makeConsumerCloudStack(
   )
 }
 
+/// Compiles an asset-enabled CloudKit setup without importing the CloudKit SDK.
+@MainActor
+public func makeConsumerCloudAssetStack(
+  storeURL: URL,
+  containerIdentifier: String,
+  assetStore: CloudDataAssetStore
+) throws -> CloudKitDataStack {
+  let schema = try CloudDataSchema(models: [AttachmentResource.self])
+  let store = CloudDataStoreConfiguration(
+    id: .init(rawValue: "consumer-assets"),
+    location: .file(storeURL),
+    remoteZone: .init(
+      databaseScope: .private,
+      zoneID: .init(zoneName: "consumer-asset-zone")
+    )
+  )
+  return try CloudKitDataStack(
+    schema: schema,
+    stores: CloudDataStoreDirectory(
+      knownStores: [store],
+      engineStateDirectoryURL:
+        storeURL
+        .deletingLastPathComponent()
+        .appendingPathComponent("SyncState")
+    ),
+    transport: .cloudKit(
+      containerIdentifier: containerIdentifier,
+      databaseScopes: [.private]
+    ),
+    assetStore: assetStore
+  )
+}
+
 @MainActor
 private func makeConsumerStack(
   storeURL: URL,

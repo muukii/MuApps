@@ -3,6 +3,7 @@ import SwiftSyntax
 func generatedMembers(
   for declaration: ClassDeclSyntax,
   recordType: ParsedStringLiteral,
+  zoneDomain: ParsedStringLiteral,
   model: ParsedModel
 ) -> [DeclSyntax] {
   guard let identity = model.identity else { return [] }
@@ -15,28 +16,31 @@ func generatedMembers(
         access: access,
         className: className,
         recordType: recordType,
+        zoneDomain: zoneDomain,
         identity: identity,
-        fields: model.fields
+        fields: model.fields,
+        relationships: model.relationships,
+        assets: model.assets
       )
     ),
     DeclSyntax(
-      stringLiteral: decodedValuesSource(identity: identity, fields: model.fields)
+      stringLiteral: decodedValuesSource(identity: identity, fields: model.wireFields)
     ),
     DeclSyntax(
-      stringLiteral: decodingSource(identity: identity, fields: model.fields)
+      stringLiteral: decodingSource(identity: identity, fields: model.wireFields)
     ),
     DeclSyntax(
       stringLiteral: materializationSource(
         identity: identity,
-        fields: model.fields,
+        fields: model.wireFields,
         defaultedProperties: model.defaultedProperties
       )
     ),
     DeclSyntax(
-      stringLiteral: snapshotEncodingSource(identity: identity, fields: model.fields)
+      stringLiteral: snapshotEncodingSource(identity: identity, fields: model.wireFields)
     ),
     DeclSyntax(
-      stringLiteral: mergeSource(identity: identity, fields: model.fields)
+      stringLiteral: mergeSource(identity: identity, fields: model.wireFields)
     ),
   ]
 }
@@ -45,8 +49,11 @@ private func registrationSource(
   access: String,
   className: String,
   recordType: ParsedStringLiteral,
+  zoneDomain: ParsedStringLiteral,
   identity: ParsedProperty,
-  fields: [ParsedField]
+  fields: [ParsedField],
+  relationships: [ParsedRelationship],
+  assets: [ParsedAsset]
 ) -> String {
   let fieldDescriptors = fields.map { field in
     let key = field.key.source
@@ -54,6 +61,38 @@ private func registrationSource(
       "CloudKitData.CloudFieldDescriptor(key: \(key), kind: .\(field.baseType.rawValue), isOptional: \(field.isOptional))"
   }
   let fieldsSource = arraySource(fieldDescriptors, indentBy: 8)
+  let relationshipDescriptors = relationships.map(relationshipDescriptorSource)
+  let relationshipDescriptorsSource = arraySource(
+    relationshipDescriptors,
+    indentBy: 8
+  )
+  let relationshipRegistrations = relationships.map { relationship in
+    relationshipRegistrationSource(
+      className: className,
+      relationship: relationship
+    )
+  }
+  let relationshipRegistrationsSource = arraySource(
+    relationshipRegistrations,
+    indentBy: 6
+  )
+  let assetDescriptors = assets.map { asset in
+    "CloudKitData.CloudAssetDescriptor(key: \(asset.key.source), propertyName: \"\(asset.nameSource)\")"
+  }
+  let assetDescriptorsSource = arraySource(assetDescriptors, indentBy: 8)
+  let assetRegistrations = assets.map { asset in
+    """
+    CloudKitData.CloudAssetRegistration(
+      sourceModelType: \(className).self,
+      descriptor: CloudKitData.CloudAssetDescriptor(
+        key: \(asset.key.source),
+        propertyName: "\(asset.nameSource)"
+      ),
+      slot: \\\(className).\(asset.nameSource)
+    )
+    """
+  }
+  let assetRegistrationsSource = arraySource(assetRegistrations, indentBy: 6)
 
   return """
     /// The generated schema and primitive mapping operations for this model.
@@ -62,9 +101,14 @@ private func registrationSource(
         modelType: \(className).self,
         descriptor: CloudKitData.CloudModelDescriptor(
           recordType: \(recordType.source),
+          zoneDomain: \(zoneDomain.source),
           recordNameKind: .\(identity.baseType.rawValue),
-          fields: \(fieldsSource)
+          fields: \(fieldsSource),
+          relationships: \(relationshipDescriptorsSource),
+          assets: \(assetDescriptorsSource)
         ),
+        relationships: \(relationshipRegistrationsSource),
+        assets: \(assetRegistrationsSource),
         fetch: { recordName, context in
     \(indent(fetchSource(className: className, identity: identity), by: 6))
         },
@@ -80,6 +124,46 @@ private func registrationSource(
       )
     }
     """
+}
+
+private func relationshipDescriptorSource(
+  _ relationship: ParsedRelationship
+) -> String {
+  """
+  CloudKitData.CloudRelationshipDescriptor(
+  \(indent(relationshipDescriptorArgumentsSource(relationship), by: 2))
+  )
+  """
+}
+
+private func relationshipRegistrationSource(
+  className: String,
+  relationship: ParsedRelationship
+) -> String {
+  """
+  CloudKitData.CloudRelationshipRegistration(
+    sourceModelType: \(className).self,
+    targetModelType: \(relationship.targetTypeSource).self,
+    descriptor: CloudKitData.CloudRelationshipDescriptor(
+  \(indent(relationshipDescriptorArgumentsSource(relationship), by: 4))
+    ),
+    targetRecordName: { source in source.\(relationship.field.nameSource) },
+    local: \(relationship.localKeyPathSource)
+  )
+  """
+}
+
+private func relationshipDescriptorArgumentsSource(
+  _ relationship: ParsedRelationship
+) -> String {
+  """
+  key: \(relationship.field.key.source),
+  targetModelType: \(relationship.targetTypeSource).self,
+  localPropertyName: "\(relationship.localPropertyName)",
+  storage: .recordName,
+  requirement: .\(relationship.requirement.rawValue),
+  isOptional: \(relationship.field.isOptional)
+  """
 }
 
 private func fetchSource(
