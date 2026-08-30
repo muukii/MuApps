@@ -54,6 +54,42 @@ public struct CloudDataErrorSummary: Sendable, Hashable, Codable {
   }
 }
 
+/// Read-only diagnostic projection of one durable outbox entry.
+///
+/// The package's SwiftData system models remain private implementation detail;
+/// consumers can inspect this value for debug UI, tests, and support tooling
+/// without coupling to the outbox schema.
+public struct CloudDataPendingMutationSnapshot: Sendable, Hashable {
+  public let recordName: String
+  public let recordType: String
+  public let kind: CloudDataMutationKind
+  public let enqueuedAt: Date
+  public let stagedAt: Date?
+  public let latestErrorCategory: CloudDataErrorCategory?
+  public let latestErrorMessage: String?
+  public let latestErrorAt: Date?
+
+  public init(
+    recordName: String,
+    recordType: String,
+    kind: CloudDataMutationKind,
+    enqueuedAt: Date,
+    stagedAt: Date?,
+    latestErrorCategory: CloudDataErrorCategory?,
+    latestErrorMessage: String?,
+    latestErrorAt: Date?
+  ) {
+    self.recordName = recordName
+    self.recordType = recordType
+    self.kind = kind
+    self.enqueuedAt = enqueuedAt
+    self.stagedAt = stagedAt
+    self.latestErrorCategory = latestErrorCategory
+    self.latestErrorMessage = latestErrorMessage
+    self.latestErrorAt = latestErrorAt
+  }
+}
+
 /// Whether one known local store opened successfully.
 public enum CloudDataLocalStoreState: Sendable, Hashable {
   /// The stable local ModelContainer is open for reads and authored writes.
@@ -293,6 +329,23 @@ public final class CloudDataSyncObservation {
   ) {
     storeMetrics[storeID] = metrics
     guard let scope = storeScopes[storeID] else { return }
+
+    var state = databaseStates[scope, default: .init()]
+    let scopedMetrics = storeMetrics.compactMap { id, metrics -> CloudDataStoreMetrics? in
+      storeScopes[id] == scope ? metrics : nil
+    }
+    state.pendingMutationCount = scopedMetrics.reduce(0) { $0 + $1.pendingCount }
+    state.stagedMutationCount = scopedMetrics.reduce(0) { $0 + $1.stagedCount }
+    state.pendingAssetTransferCount = scopedMetrics.reduce(0) {
+      $0 + $1.pendingAssetTransferCount
+    }
+    databaseStates[scope] = state
+  }
+
+  func removeLocalStore(_ storeID: CloudDataStoreID) {
+    guard let scope = storeScopes.removeValue(forKey: storeID) else { return }
+    localStores.removeValue(forKey: storeID)
+    storeMetrics.removeValue(forKey: storeID)
 
     var state = databaseStates[scope, default: .init()]
     let scopedMetrics = storeMetrics.compactMap { id, metrics -> CloudDataStoreMetrics? in

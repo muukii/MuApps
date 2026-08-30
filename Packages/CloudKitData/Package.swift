@@ -22,7 +22,7 @@ let package = Package(
   dependencies: [
     .package(
       url: "https://github.com/swiftlang/swift-syntax.git",
-      "603.0.0"..<"605.0.0"
+      "602.0.0"..<"605.0.0"
     )
   ],
   targets: [

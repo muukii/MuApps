@@ -1,3 +1,4 @@
+import CloudKitData
 import Foundation
 import SwiftData
 
@@ -8,6 +9,7 @@ import SwiftData
 /// activity. Activity rows remain after the referenced content is deleted so a
 /// future history UI can safely fall back to the action kind and timestamp.
 @Model
+@CloudSynced(recordType: "VaultActivity", zoneDomain: "vault")
 public final class VaultActivity {
 
   /// Stable identity of this logical action.
@@ -16,25 +18,31 @@ public final class VaultActivity {
   /// regenerated while the activity exists, because pending upload and future
   /// Shared with You delivery both use it as their idempotency key.
   @Attribute(.unique)
+  @CloudRecordName
   public private(set) var id: UUID
 
   /// Raw action kind retained verbatim for forward-compatible CloudKit round
   /// trips. Read ``kind`` for the known-domain projection.
+  @CloudField("kindRawValue")
   public private(set) var kindRawValue: String
 
-  /// Placement directly created by the action, if that placement can be
-  /// represented locally. A future imported or legacy activity may omit it.
-  public private(set) var subjectEdgeID: UUID?
-
-  /// Root placement that owns ``subjectEdgeID``'s post, if known.
+  /// Stable record name of the placement directly created by the action.
   ///
-  /// Root posts set this to the same value as ``subjectEdgeID``. Keeping it as
-  /// a stable ID instead of a SwiftData relationship lets history outlive
-  /// deleted content and tolerate out-of-order imports.
-  public private(set) var rootEdgeID: UUID?
+  /// This remains a plain value instead of a SwiftData relationship because
+  /// Activity history intentionally outlives deleted content.
+  @CloudField("subjectEdgeID")
+  var subjectEdgeRecordName: String?
+
+  /// Stable record name of the root placement that owns the action's post.
+  ///
+  /// Root posts store the same value in both edge fields. Keeping this as a
+  /// primitive record name also tolerates out-of-order imports.
+  @CloudField("rootEdgeID")
+  var rootEdgeRecordName: String?
 
   /// Time at which the user performed the logical action, including offline
   /// writes. It is intentionally distinct from eventual CloudKit save time.
+  @CloudField("createdAt")
   public private(set) var createdAt: Date
 
   public init(
@@ -46,8 +54,8 @@ public final class VaultActivity {
   ) {
     self.id = id
     kindRawValue = kind.rawValue
-    self.subjectEdgeID = subjectEdgeID
-    self.rootEdgeID = rootEdgeID
+    subjectEdgeRecordName = subjectEdgeID?.uuidString
+    rootEdgeRecordName = rootEdgeID?.uuidString
     self.createdAt = createdAt
   }
 
@@ -74,6 +82,19 @@ public final class VaultActivity {
 
   /// Canonical CloudKit record name for this activity.
   public var recordName: String { id.uuidString }
+
+  /// Placement directly created by the action, if its record name is a UUID.
+  ///
+  /// A future imported or legacy activity may omit the value. The projection
+  /// remains available even when the referenced local placement was deleted.
+  public var subjectEdgeID: UUID? {
+    subjectEdgeRecordName.flatMap(UUID.init(uuidString:))
+  }
+
+  /// Root placement that owns ``subjectEdgeID``'s post, if known.
+  public var rootEdgeID: UUID? {
+    rootEdgeRecordName.flatMap(UUID.init(uuidString:))
+  }
 
   /// Known action kind, preserving unrecognized raw values instead of
   /// collapsing or deleting a future activity.

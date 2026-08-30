@@ -19,6 +19,8 @@ public final class CloudKitDataStack {
   private let stores: CloudDataStoreDirectory
   private let transport: CloudDataTransportConfiguration
   private let assetStore: CloudDataAssetStore?
+  private let storePolicy: CloudDataStorePolicy
+  private let eventHandler: CloudDataTransportEventHandler
   private let registry: CloudDataModelRegistry
   private let combinedSwiftDataSchema: Schema
   private var storesByID: [CloudDataStoreID: CloudDataStore] = [:]
@@ -32,7 +34,9 @@ public final class CloudKitDataStack {
     schema: CloudDataSchema,
     stores: CloudDataStoreDirectory,
     transport: CloudDataTransportConfiguration,
-    assetStore: CloudDataAssetStore? = nil
+    assetStore: CloudDataAssetStore? = nil,
+    storePolicy: CloudDataStorePolicy = .generated,
+    eventHandler: CloudDataTransportEventHandler = .none
   ) throws {
     try Self.validate(stores: stores, transport: transport)
     if case .cloudKit = transport.storage,
@@ -46,6 +50,8 @@ public final class CloudKitDataStack {
     self.stores = stores
     self.transport = transport
     self.assetStore = assetStore
+    self.storePolicy = storePolicy
+    self.eventHandler = eventHandler
     self.registry = CloudDataModelRegistry(schema: schema)
     self.combinedSwiftDataSchema = Schema(
       schema.modelTypes + CloudDataSystemSchema.modelTypes,
@@ -63,7 +69,7 @@ public final class CloudKitDataStack {
     )
 
     for configuration in stores.knownStores {
-      _ = try openStore(configuration)
+      _ = try openStoreInternal(configuration)
     }
   }
 
@@ -75,6 +81,49 @@ public final class CloudKitDataStack {
   /// Returns the process-stable local store handle for an exact ID.
   public func store(for id: CloudDataStoreID) -> CloudDataStore? {
     storesByID[id]
+  }
+
+  /// Opens and registers a local store discovered after stack initialization.
+  ///
+  /// Repeating the exact configuration returns the process-stable handle.
+  /// A conflicting store ID, file, or remote route fails before opening a
+  /// second container.
+  @discardableResult
+  public func openStore(
+    _ configuration: CloudDataStoreConfiguration
+  ) throws -> CloudDataStore {
+    try openStoreInternal(configuration)
+  }
+
+  /// Deletes the configured store's exact remote custom zone.
+  ///
+  /// This is the transport half of a domain delete. The consumer remains
+  /// responsible for releasing model references and removing its local files.
+  public func deleteRemoteZone(for id: CloudDataStoreID) async throws {
+    guard let store = storesByID[id] else { return }
+    guard let coordinator else {
+      if transport.isOffline {
+        throw CloudDataTransportOperationError.offline
+      }
+      throw CloudDataTransportOperationError.notStarted
+    }
+    try await coordinator.deleteRemoteZone(store.configuration.remoteZone)
+  }
+
+  /// Releases the stack's strong references to one local store and route.
+  ///
+  /// Existing consumer-held model objects still retain their container; callers
+  /// must drop those references before deleting the SQLite directory.
+  @discardableResult
+  public func discardStore(for id: CloudDataStoreID) async -> Bool {
+    guard let store = storesByID.removeValue(forKey: id) else { return false }
+    storesByRemoteZone.removeValue(forKey: store.configuration.remoteZone)
+    if case .file(let url) = store.configuration.location {
+      storesByFileURL.removeValue(forKey: Self.normalizedStoreFileURL(url))
+    }
+    observation.removeLocalStore(id)
+    await coordinator?.discardRoute(store.configuration.remoteZone)
+    return true
   }
 
   /// Starts transport ownership without waiting for network convergence.
@@ -91,6 +140,7 @@ public final class CloudKitDataStack {
     case .cloudKit(
       let containerIdentifier,
       let databaseScopes,
+      let subscriptionIDs,
       let automaticallySync
     ):
       observation.markTransportStarting()
@@ -99,6 +149,7 @@ public final class CloudKitDataStack {
         configuration: .init(
           containerIdentifier: containerIdentifier,
           databaseScopes: databaseScopes,
+          subscriptionIDs: subscriptionIDs,
           automaticallySync: automaticallySync
         ),
         descriptorsByRecordType: registry.descriptorsByRecordType,
@@ -116,11 +167,55 @@ public final class CloudKitDataStack {
         notifyRemoteZoneRemoval: { [stores] remoteZone, reason in
           await stores.notifyRemoteZoneRemoval(remoteZone, reason: reason)
         },
-        observation: observation
+        observation: observation,
+        eventHandler: eventHandler
       )
       self.coordinator = coordinator
       await coordinator.start()
     }
+  }
+
+  /// Resolves the current CloudKit account as a transport-neutral value.
+  public func currentAccountIdentifierLookup() async throws
+    -> CloudDataAccountIdentifierLookup
+  {
+    guard transport.isOffline == false else {
+      throw CloudDataTransportOperationError.offline
+    }
+    guard let coordinator else {
+      throw CloudDataTransportOperationError.notStarted
+    }
+    return await coordinator.currentAccountIdentifierLookup()
+  }
+
+  /// Enumerates every custom zone in the configured CloudKit databases.
+  ///
+  /// This is an isolated inspection for launch discovery and diagnostics. It
+  /// does not advance CKSyncEngine tokens or materialize local stores.
+  public func remoteZones() async throws -> [CloudDataRemoteZone] {
+    guard transport.isOffline == false else {
+      throw CloudDataTransportOperationError.offline
+    }
+    guard let coordinator else {
+      throw CloudDataTransportOperationError.notStarted
+    }
+    return try await coordinator.remoteZones()
+  }
+
+  /// Counts the currently-present records in one exact remote custom zone.
+  ///
+  /// The probe owns a disposable change token and leaves both engine state and
+  /// local SwiftData rows untouched.
+  public func remoteRecordCounts(
+    in remoteZone: CloudDataRemoteZone
+  ) async throws -> CloudDataRemoteRecordCounts {
+    guard transport.isOffline == false else {
+      throw CloudDataTransportOperationError.offline
+    }
+    guard let coordinator else {
+      throw CloudDataTransportOperationError.notStarted
+    }
+    return try await coordinator.remoteRecordCounts(in: remoteZone)
   }
 
   /// Explicitly asks every configured engine to fetch current changes.
@@ -228,7 +323,7 @@ public final class CloudKitDataStack {
     }
   }
 
-  private func openStore(
+  private func openStoreInternal(
     _ configuration: CloudDataStoreConfiguration
   ) throws -> CloudDataStore {
     try Self.validate(store: configuration, transport: transport)
@@ -250,6 +345,49 @@ public final class CloudKitDataStack {
       }
     }
 
+    do {
+      return try makeStore(configuration)
+    } catch let error as CloudDataStackSetupError {
+      guard case .localStoreOpenFailed = error else {
+        throw error
+      }
+
+      let recoveryAction = try stores.recoverLocalStoreOpenFailure(
+        configuration: configuration,
+        error: error
+      )
+      switch recoveryAction {
+      case .decline:
+        throw error
+      case .retry:
+        break
+      case .retryAndInvalidateTransportState:
+        try invalidateTransportStateForLocalStoreRecovery()
+      }
+
+      // A consumer-approved recovery is bounded to one retry. A second failure
+      // is surfaced so a destructive or ineffective policy cannot loop.
+      return try makeStore(configuration)
+    }
+  }
+
+  private func invalidateTransportStateForLocalStoreRecovery() throws {
+    guard
+      case .cloudKit(let containerIdentifier, _, _, _) = transport.storage
+    else {
+      return
+    }
+    try CloudDataEngineStateStore(
+      directoryURL: stores.engineStateDirectoryURL,
+      containerIdentifier: containerIdentifier,
+      wireSchemaFingerprint: schema.wireSchemaFingerprint,
+      replayGeneration: schema.replayGeneration
+    ).removeAllEngineStates()
+  }
+
+  private func makeStore(
+    _ configuration: CloudDataStoreConfiguration
+  ) throws -> CloudDataStore {
     do {
       let modelConfiguration: ModelConfiguration
       switch configuration.location {
@@ -282,14 +420,22 @@ public final class CloudKitDataStack {
         modelContainer: container,
         registry: registry,
         assetStore: assetStore,
+        storePolicy: storePolicy,
         assetFileStore: CloudDataAssetFileStore(
           rootDirectoryURL: stores.engineStateDirectoryURL,
           storeID: configuration.id
         ),
-        storeLock: CloudDataStoreLock()
+        storeLock: CloudDataStoreLock(
+          coordination: stores.coordination(for: configuration.id)
+        )
       )
-      store.setCommitHandler { [weak self] storeID, metrics in
-        self?.handleLocalCommit(storeID: storeID, metrics: metrics)
+      let metrics = try store.currentMetrics()
+      store.setCommitHandler { [weak self] storeID, metrics, effect in
+        self?.handleLocalCommit(
+          storeID: storeID,
+          metrics: metrics,
+          effect: effect
+        )
       }
       storesByID[configuration.id] = store
       storesByRemoteZone[configuration.remoteZone] = store
@@ -299,7 +445,7 @@ public final class CloudKitDataStack {
       observation.markLocalStoreReady(
         configuration.id,
         scope: configuration.remoteZone.databaseScope,
-        metrics: try store.currentMetrics()
+        metrics: metrics
       )
       return store
     } catch let error as CloudDataStackSetupError {
@@ -355,15 +501,17 @@ public final class CloudKitDataStack {
     if let existing = storesByRemoteZone[remoteZone] {
       return CloudDataStoreRoute(store: existing)
     }
-    let store = try openStore(configuration)
+    let store = try openStoreInternal(configuration)
     return CloudDataStoreRoute(store: store)
   }
 
   private func handleLocalCommit(
     storeID: CloudDataStoreID,
-    metrics: CloudDataStoreMetrics
+    metrics: CloudDataStoreMetrics,
+    effect: CloudDataStoreCommitEffect
   ) {
     observation.updateStoreMetrics(storeID, metrics: metrics)
+    guard effect == .refreshTransport else { return }
     guard
       let coordinator,
       let store = storesByID[storeID]
@@ -371,7 +519,10 @@ public final class CloudKitDataStack {
       return
     }
     let route = CloudDataStoreRoute(store: store)
-    Task {
+
+    // Consumer policy can commit while a fetched event is still being
+    // handled. Never inherit CloudKit's delegate task into an engine call.
+    Task.detached {
       await coordinator.localStoreDidCommit(route)
     }
   }
@@ -399,12 +550,27 @@ public final class CloudKitDataStack {
       }
     }
 
-    if case .cloudKit(let identifier, let scopes, _) = transport.storage {
+    if case .cloudKit(
+      let identifier,
+      let scopes,
+      let subscriptionIDs,
+      _
+    ) = transport.storage {
       guard identifier.isEmpty == false else {
         throw CloudDataStackSetupError.emptyContainerIdentifier
       }
       guard scopes.isEmpty == false else {
         throw CloudDataStackSetupError.noDatabaseScopes
+      }
+      for (scope, subscriptionID) in subscriptionIDs {
+        guard subscriptionID.rawValue.isEmpty == false else {
+          throw CloudDataStackSetupError.emptySubscriptionID(scope: scope)
+        }
+        guard scopes.contains(scope) else {
+          throw CloudDataStackSetupError.subscriptionIDForDisabledScope(
+            scope: scope
+          )
+        }
       }
     }
   }
@@ -431,7 +597,7 @@ public final class CloudKitDataStack {
         storeID: store.id
       )
     }
-    if case .cloudKit(_, let scopes, _) = transport.storage,
+    if case .cloudKit(_, let scopes, _, _) = transport.storage,
       scopes.contains(store.remoteZone.databaseScope) == false
     {
       throw CloudDataStackSetupError.storeScopeNotEnabled(
@@ -446,7 +612,7 @@ public final class CloudKitDataStack {
     transport: CloudDataTransportConfiguration
   ) -> Set<CloudDataDatabaseScope> {
     var scopes = Set(stores.knownStores.map { $0.remoteZone.databaseScope })
-    if case .cloudKit(_, let configuredScopes, _) = transport.storage {
+    if case .cloudKit(_, let configuredScopes, _, _) = transport.storage {
       scopes.formUnion(configuredScopes)
     }
     return scopes

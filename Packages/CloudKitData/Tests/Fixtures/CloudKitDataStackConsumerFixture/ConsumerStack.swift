@@ -21,7 +21,11 @@ public func makeConsumerCloudStack(
     storeURL: storeURL,
     transport: .cloudKit(
       containerIdentifier: containerIdentifier,
-      databaseScopes: [.private, .shared]
+      databaseScopes: [.private, .shared],
+      subscriptionIDs: [
+        .private: .init(rawValue: "consumer.sync.private.v1"),
+        .shared: .init(rawValue: "consumer.sync.shared.v1"),
+      ]
     )
   )
 }
@@ -57,6 +61,22 @@ public func makeConsumerCloudAssetStack(
     ),
     assetStore: assetStore
   )
+}
+
+/// Compiles transport-neutral CloudKit inspection without importing CloudKit.
+@MainActor
+public func inspectConsumerCloudStack(
+  _ stack: CloudKitDataStack,
+  remoteZone: CloudDataRemoteZone
+) async throws -> (
+  account: CloudDataAccountIdentifierLookup,
+  zones: [CloudDataRemoteZone],
+  counts: CloudDataRemoteRecordCounts
+) {
+  let account = try await stack.currentAccountIdentifierLookup()
+  let zones = try await stack.remoteZones()
+  let counts = try await stack.remoteRecordCounts(in: remoteZone)
+  return (account, zones, counts)
 }
 
 @MainActor

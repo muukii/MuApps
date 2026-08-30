@@ -1,3 +1,4 @@
+import CloudKitDataStack
 import Foundation
 import SwiftData
 import Synchronization
@@ -31,8 +32,6 @@ struct VaultContentStoreTests {
     ])
 
     let counts = try store.localSyncCounts()
-    let context = store.container.mainContext
-
     #expect(counts.records.count(of: .vaultInfo) == 1)
     #expect(counts.records.count(of: .card) == 2)
     #expect(counts.records.count(of: .cardEdge) == 2)
@@ -40,7 +39,7 @@ struct VaultContentStoreTests {
     #expect(counts.records.otherRecordCount == 0)
     #expect(counts.records.total == 5 + counts.records.count(of: .activity))
     #expect(
-      counts.pendingMutationCount == (try context.fetchCount(FetchDescriptor<PendingMutation>()))
+      counts.pendingMutationCount == (try store.pendingMutationCount())
     )
   }
 
@@ -65,7 +64,7 @@ struct VaultContentStoreTests {
     #expect(info.title == "New")
     #expect(info.updatedAt >= originalUpdatedAt)
 
-    let outbox = try context.fetch(FetchDescriptor<PendingMutation>())
+    let outbox = try store.cloudDataStore.pendingMutations()
     #expect(outbox.count == 1)
     #expect(outbox.first?.recordType == VaultRecordType.vaultInfo.rawValue)
     #expect(outbox.first?.recordName == store.vaultID.uuidString)
@@ -93,7 +92,7 @@ struct VaultContentStoreTests {
     #expect(info.icon == icon)
     #expect(info.updatedAt >= originalUpdatedAt)
 
-    let outbox = try context.fetch(FetchDescriptor<PendingMutation>())
+    let outbox = try store.cloudDataStore.pendingMutations()
     #expect(outbox.count == 1)
     #expect(outbox.first?.recordType == VaultRecordType.vaultInfo.rawValue)
     #expect(outbox.first?.recordName == store.vaultID.uuidString)
@@ -121,7 +120,7 @@ struct VaultContentStoreTests {
     #expect(cards.first?.typedID == root.cardID)
 
     // The write and its pending uploads are one transaction: card + edge + Activity.
-    let outbox = try context.fetch(FetchDescriptor<PendingMutation>())
+    let outbox = try store.cloudDataStore.pendingMutations()
     #expect(outbox.count == 3)
     #expect(outbox.allSatisfy { $0.kind == .save })
     #expect(
@@ -189,7 +188,7 @@ struct VaultContentStoreTests {
     let pulse = try #require(
       try context.fetch(FetchDescriptor<VaultNotificationPulse>()).first
     )
-    let outbox = try context.fetch(FetchDescriptor<PendingMutation>())
+    let outbox = try store.cloudDataStore.pendingMutations()
 
     #expect(activity.subjectEdgeID == root.id)
     #expect(notice.activityID == activity.id)
@@ -209,7 +208,7 @@ struct VaultContentStoreTests {
   }
 
   @Test
-  func createPost_notifyParticipants_rearmsSingletonPulse() throws {
+  func createPost_notifyParticipants_coalescesSingletonPulse() throws {
     let store = try makeStore()
     _ = try store.createPost(
       cards: [.init(kind: .text, text: "first")],
@@ -217,16 +216,6 @@ struct VaultContentStoreTests {
     )
 
     let context = store.container.mainContext
-    let pendingPulse = try #require(
-      try context.fetch(FetchDescriptor<PendingMutation>()).first {
-        $0.recordName == VaultNotificationPulse.fixedRecordName
-      }
-    )
-    // Model an already handed-off upload. A second authored action must clear
-    // this marker rather than leave the singleton Pulse stranded in flight.
-    pendingPulse.stagedAt = Date()
-    try context.save()
-
     _ = try store.createPost(
       cards: [.init(kind: .text, text: "second")],
       deliveryPolicy: .notifyParticipants
@@ -237,18 +226,16 @@ struct VaultContentStoreTests {
     let pulse = try #require(
       try context.fetch(FetchDescriptor<VaultNotificationPulse>()).first
     )
-    let rearmedPendingPulse = try #require(
-      try context.fetch(FetchDescriptor<PendingMutation>()).first {
-        $0.recordName == VaultNotificationPulse.fixedRecordName
-      }
-    )
+    let pendingPulses = try store.cloudDataStore.pendingMutations().filter {
+      $0.recordName == VaultNotificationPulse.fixedRecordName
+    }
 
     #expect(activities.count == 2)
     #expect(try context.fetchCount(FetchDescriptor<VaultNotificationPulse>()) == 1)
     #expect(pulse.latestActivityRecordName == activities.last?.recordName)
-    #expect(rearmedPendingPulse.recordType == VaultRecordType.notificationPulse.rawValue)
-    #expect(rearmedPendingPulse.kind == .save)
-    #expect(rearmedPendingPulse.stagedAt == nil)
+    #expect(pendingPulses.count == 1)
+    #expect(pendingPulses.first?.recordType == VaultRecordType.notificationPulse.rawValue)
+    #expect(pendingPulses.first?.kind == .save)
   }
 
   @Test
@@ -287,7 +274,7 @@ struct VaultContentStoreTests {
     #expect(try verificationContext.fetchCount(FetchDescriptor<VaultActivity>()) == 2)
     #expect(try verificationContext.fetchCount(FetchDescriptor<VaultNotificationPulse>()) == 1)
     #expect(
-      try verificationContext.fetch(FetchDescriptor<PendingMutation>())
+      try verificationStore.cloudDataStore.pendingMutations()
         .filter { $0.recordName == VaultNotificationPulse.fixedRecordName }
         .count == 1
     )
@@ -392,7 +379,7 @@ struct VaultContentStoreTests {
     #expect(cards.first(where: { $0.typedID == grandchild.cardID })?.body == "grandchild")
 
     // Every authored action contributes card + edge + immutable Activity saves.
-    let outbox = try context.fetch(FetchDescriptor<PendingMutation>())
+    let outbox = try store.cloudDataStore.pendingMutations()
     #expect(outbox.count == 12)
 
     let grandchildActivity = try #require(
@@ -421,7 +408,7 @@ struct VaultContentStoreTests {
     #expect(try context.fetchCount(FetchDescriptor<VaultActivity>()) == 0)
     #expect(try context.fetchCount(FetchDescriptor<VaultNotificationPulse>()) == 0)
     #expect(try context.fetchCount(FetchDescriptor<PendingSharedWithYouNotice>()) == 0)
-    #expect(try context.fetchCount(FetchDescriptor<PendingMutation>()) == 0)
+    #expect(try store.pendingMutationCount() == 0)
   }
 
   @Test
@@ -530,7 +517,7 @@ struct VaultContentStoreTests {
     #expect(attachment.cardID == child.cardID.raw)
     #expect(resource.attachmentID == attachment.id)
     #expect(try Data(contentsOf: store.fileURL(for: resource)) == bytes)
-    #expect(try context.fetchCount(FetchDescriptor<PendingMutation>()) == 8)
+    #expect(try store.pendingMutationCount() == 8)
   }
 
   @Test
@@ -628,7 +615,7 @@ struct VaultContentStoreTests {
     let fileURL = store.fileURL(for: resource)
     #expect(try Data(contentsOf: fileURL) == bytes)
 
-    let outbox = try context.fetch(FetchDescriptor<PendingMutation>())
+    let outbox = try store.cloudDataStore.pendingMutations()
     #expect(outbox.count == 5)  // card + edge + attachment + resource + Activity
     #expect(outbox.contains { $0.recordType == VaultRecordType.attachment.rawValue })
     #expect(outbox.contains { $0.recordType == VaultRecordType.attachmentResource.rawValue })
@@ -689,7 +676,7 @@ struct VaultContentStoreTests {
     #expect(try Data(contentsOf: store.fileURL(for: pairedVideo)) == pairedVideoBytes)
     #expect(FileManager.default.fileExists(atPath: pairedVideoURL.path) == false)
 
-    let outbox = try context.fetch(FetchDescriptor<PendingMutation>())
+    let outbox = try store.cloudDataStore.pendingMutations()
     #expect(outbox.count == 6)  // card + edge + attachment + 2 resources + Activity
     #expect(
       outbox.filter { $0.recordType == VaultRecordType.attachmentResource.rawValue }.count == 2)
@@ -740,7 +727,7 @@ struct VaultContentStoreTests {
     #expect(try context.fetchCount(FetchDescriptor<VaultActivity>()) == 0)
     #expect(try context.fetchCount(FetchDescriptor<VaultNotificationPulse>()) == 0)
     #expect(try context.fetchCount(FetchDescriptor<PendingSharedWithYouNotice>()) == 0)
-    #expect(try context.fetchCount(FetchDescriptor<PendingMutation>()) == 0)
+    #expect(try store.pendingMutationCount() == 0)
 
     try pairedVideoBytes.write(to: pairedVideoURL)
     try store.createPost(cards: [draft])
@@ -751,7 +738,7 @@ struct VaultContentStoreTests {
     #expect(try context.fetchCount(FetchDescriptor<CardEdge>()) == 1)
     #expect(try context.fetchCount(FetchDescriptor<JournalVault.Attachment>()) == 1)
     #expect(try context.fetchCount(FetchDescriptor<JournalVault.AttachmentResource>()) == 2)
-    #expect(try context.fetchCount(FetchDescriptor<PendingMutation>()) == 6)
+    #expect(try store.pendingMutationCount() == 6)
   }
 
   @Test
@@ -790,9 +777,10 @@ struct VaultContentStoreTests {
   func updateCard_fileStagingFailure_restoresSavedCardAndMedia() throws {
     let store = try makeStore()
     let originalBytes = Data([0x51, 0x52, 0x53])
+    let originalLocation = Coordinate(latitude: 59.3293, longitude: 18.0686)
     let root = try #require(
       try store.createPost(cards: [
-        .init(kind: .photo, mediaData: originalBytes)
+        .init(kind: .photo, mediaData: originalBytes, location: originalLocation)
       ]).first
     )
     let context = store.container.mainContext
@@ -827,7 +815,8 @@ struct VaultContentStoreTests {
           mediaResources: [
             .init(id: collidingResourceID, role: .stillImage, fileURL: stillURL),
             .init(id: collidingResourceID, role: .pairedVideo, fileURL: pairedVideoURL),
-          ]
+          ],
+          location: Coordinate(latitude: 35.6762, longitude: 139.6503)
         )
       )
     } catch {
@@ -838,12 +827,13 @@ struct VaultContentStoreTests {
     let card = try #require(try context.fetch(FetchDescriptor<Card>()).first)
     let resources = try context.fetch(FetchDescriptor<JournalVault.AttachmentResource>())
     #expect(card.kind == .photo)
+    #expect(card.location == originalLocation)
     #expect(resources.count == 1)
     #expect(resources.first?.id == originalResourceID)
     #expect(try Data(contentsOf: originalFileURL) == originalBytes)
     #expect(FileManager.default.fileExists(atPath: stillURL.path))
     #expect(FileManager.default.fileExists(atPath: pairedVideoURL.path))
-    #expect(try context.fetchCount(FetchDescriptor<PendingMutation>()) == 5)
+    #expect(try store.pendingMutationCount() == 5)
   }
 
   @Test
@@ -861,7 +851,7 @@ struct VaultContentStoreTests {
     #expect(try context.fetchCount(FetchDescriptor<JournalVault.Attachment>()) == 0)
     #expect(try context.fetchCount(FetchDescriptor<JournalVault.AttachmentResource>()) == 0)
 
-    let outbox = try context.fetch(FetchDescriptor<PendingMutation>())
+    let outbox = try store.cloudDataStore.pendingMutations()
     #expect(outbox.count == 3)  // card + edge + Activity
     #expect(
       Set(outbox.map(\.recordType))
@@ -918,7 +908,7 @@ struct VaultContentStoreTests {
     #expect(try Data(contentsOf: store.fileURL(for: resource)) == bytes)
     #expect(FileManager.default.fileExists(atPath: sourceURL.path) == false)
 
-    let outbox = try context.fetch(FetchDescriptor<PendingMutation>())
+    let outbox = try store.cloudDataStore.pendingMutations()
     #expect(outbox.count == 5)  // card + edge + attachment + resource + Activity
   }
 
@@ -950,7 +940,7 @@ struct VaultContentStoreTests {
     #expect(try context.fetchCount(FetchDescriptor<VaultActivity>()) == 0)
     #expect(try context.fetchCount(FetchDescriptor<VaultNotificationPulse>()) == 0)
     #expect(try context.fetchCount(FetchDescriptor<PendingSharedWithYouNotice>()) == 0)
-    #expect(try context.fetchCount(FetchDescriptor<PendingMutation>()) == 0)
+    #expect(try store.pendingMutationCount() == 0)
   }
 
   @Test
@@ -1039,7 +1029,7 @@ struct VaultContentStoreTests {
     #expect(card.isCompleted == false)
     #expect(mutationCount.withLock { $0 } == 3)
 
-    let cardMutations = try context.fetch(FetchDescriptor<PendingMutation>())
+    let cardMutations = try store.cloudDataStore.pendingMutations()
       .filter { $0.recordName == root.cardID.raw.uuidString }
     #expect(cardMutations.count == 1)
     #expect(cardMutations.first?.kind == .save)
@@ -1100,7 +1090,7 @@ struct VaultContentStoreTests {
     #expect(cards.first?.body == "v2")
 
     let cardRecordName = root.cardID.raw.uuidString
-    let cardMutations = try context.fetch(FetchDescriptor<PendingMutation>())
+    let cardMutations = try store.cloudDataStore.pendingMutations()
       .filter { $0.recordName == cardRecordName }
     #expect(cardMutations.count == 1)
     #expect(cardMutations.first?.kind == .save)
@@ -1156,7 +1146,7 @@ struct VaultContentStoreTests {
     #expect(try Data(contentsOf: store.fileURL(for: resource)) == Data([0x03, 0x04, 0x05]))
     #expect(FileManager.default.fileExists(atPath: oldFileURL.path) == false)
 
-    let outbox = try context.fetch(FetchDescriptor<PendingMutation>())
+    let outbox = try store.cloudDataStore.pendingMutations()
     #expect(outbox.contains { $0.recordName == root.cardID.raw.uuidString && $0.kind == .save })
     #expect(outbox.contains { $0.recordName == attachment.id.uuidString && $0.kind == .save })
     #expect(outbox.contains { $0.recordName == resource.id.uuidString && $0.kind == .save })
@@ -1217,36 +1207,7 @@ struct VaultContentStoreTests {
     #expect(Set(edges.compactMap(\.deletedAt)).count == 1)
     // Content never reached CloudKit, so no remote tombstones are needed.
     // The durable Activity is intentionally retained and still awaits upload.
-    #expect(try context.fetchCount(FetchDescriptor<PendingMutation>()) == 1)
-  }
-
-  @Test
-  func deleteCardEdge_syncedRows_enqueuesDeleteTombstones() throws {
-    let store = try makeStore()
-    let root = try #require(try store.createPost(cards: [.init(kind: .text, text: "a")]).first)
-
-    // Simulate a completed upload: server metadata exists, outbox is drained.
-    let context = store.container.mainContext
-    for pending in try context.fetch(FetchDescriptor<PendingMutation>()) {
-      context.insert(
-        SyncMetadata(
-          recordName: pending.recordName,
-          recordType: pending.recordType,
-          systemFieldsData: Data()
-        )
-      )
-      context.delete(pending)
-    }
-    try context.save()
-
-    try store.deleteCardEdge(edgeID: root.typedID)
-
-    let outbox = try context.fetch(FetchDescriptor<PendingMutation>())
-    #expect(outbox.count == 2)  // card + edge tombstones
-    #expect(outbox.allSatisfy { $0.kind == .delete })
-    #expect(root.deletedAt != nil)
-    #expect(try context.fetchCount(FetchDescriptor<Card>()) == 1)
-    #expect(try context.fetchCount(FetchDescriptor<CardEdge>()) == 1)
+    #expect(try store.pendingMutationCount() == 1)
   }
 
   @Test

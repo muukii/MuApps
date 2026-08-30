@@ -1,3 +1,4 @@
+import CloudKitDataStack
 import Dispatch
 import Foundation
 import SwiftData
@@ -103,7 +104,7 @@ struct VaultAuthoredWriteCoordinatorTests {
     #expect(try context.fetchCount(FetchDescriptor<VaultActivity>()) == 2)
     #expect(try context.fetchCount(FetchDescriptor<VaultNotificationPulse>()) == 1)
     #expect(
-      try context.fetch(FetchDescriptor<PendingMutation>())
+      try verificationStore.cloudDataStore.pendingMutations()
         .filter { $0.recordName == VaultNotificationPulse.fixedRecordName }
         .count == 1
     )

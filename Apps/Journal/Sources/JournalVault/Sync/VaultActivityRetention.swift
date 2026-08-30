@@ -87,7 +87,9 @@ enum VaultActivityRetentionQueryError: Error, Equatable, Sendable {
 struct VaultActivityRetentionCloudKitQuery {
 
   static let pageSize = 200
-  static let desiredKeys: [CKRecord.FieldKey] = [VaultRecordMapper.VaultActivityKey.createdAt]
+  /// Explicit `@CloudField` name used by the server-side retention query.
+  static let createdAtKey: CKRecord.FieldKey = "createdAt"
+  static let desiredKeys: [CKRecord.FieldKey] = [createdAtKey]
 
   let database: CKDatabase
 
@@ -129,7 +131,7 @@ struct VaultActivityRetentionCloudKitQuery {
       predicate: NSPredicate(format: "TRUEPREDICATE")
     )
     query.sortDescriptors = [
-      NSSortDescriptor(key: VaultRecordMapper.VaultActivityKey.createdAt, ascending: true)
+      NSSortDescriptor(key: Self.createdAtKey, ascending: true)
     ]
     return query
   }
@@ -154,7 +156,7 @@ struct VaultActivityRetentionCloudKitQuery {
         )
       }
 
-      // `VaultSyncDatabase` imports Activity rows by UUID. Filter future or
+      // The generated Activity registration imports rows by UUID. Filter future or
       // malformed identities at the CloudKit boundary, before pagination can
       // contribute them to the high-water threshold.
       guard UUID(uuidString: recordID.recordName) != nil else {
@@ -163,7 +165,7 @@ struct VaultActivityRetentionCloudKitQuery {
       guard record.recordType == VaultRecordType.activity.rawValue else {
         throw VaultActivityRetentionQueryError.unexpectedRecordType(recordName: recordID.recordName)
       }
-      guard let createdAt = record[VaultRecordMapper.VaultActivityKey.createdAt] as? Date else {
+      guard let createdAt = record[Self.createdAtKey] as? Date else {
         throw VaultActivityRetentionQueryError.missingCreatedAt(recordName: recordID.recordName)
       }
       return VaultActivityRetentionCandidate(recordName: recordID.recordName, createdAt: createdAt)

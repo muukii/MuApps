@@ -5,6 +5,11 @@ task board。設計の source of truth は `VAULT_SYNC_DESIGN.md`、現在仕様
 source of truth は `SPECIFICATION.md`。この file は PM / coordinator が更新し、
 subagent worker は基本的に自分の担当 file を変更して結果を報告する。
 
+> Archived 2026-08-30: このboardは最初のVault architecture実装履歴である。
+> `CloudKitVaultSyncEngine`、app-owned `PendingMutation`／`SyncMetadata`、
+> `CloudKitSupport`を前提にした記述は歴史的snapshotであり、現在のruntime ownerではない。
+> 現行設計と外部release gateは`VAULT_SYNC_DESIGN.md`、現行機能は`SPECIFICATION.md`を参照する。
+
 ## 運用ルール
 
 - 実装前に coordinator が task をここへ追加し、依存関係と担当範囲を決める。
@@ -46,7 +51,7 @@ flowchart TD
   CreateVault --> Widget
 ```
 
-## Current Board
+## Archived Board
 
 ### T0. Legacy migration path removal
 

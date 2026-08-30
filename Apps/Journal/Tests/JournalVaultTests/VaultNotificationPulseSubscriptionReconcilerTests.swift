@@ -1,4 +1,5 @@
 import CloudKit
+import CloudKitDataStack
 import Foundation
 import Testing
 
@@ -22,9 +23,15 @@ struct VaultNotificationPulseSubscriptionReconcilerTests {
     )
 
     #expect(Set(identifiers).count == identifiers.count)
-    #expect(VaultSyncEngineSubscription.identifier(for: .private) == identifiers[0])
-    #expect(VaultSyncEngineSubscription.identifier(for: .shared) == identifiers[1])
-    #expect(VaultSyncEngineSubscription.identifier(for: .public) == nil)
+    #expect(
+      VaultSyncEngineSubscription.cloudDataIDs[.private]?.rawValue
+        == identifiers[0]
+    )
+    #expect(
+      VaultSyncEngineSubscription.cloudDataIDs[.shared]?.rawValue
+        == identifiers[1]
+    )
+    #expect(VaultSyncEngineSubscription.cloudDataIDs.count == 2)
     #expect(privateConfiguration.databaseScope == .private)
     #expect(privateConfiguration.identifier == identifiers[2])
     #expect(sharedConfiguration.databaseScope == .shared)

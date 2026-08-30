@@ -1,8 +1,7 @@
 # Journal Vault Sync 設計
 
-この文書は、Journal の永続化と collaboration の目標設計を記録するためのもの。
-`SPECIFICATION.md` は現在のアプリ仕様を記述し、この文書はこれから作る
-target architecture を扱う。
+この文書は、Journal の永続化と collaboration の実装済みarchitecture、および
+repository外に残るrelease gateを記録する。`SPECIFICATION.md` はuser-facingな現在仕様を扱う。
 
 SwiftData modelを唯一の定義元にし、schema、transactional outbox、CKSyncEngine、
 observationを再利用可能なsetupへ抽出するcross-app設計は
@@ -15,9 +14,11 @@ conflict/deletionなどTinycurve固有のadapter contractを扱う。
 Journal では SwiftData の managed CloudKit mirroring を使わない。
 SwiftData は local persistence と SwiftUI からの observation のための layer として扱う。
 
-CloudKit collaboration はアプリ側の sync layer が所有する。
-その layer が local SwiftData model と CloudKit record の対応付け、
-`CKShare` の作成と受け入れ、remote change の import を担当する。
+CloudKit collaborationのrecord transportは`CloudKitDataStack`が所有する。Generated mapping、
+outbox、system metadata、asset staging、relationship repair、private/shared `CKSyncEngine`はpackageに
+閉じる。Account lookup、remote-zone enumeration、record-count probeもCloudKit SDK型を露出しない
+package APIに閉じる。Tinycurveのfirst-party sync layerは`CKShare`、discovered zoneからのVault catalog
+projection、Activity retention、Pulse、logical deletionなどproduct policyを担当する。
 
 Shared with You は sync layer ではなく、Messages、FaceTime、share sheet、
 system collaboration UI と接続する presentation / integration layer として使う。
@@ -45,7 +46,9 @@ flowchart LR
   VaultInstance["VaultInstance(vaultID)"]
   CatalogStore["VaultCatalogStore<br/>ModelContainer"]
   ContentStore["VaultContentStore(vaultID)<br/>ModelContainer"]
-  SyncEngine["CloudKit sync coordinator<br/>CKSyncEngine per database scope"]
+  DataStack["CloudKitDataStack<br/>mapping / outbox / assets"]
+  SyncEngine["CKSyncEngine<br/>per database scope"]
+  Policy["CloudKitDataVaultSyncEngine<br/>Tinycurve policy"]
   CloudKitZone["CloudKit custom zone"]
   Share["CKShare"]
   SharedWithYou["Shared with You<br/>Messages / FaceTime / Share Sheet"]
@@ -54,7 +57,10 @@ flowchart LR
   Runtime --> VaultInstance
   Runtime --> CatalogStore
   VaultInstance --> ContentStore
-  VaultInstance --> SyncEngine
+  ContentStore --> DataStack
+  VaultInstance --> Policy
+  Policy --> DataStack
+  DataStack --> SyncEngine
   SyncEngine --> CloudKitZone
   CloudKitZone --> Share
   Share --> SharedWithYou
@@ -62,14 +68,13 @@ flowchart LR
 
 ## 実装方針
 
-この作り替えは UI rewrite ではなく、まず persistence / sync foundation の
-作り替えとして進める。UI は新しい vault store と sync state が安定してから、
-vault picker、toolbar、settings、collaboration view の順で調整する。
+この作り替えはUI rewriteではなくpersistence／sync ownerの置換として完了した。既存の
+vault picker、toolbar、settings、collaboration UIはdomain APIを維持したまま新stackを使う。
 
 実装 task の管理は `VAULT_TASKS.md` で行う。ここでは architecture と境界を記述し、
 どの task を誰がいつ触るか、並行作業の file ownership、Done 条件は task document に寄せる。
 
-最初の milestone は次の 2 点に集中する。
+最初のmilestoneだった次の2点は完了している。
 
 1. SwiftData の CloudKit mirroring を vault store では完全に無効化する。
 2. CloudKit との同期は `VaultSyncEngine` が所有する明示的な sync layer として作る。
@@ -81,22 +86,22 @@ permission/share state、vault-scoped action を UI に見せる domain object �
 旧 `JournalModel` store は app shell の startup path では開かない。
 Journal はまだ pre-release なので legacy migration layer は保持せず、
 SwiftUI tree に legacy `ModelContainer` も注入しない。
-schema break で vault content store が開けない場合は、旧 rows を変換せず、
-その vault の `store.sqlite*` と `media/` だけを reset して作り直す。
+schema breakでvault content storeが開けない場合は、stack directoryのrecovery hookが1回だけ
+consumerへ判断を返す。Tinycurveはstore IDとexact file pathが一致した場合に限り、旧rowsを
+変換せず、そのvaultの`store.sqlite*`と`media/`だけをresetして作り直す。
 この時 CKSyncEngine state も reset し、次の fetch で CloudKit records / CKAssets
 から fresh store を materialize する。catalog / sibling vault content store は
 reset しない。
-`cloudKitDatabase: .automatic` を前提にした model constraint、widget query、
-media sync の分離設計は target architecture に順次移行する。
+`cloudKitDatabase: .automatic`を前提にしたmodel constraintと分離media syncは残していない。
 
 ```mermaid
 flowchart LR
   View["SwiftUI views"]
   Instance["VaultInstance"]
   Store["VaultContentStore<br/>SwiftData / cloudKit: none"]
-  Metadata["SyncMetadata<br/>recordID / zoneID / changeTag"]
-  Outbox["PendingMutation"]
-  Sync["CloudKit sync coordinator"]
+  Metadata["Package sync metadata<br/>system fields / change tag"]
+  Outbox["Package durable outbox"]
+  Sync["CloudKitDataStack"]
   CloudKit["CloudKit<br/>private/shared CKDatabase"]
 
   View --> Instance
@@ -115,13 +120,10 @@ flowchart LR
 画面は SwiftData を local truth として observe し、`VaultSyncEngine` が
 remote changes を import した結果として SwiftData が更新される。
 
-`CKRecord` は local persistence ではなく transport shape として扱う。
-local model 側には `CKRecord` を丸ごと保存するのではなく、
-record ID、zone ID、change tag、encoded system fields など、再送信と
-conflict resolution に必要な metadata を保持する。Card の server-confirmed
-creator identity が presentation に必要な場合も、custom field を複製せず、
-`SyncMetadata` の encoded system fields から read-only `creatorUserRecordID` を
-narrow projection として取り出す。
+`CKRecord`はlocal persistenceではなくpackage内部のtransport shapeとして扱う。再送信とconflict
+resolutionに必要なsystem fields／change tagはpackage-owned metadataに保存する。Cardの
+server-confirmed creatorはpackage lifecycle eventからopaque IDだけをlocal-only
+`VaultRecordAuthor`へ投影し、CKRecord system fieldsをapp modelへ公開しない。
 
 ## 既存 SyncEngine の扱い
 
@@ -163,9 +165,8 @@ CloudKit sync coordinator と `VaultInstance` の upload / download / conflict /
 
 2026-07 の app shell 移行では、1、2、3 を先に満たした。
 `MediaSyncEngine` / `SyncStatusMonitor` / 旧 sync status UI は削除済み。
-production runtime は `CloudKitVaultSyncEngine` を使う。`LoggingVaultSyncEngine` は
-preview / debug / narrow tests 用の network-less stub として残す。
-4 は widget migration の次フェーズで行う。
+production runtimeは`CloudKitDataStack`と`CloudKitDataVaultSyncEngine`を使う。
+`LoggingVaultSyncEngine`は同じoffline stackを包むnetwork-less policy stubとして残す。
 
 ## Vault
 
@@ -187,12 +188,13 @@ personal vault は特別な data model ではなく、まだ `CKShare` が作ら
 
 ```text
 Journal/
-  catalog.sqlite
-  Vaults/
-    <vault-id>/
-      store.sqlite
-      media/
-      sync-state/
+  development/ or production/
+    catalog.sqlite
+    SyncState/
+    Vaults/
+      <vault-id>/
+        store.sqlite
+        media/
 ```
 
 この分割により、削除、reset、export、invite acceptance、conflict recovery を
@@ -215,9 +217,10 @@ VaultContentStore(vaultID)
   CardEdge
   Card
   Attachment
-  SyncMetadata
-  PendingMutation
+  AttachmentResource
   PendingSharedWithYouNotice  # local only
+  VaultRecordAuthor           # local only
+  CloudData* system rows      # package internal outbox / metadata / repair / asset staging
 ```
 
 ```mermaid
@@ -231,20 +234,19 @@ flowchart TB
   subgraph Personal["VaultContentStore: Personal"]
     PersonalDB["store.sqlite"]
     PersonalMedia["media/"]
-    PersonalSync["sync-state/"]
   end
 
   subgraph Friends["VaultContentStore: Friends"]
     FriendsDB["store.sqlite"]
     FriendsMedia["media/"]
-    FriendsSync["sync-state/"]
   end
 
   subgraph Partner["VaultContentStore: Partner"]
     PartnerDB["store.sqlite"]
     PartnerMedia["media/"]
-    PartnerSync["sync-state/"]
   end
+
+  EngineState["SyncState/<br/>database-scoped package envelopes"]
 
   VaultIndex --> Personal
   VaultIndex --> Friends
@@ -432,7 +434,7 @@ sequenceDiagram
   作らない。
 - matched `didFetchChanges` / `didSendChanges`の直近時刻と、fetch / send eventが報告した
   scope別の直近errorをprocess lifetime中だけ保持する。履歴は永続化しない。
-- `PendingMutation`は引き続きvault-scopedなdurable upload workのsource of truthである。
+- Package-owned pending mutationはvault-scopedなdurable upload workのsource of truthである。
   activityが`Idle`かつselected vaultのoutboxが0でも、serverや他deviceを含むglobal
   convergenceは保証しない。
 
@@ -519,7 +521,7 @@ participant は shared database から同じ records を参照する。
 `participantCount > 1` のいずれかとし、share UI の準備だけで `isShared == true` になった
 owner-only vault は対象にしない。
 
-content、Activity、条件を満たす場合の Pulse、および対応する `PendingMutation` は同じ
+content、Activity、条件を満たす場合のPulse、および対応するpackage pending mutationは同じ
 local transaction で commit する。Activity / Pulse の upload は content と同じ durable
 outbox、retry、idempotency boundary で扱う。`VaultContentStore` 自身は catalog や share
 state を読まず、app / extension の書き込み境界が明示的な delivery policy を渡す。
@@ -556,9 +558,9 @@ CloudKit record name には activity の UUID string を使う。
 | `createdAt` | `Date` | offline 作成も含む logical action の発生時刻。 |
 
 actor は custom display-name field として複製しない。CloudKit 上では record の
-`creatorUserRecordID` を transport identity とし、local pending activity / Card は current
-user として扱う。Card の server-confirmed identity は Card `SyncMetadata` の archived system
-fields から投影する。presentation は vault の `CKShare.participants` に含まれる
+`creatorUserRecordID`をtransport identityとし、local pending activity／Cardはcurrent userとして
+扱う。Cardのserver-confirmed identityはpackageがaccepted record／save acknowledgementから抽出し、
+`VaultRecordAuthor`へopaque valueだけを投影する。presentationはvaultの`CKShare.participants`に含まれる
 `CKUserIdentity.nameComponents` を locale-aware な display name へ整形し、current user の名前が
 ない場合は `You`、他 participant の名前を解決できない場合は `Unknown contributor` を表示する。
 opaque record name は表示しない。participant directory は ephemeral であり、offline name cache は
@@ -618,6 +620,8 @@ tinycurve.vault-pulse.shared.v1
 
 - `CKSyncEngine.Configuration.subscriptionID` に private / shared の sync ID を明示し、全 Vault
   record の同期 wake-up を担う silent subscription を Pulse 用 subscription から分離する。
+  Tinycurveはこの2つを`CloudDataTransportConfiguration.subscriptionIDs`へ渡し、package化前と同じ
+  server identityを継続利用する。Packageのgeneric defaultへ置き換えない。
   visible subscription より先にこの設定を入れ、`CKSyncEngine` が既存 database subscription
   を自動探索して Pulse 用 subscription を sync 用に採用しないようにする。
 - 表示用には `recordType == VaultNotificationPulse` の `CKDatabaseSubscription` を
@@ -691,8 +695,8 @@ cleanup result: delete oldest activities until 1,000 remain
 新しい Activity の CloudKit upload を確認した実行 device が best-effort cleanup を schedule
 する。`VaultActivity.createdAt` を Development / Production schema で queryable かつ
 sortable にし、対象 zone の CloudKit query を authority として件数と oldest records を
-決める。1,200 件以上なら newest 1,000 件を残し、古い records の delete を既存
-`PendingMutation` outbox へ durable に積む。1 回の
+決める。1,200件以上ならnewest 1,000件を残し、古いrecordsのdeleteをpackage-owned outboxへ
+durableに積む。1回の
 CloudKit modify batch は最大 200 deletes とし、必要なら複数 batch で 1,000 件まで戻す。
 
 cleanup failure は content save、Activity save、Pulse update の成功を取り消さない。次に
@@ -883,8 +887,8 @@ entry 削除のlocal境界は `CardEdge.deletedAt` とする。選択したsubtr
 同じtimestampを設定し、通常queryとlatest itemは `deletedAt == nil` のedgeだけを扱う。
 このとき `Card` / `Attachment` / `AttachmentResource` rowとmedia fileはlocalに保持し、
 SwiftUIが観測中のSwiftData modelをcontextからdetachしない。一方、同じtransactionで
-subtreeのCloudKit record deleteを即時outboxへ積む。delete ackは
-`PendingMutation`と`SyncMetadata`だけを削除する。
+subtreeのCloudKit record deleteを即時outboxへ積む。Delete acknowledgementはpackage-ownedな
+pending mutation、system metadata、asset stagingだけをcleanupし、retained domain rowをdetachしない。
 
 `deletedAt`はCloudKit fieldにしない。remote側ではrecordの存在／削除がsignalであり、
 受信したCardEdgeまたはplaced Cardの削除をlocal logical deleteへ変換する。
@@ -1077,6 +1081,10 @@ symbol を使う。
 
 ## 最初の Spike
 
+> Historical migration plan: 以下は最初の明示sync実装を作った時点のphase記録であり、
+> `SyncMetadata`、`PendingMutation`、`CloudKitVaultSyncEngine`は現在のapp-owned typeではない。
+> 現行ownerは上の「実装状況」をsource of truthとする。
+
 最小の useful spike は UI の完成ではなく、SwiftData cloudKit off と sync layer の
 境界を確実に作ることを目的にする。
 
@@ -1155,8 +1163,8 @@ flowchart LR
 
 CloudKit zone 作成と owned vault の invite issuance は UI action として接続済み。
 `VaultSelectionView` の owned vault row から `VaultSyncEngine.prepareShare(for:)` を呼び、
-`CloudKitVaultSyncEngine` が private database の custom zone を保存し、
-pending outbox を一度 `CKSyncEngine` へ流したうえで
+`CloudKitDataVaultSyncEngine`がprivate databaseのcustom zoneを保存し、`CloudKitDataStack`へ
+pending outboxのrescan／sendを要求したうえで
 `CKRecordNameZoneWideShare` を fetch する。既存 share がなければ
 `CKShare(recordZoneID:)` を作成して保存し、saved `CKShare` と `CKContainer` を
 `NSItemProvider.registerCKShare(...)` に渡す。初期 owner invite は iOS の
@@ -1193,26 +1201,30 @@ source implementation を release 可能と確認するには、実機で Shared
 
 ## 実装状況
 
-2026-08 時点。実装は `Sources/JournalVault/`(static framework、
-`Tests/JournalVaultTests/` にユニットテスト)。app shell は
-`JournalVaultRuntime` / `VaultInstance` を起動し、
-Debug-only Settings から catalog、selected vault、outbox depth、private/shared database別の
-CKSyncEngine fetch/send activity・直近attempt・直近error、debug write を確認できる。
-Home の iOS swipe disclosure は Card `SyncMetadata` を一括 query し、current CloudKit user と
-live `CKShare` participant directory を使って author presentation を解決する。shared Vault では Home 表示時と
-pull-to-refresh 時に share を再取得し、fresh current-user lookup を stale share cache より優先する。iCloud account
-変更通知ではaccount-scoped presentation cacheを先に無効化し、foreground復帰時にもidentityを再取得する。Card schema と
-CloudKit custom fields は増やさず、native macOS はこの swipe lookup を開始しない。
-Owned vault invite issuance is implemented through
-`VaultSyncEngine.prepareShare(for:)` and `VaultSelectionView`'s system sharing UI
-bridge. Invite acceptance is implemented through the scene metadata router,
-`JournalVaultRuntime.acceptShare(metadata:)`, and the shared-database
-`CloudKitVaultSyncEngine` import path; live two-account acceptance verification
-is still pending. Vault deletion is implemented from `VaultSelectionView`:
-owned vaults delete their private custom zone before local cleanup, participant
-vaults target the accepted shared zone before removing local catalog/content
-files. Shared with You surfacing is connected in source; signed two-account
-device verification remains a release gate.
+2026-08-30時点でsource-level owner cutoverは完了している。`JournalVaultRuntime`は
+`VaultCloudDataRuntimeFactory.cloudKit`が統合構築した`CloudKitDataStack`、
+`VaultStoreRegistry`、`VaultSyncObservation`、`CloudKitDataVaultSyncEngine`を使用する。
+Production transportのgenerated mapping、package-owned outbox／system metadata、asset transfer、
+relationship repair、private/shared CKSyncEngine、engine state、observationは`CloudKitDataStack`だけが
+所有し、旧engineとの二重writeはない。Offline preview／testsも同じstack setupでtransportだけを
+`.offline`へ差し替える。
+
+App-ownedな`VaultInfo`、`Card`、`CardEdge`、`Attachment`、`AttachmentResource`、
+`VaultActivity`、`VaultNotificationPulse`の7 modelはgenerated descriptor／snapshot metadataを持つ。
+`VaultDataSchema`はこれらとlocal-only `PendingSharedWithYouNotice`／`VaultRecordAuthor`の9 modelから
+SwiftData schemaとexactly 7 CloudKit registrationsを作る。Relationshipのrecord-name source、
+primitive field key、asset slotはmodel sourceで明示し、domain APIではUUID／typed identifier／
+`Coordinate`へ投影する。
+
+Homeのauthor presentationは`VaultRecordAuthor`を一括queryし、current CloudKit userとlive
+`CKShare` participant directoryを使って表示名を解決する。Packageはaccepted record／save ackから
+server-confirmed creatorを通知するが、CKRecord system fieldsをappに渡さない。Account changeでは
+presentation cacheとold-account workを先に無効化する。Current pre-release policyはlocal Vaultを保持して
+明示的にtransportをresumeするため、signed two-accountでのdata ownership確認はrelease gateである。
+
+Invite issuance／acceptance、owned／participant Vault deletion、Shared with Youは新stackの上に残る
+first-party policyとしてsource接続済みである。Live two-account acceptance、CKAsset transfer、visible
+notification、Production schemaはrepository外の検証をまだ必要とする。
 
 起動時には sync engine を start し、毎回 CloudKit vault recovery / reconciliation を
 kick する。remote/private/shared vault が見つからず local catalog も空の場合は
@@ -1240,17 +1252,44 @@ environment に入れ、active `CardEdge` (`deletedAt == nil`) の `@Query` か�
 - `VaultStoreLayout` — App Group 配下 `Journal/` の directory layout。
 - `VaultCatalogStore` + `VaultIndex` / `VaultLocalState` / `VaultSummary`
   (cloudKitDatabase: .none、user-created vault、remote vault の materialize)。
-- `VaultContentStore(vaultID)` + `VaultInfo` / `Card` / `CardEdge` /
-  `Attachment` / `AttachmentResource` / `SyncMetadata` / `PendingMutation`。
-  すべての write は同一 transaction で outbox(`PendingMutation`)を積む。
+- `VaultContentStore(vaultID)` + `VaultInfo` / `Card` / `CardEdge` / `Attachment` /
+  `AttachmentResource` / `VaultActivity` / `VaultNotificationPulse` /
+  `PendingSharedWithYouNotice` / `VaultRecordAuthor`。すべてのsynced writeは
+  `CloudDataStore.transaction`でpackage-owned outboxと同じcommitへ積む。
   save は必ず root `CardEdge` を作る。card edit は `Card` save と attachment replacement を
-  同一 transaction で扱う。Todoは`Card.body`に本文、optional `Card.completedAt`に
+  同一 transaction で扱う。replacement mediaのfallible file stagingはdetached model上で先に
+  完了し、成功後だけ既存Card／attachment graphを変更するため、staging failureはSwiftData
+  rollbackに依存せず保存済みrow、location、mediaを維持する。Todoは`Card.body`に本文、optional `Card.completedAt`に
   完了時刻を持ち、Boolは保存しない。完了／再開は本文を変更せず、既に同じ状態なら
   outboxを追加しない。`CardEdge` / `Attachment` / `AttachmentResource` は
   SwiftData relationship を主接続として持ち、record の out-of-order import を
-  repair できるよう reference ID も横に保持する。entry削除は`CardEdge.deletedAt`による
+  repair できるようrecord-name sourceも横に保持する。entry削除は`CardEdge.deletedAt`による
   local logical deleteと即時CloudKit tombstone enqueueを同一transactionで行い、
   content row/media fileはlocalに保持する。
+- `Card` generated CloudKitData metadata — `@CloudRecordName`と明示的な`@CloudField` keyから
+  production descriptor／snapshotを生成する。`Coordinate`はprimitive latitude／longitude pairの
+  computed projectionである。旧`location: CLLocation`だけのpre-release recordはcurrent runtimeで
+  読まず、必要ならProduction前にbackfillする。
+- `CardEdge` generated CloudKitData metadata — `cardID`をeventually-required、
+  `parentEdgeID`をoptionalなto-one relationshipとして宣言し、local-only `deletedAt`は同期しない。
+  Generated materializationはraw target identityを先に保存し、後着した`Card`／parent edgeをtyped
+  registrationで接続できる。既存UUID repair columnからrecord-name Stringへのlocal schema変更は
+  exact Vaultだけのpre-release store recovery境界で扱う。
+- `Attachment` / `AttachmentResource` generated CloudKitData metadata — `cardID`、
+  `primaryResourceID`、`attachmentID`をeventually-requiredなto-one relationshipとして宣言し、
+  `Attachment.resources`はinverse-derived to-manyのまま維持する。Resourceの全primitive metadata、
+  local-only `localFileRevision`、computed `@CloudAsset("file")` slotをapp modelへ集約した。
+  Generated materializationは3つのraw target identityを先に保存でき、packageのdurable repairが
+  後着targetを接続する。Package asset hooksはvault media resolverへ接続済みで、incoming replaceは
+  atomic、outgoing bytesはpackage stagingへcopyしてrevision acknowledgementまで保持する。Incoming
+  install後の`localFileRevision`更新はlocal-only transactionとしてcommitし、CloudKit transportを
+  wakeしないため、CKSyncEngine delegate eventへ再入しない。
+- `VaultInfo` / `VaultActivity` / `VaultNotificationPulse` generated CloudKitData metadata —
+  metadata title/icon、append-only Activityのraw kind／optional edge record names、fixed-name Pulseの
+  attention fieldsを既存keyのままapp modelへ集約した。`VaultDataSchema`は9 local modelから
+  7 generated registrationsを作り、同じSwiftData schemaを`VaultContentStore`へ供給する。
+  Activityのexisting-row append-only rule、Pulseのarbitrary remote name rejection、legacy VaultInfo
+  icon preserveは`VaultCloudDataStackSupport`のruntime consumer policyで維持する。
 - `VaultStoreRegistry` — process 内で vault ごとに単一 `ModelContainer` を保証し、
   local mutation を `AsyncStream<VaultID>` で sync layer へ流す。
 - `VaultInstanceRegistry` / `VaultInstance` — process 内で vault ごとに stable な
@@ -1258,30 +1297,22 @@ environment に入れ、active `CardEdge` (`deletedAt == nil`) の `@Query` か�
   foreground sync interest、outbox count、将来の permission/share state、
   vault-scoped actions を束ねる。
 - `VaultSyncEngine` protocol + `LoggingVaultSyncEngine`(network なしの stub)。
-- `CloudKitVaultSyncEngine` — `CKSyncEngine` を private / shared database で
-  1 つずつ所有。zone 名に vault ID を埋め込み、fetched changes を zone 名で
-  vault へ routing。未知 zone は catalog へ materialize。zone は最初の save が
-  `zoneNotFound` を返したときに lazy に作成。engine state は
-  `SyncState/{private,shared}-database.json` に永続化。
-  `AttachmentResource` の `CKAsset` upload / download(vault の `media/` に保存、
-  file 到着時は `AttachmentResource.localFileRevision` を更新して SwiftData
-  observation で UI preview を再読み込み)。
-- `CKSyncEngine` state file は raw serialization ではなく versioned envelope として保存する。
-  envelope は `formatVersion`、`schemaCompatibilityGeneration`、sorted
-  `knownRecordTypes`、nested serialization を持つ。legacy raw file、decode failure、format /
-  generation / type manifest の不一致は token を再利用せず、current empty envelope を先に保存して
-  1 回の full refetch を開始する。empty marker は process が次の state update より前に終了しても
-  同じ incompatible file を無限に invalidation しないためのもの。新 record type の materialization、
-  remote collision policy、既存 record shape の compatibility を変える場合は
-  `syncStateCompatibilityGeneration` を bump する。これは vault content / durable outbox を reset
-  しない。旧 build が envelope を読めず raw state を書き戻した場合も、次の新 build が legacy として
-  再 fetch する。
-  account user ID hash はこの envelope には入れない。account change は既存
-  `CKSyncEngine.Event.accountChange` handling で retention generation を invalidate し、進行中 cleanup
-  を cancel して subscription reconciliation を再要求する。account をまたぐ local vault data の保持
-  policy はこの token compatibility contract とは別の product decision とする。
-- `JournalVaultRuntime` — `TinycurveApp` 起動時に
-  App Group layout、catalog store、store registry、`CloudKitVaultSyncEngine` を作る。
+- `CloudKitDataStack` — private／shared databaseごとの`CKSyncEngine`、zone routing、generated
+  record mapping、package-owned durable outbox／system metadata、relationship repair、asset transfer、
+  account gate、`CloudDataSyncObservation`を所有する。未知zoneはconsumer callbackからcatalog／storeを
+  materializeし、`AttachmentResource` file到着時はconsumer adapterがmediaへinstallして
+  `localFileRevision`を更新する。
+- Package engine state — `SyncState/cksyncengine-{private,shared}.json`へversioned envelopeを保存する。
+  `formatVersion`、container identifier、wire schema fingerprint、replay generationが一致しないstateは
+  tokenを再利用しない。Local store resetはtyped recovery actionでpackage自身の両scope tokenを削除する。
+  Account transitionは別のdurable gateに保存し、consumerがretained local dataを解決するまで送受信を
+  止める。`authorized-account.json`はschema/replay invalidationとは独立してcontainerごとの送信先を保持し、
+  clean engineのmatching `signIn`はtransitionを再発火せずpackageがzone/outboxを再seedする。
+- `CloudKitDataVaultSyncEngine` — packageが列挙したremote zoneからのVault materialization、share
+  issue／acceptance／deletion、Activity retention、Pulse subscription、Shared with You readiness、
+  catalog／author projection、Tinycurve account-change policyをpackage lifecycle eventの上に実装する。
+- `JournalVaultRuntime` — `TinycurveApp`起動時にApp Group layoutとcatalogを開き、
+  `VaultCloudDataRuntimeFactory`からintegrated stack／registry／policy engine／observationを受け取る。
   preset vault は自動作成しない。`previewRuntime()` と debug 用 factory は
   `LoggingVaultSyncEngine` を使い、CloudKit に触らず local vault store を検証できる。
   product UI の selected `VaultInstance` は `VaultSelectionView` の選択で開く。
@@ -1307,7 +1338,7 @@ source 実装済み（external release gate は別）:
   foreground system UI、1,200 -> 1,000 件の opportunistic Activity retention cleanup。
 - origin-only、ack-gated Shared with You update notice delivery と local-only notice retention。
 
-未実装(次フェーズ):
+Productとして未実装:
 
 - entry Trash UI、restore、retention、physical purge。
 - Activity history を閲覧する product UI。
@@ -1322,6 +1353,12 @@ external release gate:
   signed device の effective entitlement を確認する。
 - owner / participant 二アカウント実機で visible push、foreground banner/list/sound、share URL / highlight、
   ack-gated `.edit` / `.comment` notice を確認する。
+- Private/shared recordとCKAssetの双方向transferをsigned two-account deviceで確認する。Matching accountで
+  clean engineを再生成してもaccount gateがloopしないこと、別accountへのswitchではretained local Vaultと
+  outboxを自動resumeせずtransportがsuspendedのままになることも確認する。明示的なmigration／delete UIは
+  release policyとして別途設計する。
+- 旧`location: CLLocation`だけを持つDevelopment recordを破棄するか、primitive
+  latitude／longitudeへbackfillするかをProduction deploy前に決める。
 
 ## 参考
 

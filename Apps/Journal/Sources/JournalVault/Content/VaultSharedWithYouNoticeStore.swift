@@ -58,8 +58,8 @@ public struct VaultSharedWithYouNoticeCandidate: Equatable, Hashable, Sendable {
 ///
 /// The store owns only the post-acknowledgement state machine. Creating the
 /// local intent belongs to ``VaultContentStore`` and changing it from waiting
-/// to ready belongs to the CloudKit acknowledgement transaction in
-/// ``VaultSyncDatabase``. Keeping those transitions separate prevents remote
+/// to ready belongs to the package acknowledgement transaction. Keeping those
+/// transitions separate prevents remote
 /// imports or retry paths from becoming notice authors.
 public actor VaultSharedWithYouNoticeStore: ModelActor {
 

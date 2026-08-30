@@ -131,19 +131,15 @@ final class JournalVaultRuntime {
   static func appGroupCloudKitRuntime() throws -> JournalVaultRuntime {
     let layout = try VaultStoreLayout.appGroup()
     let catalogStore = try VaultCatalogStore.open(layout: layout)
-    let registry = VaultStoreRegistry(layout: layout)
-    let syncObservation = VaultSyncObservation()
-    let syncEngine = CloudKitVaultSyncEngine(
+    let dataRuntime = try VaultCloudDataRuntimeFactory.cloudKit(
       layout: layout,
-      catalog: catalogStore,
-      registry: registry,
-      observation: syncObservation
+      catalog: catalogStore
     )
     return JournalVaultRuntime(
       catalogStore: catalogStore,
-      registry: registry,
-      syncEngine: syncEngine,
-      syncObservation: syncObservation
+      registry: dataRuntime.registry,
+      syncEngine: dataRuntime.syncEngine,
+      syncObservation: dataRuntime.syncObservation
     )
   }
 
@@ -154,14 +150,15 @@ final class JournalVaultRuntime {
   static func appGroupLoggingRuntime() throws -> JournalVaultRuntime {
     let layout = try VaultStoreLayout.appGroup()
     let catalogStore = try VaultCatalogStore.open(layout: layout)
-    let registry = VaultStoreRegistry(layout: layout)
-    let syncObservation = VaultSyncObservation()
-    let syncEngine = LoggingVaultSyncEngine(registry: registry)
+    let dataRuntime = try VaultCloudDataRuntimeFactory.offline(
+      layout: layout,
+      catalog: catalogStore
+    )
     return JournalVaultRuntime(
       catalogStore: catalogStore,
-      registry: registry,
-      syncEngine: syncEngine,
-      syncObservation: syncObservation
+      registry: dataRuntime.registry,
+      syncEngine: dataRuntime.syncEngine,
+      syncObservation: dataRuntime.syncObservation
     )
   }
 
@@ -173,15 +170,16 @@ final class JournalVaultRuntime {
         directoryHint: .isDirectory
       )
     )
-    let registry = VaultStoreRegistry(layout: layout)
     let catalogStore = try! VaultCatalogStore.open(layout: layout)
-    let syncObservation = VaultSyncObservation()
-    let syncEngine = LoggingVaultSyncEngine(registry: registry)
+    let dataRuntime = try! VaultCloudDataRuntimeFactory.offline(
+      layout: layout,
+      catalog: catalogStore
+    )
     return JournalVaultRuntime(
       catalogStore: catalogStore,
-      registry: registry,
-      syncEngine: syncEngine,
-      syncObservation: syncObservation
+      registry: dataRuntime.registry,
+      syncEngine: dataRuntime.syncEngine,
+      syncObservation: dataRuntime.syncObservation
     )
   }
 
@@ -551,7 +549,7 @@ final class JournalVaultRuntime {
       try await syncEngine.deleteVault(descriptor)
 
       instanceRegistry.discardInstance(for: descriptor.vaultID)
-      registry.discardStore(for: descriptor.vaultID)
+      await registry.discardStore(for: descriptor.vaultID)
       sharedWithYouNoticeStores.removeValue(forKey: descriptor.vaultID)
       collaborationShares.removeValue(forKey: descriptor.vaultID)
       try catalogStore.layout.removeVaultDirectory(for: descriptor.vaultID)
@@ -671,8 +669,8 @@ final class JournalVaultRuntime {
     /// Writes one text card into the selected vault.
     ///
     /// This is a debug-only probe for the vault runtime milestone: it proves a
-    /// local write reaches `VaultContentStore`, creates `PendingMutation` rows, and
-    /// wakes the sync engine through `VaultStoreRegistry`.
+    /// local write reaches `VaultContentStore`, creates package-owned durable
+    /// outbox rows, and wakes the integrated stack.
     func createDebugTextCard() async {
       guard let vault = selectedVault else {
         lastMessage = "Open a vault before writing a debug entry."
@@ -930,8 +928,7 @@ final class VaultInstance {
 
   /// Refreshes the cached outbox count used by debug and status surfaces.
   func refreshPendingMutationCount() {
-    let context = ModelContext(contentStore.container)
-    pendingMutationCount = try? context.fetchCount(FetchDescriptor<PendingMutation>())
+    pendingMutationCount = try? contentStore.pendingMutationCount()
   }
 }
 

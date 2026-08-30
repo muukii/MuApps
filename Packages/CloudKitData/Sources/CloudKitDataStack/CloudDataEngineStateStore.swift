@@ -54,8 +54,31 @@ private struct CloudDataPendingAccountChangeEnvelope: Codable, Sendable {
   }
 }
 
+private struct CloudDataAuthorizedAccountEnvelope: Codable, Sendable {
+  static let currentFormatVersion = 1
+
+  let formatVersion: Int
+  let containerIdentifier: String
+  let accountIdentifier: CloudDataAccountIdentifier
+
+  init(
+    containerIdentifier: String,
+    accountIdentifier: CloudDataAccountIdentifier
+  ) {
+    self.formatVersion = Self.currentFormatVersion
+    self.containerIdentifier = containerIdentifier
+    self.accountIdentifier = accountIdentifier
+  }
+
+  func isCompatible(containerIdentifier: String) -> Bool {
+    formatVersion == Self.currentFormatVersion
+      && self.containerIdentifier == containerIdentifier
+  }
+}
+
 enum CloudDataEngineStateStoreError: Error, Sendable, Equatable {
   case invalidPendingAccountChange
+  case invalidAuthorizedAccount
 }
 
 /// Persists each database engine's token behind schema compatibility values.
@@ -120,6 +143,41 @@ struct CloudDataEngineStateStore: Sendable {
     )
   }
 
+  /// Persists the account authorized to receive retained local stores.
+  ///
+  /// Unlike CKSyncEngine serialization, this binding survives schema and
+  /// replay invalidation because it represents application data ownership,
+  /// not a transport cursor.
+  func saveAuthorizedAccount(_ account: CloudDataAccountIdentifier) throws {
+    try prepareDirectory()
+    let envelope = CloudDataAuthorizedAccountEnvelope(
+      containerIdentifier: containerIdentifier,
+      accountIdentifier: account
+    )
+    try JSONEncoder().encode(envelope).write(
+      to: authorizedAccountFileURL,
+      options: .atomic
+    )
+  }
+
+  /// Returns the account currently authorized for retained local data.
+  func loadAuthorizedAccount() throws -> CloudDataAccountIdentifier? {
+    guard FileManager.default.fileExists(atPath: authorizedAccountFileURL.path) else {
+      return nil
+    }
+    guard
+      let data = try? Data(contentsOf: authorizedAccountFileURL),
+      let envelope = try? JSONDecoder().decode(
+        CloudDataAuthorizedAccountEnvelope.self,
+        from: data
+      ),
+      envelope.isCompatible(containerIdentifier: containerIdentifier)
+    else {
+      throw CloudDataEngineStateStoreError.invalidAuthorizedAccount
+    }
+    return envelope.accountIdentifier
+  }
+
   /// Returns a still-relevant account transition after process restart.
   func loadPendingAccountChange() throws -> CloudDataAccountChange? {
     guard FileManager.default.fileExists(atPath: pendingAccountChangeFileURL.path) else {
@@ -161,5 +219,9 @@ struct CloudDataEngineStateStore: Sendable {
 
   private var pendingAccountChangeFileURL: URL {
     directoryURL.appendingPathComponent("pending-account-change.json")
+  }
+
+  private var authorizedAccountFileURL: URL {
+    directoryURL.appendingPathComponent("authorized-account.json")
   }
 }

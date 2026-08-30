@@ -101,6 +101,112 @@ private actor FirstAssetInstallGate {
   }
 }
 
+/// Captures consumer-facing lifecycle events without exposing transport
+/// implementation state to the test.
+private actor TransportEventRecorder {
+  private var events: [CloudDataTransportEvent] = []
+
+  func append(_ event: CloudDataTransportEvent) {
+    events.append(event)
+  }
+
+  func snapshot() -> [CloudDataTransportEvent] {
+    events
+  }
+}
+
+private enum TransportDelegateTaskContext {
+  @TaskLocal static var isActive = false
+}
+
+private struct TransportEventDelivery: Sendable, Equatable {
+  let event: CloudDataTransportEvent
+  let inheritedDelegateContext: Bool
+}
+
+/// Holds the first handler invocation so dispatcher ordering can be asserted
+/// without depending on scheduler timing.
+private actor SuspendedTransportEventRecorder {
+  private var deliveries: [TransportEventDelivery] = []
+  private var firstDeliveryWaiters: [CheckedContinuation<Void, Never>] = []
+  private var secondDeliveryWaiters: [CheckedContinuation<Void, Never>] = []
+  private var firstDeliveryContinuation: CheckedContinuation<Void, Never>?
+
+  func append(_ event: CloudDataTransportEvent) async {
+    deliveries.append(
+      TransportEventDelivery(
+        event: event,
+        inheritedDelegateContext: TransportDelegateTaskContext.isActive
+      )
+    )
+
+    if deliveries.count == 1 {
+      let waiters = firstDeliveryWaiters
+      firstDeliveryWaiters.removeAll()
+      for waiter in waiters {
+        waiter.resume()
+      }
+      await withCheckedContinuation { continuation in
+        firstDeliveryContinuation = continuation
+      }
+    }
+
+    if deliveries.count == 2 {
+      let waiters = secondDeliveryWaiters
+      secondDeliveryWaiters.removeAll()
+      for waiter in waiters {
+        waiter.resume()
+      }
+    }
+  }
+
+  func waitForFirstDelivery() async {
+    guard deliveries.isEmpty else { return }
+    await withCheckedContinuation { continuation in
+      firstDeliveryWaiters.append(continuation)
+    }
+  }
+
+  func releaseFirstDelivery() {
+    let continuation = firstDeliveryContinuation
+    firstDeliveryContinuation = nil
+    continuation?.resume()
+  }
+
+  func waitForSecondDelivery() async {
+    guard deliveries.count < 2 else { return }
+    await withCheckedContinuation { continuation in
+      secondDeliveryWaiters.append(continuation)
+    }
+  }
+
+  func snapshot() -> [TransportEventDelivery] {
+    deliveries
+  }
+}
+
+/// Minimal macOS 14-compatible synchronized storage for `@Sendable` test hooks.
+private final class TestLockedBox<Value>: @unchecked Sendable {
+  private let lock = NSLock()
+  private var value: Value
+
+  init(_ value: Value) {
+    self.value = value
+  }
+
+  func update(_ operation: (inout Value) -> Void) {
+    lock.lock()
+    defer { lock.unlock() }
+    operation(&value)
+  }
+
+  func read() -> Value {
+    lock.lock()
+    defer { lock.unlock() }
+    return value
+  }
+}
+
 private func makeAssetStore(
   storage: AssetFixtureStorage
 ) -> CloudDataAssetStore {
@@ -119,6 +225,57 @@ private func makeAssetStore(
 
 @Suite(.serialized)
 struct CloudKitDataStackTests {
+  @Test
+  func delegateTransportEventsDetachContextAndPreserveFIFO() async {
+    let recorder = SuspendedTransportEventRecorder()
+    let dispatcher = CloudDataTransportEventDispatcher(
+      handler: CloudDataTransportEventHandler { event in
+        await recorder.append(event)
+      }
+    )
+    let first = CloudDataTransportEvent.completedFetch(
+      databaseScope: .private,
+      succeeded: true
+    )
+    let second = CloudDataTransportEvent.remoteShareChanged(
+      .init(databaseScope: .shared, zoneID: .init(zoneName: "shared-zone"))
+    )
+
+    await TransportDelegateTaskContext.$isActive.withValue(true) {
+      await dispatcher.enqueue(first)
+    }
+    await recorder.waitForFirstDelivery()
+
+    await TransportDelegateTaskContext.$isActive.withValue(true) {
+      await dispatcher.enqueue(second)
+    }
+    #expect(
+      await recorder.snapshot()
+        == [
+          TransportEventDelivery(
+            event: first,
+            inheritedDelegateContext: false
+          )
+        ]
+    )
+
+    await recorder.releaseFirstDelivery()
+    await recorder.waitForSecondDelivery()
+    #expect(
+      await recorder.snapshot()
+        == [
+          TransportEventDelivery(
+            event: first,
+            inheritedDelegateContext: false
+          ),
+          TransportEventDelivery(
+            event: second,
+            inheritedDelegateContext: false
+          ),
+        ]
+    )
+  }
+
   @Test
   @MainActor
   func offlineStackOwnsOneStableReadyStore() async throws {
@@ -152,6 +309,16 @@ struct CloudKitDataStackTests {
     #expect(try store.pendingMutationCount() == 1)
     #expect(stack.observation.pendingMutationCount == 1)
 
+    let pending = try store.pendingMutations()
+    #expect(pending.count == 1)
+    #expect(pending.first?.recordName == card.id.uuidString)
+    #expect(pending.first?.recordType == "Card")
+    #expect(pending.first?.kind == .save)
+    #expect(pending.first?.stagedAt == nil)
+    #expect(pending.first?.latestErrorCategory == nil)
+    #expect(pending.first?.latestErrorMessage == nil)
+    #expect(pending.first?.latestErrorAt == nil)
+
     try store.transaction { transaction in
       card.body = "after"
       try transaction.synchronize(card)
@@ -167,6 +334,58 @@ struct CloudKitDataStackTests {
     #expect(stack.observation.pendingMutationCount == 0)
     #expect(
       try store.modelContainer.mainContext.fetchCount(FetchDescriptor<Card>()) == 0
+    )
+  }
+
+  @Test
+  @MainActor
+  func committedTransactionClassifiesItsTransportEffect() throws {
+    let stack = try makeStack(location: .inMemory)
+    let store = try #require(stack.store(for: .init(rawValue: "primary")))
+    let card = Card(kind: .text, body: "before", createdAt: .now)
+
+    try store.transaction { transaction in
+      try transaction.insert(card)
+    }
+
+    var effects: [CloudDataStoreCommitEffect] = []
+    store.setCommitHandler { _, _, effect in
+      effects.append(effect)
+    }
+
+    // Incoming asset installation uses a fresh context for local presentation
+    // state. It must not wake CKSyncEngine from inside a delegate event.
+    try store.transactionWithFreshContext { transaction in
+      let storedCard = try #require(
+        transaction.modelContext.fetch(FetchDescriptor<Card>()).first
+      )
+      storedCard.localDraft = "installed locally"
+    }
+    #expect(effects == [.localOnly])
+
+    try store.transaction { transaction in
+      card.body = "after"
+      try transaction.synchronize(card)
+    }
+    #expect(effects == [.localOnly, .refreshTransport])
+
+    // Cancelling a previously committed but never-staged insert still refreshes
+    // the engine because it may already hold that pending record identifier.
+    let cancelledCard = Card(kind: .text, body: "cancelled", createdAt: .now)
+    try store.transaction { transaction in
+      try transaction.insert(cancelledCard)
+    }
+    try store.transaction { transaction in
+      try transaction.delete(cancelledCard)
+    }
+    #expect(
+      effects
+        == [
+          .localOnly,
+          .refreshTransport,
+          .refreshTransport,
+          .refreshTransport,
+        ]
     )
   }
 
@@ -252,6 +471,168 @@ struct CloudKitDataStackTests {
     }
 
     try FileManager.default.removeItem(at: rootURL)
+  }
+
+  @Test
+  @MainActor
+  func localStoreOpenFailureRecoveryCanRepairAndRetryOnce() throws {
+    let rootURL = temporaryDirectoryURL()
+    let storeURL = rootURL.appendingPathComponent("content.store")
+    let engineStateDirectoryURL = rootURL.appendingPathComponent("engine-state")
+    let privateStateURL = engineStateDirectoryURL.appendingPathComponent(
+      "cksyncengine-private.json"
+    )
+    let sharedStateURL = engineStateDirectoryURL.appendingPathComponent(
+      "cksyncengine-shared.json"
+    )
+    defer { try? FileManager.default.removeItem(at: rootURL) }
+    try FileManager.default.createDirectory(
+      at: rootURL,
+      withIntermediateDirectories: true
+    )
+    try FileManager.default.createDirectory(
+      at: engineStateDirectoryURL,
+      withIntermediateDirectories: true
+    )
+    try Data([0x00, 0x01, 0x02]).write(to: storeURL)
+    try Data([0x03]).write(to: privateStateURL)
+    try Data([0x04]).write(to: sharedStateURL)
+
+    let recoveryCount = TestLockedBox(0)
+    let recoveredError = TestLockedBox<CloudDataStackSetupError?>(nil)
+    let configuration = CloudDataStoreConfiguration(
+      id: .init(rawValue: "recoverable"),
+      location: .file(storeURL),
+      remoteZone: .init(
+        databaseScope: .private,
+        zoneID: .init(zoneName: "recoverable-zone")
+      )
+    )
+    let stack = try CloudKitDataStack(
+      schema: CloudDataSchema(models: [Card.self]),
+      stores: CloudDataStoreDirectory(
+        knownStores: [configuration],
+        engineStateDirectoryURL: engineStateDirectoryURL,
+        recoverLocalStoreOpenFailure: { failedConfiguration, error in
+          recoveryCount.update { $0 += 1 }
+          recoveredError.update { $0 = error }
+          guard failedConfiguration == configuration else { return .decline }
+          try FileManager.default.removeItem(at: storeURL)
+          return .retryAndInvalidateTransportState
+        }
+      ),
+      transport: .cloudKit(
+        containerIdentifier: "iCloud.example.RecoveryFixture",
+        databaseScopes: [.private],
+        automaticallySync: false
+      )
+    )
+
+    #expect(stack.store(for: configuration.id) != nil)
+    #expect(recoveryCount.read() == 1)
+    #expect(FileManager.default.fileExists(atPath: privateStateURL.path) == false)
+    #expect(FileManager.default.fileExists(atPath: sharedStateURL.path) == false)
+    guard
+      case .localStoreOpenFailed(let failedStoreID, _) = recoveredError.read()
+    else {
+      Issue.record("the recovery hook should receive the local open failure")
+      return
+    }
+    #expect(failedStoreID == configuration.id)
+  }
+
+  @Test
+  @MainActor
+  func localStoreOpenFailureRecoveryNeverLoops() throws {
+    let rootURL = temporaryDirectoryURL()
+    let storeURL = rootURL.appendingPathComponent("content.store")
+    defer { try? FileManager.default.removeItem(at: rootURL) }
+    try FileManager.default.createDirectory(
+      at: rootURL,
+      withIntermediateDirectories: true
+    )
+    try Data([0x00, 0x01, 0x02]).write(to: storeURL)
+
+    let recoveryCount = TestLockedBox(0)
+    let configuration = CloudDataStoreConfiguration(
+      id: .init(rawValue: "still-broken"),
+      location: .file(storeURL),
+      remoteZone: .init(
+        databaseScope: .private,
+        zoneID: .init(zoneName: "still-broken-zone")
+      )
+    )
+
+    do {
+      _ = try CloudKitDataStack(
+        schema: CloudDataSchema(models: [Card.self]),
+        stores: CloudDataStoreDirectory(
+          knownStores: [configuration],
+          engineStateDirectoryURL: rootURL.appendingPathComponent("engine-state"),
+          recoverLocalStoreOpenFailure: { _, _ in
+            recoveryCount.update { $0 += 1 }
+            return .retry
+          }
+        ),
+        transport: .offline
+      )
+      Issue.record("an ineffective recovery should still surface the open failure")
+    } catch let error as CloudDataStackSetupError {
+      guard case .localStoreOpenFailed(let failedStoreID, _) = error else {
+        Issue.record("the retry should preserve the local open failure category")
+        return
+      }
+      #expect(failedStoreID == configuration.id)
+    }
+
+    #expect(recoveryCount.read() == 1)
+  }
+
+  @Test
+  @MainActor
+  func stableMainContextsRefreshBeforeCrossContainerTransactions() throws {
+    let rootURL = temporaryDirectoryURL()
+    let storeURL = rootURL.appendingPathComponent("content.store")
+    defer { try? FileManager.default.removeItem(at: rootURL) }
+
+    let firstStack = try makeStack(location: .file(storeURL), rootURL: rootURL)
+    let secondStack = try makeStack(location: .file(storeURL), rootURL: rootURL)
+    let storeID = CloudDataStoreID(rawValue: "primary")
+    let firstStore = try #require(firstStack.store(for: storeID))
+    let secondStore = try #require(secondStack.store(for: storeID))
+
+    // Warm the second stable context before another container commits.
+    #expect(
+      try secondStore.modelContainer.mainContext.fetchCount(FetchDescriptor<Card>()) == 0
+    )
+
+    let cardID = UUID()
+    try firstStore.transaction { transaction in
+      try transaction.insert(
+        Card(id: cardID, kind: .text, body: "first", createdAt: .now)
+      )
+    }
+
+    let bodySeenBySecond = try secondStore.transaction { transaction in
+      let card = try #require(
+        try transaction.modelContext.fetch(FetchDescriptor<Card>()).first {
+          $0.id == cardID
+        }
+      )
+      card.body = "second"
+      try transaction.synchronize(card)
+      return card.body
+    }
+    #expect(bodySeenBySecond == "second")
+
+    let bodySeenByFirst = try firstStore.transaction { transaction in
+      try #require(
+        transaction.modelContext.fetch(FetchDescriptor<Card>()).first {
+          $0.id == cardID
+        }
+      ).body
+    }
+    #expect(bodySeenByFirst == "second")
   }
 
   @Test
@@ -1435,6 +1816,63 @@ struct CloudKitDataStackTests {
   }
 
   @Test
+  func transportConfigurationUsesExplicitStableSubscriptionIDs() {
+    let explicitPrivateID = CloudDataSubscriptionID(
+      rawValue: "example.sync.private.v1"
+    )
+    let configuration = CloudKitTransportCoordinator.Configuration(
+      containerIdentifier: "iCloud.example",
+      databaseScopes: [.private, .shared],
+      subscriptionIDs: [.private: explicitPrivateID],
+      automaticallySync: true
+    )
+
+    #expect(configuration.subscriptionID(for: .private) == explicitPrivateID.rawValue)
+    #expect(configuration.subscriptionID(for: .shared) == "CloudKitDataStack.shared")
+  }
+
+  @Test
+  @MainActor
+  func cloudConfigurationRejectsInvalidSubscriptionIDs() throws {
+    let schema = try CloudDataSchema(models: [Card.self])
+    let directory = CloudDataStoreDirectory(
+      knownStores: [],
+      engineStateDirectoryURL: temporaryDirectoryURL()
+    )
+
+    #expect(
+      throws: CloudDataStackSetupError.emptySubscriptionID(scope: .private)
+    ) {
+      try CloudKitDataStack(
+        schema: schema,
+        stores: directory,
+        transport: .cloudKit(
+          containerIdentifier: "iCloud.example",
+          databaseScopes: [.private],
+          subscriptionIDs: [.private: .init(rawValue: "")]
+        )
+      )
+    }
+    #expect(
+      throws: CloudDataStackSetupError.subscriptionIDForDisabledScope(
+        scope: .shared
+      )
+    ) {
+      try CloudKitDataStack(
+        schema: schema,
+        stores: directory,
+        transport: .cloudKit(
+          containerIdentifier: "iCloud.example",
+          databaseScopes: [.private],
+          subscriptionIDs: [
+            .shared: .init(rawValue: "example.sync.shared.v1")
+          ]
+        )
+      )
+    }
+  }
+
+  @Test
   @MainActor
   func cloudConfigurationRejectsAnUnmanagedStoreScope() throws {
     let schema = try CloudDataSchema(models: [Card.self, Attachment.self])
@@ -1619,6 +2057,17 @@ struct CloudKitDataStackTests {
     )
     #expect(changedContainer.load(scope: .private) == nil)
 
+    let authorizedAccount = CloudDataAccountIdentifier(rawValue: "authorized")
+    try stateStore.saveAuthorizedAccount(authorizedAccount)
+    #expect(try stateStore.loadAuthorizedAccount() == authorizedAccount)
+    #expect(try changedSchema.loadAuthorizedAccount() == authorizedAccount)
+    #expect(try changedReplayGeneration.loadAuthorizedAccount() == authorizedAccount)
+    #expect(
+      throws: CloudDataEngineStateStoreError.invalidAuthorizedAccount
+    ) {
+      try changedContainer.loadAuthorizedAccount()
+    }
+
     let accountChange = CloudDataAccountChange.switchAccounts(
       previous: .init(rawValue: "previous"),
       current: .init(rawValue: "current")
@@ -1632,6 +2081,46 @@ struct CloudKitDataStackTests {
     }
     try stateStore.clearPendingAccountChange()
     #expect(try stateStore.loadPendingAccountChange() == nil)
+  }
+
+  @Test
+  func accountAuthorizationDistinguishesReestablishmentFromARealSwitch() {
+    let accountA = CloudDataAccountIdentifier(rawValue: "account-a")
+    let accountB = CloudDataAccountIdentifier(rawValue: "account-b")
+
+    #expect(
+      CloudDataAccountAuthorization.disposition(
+        for: .signIn(current: accountA),
+        authorizedAccount: accountA
+      ) == .reestablished
+    )
+    #expect(
+      CloudDataAccountAuthorization.disposition(
+        for: .signIn(current: accountA),
+        authorizedAccount: nil
+      ) == .requiresResolution(.signIn(current: accountA))
+    )
+    #expect(
+      CloudDataAccountAuthorization.disposition(
+        for: .signIn(current: accountB),
+        authorizedAccount: accountA
+      )
+        == .requiresResolution(
+          .switchAccounts(previous: accountA, current: accountB)
+        )
+    )
+    #expect(
+      CloudDataAccountAuthorization.authorizedAccount(
+        afterResolving: .signOut(previous: accountA),
+        existingAccount: accountA
+      ) == accountA
+    )
+    #expect(
+      CloudDataAccountAuthorization.authorizedAccount(
+        afterResolving: .switchAccounts(previous: accountA, current: accountB),
+        existingAccount: accountA
+      ) == accountB
+    )
   }
 
   @Test
@@ -1651,6 +2140,7 @@ struct CloudKitDataStackTests {
       current: .init(rawValue: "current")
     )
     try stateStore.savePendingAccountChange(accountChange)
+    let eventRecorder = TransportEventRecorder()
 
     let configuration = CloudDataStoreConfiguration(
       id: .init(rawValue: "primary"),
@@ -1670,14 +2160,19 @@ struct CloudKitDataStackTests {
         containerIdentifier: containerIdentifier,
         databaseScopes: [.private],
         automaticallySync: false
-      )
+      ),
+      eventHandler: CloudDataTransportEventHandler { event in
+        await eventRecorder.append(event)
+      }
     )
 
     await stack.start()
+    let events = await eventRecorder.snapshot()
     #expect(
       stack.observation.transportAvailability
         == .accountChangeRequiresResolution(accountChange)
     )
+    #expect(events == [.accountChangeRequiresResolution(accountChange)])
 
     let store = try #require(stack.store(for: configuration.id))
     try store.transaction { transaction in

@@ -13,9 +13,10 @@ artwork, ambient sound, or (on supported iPhone/iPad hardware) a Journaling
 Suggestion — keeps a presentation suited to that content instead of being
 forced into one shared card shape. `Card` remains the internal persisted
 content-row name.
-iCloud sync and vault collaboration are hard product requirements, so
-the app is moving to **per-vault SwiftData stores with CloudKit mirroring
-disabled** and explicit CloudKit sync through `JournalVault`.
+iCloud sync and vault collaboration are hard product requirements. The app uses
+**per-vault SwiftData stores with CloudKit mirroring disabled** and explicit
+CloudKit sync through the integrated `CloudKitDataStack` / `JournalVault`
+boundary.
 
 ### Project status
 
@@ -86,8 +87,9 @@ Tinycurve (app, app.muukii.journal)
 ├── JournalAppIntentsExtension — background text posting + App Shortcuts
 ├── JournalShareExtension      — iOS system Share sheet entry point
 ├── JournalIntents     — shared entities, preferences, routing, posting service
-├── CloudKitSupport    — macro-generated CKRecord transport wrappers
-├── JournalVault       — vault catalog/content stores + explicit CloudKit sync
+├── JournalVault       — vault models, catalog/content stores + Tinycurve sync policy
+├── CloudKitData       — generated model/schema contract (local Swift package)
+├── CloudKitDataStack  — SwiftData + CloudKit runtime owner (local Swift package)
 ├── MuColor            — color themes / palette + container views
 ├── MuHaptics          — Core Haptics pattern editor, tap sequencer & engine (Lab)
 ├── CaptureText        — text note capture
@@ -100,11 +102,12 @@ Tinycurve (app, app.muukii.journal)
 ```
 
 `JournalVault` is the app shell's active persistence framework and the widget's
-vault reader. It depends on the local Swift package `CloudKitSupport` for
-macro-generated, class-based wrappers that own `CKRecord` instances directly.
-Those wrappers are CloudKit transport objects only: they stay inside the sync
-boundary and are translated to/from SwiftData-backed domain rows before data
-reaches app UI. The legacy `JournalModel` module has been removed; product
+vault reader. App-owned SwiftData models use `CloudKitData` generated metadata;
+`CloudKitDataStack` owns the package-internal record mapping, outbox, sync
+metadata, relationship repair, asset staging, CKSyncEngine lifecycle, and
+observation. Tinycurve keeps Vault routing, sharing, retention, deletion, and
+filesystem policy in `JournalVault`. No second CKRecord wrapper model or manual
+mapper exists. The legacy `JournalModel` module has also been removed; product
 migration code is not kept in the app while Journal is still pre-release.
 
 When the development-only `TINYCURVE_PROFILE` compilation condition is enabled,
@@ -166,12 +169,12 @@ migration APIs or legacy import DTOs. Schema changes can replace the pre-release
 store shape directly; developer-only recovery can be built outside the app if it
 is ever needed.
 
-If the app-lifetime runtime cannot open a pre-release vault content store after a schema break,
-`VaultContentStore.open` discards that vault's local `store.sqlite*` files and
-`media/` directory, then recreates the store. It also clears CKSyncEngine state
-and asks the sync engine to refetch, so CloudKit records and CKAssets can
-materialize the fresh store. The reset does not remove the catalog row or sibling
-vault content stores.
+If the app-lifetime integrated stack cannot open a pre-release vault content
+store after a schema break, its directory recovery hook validates the exact
+Vault ID and file URL, discards only that vault's local `store.sqlite*` files and
+`media/` directory, invalidates package CKSyncEngine tokens, and retries once.
+The next fetch can then materialize CloudKit records and CKAssets into the fresh
+store. The reset does not remove the catalog row or sibling vault content stores.
 Extension processes use `.failWithoutReset` instead, so a transient concurrent
 open cannot delete shared data from a short-lived process.
 
@@ -348,9 +351,9 @@ Journal/
         media/
 ```
 
-`VaultContentStore.createPost(cards:)` writes a root `CardEdge` plus child
-edges in one transaction. The same transaction writes `PendingMutation` rows, so
-local content never exists without a pending CloudKit upload.
+`VaultContentStore.createPost(cards:)` writes a root `CardEdge` plus child edges
+through a package transaction. The same SwiftData commit upserts package-owned
+pending mutations, so local content never exists without durable CloudKit work.
 `VaultContentStore.appendCard(_:replyingTo:)` applies the same transaction
 boundary to one continuation: it resolves the parent Card's unique active edge,
 assigns the next direct-sibling order, and writes the Card, child CardEdge,
@@ -361,15 +364,24 @@ placement boundary. It gives every `CardEdge` in the selected subtree one
 `deletedAt` timestamp and queues CloudKit deletes for the subtree's edge, card,
 attachment, and resource records in the same transaction. The local `Card`,
 `Attachment`, `AttachmentResource`, and media files remain attached to the
-SwiftData context. CloudKit acknowledgement removes only `PendingMutation` and
-`SyncMetadata`. Trash UI, restore, retention, and physical purge are separate
-future work.
+SwiftData context. CloudKit acknowledgement removes only package-owned pending,
+system-metadata, and asset-staging state. Trash UI, restore, retention, and
+physical purge are separate future work.
 
 SwiftData relationships are the normal in-app source of truth for vault content:
 `CardEdge` points to its `Card` and parent/child edges, `Card` owns attachments,
-and `Attachment` owns resources. Stable UUID reference fields remain alongside
-those relationships so CloudKit imports can be repaired when records arrive out
+and `Attachment` owns resources plus one primary resource. Canonical UUID record
+names remain alongside those relationships as strings and project back to UUID
+domain identifiers, so CloudKit imports can be repaired when records arrive out
 of order.
+
+The seven app-owned CloudKit record models declare their transport-neutral
+record type, identity, primitive fields, relationships, and asset slots directly
+on the SwiftData model. One nine-model `VaultDataSchema` list includes two
+local-only models and produces the local SwiftData schema plus exactly seven
+generated CloudKit registrations. `CloudKitDataStack` is the sole production
+record transport owner; the old wrappers, mapper, database, and engine are not
+compiled into the target.
 
 ### `Card` — a content atom
 
@@ -385,10 +397,17 @@ of order.
 | `updatedAt` | `Date` | |
 | `location` | `Coordinate?` | `nil` = no location. |
 
+The synced source for `location` is the optional primitive
+`locationLatitude` / `locationLongitude` pair. The retired developer-only
+`location: CLLocation` CloudKit field is not decoded by the codec-free runtime;
+any Development records that must survive require a deliberate backfill before
+Production deployment.
+
 A Card's author is its original CloudKit Card record
-`creatorUserRecordID`, not its most recent editor. This read-only system identity
-is projected from the Card's archived `SyncMetadata.systemFieldsData`; it is not
-a custom Card field or a property of the SwiftData `Card` row. A local Card that
+`creatorUserRecordID`, not its most recent editor. The package extracts this
+read-only identity from accepted records and save acknowledgements; Tinycurve
+stores only the opaque value in local-only `VaultRecordAuthor`. It is not a
+custom Card field or a property of the SwiftData `Card` row. A local Card that
 has not received server acknowledgement yet is presented as authored by the
 current user.
 
@@ -423,6 +442,7 @@ compound media item such as a Live Photo.
 | `id` | `UUID` | Unique attachment id. |
 | `card` | `Card?` | SwiftData relationship to the owning card. |
 | `resources` | `[AttachmentResource]` | File-backed resources owned by this logical attachment. |
+| `primaryResource` | `AttachmentResource?` | To-one rendering resource once the referenced row has arrived and relationship repair has completed. |
 | `cardID` | `UUID` | Relationship-backed reference ID for sync/import repair. |
 | `kindRawValue` | `String` | `.file`, `.photo`, `.video`, `.livePhoto`, `.audio`, `.suggestion`, `.doodle`, `.bauhaus`, or unknown raw value. |
 | `byteSize` | `Int` | Denormalized primary-resource byte size kept for summaries. |
@@ -432,9 +452,12 @@ compound media item such as a Live Photo.
 ### `AttachmentResource` — one CKAsset-backed media file
 
 `AttachmentResource` is a domain row and local file identity, not a direct
-reference to a `CKAsset`. The sync mapper turns its local file into a CKAsset
-field when uploading and copies a downloaded CKAsset into the vault media
-directory before the CloudKit temporary file disappears.
+reference to a `CKAsset`. Its computed `fileAsset` slot declares the existing
+CloudKit field key without storing a URL or transport object. The package stages
+outgoing bytes durably and captures incoming CKAsset files before CloudKit's
+temporary URL expires. Tinycurve's filesystem adapter installs incoming bytes
+with same-directory replacement, removes stale extension variants, and updates
+`localFileRevision` without creating outbox work.
 
 | Property | Type | Notes |
 |----------|------|-------|
@@ -450,6 +473,7 @@ directory before the CloudKit temporary file disappears.
 | `isHDR` | `Bool` | Whether the resource contains HDR media. |
 | `colorSpaceName` | `String?` | Color space name when known. |
 | `localFileRevision` | `Int` | Local-only revision bumped when a mirrored file lands or changes at the same URL. |
+| `fileAsset` | `CloudAssetSlot` | Computed CK-free logical identity for the existing `file` asset field; not persisted. |
 | `createdAt` | `Date` | |
 
 ### Content rendering boundary
@@ -503,7 +527,7 @@ payload, and narrow dev/debug previews.
 
 CloudKit containers that were deployed by an older client may still retain an
 optional `thumbnail` field on `Attachment` records. The current schema manifest
-and mapper neither describe, read, clear, nor write that legacy field; removing
+and generated mapping neither describe, read, clear, nor write that legacy field; removing
 the deployed server field is a separate destructive operation and is not part of
 the client migration.
 
@@ -1615,11 +1639,22 @@ or ad-hoc build can compile but cannot launch the product runtime truthfully.
 ### iCloud / CloudKit verification
 
 The active app shell disables SwiftData CloudKit mirroring for vault stores.
-CloudKit verification now belongs to `CloudKitVaultSyncEngine`: zone creation,
-record upload/download, CKAsset file transfer, subscriptions, share creation,
-share invitation acceptance, vault zone deletion, and shared-database imports.
-The app runtime now uses `CloudKitVaultSyncEngine`; `LoggingVaultSyncEngine`
-remains for previews, debug probes, and narrow tests.
+Record upload/download, CKAsset transfer, private/shared CKSyncEngine lifecycle,
+engine state, and transport observation belong to `CloudKitDataStack`.
+`CloudKitDataVaultSyncEngine` adds Tinycurve's zone discovery, subscriptions,
+share creation/acceptance, retention, catalog projection, and zone deletion
+policy. `LoggingVaultSyncEngine` remains over the same offline stack for
+previews, debug probes, and narrow tests.
+When CKSyncEngine reports an account transition, the package persists a
+fail-closed transport gate. Tinycurve cancels old-account policy work, retains
+local Vaults, and compares the reported account with a durable container-scoped
+authorization. Rebuilding a clean engine for the same account is transparent:
+the package restores zone and outbox work without repeatedly surfacing an
+account transition. Initial sign-in and sign-out restart transport after local
+policy work, but switching to a different account leaves CloudKit transport
+suspended. Tinycurve does not upload the previous account's retained Vaults or
+pending writes to the replacement account automatically; explicit migration or
+deletion UI remains a release-policy task.
 On every launch, the runtime should kick a lightweight CloudKit vault recovery:
 enumerate Journal-owned zones in the private database, accepted shared zones in
 the shared database, materialize any missing catalog rows, and then hand record

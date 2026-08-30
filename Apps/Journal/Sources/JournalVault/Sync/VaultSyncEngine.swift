@@ -1,7 +1,6 @@
 import CloudKit
 import Foundation
 import OSLog
-import SwiftData
 
 /// CloudKit container settings shared by Journal's vault sync and collaboration
 /// presentation layers.
@@ -200,8 +199,8 @@ public enum VaultRecordCountError: Error, LocalizedError, Sendable {
 /// The explicit sync boundary that owns CloudKit for vault stores.
 ///
 /// Screens never read CloudKit; they observe SwiftData. Implementations import
-/// remote changes into vault content stores and drain the stores'
-/// `PendingMutation` outboxes to CloudKit. Local mutations reach the engine
+/// remote changes into vault content stores and let the integrated package
+/// drain its durable outboxes to CloudKit. Local mutations reach the engine
 /// through `VaultStoreRegistry.localMutations()`, not through this protocol —
 /// stores don't know the engine exists.
 public protocol VaultSyncEngine: Sendable {
@@ -268,9 +267,8 @@ public protocol VaultSyncEngine: Sendable {
 }
 
 /// Network-less stand-in for the CloudKit engine: logs what the real
-/// implementation would do. Useful in previews and tests, and for verifying
-/// that local writes land in the `PendingMutation` outbox before any transport
-/// exists (the Phase 1 milestone of the vault design).
+/// implementation would do. Useful in previews and tests while the same
+/// integrated local data stack runs with transport disabled.
 public actor LoggingVaultSyncEngine: VaultSyncEngine {
 
   private let registry: VaultStoreRegistry
@@ -286,7 +284,7 @@ public actor LoggingVaultSyncEngine: VaultSyncEngine {
     log.info("start — logging stub, no CloudKit transport")
     observationTask = Task { [registry, log] in
       for await vaultID in registry.localMutations() {
-        let depth = (try? Self.pendingMutationCount(in: registry, vaultID: vaultID)) ?? 0
+        let depth = await (try? Self.pendingMutationCount(in: registry, vaultID: vaultID)) ?? 0
         log.info(
           "local mutation in vault \(vaultID.uuidString, privacy: .public); outbox depth \(depth)"
         )
@@ -334,12 +332,12 @@ public actor LoggingVaultSyncEngine: VaultSyncEngine {
     )
   }
 
+  @MainActor
   private static func pendingMutationCount(
     in registry: VaultStoreRegistry,
     vaultID: VaultID
   ) throws -> Int {
     let store = try registry.store(for: vaultID)
-    let context = ModelContext(store.container)
-    return try context.fetchCount(FetchDescriptor<PendingMutation>())
+    return try store.pendingMutationCount()
   }
 }

@@ -1,3 +1,4 @@
+import CloudKitDataStack
 import Foundation
 import SwiftData
 import Testing
@@ -30,7 +31,7 @@ struct VaultCatalogStoreTests {
     #expect(info.title == "Trip")
     #expect(info.vaultID == vaultID.rawValue)
 
-    let outbox = try context.fetch(FetchDescriptor<PendingMutation>())
+    let outbox = try store.cloudDataStore.pendingMutations()
     #expect(outbox.count == 1)
     #expect(outbox.first?.recordType == VaultRecordType.vaultInfo.rawValue)
     #expect(outbox.first?.recordName == vaultID.uuidString)
@@ -148,7 +149,11 @@ struct VaultCatalogStoreTests {
     #expect(summaries.contains { $0.vaultID == deletedVaultID.rawValue } == false)
 
     // Content files are a separate boundary owned by VaultStoreLayout.
-    #expect(FileManager.default.fileExists(atPath: layout.vaultDirectoryURL(for: deletedVaultID).path))
+    #expect(
+      FileManager.default.fileExists(
+        atPath: layout.vaultDirectoryURL(for: deletedVaultID).path
+      )
+    )
   }
 
   @Test

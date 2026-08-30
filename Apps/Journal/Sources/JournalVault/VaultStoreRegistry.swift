@@ -1,3 +1,4 @@
+import CloudKitDataStack
 import Foundation
 import Synchronization
 
@@ -22,6 +23,7 @@ public final class VaultStoreRegistry: Sendable {
   }
 
   private let state = Mutex(State())
+  @MainActor private var dataStack: CloudKitDataStack?
 
   public init(
     layout: VaultStoreLayout,
@@ -31,18 +33,49 @@ public final class VaultStoreRegistry: Sendable {
     self.openRecoveryPolicy = openRecoveryPolicy
   }
 
+  /// Creates a registry backed by the app process's single integrated stack.
+  @MainActor
+  init(
+    layout: VaultStoreLayout,
+    openRecoveryPolicy: VaultContentStore.OpenRecoveryPolicy = .resetPreReleaseStore,
+    dataStack: CloudKitDataStack
+  ) {
+    self.layout = layout
+    self.openRecoveryPolicy = openRecoveryPolicy
+    self.dataStack = dataStack
+  }
+
   /// Returns the vault's open store, opening it on first access. Opening
   /// happens inside the lock so concurrent callers can never race two
   /// containers onto the same store file.
+  @MainActor
   public func store(for vaultID: VaultID) throws -> VaultContentStore {
     try state.withLock { state in
       if let store = state.stores[vaultID] {
         return store
       }
-      let store = try VaultContentStore.open(
+      let stack = try resolveDataStack()
+      let storeID = VaultCloudDataStackSupport.storeID(for: vaultID)
+      let cloudDataStore: CloudDataStore
+      if let existing = stack.store(for: storeID) {
+        cloudDataStore = existing
+      } else {
+        let configuration = VaultCloudDataStackSupport.ownedConfiguration(
+          for: vaultID,
+          layout: layout
+        )
+        do {
+          cloudDataStore = try stack.openStore(configuration)
+        } catch {
+          guard openRecoveryPolicy == .resetPreReleaseStore else { throw error }
+          try layout.resetPreReleaseContentStoreForCloudKitRecovery(for: vaultID)
+          cloudDataStore = try stack.openStore(configuration)
+        }
+      }
+      let store = VaultContentStore(
         vaultID: vaultID,
+        cloudDataStore: cloudDataStore,
         layout: layout,
-        recoveryPolicy: openRecoveryPolicy,
         onLocalMutation: { [weak self] in self?.broadcastLocalMutation(vaultID) }
       )
       state.stores[vaultID] = store
@@ -56,15 +89,27 @@ public final class VaultStoreRegistry: Sendable {
   /// The registry can't forcibly close a SwiftData `ModelContainer`; this
   /// method removes the registry's strong reference so the deletion flow can
   /// drop every app-owned handle before removing the vault directory.
-  public func discardStore(for vaultID: VaultID) {
+  @MainActor
+  public func discardStore(for vaultID: VaultID) async {
     state.withLock { state in
       _ = state.stores.removeValue(forKey: vaultID)
     }
+    if let dataStack {
+      _ = await dataStack.discardStore(
+        for: VaultCloudDataStackSupport.storeID(for: vaultID)
+      )
+    }
+  }
+
+  /// Integrated package stack used by the app-owned transport/policy service.
+  @MainActor
+  var cloudDataStack: CloudKitDataStack {
+    get throws { try resolveDataStack() }
   }
 
   /// A stream of vault IDs whose stores just saved local mutations. The sync
-  /// engine consumes this to turn `PendingMutation` rows into CloudKit pending
-  /// changes without the stores knowing the engine exists.
+  /// engine consumes this to rescan package-owned durable CloudKit work without
+  /// the stores knowing the engine exists.
   public func localMutations() -> AsyncStream<VaultID> {
     let id = UUID()
     return AsyncStream { continuation in
@@ -95,8 +140,8 @@ public final class VaultStoreRegistry: Sendable {
 
   /// Broadcasts the acknowledgement transition for one vault.
   ///
-  /// `CloudKitVaultSyncEngine` calls this only after `VaultSyncDatabase` has
-  /// durably changed a matching local notice from waiting to ready. Import,
+  /// The integrated sync engine calls this only after a package acknowledgement
+  /// durably changes a matching local notice from waiting to ready. Import,
   /// duplicate acknowledgement, and non-Activity save paths must not call it.
   public func notifySharedWithYouNoticeReady(for vaultID: VaultID) {
     let continuations = state.withLock {
@@ -112,5 +157,28 @@ public final class VaultStoreRegistry: Sendable {
     for continuation in continuations {
       continuation.yield(vaultID)
     }
+  }
+
+  @MainActor
+  private func resolveDataStack() throws -> CloudKitDataStack {
+    if let dataStack { return dataStack }
+
+    let resolver = VaultCloudDataStoreResolver(layout: layout)
+    let stack = try CloudKitDataStack(
+      schema: VaultDataSchema.makeCloudDataSchema(),
+      stores: CloudDataStoreDirectory(
+        knownStores: [],
+        engineStateDirectoryURL: layout.syncStateDirectoryURL,
+        coordinationForStore: { [layout] storeID in
+          VaultCloudDataStackSupport.coordination(for: storeID, layout: layout)
+        }
+      ),
+      transport: .offline,
+      assetStore: VaultCloudDataStackSupport.assetStore(resolver: resolver),
+      storePolicy: VaultCloudDataStackSupport.storePolicy(layout: layout)
+    )
+    resolver.connect(to: stack)
+    dataStack = stack
+    return stack
   }
 }

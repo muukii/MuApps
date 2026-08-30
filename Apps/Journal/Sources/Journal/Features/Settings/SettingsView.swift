@@ -1496,12 +1496,12 @@ extension View {
 
   extension VaultSyncObservation.Failure {
 
-    /// Compact scope, operation, zone, and error-code summary for diagnostics.
+    /// Compact scope, operation, and zone summary for diagnostics.
     fileprivate var displayTitle: String {
       let scopeTitle = databaseScope == .privateDatabase ? "Private" : "Shared"
       let operationTitle = operation == .fetchingChanges ? "Fetch" : "Send"
       let zoneTitle = zoneName.map { " · \($0)" } ?? ""
-      return "\(scopeTitle) \(operationTitle)\(zoneTitle) · CKError \(errorCode)"
+      return "\(scopeTitle) \(operationTitle)\(zoneTitle)"
     }
   }
 

@@ -1,5 +1,5 @@
 {
-  "originHash" : "86cdb5d1ce9366901653555f63644df13b490198ea6cf83bada8d8817778fbcd",
+  "originHash" : "b9baf1a33548e5db768bf2a6620ddb8042e910065cc3ee22b719de6b80f10cd9",
   "pins" : [
     {
       "identity" : "alamofire",
@@ -139,8 +139,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/swiftlang/swift-syntax",
       "state" : {
-        "revision" : "0687f71944021d616d34d922343dcef086855920",
-        "version" : "600.0.1"
+        "revision" : "4799286537280063c85a32f09884cfbca301b1a1",
+        "version" : "602.0.0"
       }
     },
     {

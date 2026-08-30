@@ -68,7 +68,7 @@ extension VaultContentStore {
 
     return VaultLocalSyncCounts(
       records: VaultRecordCountSnapshot(countsByRecordType: countsByRecordType),
-      pendingMutationCount: try context.fetchCount(FetchDescriptor<PendingMutation>())
+      pendingMutationCount: try pendingMutationCount()
     )
   }
 

@@ -94,8 +94,53 @@ struct VaultStoreLayoutTests {
     #expect(FileManager.default.fileExists(atPath: layout.mediaDirectoryURL(for: vaultID).path))
     #expect(FileManager.default.fileExists(atPath: catalogURL.path))
     #expect(FileManager.default.fileExists(atPath: syncStateURL.path) == false)
-    #expect(try layout.consumePreReleaseCloudKitRefetchRequest(for: vaultID))
-    #expect(try layout.consumePreReleaseCloudKitRefetchRequest(for: vaultID) == false)
+  }
+
+  @Test
+  @MainActor
+  func integratedRuntimeRecoversOnlyTheIncompatibleKnownVault() throws {
+    let layout = makeTemporaryLayout()
+    defer { try? FileManager.default.removeItem(at: layout.rootDirectoryURL) }
+    let catalog = try VaultCatalogStore.open(layout: layout)
+    let recoveredVaultID = VaultID()
+    let siblingVaultID = VaultID()
+    try catalog.materializeRemoteVault(
+      VaultDescriptor(
+        vaultID: recoveredVaultID,
+        title: "Recovered",
+        ownership: .owned
+      )
+    )
+    try catalog.materializeRemoteVault(
+      VaultDescriptor(
+        vaultID: siblingVaultID,
+        title: "Sibling",
+        ownership: .owned
+      )
+    )
+
+    let incompatibleStoreURL = layout.contentStoreURL(for: recoveredVaultID)
+    let recoveredMediaURL = layout.mediaDirectoryURL(for: recoveredVaultID)
+      .appending(path: "discarded-media", directoryHint: .notDirectory)
+    let siblingMediaURL = layout.mediaDirectoryURL(for: siblingVaultID)
+      .appending(path: "retained-media", directoryHint: .notDirectory)
+    let syncStateURL = layout.syncStateFileURLs()[0]
+    try Data([0x00, 0x01, 0x02]).write(to: incompatibleStoreURL)
+    try Data([0x03]).write(to: recoveredMediaURL)
+    try Data([0x04]).write(to: siblingMediaURL)
+    try Data([0x05]).write(to: syncStateURL)
+
+    let runtime = try VaultCloudDataRuntimeFactory.offline(
+      layout: layout,
+      catalog: catalog
+    )
+    _ = try runtime.registry.store(for: recoveredVaultID)
+
+    #expect(FileManager.default.fileExists(atPath: incompatibleStoreURL.path))
+    #expect(FileManager.default.fileExists(atPath: recoveredMediaURL.path) == false)
+    #expect(FileManager.default.fileExists(atPath: siblingMediaURL.path))
+    #expect(FileManager.default.fileExists(atPath: syncStateURL.path) == false)
+    #expect(try catalog.vaultDescriptors().map(\.vaultID) == [recoveredVaultID, siblingVaultID])
   }
 
   @Test
@@ -121,10 +166,13 @@ struct VaultStoreLayoutTests {
 
     try layout.removeVaultDirectory(for: deletedVaultID)
 
-    #expect(FileManager.default.fileExists(atPath: layout.vaultDirectoryURL(for: deletedVaultID).path) == false)
+    #expect(
+      FileManager.default.fileExists(atPath: layout.vaultDirectoryURL(for: deletedVaultID).path)
+        == false)
     #expect(FileManager.default.fileExists(atPath: deletedStoreURL.path) == false)
     #expect(FileManager.default.fileExists(atPath: deletedMediaFileURL.path) == false)
-    #expect(FileManager.default.fileExists(atPath: layout.vaultDirectoryURL(for: remainingVaultID).path))
+    #expect(
+      FileManager.default.fileExists(atPath: layout.vaultDirectoryURL(for: remainingVaultID).path))
     #expect(FileManager.default.fileExists(atPath: remainingMediaFileURL.path))
     #expect(FileManager.default.fileExists(atPath: catalogURL.path))
   }

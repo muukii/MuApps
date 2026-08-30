@@ -132,13 +132,22 @@ let stack = try CloudKitDataStack(
   ),
   transport: .cloudKit(
     containerIdentifier: "iCloud.example.app",
-    databaseScopes: [.private]
+    databaseScopes: [.private],
+    subscriptionIDs: [
+      .private: .init(rawValue: "example.sync.private.v1")
+    ]
   ),
   assetStore: assetStore
 )
 
 await stack.start()
 ```
+
+`subscriptionIDs` is optional for a new integration. A consumer migrating an
+existing CloudKit sync implementation should supply its stable database
+subscription ID for each enabled scope so CKSyncEngine reuses that identity
+instead of creating another silent subscription. Empty IDs and IDs for disabled
+scopes fail during stack setup.
 
 Previews and networkless tests use the same setup with `transport: .offline`.
 Local stores open during initialization; CloudKit availability is represented
@@ -180,14 +189,36 @@ copied rather than moved. A fetched record tombstone durably schedules
 `.remove` for every declared slot in the same save that deletes the local
 model, unless a local pending mutation is explicitly recreating that record.
 
+### Transport-neutral inspection
+
+Consumers can inspect account availability, custom zones, and per-zone record
+totals without importing CloudKit or advancing CKSyncEngine state:
+
+```swift
+let account = try await stack.currentAccountIdentifierLookup()
+let zones = try await stack.remoteZones()
+if let zone = zones.first {
+  let counts = try await stack.remoteRecordCounts(in: zone)
+}
+```
+
+Zone enumeration and record counts are isolated network probes. They do not
+materialize domain stores; consumers still decide which remote zones belong to
+their domain and how those zones appear in a local catalog.
+
 ### Account changes
 
 CloudKit clears an engine's account-scoped state when the signed-in account
-changes. The stack therefore persists a fail-closed
+changes. The stack persists the account authorized to receive retained local
+stores separately from disposable engine serialization. A newly-created engine
+reporting that same account is re-established internally: its zones and durable
+outbox are re-seeded without raising another product-policy transition.
+
+An initial sign-in, sign-out, or different account still persists a fail-closed
 `.accountChangeRequiresResolution` state, stops every engine, and keeps local
 stores/outbox writes available. After the product has decided that retained
-local data may be synchronized to the current account, explicitly restart clean
-engines:
+local data may be synchronized under the reported transition, explicitly
+restart clean engines:
 
 ```swift
 if case .accountChangeRequiresResolution =
@@ -200,6 +231,16 @@ if case .accountChangeRequiresResolution =
 
 Do not call this automatically for an account switch. If local account-scoped
 stores are replaced or deleted, construct a new stack after that policy work.
+The account authorization is container-scoped and intentionally survives wire
+schema and replay-generation changes; CKSyncEngine serialization does not.
+
+Consumer lifecycle events raised by CKSyncEngine are delivered FIFO from a
+detached task. Event handlers may call back into the stack, including
+`resumeTransportAfterAccountChange()`, without running that engine operation in
+CloudKit's delegate-callback context. These events are follow-up notifications;
+synchronous merge and deletion decisions remain in the transaction-scoped
+store-policy hooks. Store commits that change transport intent cross the same
+detached boundary before reseeding or sending changes.
 
 ### Authored transactions
 
@@ -219,6 +260,13 @@ try store.transaction { transaction in
 Use `transaction.insert(model)` and `transaction.delete(model)` for the common
 create/delete cases. The durable outbox stores only record identity and intent;
 the current model is encoded immediately before a CKSyncEngine batch.
+
+A transaction that mutates only `modelContext` remains local-only: it commits
+SwiftData and refreshes observation metrics without waking CloudKit transport.
+Calling `synchronize`, `insert`, `delete`, `tombstone`, or an asset-intent API
+marks the transaction as transport-relevant. This distinction lets consumers
+update local presentation state after a remote import without accidentally
+calling back into CKSyncEngine from its delegate event.
 
 Asset replacement has an asynchronous preparation step so large file copying
 does not occur inside the main-context transaction:
@@ -251,8 +299,10 @@ revision never implies remote removal.
 - `CloudKitData` does not import CloudKit or expose `CKRecord` types.
 - `CloudKitDataStack` owns stable ModelContainers, library system entities,
   transactional outbox, primitive CKRecord conversion, private/shared
-  CKSyncEngine lifecycle/state, account-change gating, custom-zone routing,
-  durable asset transfer/replay, and observable activity.
+  CKSyncEngine lifecycle/state, stable silent-subscription selection, durable
+  account authorization and account-change gating, custom-zone
+  routing/inspection, remote record-count probes, durable asset transfer/replay,
+  and observable activity.
 - Relationship descriptors, same-domain validation, and durable out-of-order
   to-one repair are package-owned. Placeholder, cycle, tree, and domain
   deletion policies remain consumer-owned.

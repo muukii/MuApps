@@ -1,3 +1,4 @@
+import CloudKitData
 import Foundation
 import SwiftData
 import TypedIdentifier
@@ -17,12 +18,14 @@ import TypedIdentifier
 /// - cycles are forbidden
 /// - a linear post is a root edge plus children ordered by `sortIndex`
 @Model
+@CloudSynced(recordType: "CardEdge", zoneDomain: "vault")
 public final class CardEdge: TypedIdentifiable {
 
   /// Raw identifier representation persisted by SwiftData and CloudKit.
   public typealias TypedIdentifierRawValue = UUID
 
   @Attribute(.unique)
+  @CloudRecordName
   public var id: UUID
 
   /// Type-safe identity of this tree placement.
@@ -34,29 +37,51 @@ public final class CardEdge: TypedIdentifiable {
   }
 
   /// Card placed by this edge once the local graph has been repaired.
-  public var card: Card?
+  @Relationship
+  public var card: Card? = nil
 
   /// Parent edge for child cards in a post or future spatial tree.
-  public var parent: CardEdge?
+  @Relationship
+  public var parent: CardEdge? = nil
 
   /// Child placements under this edge.
   @Relationship(deleteRule: .cascade, inverse: \CardEdge.parent)
   public var children: [CardEdge] = []
 
-  /// CloudKit import/export and out-of-order repair key for `card`.
-  var cardReferenceID: UUID
+  /// Stable CloudKit record name used to resolve `card`.
+  ///
+  /// The value stays available while an out-of-order import leaves the local
+  /// SwiftData relationship temporarily nil.
+  @CloudRelationship(
+    "cardID",
+    target: Card.self,
+    local: \CardEdge.card,
+    requirement: .eventuallyRequired
+  )
+  var cardRecordName: String
 
-  /// CloudKit import/export and out-of-order repair key for `parent`.
-  var parentEdgeReferenceID: UUID?
+  /// Stable CloudKit record name used to resolve `parent`, or nil for a root.
+  @CloudRelationship(
+    "parentEdgeID",
+    target: CardEdge.self,
+    local: \CardEdge.parent,
+    requirement: .optional
+  )
+  var parentEdgeRecordName: String?
 
   /// Order among siblings under the same parent (authored order for posts).
+  @CloudField("sortIndex")
   public var sortIndex: Int
 
   /// Encoded layout metadata for spatial trees (mind-map positions). Shape is
   /// intentionally undecided; linear posts leave it `nil`.
+  @CloudField("layout")
   public var layout: Data?
 
+  @CloudField("createdAt")
   public var createdAt: Date
+
+  @CloudField("updatedAt")
   public var updatedAt: Date
 
   /// Local timestamp at which this placement left the active journal.
@@ -65,7 +90,8 @@ public final class CardEdge: TypedIdentifiable {
   /// SwiftUI observers can finish rendering safely and a future trash flow can
   /// restore the subtree. This state is intentionally not exported to
   /// CloudKit; remote record existence remains the synchronization signal.
-  public var deletedAt: Date?
+  @CloudLocal
+  public var deletedAt: Date? = nil
 
   public init(
     id: TypedID = .init(UUID()),
@@ -78,8 +104,8 @@ public final class CardEdge: TypedIdentifiable {
     deletedAt: Date? = nil
   ) {
     self.id = id.raw
-    self.cardReferenceID = cardID.raw
-    self.parentEdgeReferenceID = parentEdgeID?.raw
+    self.cardRecordName = cardID.raw.uuidString
+    self.parentEdgeRecordName = parentEdgeID?.raw.uuidString
     self.sortIndex = sortIndex
     self.layout = layout
     self.createdAt = createdAt
@@ -92,12 +118,32 @@ public final class CardEdge: TypedIdentifiable {
 
 extension CardEdge {
 
+  /// Parsed repair identity for the required card relationship.
+  ///
+  /// Authored and imported values use canonical UUID record names. A nil value
+  /// therefore represents corrupted persisted input and is
+  /// kept separate from the nonoptional domain-facing `cardID` contract.
+  var cardReferenceID: UUID? {
+    UUID(uuidString: cardRecordName)
+  }
+
+  /// Parsed repair identity for the optional parent relationship.
+  var parentEdgeReferenceID: UUID? {
+    parentEdgeRecordName.flatMap(UUID.init(uuidString:))
+  }
+
   /// Stable id of the placed card.
   ///
   /// Reads from the repaired relationship when available and falls back to the
   /// sync reference while imports are still out of order.
   public var cardID: Card.TypedID {
-    card?.typedID ?? .init(cardReferenceID)
+    if let card {
+      return card.typedID
+    }
+    guard let cardReferenceID else {
+      preconditionFailure("CardEdge.cardRecordName must contain a UUID")
+    }
+    return .init(cardReferenceID)
   }
 
   /// Stable id of the parent edge, if this edge is currently a child.
@@ -106,26 +152,26 @@ extension CardEdge {
   }
 
   func setCardReferenceID(_ id: Card.TypedID) {
-    cardReferenceID = id.raw
+    cardRecordName = id.raw.uuidString
     if card?.typedID != id {
       card = nil
     }
   }
 
   func connect(to card: Card) {
-    cardReferenceID = card.typedID.raw
+    cardRecordName = card.typedID.raw.uuidString
     self.card = card
   }
 
   func setParentEdgeReferenceID(_ id: TypedID?) {
-    parentEdgeReferenceID = id?.raw
+    parentEdgeRecordName = id?.raw.uuidString
     if parent?.typedID != id {
       parent = nil
     }
   }
 
   func connect(parent: CardEdge?) {
-    parentEdgeReferenceID = parent?.typedID.raw
+    parentEdgeRecordName = parent?.typedID.raw.uuidString
     self.parent = parent
   }
 }

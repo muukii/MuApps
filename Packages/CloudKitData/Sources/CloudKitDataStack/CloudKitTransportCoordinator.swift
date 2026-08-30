@@ -7,7 +7,13 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
   struct Configuration: Sendable {
     let containerIdentifier: String
     let databaseScopes: Set<CloudDataDatabaseScope>
+    let subscriptionIDs: [CloudDataDatabaseScope: CloudDataSubscriptionID]
     let automaticallySync: Bool
+
+    func subscriptionID(for scope: CloudDataDatabaseScope) -> String {
+      subscriptionIDs[scope]?.rawValue
+        ?? "CloudKitDataStack.\(scope.rawValue)"
+    }
   }
 
   typealias StoreRouter =
@@ -27,6 +33,8 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
   private let routeStore: StoreRouter
   private let notifyRemoteZoneRemoval: RemoteZoneRemovalNotifier
   private let observation: CloudDataSyncObservation
+  private let eventHandler: CloudDataTransportEventHandler
+  private let delegateEventDispatcher: CloudDataTransportEventDispatcher
 
   private var routesByRemoteZone: [CloudDataRemoteZone: CloudDataStoreRoute]
   private var container: CKContainer?
@@ -38,6 +46,7 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
   private var automaticSendScopes: Set<CloudDataDatabaseScope> = []
   private var automaticResendScopes: Set<CloudDataDatabaseScope> = []
   private var stagedRevisionsByRecordID: [CKRecord.ID: String] = [:]
+  private var authorizedAccount: CloudDataAccountIdentifier?
   private var unresolvedAccountChange: CloudDataAccountChange?
   private var transportStartupFailure: CloudDataErrorSummary?
   private var eventQueue: [QueuedEngineEvent] = []
@@ -51,7 +60,8 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
     initialRoutes: [CloudDataStoreRoute],
     routeStore: @escaping StoreRouter,
     notifyRemoteZoneRemoval: @escaping RemoteZoneRemovalNotifier,
-    observation: CloudDataSyncObservation
+    observation: CloudDataSyncObservation,
+    eventHandler: CloudDataTransportEventHandler
   ) {
     self.configuration = configuration
     self.descriptorsByRecordType = descriptorsByRecordType
@@ -59,6 +69,10 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
     self.routeStore = routeStore
     self.notifyRemoteZoneRemoval = notifyRemoteZoneRemoval
     self.observation = observation
+    self.eventHandler = eventHandler
+    self.delegateEventDispatcher = CloudDataTransportEventDispatcher(
+      handler: eventHandler
+    )
     self.routesByRemoteZone = Dictionary(
       uniqueKeysWithValues: initialRoutes.map { ($0.remoteZone, $0) }
     )
@@ -83,19 +97,21 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
     }
 
     do {
+      authorizedAccount = try stateStore.loadAuthorizedAccount()
       if let change = try stateStore.loadPendingAccountChange() {
         unresolvedAccountChange = change
         await observation.markAccountChangeRequiresResolution(
           change,
           error: accountChangeSummary(change)
         )
+        await eventHandler.send(.accountChangeRequiresResolution(change))
         return
       }
     } catch {
       let summary = makeErrorSummary(
         error,
         category: .localStore,
-        operation: "load account-change gate"
+        operation: "load account authorization state"
       )
       transportStartupFailure = summary
       await observation.record(summary)
@@ -163,10 +179,16 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
   }
 
   func resumeAfterAccountChange() async throws {
-    guard unresolvedAccountChange != nil else { return }
+    guard let pendingChange = unresolvedAccountChange else { return }
+
+    let resolvedAccount = CloudDataAccountAuthorization.authorizedAccount(
+      afterResolving: pendingChange,
+      existingAccount: authorizedAccount
+    )
 
     do {
       try stateStore.removeAllEngineStates()
+      try stateStore.saveAuthorizedAccount(resolvedAccount)
       try stateStore.clearPendingAccountChange()
     } catch {
       let summary = makeErrorSummary(
@@ -179,6 +201,7 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
       throw CloudDataTransportOperationError.failed(summary)
     }
 
+    authorizedAccount = resolvedAccount
     unresolvedAccountChange = nil
     transportStartupFailure = nil
     blockedStatePersistenceScopes.removeAll()
@@ -241,6 +264,139 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
     }
   }
 
+  /// Resolves the current CloudKit account without exposing CKContainer.
+  func currentAccountIdentifierLookup() async -> CloudDataAccountIdentifierLookup {
+    do {
+      switch try await cloudContainer().accountStatus() {
+      case .available:
+        let recordID = try await cloudContainer().userRecordID()
+        return .available(.init(rawValue: recordID.recordName))
+      case .noAccount:
+        return .signedOut
+      case .restricted:
+        return .restricted
+      case .couldNotDetermine, .temporarilyUnavailable:
+        return .temporarilyUnavailable
+      @unknown default:
+        return .temporarilyUnavailable
+      }
+    } catch let error as CKError where error.code == .notAuthenticated {
+      return .signedOut
+    } catch {
+      return .temporarilyUnavailable
+    }
+  }
+
+  /// Enumerates the transport's custom zones without changing engine tokens.
+  func remoteZones() async throws -> [CloudDataRemoteZone] {
+    try validateTransportCommandReadiness()
+    var remoteZones: [CloudDataRemoteZone] = []
+
+    for scope in configuration.databaseScopes.sorted(by: { $0.rawValue < $1.rawValue }) {
+      do {
+        let zones = try await cloudDatabase(for: scope).allRecordZones()
+        remoteZones.append(
+          contentsOf: zones.compactMap { zone in
+            guard zone.zoneID.zoneName != CKRecordZone.ID.defaultZoneName else {
+              return nil
+            }
+            return Self.remoteZone(scope: scope, zoneID: zone.zoneID)
+          }
+        )
+      } catch {
+        let summary = makeErrorSummary(
+          error,
+          category: projectedCategory(for: error, fallback: .transport),
+          operation: "enumerate remote zones",
+          scope: scope
+        )
+        await observation.record(summary)
+        throw CloudDataTransportOperationError.failed(summary)
+      }
+    }
+
+    return remoteZones.sorted(by: Self.remoteZoneSort)
+  }
+
+  /// Counts records with a disposable zone-change token.
+  func remoteRecordCounts(
+    in remoteZone: CloudDataRemoteZone
+  ) async throws -> CloudDataRemoteRecordCounts {
+    try validateTransportCommandReadiness()
+    let database = cloudDatabase(for: remoteZone.databaseScope)
+    let zoneID = Self.recordZoneID(from: remoteZone.zoneID)
+    var changeToken: CKServerChangeToken?
+    var countsByRecordType: [String: Int] = [:]
+
+    do {
+      while true {
+        try Task.checkCancellation()
+        let changes = try await database.recordZoneChanges(
+          inZoneWith: zoneID,
+          since: changeToken,
+          desiredKeys: []
+        )
+        for result in changes.modificationResultsByID.values {
+          guard let record = try? result.get().record else { continue }
+          countsByRecordType[record.recordType, default: 0] += 1
+        }
+        guard changes.moreComing else { break }
+        changeToken = changes.changeToken
+      }
+      return CloudDataRemoteRecordCounts(
+        countsByRecordType: countsByRecordType
+      )
+    } catch is CancellationError {
+      throw CancellationError()
+    } catch {
+      let summary = makeErrorSummary(
+        error,
+        category: projectedCategory(for: error, fallback: .transport),
+        operation: "count remote records",
+        remoteZone: remoteZone
+      )
+      await observation.record(summary)
+      throw CloudDataTransportOperationError.failed(summary)
+    }
+  }
+
+  /// Deletes one exact custom zone without exposing CloudKit SDK types to the
+  /// consuming application.
+  func deleteRemoteZone(_ remoteZone: CloudDataRemoteZone) async throws {
+    try validateTransportCommandReadiness()
+    let zoneID = Self.recordZoneID(from: remoteZone.zoneID)
+
+    do {
+      _ = try await cloudDatabase(for: remoteZone.databaseScope)
+        .deleteRecordZone(withID: zoneID)
+    } catch let error as CKError
+      where error.code == .unknownItem || error.code == .zoneNotFound
+      || error.code == .userDeletedZone
+    {
+      // The requested end state is already true.
+    } catch {
+      let summary = makeErrorSummary(
+        error,
+        category: projectedCategory(for: error, fallback: .transport),
+        operation: "delete remote zone",
+        remoteZone: remoteZone
+      )
+      await observation.record(summary)
+      throw CloudDataTransportOperationError.failed(summary)
+    }
+
+    discardRoute(remoteZone)
+  }
+
+  /// Drops in-process routing after the consumer releases a local store.
+  func discardRoute(_ remoteZone: CloudDataRemoteZone) {
+    if let engine = engines[remoteZone.databaseScope] {
+      removeEnginePendingChanges(for: remoteZone, engine: engine)
+    }
+    routesByRemoteZone.removeValue(forKey: remoteZone)
+    removedRemoteZones.insert(remoteZone)
+  }
+
   // MARK: - CKSyncEngineDelegate
 
   func handleEvent(
@@ -257,7 +413,10 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
       )
       guard isDrainingEventQueue == false else { return }
       isDrainingEventQueue = true
-      Task {
+
+      // CKSyncEngine tracks delegate reentrancy through task context. The
+      // continuation retains serial completion while the drain runs detached.
+      Task.detached {
         await self.drainEventQueue()
       }
     }
@@ -311,7 +470,19 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
         )
         return
       }
-      await suspendForAccountChange(projectedChange)
+      switch CloudDataAccountAuthorization.disposition(
+        for: projectedChange,
+        authorizedAccount: authorizedAccount
+      ) {
+      case .reestablished:
+        await handleAuthorizedAccountReestablishment(
+          scope: scope,
+          engine: syncEngine
+        )
+
+      case .requiresResolution(let changeRequiringResolution):
+        await suspendForAccountChange(changeRequiringResolution)
+      }
 
     case .fetchedDatabaseChanges(let changes):
       await handleFetchedDatabaseChanges(changes, scope: scope, engine: syncEngine)
@@ -375,6 +546,9 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
     case .didFetchChanges:
       let succeeded = fetchFailureScopes.remove(scope) == nil
       await observation.didFetch(scope, succeeded: succeeded)
+      await delegateEventDispatcher.enqueue(
+        .completedFetch(databaseScope: scope, succeeded: succeeded)
+      )
 
     case .willSendChanges:
       sendFailureScopes.remove(scope)
@@ -623,6 +797,23 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
     scope: CloudDataDatabaseScope
   ) async {
     let remoteZone = Self.remoteZone(scope: scope, zoneID: record.recordID.zoneID)
+    if record is CKShare || record.recordType == CKRecord.SystemType.share {
+      do {
+        _ = try await resolveRoute(for: remoteZone)
+        await delegateEventDispatcher.enqueue(.remoteShareChanged(remoteZone))
+      } catch {
+        fetchFailureScopes.insert(scope)
+        blockedStatePersistenceScopes.insert(scope)
+        await recordFailure(
+          error,
+          category: .importFailure,
+          operation: "route share record",
+          remoteZone: remoteZone,
+          recordName: record.recordID.recordName
+        )
+      }
+      return
+    }
     var resolvedRoute: CloudDataStoreRoute?
     guard let descriptor = descriptorsByRecordType[record.recordType] else {
       fetchFailureScopes.insert(scope)
@@ -652,6 +843,15 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
       )
       let metrics = try await route.database.metrics()
       await observation.updateStoreMetrics(route.storeID, metrics: metrics)
+      await delegateEventDispatcher.enqueue(
+        .importedRecord(
+          storeID: route.storeID,
+          remoteZone: remoteZone,
+          recordType: record.recordType,
+          recordName: record.recordID.recordName,
+          creatorRecordName: record.creatorUserRecordID?.recordName
+        )
+      )
     } catch {
       fetchFailureScopes.insert(scope)
       blockedStatePersistenceScopes.insert(scope)
@@ -678,6 +878,23 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
     scope: CloudDataDatabaseScope
   ) async {
     let remoteZone = Self.remoteZone(scope: scope, zoneID: recordID.zoneID)
+    if recordType == CKRecord.SystemType.share {
+      do {
+        _ = try await resolveRoute(for: remoteZone)
+        await delegateEventDispatcher.enqueue(.remoteShareChanged(remoteZone))
+      } catch {
+        fetchFailureScopes.insert(scope)
+        blockedStatePersistenceScopes.insert(scope)
+        await recordFailure(
+          error,
+          category: .importFailure,
+          operation: "route share deletion",
+          remoteZone: remoteZone,
+          recordName: recordID.recordName
+        )
+      }
+      return
+    }
     var resolvedRoute: CloudDataStoreRoute?
     guard descriptorsByRecordType[recordType] != nil else {
       fetchFailureScopes.insert(scope)
@@ -700,6 +917,14 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
       )
       let metrics = try await route.database.metrics()
       await observation.updateStoreMetrics(route.storeID, metrics: metrics)
+      await delegateEventDispatcher.enqueue(
+        .importedDeletion(
+          storeID: route.storeID,
+          remoteZone: remoteZone,
+          recordType: recordType,
+          recordName: recordID.recordName
+        )
+      )
     } catch {
       fetchFailureScopes.insert(scope)
       blockedStatePersistenceScopes.insert(scope)
@@ -740,13 +965,27 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
             recordName: record.recordID.recordName
           )
         }
-        let metrics = try await route.database.acknowledgeSavedRecord(
+        let acknowledgement = try await route.database.acknowledgeSavedRecord(
           recordType: record.recordType,
           recordName: record.recordID.recordName,
           stagedRevision: stagedRevision,
           systemFieldsData: CloudKitRecordAdapter.encodeSystemFields(of: record)
         )
-        await observation.updateStoreMetrics(route.storeID, metrics: metrics)
+        await observation.updateStoreMetrics(
+          route.storeID,
+          metrics: acknowledgement.metrics
+        )
+        if acknowledgement.didConsumePendingMutation {
+          await delegateEventDispatcher.enqueue(
+            .acknowledgedSave(
+              storeID: route.storeID,
+              remoteZone: remoteZone,
+              recordType: record.recordType,
+              recordName: record.recordID.recordName,
+              creatorRecordName: record.creatorUserRecordID?.recordName
+            )
+          )
+        }
       } catch {
         sendFailureScopes.insert(scope)
         await recordFailure(
@@ -857,11 +1096,23 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
           recordName: recordID.recordName
         )
       }
-      let metrics = try await route.database.acknowledgeDeletedRecord(
+      let acknowledgement = try await route.database.acknowledgeDeletedRecord(
         recordName: recordID.recordName,
         stagedRevision: stagedRevision
       )
-      await observation.updateStoreMetrics(route.storeID, metrics: metrics)
+      await observation.updateStoreMetrics(
+        route.storeID,
+        metrics: acknowledgement.metrics
+      )
+      if acknowledgement.didConsumePendingMutation {
+        await delegateEventDispatcher.enqueue(
+          .acknowledgedDelete(
+            storeID: route.storeID,
+            remoteZone: remoteZone,
+            recordName: recordID.recordName
+          )
+        )
+      }
     } catch {
       sendFailureScopes.insert(scope)
       await recordFailure(
@@ -919,8 +1170,9 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
         delegate: self
       )
       engineConfiguration.automaticallySync = configuration.automaticallySync
-      engineConfiguration.subscriptionID =
-        "CloudKitDataStack.\(scope.rawValue)"
+      engineConfiguration.subscriptionID = configuration.subscriptionID(
+        for: scope
+      )
       let engine = CKSyncEngine(engineConfiguration)
       engines[scope] = engine
       addPrivateZoneChanges(to: engine, scope: scope)
@@ -939,6 +1191,29 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
       }
       .map { CKRecordZone(zoneID: Self.recordZoneID(from: $0.remoteZone.zoneID)) }
     engine.state.add(pendingDatabaseChanges: zones.map { .saveZone($0) })
+  }
+
+  /// Restores package-owned pending work after CKSyncEngine confirms the same
+  /// account for which the local stores were already authorized.
+  private func handleAuthorizedAccountReestablishment(
+    scope: CloudDataDatabaseScope,
+    engine: CKSyncEngine
+  ) async {
+    guard Self.isCurrent(engine, engines[scope]) else { return }
+
+    automaticSendScopes.remove(scope)
+    automaticResendScopes.remove(scope)
+    fetchFailureScopes.remove(scope)
+    sendFailureScopes.remove(scope)
+    blockedStatePersistenceScopes.remove(scope)
+    stagedRevisionsByRecordID.removeAll()
+
+    addPrivateZoneChanges(to: engine, scope: scope)
+    for route in Array(routesByRemoteZone.values)
+    where route.remoteZone.databaseScope == scope {
+      await seedPendingChanges(for: route, resetStaging: true)
+    }
+    await observation.markTransportAvailable()
   }
 
   private func suspendForAccountChange(
@@ -982,6 +1257,9 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
     await observation.markAccountChangeRequiresResolution(
       change,
       error: summary
+    )
+    await delegateEventDispatcher.enqueue(
+      .accountChangeRequiresResolution(change)
     )
   }
 
@@ -1270,6 +1548,28 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
       databaseScope: scope,
       zoneID: CloudDataZoneID(zoneName: zoneID.zoneName, owner: owner)
     )
+  }
+
+  private static func remoteZoneSort(
+    _ lhs: CloudDataRemoteZone,
+    _ rhs: CloudDataRemoteZone
+  ) -> Bool {
+    if lhs.databaseScope != rhs.databaseScope {
+      return lhs.databaseScope.rawValue < rhs.databaseScope.rawValue
+    }
+    if lhs.zoneID.zoneName != rhs.zoneID.zoneName {
+      return lhs.zoneID.zoneName < rhs.zoneID.zoneName
+    }
+    return ownerSortKey(lhs.zoneID.owner) < ownerSortKey(rhs.zoneID.owner)
+  }
+
+  private static func ownerSortKey(_ owner: CloudDataZoneOwner) -> String {
+    switch owner {
+    case .currentUser:
+      ""
+    case .named(let name):
+      name
+    }
   }
 
   private static func databaseScope(

@@ -1,3 +1,4 @@
+import CloudKitData
 import Foundation
 import SwiftData
 import UniformTypeIdentifiers
@@ -8,40 +9,55 @@ import UniformTypeIdentifiers
 /// files that item needs. A Live Photo, for example, can keep one logical
 /// attachment while storing separate still-image and paired-video resources.
 ///
-/// The row stores domain metadata and a local file identity. CloudKit's
-/// `CKAsset` is a transport detail owned by the sync mapper, not a durable
-/// domain reference.
+/// The row stores domain metadata and a logical local file identity. CloudKit's
+/// `CKAsset` remains a transport detail; the generated asset slot identifies
+/// the field without storing a URL or transport object in SwiftData.
 @Model
+@CloudSynced(recordType: "AttachmentResource", zoneDomain: "vault")
 public final class AttachmentResource {
 
   @Attribute(.unique)
+  @CloudRecordName
   public var id: UUID
 
   /// Owning logical attachment.
-  public var attachment: Attachment?
+  @Relationship
+  public var attachment: Attachment? = nil
 
-  /// CloudKit import/export and out-of-order repair key for `attachment`.
+  /// Stable CloudKit record name used to resolve `attachment`.
   ///
   /// Kept module-private so app UI uses `attachment` /
   /// `Attachment.resources` as the model connection.
-  var attachmentReferenceID: UUID
+  @CloudRelationship(
+    "attachmentID",
+    target: Attachment.self,
+    local: \AttachmentResource.attachment,
+    requirement: .eventuallyRequired
+  )
+  var attachmentRecordName: String
 
   /// Raw role string as stored and synced. Read through `role`.
+  @CloudField("role")
   public var roleRawValue: String
 
   /// Size of the local file in bytes, recorded when the file is staged.
+  @CloudField("byteSize")
   public var byteSize: Int
 
   /// Uniform Type Identifier, MIME type, or other stable content-type string.
+  @CloudField("contentType")
   public var contentType: String?
 
   /// Pixel width for image/video resources when known.
+  @CloudField("pixelWidth")
   public var pixelWidth: Int?
 
   /// Pixel height for image/video resources when known.
+  @CloudField("pixelHeight")
   public var pixelHeight: Int?
 
   /// Duration in seconds for video/audio resources when known.
+  @CloudField("duration")
   public var duration: Double?
 
   /// Versioned Codable JSON describing the measured audio waveform.
@@ -49,12 +65,15 @@ public final class AttachmentResource {
   /// This is derived presentation data; the audio file remains the source of
   /// truth. It is optional for non-audio resources and records from older app
   /// versions.
+  @CloudField("waveformData")
   public var waveformData: Data?
 
   /// Whether the resource contains HDR media.
+  @CloudField("isHDR")
   public var isHDR: Bool
 
   /// Color space name, when the media pipeline can determine it.
+  @CloudField("colorSpaceName")
   public var colorSpaceName: String?
 
   /// Local-only file availability revision.
@@ -63,9 +82,20 @@ public final class AttachmentResource {
   /// disk. The sync layer increments this when the local file changes so SwiftUI
   /// can observe file availability through SwiftData instead of a side-channel
   /// notification.
-  public var localFileRevision: Int
+  @CloudLocal
+  public var localFileRevision: Int = 0
 
+  @CloudField("createdAt")
   public var createdAt: Date
+
+  /// Logical slot for the existing `file` CKAsset field.
+  ///
+  /// The value is stable across file-extension changes and is interpreted only
+  /// by Tinycurve's consumer asset adapter. It is not a filesystem path.
+  @CloudAsset("file")
+  public var fileAsset: CloudAssetSlot {
+    CloudAssetSlot(localIdentifier: "\(id.uuidString)/file")
+  }
 
   public init(
     id: UUID = UUID(),
@@ -83,7 +113,7 @@ public final class AttachmentResource {
     createdAt: Date = Date()
   ) {
     self.id = id
-    self.attachmentReferenceID = attachmentID
+    self.attachmentRecordName = attachmentID.uuidString
     self.roleRawValue = role.rawValue
     self.byteSize = byteSize
     self.contentType = contentType
@@ -102,23 +132,34 @@ public final class AttachmentResource {
 
 extension AttachmentResource {
 
+  /// Parsed repair identity for the required attachment relationship.
+  var attachmentReferenceID: UUID? {
+    UUID(uuidString: attachmentRecordName)
+  }
+
   /// Stable id of the owning attachment.
   ///
   /// Reads from the repaired relationship when available and falls back to the
   /// sync reference while imports are still out of order.
   public var attachmentID: UUID {
-    attachment?.id ?? attachmentReferenceID
+    if let attachment {
+      return attachment.id
+    }
+    guard let attachmentReferenceID else {
+      preconditionFailure("AttachmentResource.attachmentRecordName must contain a UUID")
+    }
+    return attachmentReferenceID
   }
 
   func setAttachmentReferenceID(_ id: UUID) {
-    attachmentReferenceID = id
+    attachmentRecordName = id.uuidString
     if attachment?.id != id {
       attachment = nil
     }
   }
 
   func connect(to attachment: Attachment) {
-    attachmentReferenceID = attachment.id
+    attachmentRecordName = attachment.id.uuidString
     self.attachment = attachment
   }
 

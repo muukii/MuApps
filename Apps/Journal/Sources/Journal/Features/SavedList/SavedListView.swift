@@ -137,7 +137,7 @@ private struct VaultSavedListContentView: View {
   private var edges: [JournalVault.CardEdge]
 
   @Query
-  private var cardSyncMetadata: [JournalVault.SyncMetadata]
+  private var cardAuthors: [JournalVault.VaultRecordAuthor]
 
   @Namespace private var namespace
   @State private var sharePreviewPresentation: EntrySharePreviewPresentation?
@@ -184,9 +184,9 @@ private struct VaultSavedListContentView: View {
       animation: .smooth
     )
     let cardRecordType = JournalVault.VaultRecordType.card.rawValue
-    _cardSyncMetadata = Query(
-      filter: #Predicate<JournalVault.SyncMetadata> { metadata in
-        metadata.recordType == cardRecordType
+    _cardAuthors = Query(
+      filter: #Predicate<JournalVault.VaultRecordAuthor> { author in
+        author.recordType == cardRecordType
       }
     )
   }
@@ -312,13 +312,11 @@ private struct VaultSavedListContentView: View {
   /// Card record's stable CloudKit record name.
   private var cardCreatorIdentities: [JournalVault.Card.TypedID: SavedListCardCreatorIdentity] {
     var result: [JournalVault.Card.TypedID: SavedListCardCreatorIdentity] = [:]
-    for metadata in cardSyncMetadata {
-      guard let cardID = UUID(uuidString: metadata.recordName) else {
+    for author in cardAuthors {
+      guard let cardID = UUID(uuidString: author.recordName) else {
         continue
       }
-      result[.init(cardID)] = .synced(
-        metadata.cardCreatorID(in: vault.descriptor)
-      )
+      result[.init(cardID)] = .synced(author.actorID)
     }
     return result
   }

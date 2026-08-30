@@ -1,24 +1,23 @@
+import CloudKitDataStack
 import Foundation
 import SwiftData
 import TypedIdentifier
 
 /// One vault's content store: the local truth SwiftUI observes.
 ///
-/// CloudKit mirroring is disabled by design — `VaultSyncEngine` owns CloudKit.
-/// Every write here therefore does two things in one transaction: mutate the
-/// content rows *and* enqueue matching `PendingMutation` outbox rows, so a
-/// local change can never exist without its pending upload (and vice versa).
+/// SwiftData's implicit CloudKit mirroring is disabled by design. Every write
+/// here mutates content and package-owned durable sync intents in one explicit
+/// transaction, so a local change cannot exist without its pending upload.
 /// New authored posts additionally create their durable `VaultActivity`, local
 /// Shared with You intent, and eligible notification Pulse in that transaction.
 /// Every authored mutation enters the vault-scoped write coordinator before it
 /// reads either domain or outbox state. This lets it safely coexist with the
-/// sync actor's import, staging, and acknowledgement transactions even when
+/// package's import, staging, and acknowledgement transactions even when
 /// the app, Share extension, and App Intent hold separate SwiftData contexts.
 ///
 /// The write API is `@MainActor` and works on `container.mainContext` — the
-/// same context SwiftUI observes. The sync engine reads and writes the store
-/// through its own background `ModelActor` (`VaultSyncDatabase`), never through
-/// this API, so imports don't ping-pong back into the outbox.
+/// same context SwiftUI observes. `CloudKitDataStack` performs transport work
+/// through isolated contexts, so imports never re-enter this authored API.
 public struct VaultContentStore: Sendable {
 
   /// Recovery behavior when SwiftData cannot open an existing vault store.
@@ -31,22 +30,20 @@ public struct VaultContentStore: Sendable {
     case failWithoutReset
   }
 
-  public static let schema = Schema([
-    VaultInfo.self,
-    Card.self,
-    CardEdge.self,
-    Attachment.self,
-    AttachmentResource.self,
-    SyncMetadata.self,
-    PendingMutation.self,
-    VaultActivity.self,
-    VaultNotificationPulse.self,
-    PendingSharedWithYouNotice.self,
-  ])
+  /// SwiftData schema derived from the same app model list as all generated
+  /// CloudKit registrations.
+  public static let schema = VaultDataSchema.swiftData
 
   public let vaultID: VaultID
 
   public let container: ModelContainer
+
+  /// Package-owned store handle behind this first-party domain API.
+  let cloudDataStore: CloudDataStore
+
+  /// Retains a standalone offline stack created by `open`.
+  /// Registry-backed stores are retained by their process registry instead.
+  private let owningDataStack: CloudKitDataStack?
 
   /// Directory holding attachment bytes, inside the vault directory so media
   /// and rows share the same vault boundary.
@@ -69,6 +66,7 @@ public struct VaultContentStore: Sendable {
   /// Opens (creating on first access) the vault's store. Opening performs no
   /// writes — a remotely discovered vault must not seed rows the server owns;
   /// `seedVaultInfo` is a separate, explicit step of the vault-creation flow.
+  @MainActor
   public static func open(
     vaultID: VaultID,
     layout: VaultStoreLayout,
@@ -76,14 +74,18 @@ public struct VaultContentStore: Sendable {
     onLocalMutation: @escaping @Sendable () -> Void = {}
   ) throws -> VaultContentStore {
     try layout.ensureVaultDirectories(for: vaultID)
-    let configuration = ModelConfiguration(
-      schema: schema,
-      url: layout.contentStoreURL(for: vaultID),
-      cloudKitDatabase: .none  // sync is owned by VaultSyncEngine, never by SwiftData
+    let resolver = VaultCloudDataStoreResolver(layout: layout)
+    let configuration = VaultCloudDataStackSupport.ownedConfiguration(
+      for: vaultID,
+      layout: layout
     )
-    let container: ModelContainer
+    let stack: CloudKitDataStack
     do {
-      container = try ModelContainer(for: schema, configurations: configuration)
+      stack = try makeOfflineDataStack(
+        configuration: configuration,
+        layout: layout,
+        resolver: resolver
+      )
     } catch {
       guard recoveryPolicy == .resetPreReleaseStore else {
         throw error
@@ -92,22 +94,190 @@ public struct VaultContentStore: Sendable {
       // discard this vault's local content store instead of carrying migration
       // code for data shapes that never shipped.
       try layout.resetPreReleaseContentStoreForCloudKitRecovery(for: vaultID)
-      container = try ModelContainer(for: schema, configurations: configuration)
+      stack = try makeOfflineDataStack(
+        configuration: configuration,
+        layout: layout,
+        resolver: resolver
+      )
+    }
+    resolver.connect(to: stack)
+    guard let cloudDataStore = stack.store(for: configuration.id) else {
+      preconditionFailure("CloudKitDataStack must open every known vault store.")
     }
     return VaultContentStore(
       vaultID: vaultID,
-      container: container,
-      mediaDirectoryURL: layout.mediaDirectoryURL(for: vaultID),
-      authoredWriteCoordinator: VaultAuthoredWriteCoordinator(
-        lockFileURL: layout.authoredWriteLockFileURL(for: vaultID)
-      ),
+      cloudDataStore: cloudDataStore,
+      layout: layout,
+      owningDataStack: stack,
       onLocalMutation: onLocalMutation
+    )
+  }
+
+  @MainActor
+  init(
+    vaultID: VaultID,
+    cloudDataStore: CloudDataStore,
+    layout: VaultStoreLayout,
+    owningDataStack: CloudKitDataStack? = nil,
+    onLocalMutation: @escaping @Sendable () -> Void = {}
+  ) {
+    self.vaultID = vaultID
+    self.cloudDataStore = cloudDataStore
+    self.container = cloudDataStore.modelContainer
+    self.owningDataStack = owningDataStack
+    self.mediaDirectoryURL = layout.mediaDirectoryURL(for: vaultID)
+    self.authoredWriteCoordinator = VaultAuthoredWriteCoordinator(
+      lockFileURL: layout.authoredWriteLockFileURL(for: vaultID)
+    )
+    self.onLocalMutation = onLocalMutation
+  }
+
+  @MainActor
+  private static func makeOfflineDataStack(
+    configuration: CloudDataStoreConfiguration,
+    layout: VaultStoreLayout,
+    resolver: VaultCloudDataStoreResolver
+  ) throws -> CloudKitDataStack {
+    try CloudKitDataStack(
+      schema: VaultDataSchema.makeCloudDataSchema(),
+      stores: CloudDataStoreDirectory(
+        knownStores: [configuration],
+        engineStateDirectoryURL: layout.syncStateDirectoryURL,
+        coordinationForStore: { storeID in
+          VaultCloudDataStackSupport.coordination(for: storeID, layout: layout)
+        }
+      ),
+      transport: .offline,
+      assetStore: VaultCloudDataStackSupport.assetStore(resolver: resolver),
+      storePolicy: VaultCloudDataStackSupport.storePolicy(layout: layout)
     )
   }
 
   /// On-disk location of one attachment resource's bytes.
   public func fileURL(for resource: AttachmentResource) -> URL {
     mediaDirectoryURL.appending(path: resource.fileName, directoryHint: .notDirectory)
+  }
+
+  /// Current package-owned durable outbox depth.
+  @MainActor
+  public func pendingMutationCount() throws -> Int {
+    try cloudDataStore.pendingMutationCount()
+  }
+}
+
+// MARK: - Transport follow-up policy
+
+extension VaultContentStore {
+
+  /// Persists the opaque server-confirmed author without exposing CKRecord
+  /// system fields outside the reusable stack.
+  @MainActor
+  func applyServerAuthor(
+    recordType: String,
+    recordName: String,
+    actorRecordName: String?
+  ) throws {
+    try cloudDataStore.transactionWithFreshContext { transaction in
+      let context = transaction.modelContext
+      let existing = try context.fetch(FetchDescriptor<VaultRecordAuthor>())
+        .first { $0.recordName == recordName }
+
+      guard let actorRecordName else {
+        if let existing {
+          context.delete(existing)
+        }
+        return
+      }
+
+      if let existing {
+        guard existing.recordType == recordType else {
+          throw VaultCloudDataStorePolicyError.recordNameCollision(recordName: recordName)
+        }
+        existing.actorRecordName = actorRecordName
+        existing.confirmedAt = .now
+      } else {
+        context.insert(
+          VaultRecordAuthor(
+            recordName: recordName,
+            recordType: recordType,
+            actorRecordName: actorRecordName
+          )
+        )
+      }
+    }
+  }
+
+  /// Removes a creator projection when the corresponding server record is
+  /// deleted.
+  @MainActor
+  func removeServerAuthor(recordName: String) throws {
+    try cloudDataStore.transactionWithFreshContext { transaction in
+      for author in try transaction.modelContext.fetch(FetchDescriptor<VaultRecordAuthor>())
+      where author.recordName == recordName {
+        transaction.modelContext.delete(author)
+      }
+    }
+  }
+
+  /// Moves one locally-authored Shared with You intent to ready only after the
+  /// package consumed the exact Activity save revision acknowledged by CloudKit.
+  @MainActor
+  func acknowledgeActivitySave(recordName: String) throws -> Bool {
+    guard let activityID = UUID(uuidString: recordName) else { return false }
+    return try cloudDataStore.transactionWithFreshContext { transaction in
+      guard
+        let notice = try transaction.modelContext
+          .fetch(FetchDescriptor<PendingSharedWithYouNotice>())
+          .first(where: { $0.activityID == activityID }),
+        notice.state == .waitingForActivityUpload
+      else {
+        return false
+      }
+      notice.stateRawValue = PendingSharedWithYouNotice.State.ready.rawValue
+      return true
+    }
+  }
+
+  /// Applies server-authoritative Activity retention as local cleanup plus
+  /// package-owned remote tombstones in one cross-process transaction.
+  @MainActor
+  func enqueueActivityRetentionDeletes(
+    _ candidates: [VaultActivityRetentionCandidate],
+    ifCurrent accountGeneration: VaultActivityRetentionGeneration,
+    generation: UInt64
+  ) throws -> Bool? {
+    try accountGeneration.withCurrentGeneration(generation) {
+      try cloudDataStore.transactionWithFreshContext { transaction in
+        let context = transaction.modelContext
+        let candidatesByRecordName = candidates.reduce(
+          into: [String: VaultActivityRetentionCandidate]()
+        ) { result, candidate in
+          result[candidate.recordName] = result[candidate.recordName] ?? candidate
+        }
+        let uniqueCandidates = candidatesByRecordName.values.sorted { lhs, rhs in
+          if lhs.createdAt != rhs.createdAt { return lhs.createdAt < rhs.createdAt }
+          return lhs.recordName < rhs.recordName
+        }
+
+        let activities = try context.fetch(FetchDescriptor<VaultActivity>())
+        let notices = try context.fetch(FetchDescriptor<PendingSharedWithYouNotice>())
+        for candidate in uniqueCandidates {
+          try transaction.tombstone(
+            VaultActivity.self,
+            recordName: candidate.recordName,
+            orderedAt: candidate.createdAt
+          )
+          guard let activityID = UUID(uuidString: candidate.recordName) else { continue }
+          for activity in activities where activity.id == activityID {
+            context.delete(activity)
+          }
+          for notice in notices where notice.activityID == activityID {
+            context.delete(notice)
+          }
+        }
+        return uniqueCandidates.isEmpty == false
+      }
+    }
   }
 }
 
@@ -320,18 +490,13 @@ extension VaultContentStore {
   /// arrives from CloudKit, and a local placeholder would race the server's.
   @MainActor
   public func seedVaultInfo(title: String, icon: VaultIcon = .default) throws {
-    let didSeed = try withFreshAuthoredWrite { context in
+    let didSeed = try withFreshAuthoredWrite { context, transaction in
       guard try context.fetchCount(FetchDescriptor<VaultInfo>()) == 0 else { return false }
 
-      do {
-        context.insert(VaultInfo(vaultID: vaultID.rawValue, title: title, icon: icon))
-        try noteSave(.vaultInfo, recordName: vaultID.uuidString, in: context)
-        try context.save()
-        return true
-      } catch {
-        context.rollback()
-        throw error
-      }
+      try transaction.insert(
+        VaultInfo(vaultID: vaultID.rawValue, title: title, icon: icon)
+      )
+      return true
     }
 
     if didSeed {
@@ -347,15 +512,16 @@ extension VaultContentStore {
   @MainActor
   @discardableResult
   public func renameVault(title: String) throws -> Bool {
-    let didRename = try withFreshAuthoredWrite { context in
+    let didRename = try withFreshAuthoredWrite { context, transaction in
       let now = Date()
 
       if let info = try fetchVaultInfo(in: context) {
         guard info.title != title else { return false }
         info.title = title
         info.updatedAt = now
+        try transaction.synchronize(info)
       } else {
-        context.insert(
+        try transaction.insert(
           VaultInfo(
             vaultID: vaultID.rawValue,
             title: title,
@@ -364,15 +530,7 @@ extension VaultContentStore {
           )
         )
       }
-
-      do {
-        try noteSave(.vaultInfo, recordName: vaultID.uuidString, in: context)
-        try context.save()
-        return true
-      } catch {
-        context.rollback()
-        throw error
-      }
+      return true
     }
 
     if didRename {
@@ -388,7 +546,7 @@ extension VaultContentStore {
   @MainActor
   @discardableResult
   public func updateVaultIcon(_ icon: VaultIcon, title: String) throws -> Bool {
-    let didUpdate = try withFreshAuthoredWrite { context in
+    let didUpdate = try withFreshAuthoredWrite { context, transaction in
       let now = Date()
 
       if let info = try fetchVaultInfo(in: context) {
@@ -396,8 +554,9 @@ extension VaultContentStore {
         info.iconKindRawValue = icon.kind.rawValue
         info.iconValue = icon.value
         info.updatedAt = now
+        try transaction.synchronize(info)
       } else {
-        context.insert(
+        try transaction.insert(
           VaultInfo(
             vaultID: vaultID.rawValue,
             title: title,
@@ -407,15 +566,7 @@ extension VaultContentStore {
           )
         )
       }
-
-      do {
-        try noteSave(.vaultInfo, recordName: vaultID.uuidString, in: context)
-        try context.save()
-        return true
-      } catch {
-        context.rollback()
-        throw error
-      }
+      return true
     }
 
     if didUpdate {
@@ -448,7 +599,7 @@ extension VaultContentStore {
     }
 
     let committed = try withFreshAuthoredWrite {
-      context -> (edges: [CardEdge], sourceFileURLsToDeleteAfterCommit: [URL]) in
+      context, transaction -> (edges: [CardEdge], sourceFileURLsToDeleteAfterCommit: [URL]) in
 
       // A multi-card post is one save, but its authored order still matters to
       // date-sorted readers, so cards get tiny timestamp offsets.
@@ -466,7 +617,7 @@ extension VaultContentStore {
             parent: rootEdge,
             sortIndex: rootEdge == nil ? 0 : offset - 1,
             createdAt: createdAt,
-            in: context
+            transaction: transaction
           )
           if rootEdge == nil {
             rootEdge = stagedCardEdge.edge
@@ -486,12 +637,11 @@ extension VaultContentStore {
           rootEdgeID: rootEdge.typedID,
           createdAt: postCreatedAt,
           deliveryPolicy: deliveryPolicy,
-          in: context
+          in: context,
+          transaction: transaction
         )
-        try context.save()
         return (edges, sourceFileURLsToDeleteAfterCommit)
       } catch {
-        context.rollback()
         for fileURL in destinationFileURLs {
           try? FileManager.default.removeItem(at: fileURL)
         }
@@ -531,7 +681,10 @@ extension VaultContentStore {
     try validateAttachmentPayloadIfNeeded(draft)
 
     let committed = try withFreshAuthoredWrite {
-      context -> (result: AppendCardResult, sourceFileURLsToDeleteAfterCommit: [URL]) in
+      context, transaction -> (
+        result: AppendCardResult,
+        sourceFileURLsToDeleteAfterCommit: [URL]
+      ) in
       guard try fetchCard(id: parentCardID, in: context) != nil else {
         throw Error.cardNotFound(parentCardID)
       }
@@ -568,7 +721,7 @@ extension VaultContentStore {
           parent: parentEdge,
           sortIndex: nextSortIndex,
           createdAt: createdAt,
-          in: context
+          transaction: transaction
         )
         destinationFileURLs = stagedCardEdge.destinationFileURLs
         try stageAuthoredActivity(
@@ -576,9 +729,9 @@ extension VaultContentStore {
           rootEdgeID: rootEdgeID,
           createdAt: createdAt,
           deliveryPolicy: deliveryPolicy,
-          in: context
+          in: context,
+          transaction: transaction
         )
-        try context.save()
         return (
           AppendCardResult(
             edge: stagedCardEdge.edge,
@@ -587,7 +740,6 @@ extension VaultContentStore {
           stagedCardEdge.sourceFileURLsToDeleteAfterCommit
         )
       } catch {
-        context.rollback()
         for fileURL in destinationFileURLs {
           try? FileManager.default.removeItem(at: fileURL)
         }
@@ -661,7 +813,10 @@ extension VaultContentStore {
     try validateAttachmentPayloadIfNeeded(draft)
 
     let committed = try withFreshAuthoredWrite {
-      context -> (deletedMediaFileURLs: [URL], sourceFileURLsToDeleteAfterCommit: [URL]) in
+      context, transaction -> (
+        deletedMediaFileURLs: [URL],
+        sourceFileURLsToDeleteAfterCommit: [URL]
+      ) in
       guard let card = try fetchCard(id: cardID, in: context) else {
         throw Error.cardNotFound(cardID)
       }
@@ -670,30 +825,40 @@ extension VaultContentStore {
       var destinationFileURLs: [URL] = []
       var sourceFileURLsToDeleteAfterCommit: [URL] = []
 
+      // Complete fallible file I/O while the replacement models are still
+      // detached and outside the SwiftData rollback scope. A staging failure
+      // leaves the currently saved card and attachment graph untouched.
+      let stagedAttachment = try stageAttachment(from: draft, card: card)
+      if let stagedAttachment {
+        destinationFileURLs = stagedAttachment.destinationFileURLs
+        sourceFileURLsToDeleteAfterCommit =
+          stagedAttachment.sourceFileURLsToDeleteAfterCommit
+      }
+
       do {
-        deletedMediaFileURLs = try deleteAttachments(for: card.typedID, in: context)
+        deletedMediaFileURLs = try deleteAttachments(
+          for: card.typedID,
+          in: context,
+          transaction: transaction
+        )
 
         card.kind = draft.kind
         card.body = Self.body(for: draft)
         card.completedAt = Self.completedAt(for: draft)
         card.location = draft.location
         card.updatedAt = Date()
-        try noteSave(.card, recordName: card.id.uuidString, in: context)
+        try transaction.synchronize(card)
 
-        if let stagedAttachment = try stageAttachment(from: draft, card: card, in: context) {
-          destinationFileURLs = stagedAttachment.destinationFileURLs
-          sourceFileURLsToDeleteAfterCommit = stagedAttachment.sourceFileURLsToDeleteAfterCommit
-          try noteSave(
-            .attachment, recordName: stagedAttachment.attachment.id.uuidString, in: context)
-          for resource in stagedAttachment.resources {
-            try noteSave(.attachmentResource, recordName: resource.id.uuidString, in: context)
-          }
+        if let stagedAttachment {
+          try installStagedAttachment(
+            stagedAttachment,
+            on: card,
+            transaction: transaction
+          )
         }
 
-        try context.save()
         return (deletedMediaFileURLs, sourceFileURLsToDeleteAfterCommit)
       } catch {
-        context.rollback()
         for fileURL in destinationFileURLs {
           try? FileManager.default.removeItem(at: fileURL)
         }
@@ -713,20 +878,14 @@ extension VaultContentStore {
   /// Replaces a text card's body.
   @MainActor
   public func updateCardBody(cardID: Card.TypedID, body: String) throws {
-    try withFreshAuthoredWrite { context in
+    try withFreshAuthoredWrite { context, transaction in
       guard let card = try fetchCard(id: cardID, in: context) else {
         throw Error.cardNotFound(cardID)
       }
 
-      do {
-        card.body = body
-        card.updatedAt = Date()
-        try noteSave(.card, recordName: card.id.uuidString, in: context)
-        try context.save()
-      } catch {
-        context.rollback()
-        throw error
-      }
+      card.body = body
+      card.updatedAt = Date()
+      try transaction.synchronize(card)
     }
 
     onLocalMutation()
@@ -742,7 +901,7 @@ extension VaultContentStore {
   @MainActor
   @discardableResult
   public func setTodoCompletion(cardID: Card.TypedID, isCompleted: Bool) throws -> Bool {
-    let didChange = try withFreshAuthoredWrite { context in
+    let didChange = try withFreshAuthoredWrite { context, transaction in
       guard let card = try fetchCard(id: cardID, in: context) else {
         throw Error.cardNotFound(cardID)
       }
@@ -753,17 +912,11 @@ extension VaultContentStore {
         return false
       }
 
-      do {
-        let now = Date()
-        card.completedAt = isCompleted ? now : nil
-        card.updatedAt = now
-        try noteSave(.card, recordName: card.id.uuidString, in: context)
-        try context.save()
-        return true
-      } catch {
-        context.rollback()
-        throw error
-      }
+      let now = Date()
+      card.completedAt = isCompleted ? now : nil
+      card.updatedAt = now
+      try transaction.synchronize(card)
+      return true
     }
 
     if didChange {
@@ -780,7 +933,7 @@ extension VaultContentStore {
   /// deletion begins immediately without detaching live SwiftData models.
   @MainActor
   public func deleteCardEdge(edgeID: CardEdge.TypedID) throws {
-    let didDelete = try withFreshAuthoredWrite { context in
+    let didDelete = try withFreshAuthoredWrite { context, transaction in
       let allEdges = try context.fetch(FetchDescriptor<CardEdge>())
       guard
         let root = allEdges.first(where: { $0.typedID == edgeID }),
@@ -815,28 +968,22 @@ extension VaultContentStore {
         .filter { attachmentIDs.contains($0.attachmentID) }
 
       let deletedAt = Date()
-      do {
-        // Entry-level records lead the outbox so receiving devices can establish
-        // logical deletion before processing attachment/resource tombstones.
-        for edge in subtree {
-          edge.deletedAt = deletedAt
-          try noteDelete(.cardEdge, recordName: edge.id.uuidString, in: context)
-        }
-        for card in cards {
-          try noteDelete(.card, recordName: card.id.uuidString, in: context)
-        }
-        for attachment in attachments {
-          try noteDelete(.attachment, recordName: attachment.id.uuidString, in: context)
-        }
-        for resource in resources {
-          try noteDelete(.attachmentResource, recordName: resource.id.uuidString, in: context)
-        }
-        try context.save()
-        return true
-      } catch {
-        context.rollback()
-        throw error
+      // Entry-level records lead the outbox so receiving devices can establish
+      // logical deletion before processing attachment/resource tombstones.
+      for edge in subtree {
+        edge.deletedAt = deletedAt
+        try transaction.tombstone(edge)
       }
+      for card in cards {
+        try transaction.tombstone(card)
+      }
+      for attachment in attachments {
+        try transaction.tombstone(attachment)
+      }
+      for resource in resources {
+        try transaction.tombstone(resource)
+      }
+      return true
     }
 
     if didDelete {
@@ -847,20 +994,18 @@ extension VaultContentStore {
   /// Runs one local authored transaction against fresh durable vault state.
   ///
   /// `ModelContext` caches rows independently in the app, Share extension,
-  /// and App Intent. Acquiring the same lock as ``VaultSyncDatabase`` and then
-  /// rolling this context back prevents a stale UI context from overwriting a
+  /// and App Intent. Acquiring the same lock as package transport work and then
+  /// refreshing the process-stable main context prevents stale UI snapshots
+  /// from overwriting a
   /// sync acknowledgement's outbox transition (or vice versa). The closure is
   /// synchronous by design: CloudKit, callbacks, and slow post-commit file
   /// deletion must stay outside this critical section.
   @MainActor
   private func withFreshAuthoredWrite<Result>(
-    _ operation: (ModelContext) throws -> Result
+    _ operation: (ModelContext, CloudDataTransaction) throws -> Result
   ) throws -> Result {
-    try authoredWriteCoordinator.withExclusiveAccess {
-      let context = container.mainContext
-      context.rollback()
-      context.processPendingChanges()
-      return try operation(context)
+    try cloudDataStore.transaction { transaction in
+      try operation(transaction.modelContext, transaction)
     }
   }
 
@@ -869,10 +1014,6 @@ extension VaultContentStore {
     var resources: [AttachmentResource]
     var destinationFileURLs: [URL]
     var sourceFileURLsToDeleteAfterCommit: [URL]
-
-    var primaryResource: AttachmentResource {
-      resources[0]
-    }
   }
 
   private struct StagedCardEdge {
@@ -890,15 +1031,15 @@ extension VaultContentStore {
     rootEdgeID: CardEdge.TypedID,
     createdAt: Date,
     deliveryPolicy: VaultActivityDeliveryPolicy,
-    in context: ModelContext
+    in context: ModelContext,
+    transaction: CloudDataTransaction
   ) throws {
     let activity = VaultActivity(
       subjectEdgeID: subjectEdgeID.raw,
       rootEdgeID: rootEdgeID.raw,
       createdAt: createdAt
     )
-    context.insert(activity)
-    try noteSave(.activity, recordName: activity.recordName, in: context)
+    try transaction.insert(activity)
 
     switch deliveryPolicy {
     case .historyOnly:
@@ -915,19 +1056,24 @@ extension VaultContentStore {
           createdAt: createdAt
         )
       )
-      try stageNotificationPulse(for: activity, updatedAt: createdAt, in: context)
+      try stageNotificationPulse(
+        for: activity,
+        updatedAt: createdAt,
+        in: context,
+        transaction: transaction
+      )
     }
   }
 
   /// Updates the vault's one mutable participant-notification trigger and
-  /// re-arms its durable outbox row. `noteSave` clears `stagedAt`, preserving
-  /// the existing `enqueuedAt` / `stagedAt` guarantee when a second post lands
-  /// while the prior Pulse upload is in flight.
+  /// re-arms its package-owned durable outbox row, replacing any staged
+  /// revision when a second post lands while the prior Pulse is in flight.
   @MainActor
   private func stageNotificationPulse(
     for activity: VaultActivity,
     updatedAt: Date,
-    in context: ModelContext
+    in context: ModelContext,
+    transaction: CloudDataTransaction
   ) throws {
     let pulse: VaultNotificationPulse
     if let existing = try fetchNotificationPulse(in: context) {
@@ -935,16 +1081,15 @@ extension VaultContentStore {
       pulse.latestActivityRecordName = activity.recordName
       pulse.kindRawValue = activity.kindRawValue
       pulse.updatedAt = updatedAt
+      try transaction.synchronize(pulse)
     } else {
       pulse = VaultNotificationPulse(
         latestActivityRecordName: activity.recordName,
         kind: activity.kind,
         updatedAt: updatedAt
       )
-      context.insert(pulse)
+      try transaction.insert(pulse)
     }
-
-    try noteSave(.notificationPulse, recordName: pulse.recordName, in: context)
   }
 
   /// Inserts one card placement and stages its optional attachment without
@@ -955,7 +1100,7 @@ extension VaultContentStore {
     parent: CardEdge?,
     sortIndex: Int,
     createdAt: Date,
-    in context: ModelContext
+    transaction: CloudDataTransaction
   ) throws -> StagedCardEdge {
     let card = Card(
       id: draft.id,
@@ -966,8 +1111,7 @@ extension VaultContentStore {
       updatedAt: createdAt,
       location: draft.location
     )
-    context.insert(card)
-    try noteSave(.card, recordName: card.id.uuidString, in: context)
+    try transaction.insert(card)
 
     let edge = CardEdge(
       cardID: card.typedID,
@@ -978,10 +1122,9 @@ extension VaultContentStore {
     )
     edge.connect(to: card)
     edge.connect(parent: parent)
-    context.insert(edge)
-    try noteSave(.cardEdge, recordName: edge.id.uuidString, in: context)
+    try transaction.insert(edge)
 
-    guard let stagedAttachment = try stageAttachment(from: draft, card: card, in: context) else {
+    guard let stagedAttachment = try stageAttachment(from: draft, card: card) else {
       return StagedCardEdge(
         edge: edge,
         destinationFileURLs: [],
@@ -990,10 +1133,11 @@ extension VaultContentStore {
     }
 
     do {
-      try noteSave(.attachment, recordName: stagedAttachment.attachment.id.uuidString, in: context)
-      for resource in stagedAttachment.resources {
-        try noteSave(.attachmentResource, recordName: resource.id.uuidString, in: context)
-      }
+      try installStagedAttachment(
+        stagedAttachment,
+        on: card,
+        transaction: transaction
+      )
     } catch {
       for fileURL in stagedAttachment.destinationFileURLs {
         try? FileManager.default.removeItem(at: fileURL)
@@ -1011,8 +1155,7 @@ extension VaultContentStore {
   @MainActor
   private func stageAttachment(
     from draft: CardDraft,
-    card: Card,
-    in context: ModelContext
+    card: Card
   ) throws -> StagedAttachment? {
     guard let attachmentKind = Self.attachmentKind(for: draft.kind) else {
       return nil
@@ -1030,7 +1173,6 @@ extension VaultContentStore {
       byteSize: Self.byteSize(for: resourceDrafts[0]),
       primaryResourceID: primaryResourceID
     )
-    attachment.connect(to: card)
 
     var stagedResources: [AttachmentResource] = []
     var destinationFileURLs: [URL] = []
@@ -1052,7 +1194,6 @@ extension VaultContentStore {
           colorSpaceName: resourceDraft.colorSpaceName,
           createdAt: attachment.createdAt
         )
-        resource.connect(to: attachment)
 
         let destinationURL = fileURL(for: resource)
         guard FileManager.default.fileExists(atPath: destinationURL.path) == false else {
@@ -1078,7 +1219,6 @@ extension VaultContentStore {
         }
         resource.noteLocalFileChange()
 
-        context.insert(resource)
         stagedResources.append(resource)
       }
     } catch {
@@ -1088,13 +1228,38 @@ extension VaultContentStore {
       throw error
     }
 
-    context.insert(attachment)
     return StagedAttachment(
       attachment: attachment,
       resources: stagedResources,
       destinationFileURLs: destinationFileURLs,
       sourceFileURLsToDeleteAfterCommit: sourceFileURLsToDeleteAfterCommit
     )
+  }
+
+  /// Connects a fully staged attachment to the SwiftData graph.
+  ///
+  /// All fallible file operations finish before this method runs, so a media
+  /// staging failure cannot leave the current card dependent on rollback.
+  @MainActor
+  private func installStagedAttachment(
+    _ stagedAttachment: StagedAttachment,
+    on card: Card,
+    transaction: CloudDataTransaction
+  ) throws {
+    stagedAttachment.attachment.connect(to: card)
+    for resource in stagedAttachment.resources {
+      resource.connect(to: stagedAttachment.attachment)
+      try transaction.insert(resource)
+      try transaction.replaceAsset(
+        resource,
+        at: \AttachmentResource.fileAsset,
+        copyingFileAt: fileURL(for: resource)
+      )
+    }
+    stagedAttachment.attachment.connect(
+      primaryResource: stagedAttachment.resources[0]
+    )
+    try transaction.insert(stagedAttachment.attachment)
   }
 
   @MainActor
@@ -1124,7 +1289,8 @@ extension VaultContentStore {
   @MainActor
   private func deleteAttachments(
     for cardID: Card.TypedID,
-    in context: ModelContext
+    in context: ModelContext,
+    transaction: CloudDataTransaction
   ) throws -> [URL] {
     let attachments = try context.fetch(FetchDescriptor<Attachment>())
       .filter { $0.cardID == cardID.raw }
@@ -1135,12 +1301,10 @@ extension VaultContentStore {
     var mediaFileURLs: [URL] = []
     for resource in resources {
       mediaFileURLs.append(fileURL(for: resource))
-      try noteDelete(.attachmentResource, recordName: resource.id.uuidString, in: context)
-      context.delete(resource)
+      try transaction.delete(resource)
     }
     for attachment in attachments {
-      try noteDelete(.attachment, recordName: attachment.id.uuidString, in: context)
-      context.delete(attachment)
+      try transaction.delete(attachment)
     }
     return mediaFileURLs
   }
@@ -1341,88 +1505,5 @@ extension VaultContentStore {
       }
       current = parent
     }
-  }
-}
-
-// MARK: - Outbox
-
-extension VaultContentStore {
-
-  /// Enqueues (or re-arms) the record's pending upload. Runs inside the write
-  /// transaction; the caller saves.
-  @MainActor
-  private func noteSave(
-    _ recordType: VaultRecordType,
-    recordName: String,
-    in context: ModelContext
-  ) throws {
-    if let existing = try fetchPendingMutation(recordName: recordName, in: context) {
-      // The record name is the outbox uniqueness key. Keep its type current as
-      // well so an old/corrupt row can never route a valid model to the wrong
-      // CloudKit record type on its next retry.
-      existing.recordType = recordType.rawValue
-      existing.kind = .save
-      existing.enqueuedAt = Date()
-      existing.stagedAt = nil
-    } else {
-      context.insert(
-        PendingMutation(recordName: recordName, recordType: recordType.rawValue, kind: .save)
-      )
-    }
-  }
-
-  /// Enqueues the record's remote deletion. Runs inside the write transaction;
-  /// the caller saves.
-  @MainActor
-  private func noteDelete(
-    _ recordType: VaultRecordType,
-    recordName: String,
-    in context: ModelContext
-  ) throws {
-    let pending = try fetchPendingMutation(recordName: recordName, in: context)
-    let hasSynced = try fetchSyncMetadata(recordName: recordName, in: context) != nil
-
-    // A record that never reached CloudKit (no server metadata, pending save
-    // never handed to a batch) needs no remote tombstone — dropping the
-    // pending save is the whole delete.
-    if hasSynced == false, let pending, pending.kind == .save, pending.stagedAt == nil {
-      context.delete(pending)
-      return
-    }
-
-    if let pending {
-      pending.recordType = recordType.rawValue
-      pending.kind = .delete
-      pending.enqueuedAt = Date()
-      pending.stagedAt = nil
-    } else {
-      context.insert(
-        PendingMutation(recordName: recordName, recordType: recordType.rawValue, kind: .delete)
-      )
-    }
-  }
-
-  @MainActor
-  private func fetchPendingMutation(
-    recordName: String,
-    in context: ModelContext
-  ) throws -> PendingMutation? {
-    var descriptor = FetchDescriptor<PendingMutation>(
-      predicate: #Predicate { $0.recordName == recordName }
-    )
-    descriptor.fetchLimit = 1
-    return try context.fetch(descriptor).first
-  }
-
-  @MainActor
-  private func fetchSyncMetadata(
-    recordName: String,
-    in context: ModelContext
-  ) throws -> SyncMetadata? {
-    var descriptor = FetchDescriptor<SyncMetadata>(
-      predicate: #Predicate { $0.recordName == recordName }
-    )
-    descriptor.fetchLimit = 1
-    return try context.fetch(descriptor).first
   }
 }

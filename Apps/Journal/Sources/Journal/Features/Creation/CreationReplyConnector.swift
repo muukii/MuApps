@@ -214,7 +214,7 @@ private struct CreationReplyThreadShape: Shape {
 
   let points: [CGPoint]
 
-  func path(in rect: CGRect) -> Path {
+  nonisolated func path(in rect: CGRect) -> Path {
     var path = Path()
     guard let first = points.first else {
       return path

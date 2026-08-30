@@ -25,6 +25,23 @@ public enum CloudDataDatabaseScope: String, CaseIterable, Sendable, Hashable, Co
   case shared
 }
 
+/// A stable consumer-selected identifier for one silent database subscription.
+///
+/// Supplying the same value used by an earlier sync implementation lets
+/// CKSyncEngine adopt that subscription without exposing CloudKit SDK types to
+/// the application composition root.
+public struct CloudDataSubscriptionID: RawRepresentable, Sendable, Hashable,
+  Codable, CustomStringConvertible
+{
+  public let rawValue: String
+
+  public init(rawValue: String) {
+    self.rawValue = rawValue
+  }
+
+  public var description: String { rawValue }
+}
+
 /// An opaque CloudKit account identity projected out of `CKRecord.ID`.
 public struct CloudDataAccountIdentifier: RawRepresentable, Sendable, Hashable, Codable,
   CustomStringConvertible
@@ -143,16 +160,40 @@ public enum CloudDataRemoteZoneRemovalReason: String, Sendable, Hashable, Codabl
   case unknown
 }
 
+/// The bounded package response to a consumer's local-store repair policy.
+public enum CloudDataLocalStoreOpenRecoveryAction: Sendable, Hashable {
+  /// Surface the original open failure without retrying.
+  case decline
+
+  /// Retry the exact local configuration once and preserve transport tokens.
+  case retry
+
+  /// Retry once and invalidate package-owned engine tokens for a full refetch.
+  case retryAndInvalidateTransportState
+}
+
 /// A closure-backed directory joining consumer store discovery to the stack.
 ///
 /// Known stores open synchronously with the stack. The materializer is invoked
 /// only when CloudKit discovers an otherwise unknown zone, leaving catalogs,
 /// paths, and domain ownership in the consuming first-party module.
 public struct CloudDataStoreDirectory: Sendable {
+  /// Resolves an unknown remote zone into an application-owned local store.
   public typealias RemoteStoreMaterializer =
     @Sendable (CloudDataRemoteZone) async throws -> CloudDataStoreConfiguration?
+
+  /// Applies application policy after CloudKit removes a known remote zone.
   public typealias RemoteZoneRemovalHandler =
     @Sendable (CloudDataRemoteZone, CloudDataRemoteZoneRemovalReason) async -> Void
+
+  /// Repairs one failed local store open and selects the bounded retry action.
+  public typealias LocalStoreOpenFailureRecovery =
+    @Sendable (CloudDataStoreConfiguration, CloudDataStackSetupError) throws ->
+    CloudDataLocalStoreOpenRecoveryAction
+
+  /// Supplies the synchronization boundary for one application store.
+  public typealias StoreCoordinationProvider =
+    @Sendable (CloudDataStoreID) -> CloudDataStoreCoordination
 
   /// Stores that must be locally ready when the stack initializer returns.
   public let knownStores: [CloudDataStoreConfiguration]
@@ -162,17 +203,25 @@ public struct CloudDataStoreDirectory: Sendable {
 
   private let remoteStoreMaterializer: RemoteStoreMaterializer
   private let remoteZoneRemovalHandler: RemoteZoneRemovalHandler
+  private let localStoreOpenFailureRecovery: LocalStoreOpenFailureRecovery
+  private let storeCoordinationProvider: StoreCoordinationProvider
 
   public init(
     knownStores: [CloudDataStoreConfiguration],
     engineStateDirectoryURL: URL,
     materializeStoreForRemoteZone: @escaping RemoteStoreMaterializer = { _ in nil },
-    handleRemoteZoneRemoval: @escaping RemoteZoneRemovalHandler = { _, _ in }
+    handleRemoteZoneRemoval: @escaping RemoteZoneRemovalHandler = { _, _ in },
+    recoverLocalStoreOpenFailure: @escaping LocalStoreOpenFailureRecovery = { _, _ in
+      .decline
+    },
+    coordinationForStore: @escaping StoreCoordinationProvider = { _ in .processLocal }
   ) {
     self.knownStores = knownStores
     self.engineStateDirectoryURL = engineStateDirectoryURL
     self.remoteStoreMaterializer = materializeStoreForRemoteZone
     self.remoteZoneRemovalHandler = handleRemoteZoneRemoval
+    self.localStoreOpenFailureRecovery = recoverLocalStoreOpenFailure
+    self.storeCoordinationProvider = coordinationForStore
   }
 
   func materializeStore(
@@ -187,6 +236,23 @@ public struct CloudDataStoreDirectory: Sendable {
   ) async {
     await remoteZoneRemovalHandler(remoteZone, reason)
   }
+
+  /// Gives the consumer one opportunity to repair an exact local store.
+  ///
+  /// The returned action can request one exact retry and, when local content
+  /// was reset, invalidation of package-owned transport tokens. The package
+  /// never deletes consumer data itself; reset, migration, and backup policy
+  /// remain owned by the directory provider.
+  func recoverLocalStoreOpenFailure(
+    configuration: CloudDataStoreConfiguration,
+    error: CloudDataStackSetupError
+  ) throws -> CloudDataLocalStoreOpenRecoveryAction {
+    try localStoreOpenFailureRecovery(configuration, error)
+  }
+
+  func coordination(for storeID: CloudDataStoreID) -> CloudDataStoreCoordination {
+    storeCoordinationProvider(storeID)
+  }
 }
 
 /// Selects either a real CloudKit transport or a deliberately disabled one.
@@ -196,6 +262,7 @@ public struct CloudDataTransportConfiguration: Sendable {
     case cloudKit(
       containerIdentifier: String,
       databaseScopes: Set<CloudDataDatabaseScope>,
+      subscriptionIDs: [CloudDataDatabaseScope: CloudDataSubscriptionID],
       automaticallySync: Bool
     )
   }
@@ -209,12 +276,14 @@ public struct CloudDataTransportConfiguration: Sendable {
   public static func cloudKit(
     containerIdentifier: String,
     databaseScopes: Set<CloudDataDatabaseScope>,
+    subscriptionIDs: [CloudDataDatabaseScope: CloudDataSubscriptionID] = [:],
     automaticallySync: Bool = true
   ) -> Self {
     Self(
       storage: .cloudKit(
         containerIdentifier: containerIdentifier,
         databaseScopes: databaseScopes,
+        subscriptionIDs: subscriptionIDs,
         automaticallySync: automaticallySync
       )
     )
@@ -255,6 +324,12 @@ public enum CloudDataStackSetupError: Error, Sendable, Equatable {
 
   /// A CloudKit transport must select private, shared, or both.
   case noDatabaseScopes
+
+  /// A consumer-supplied silent subscription identifier cannot be empty.
+  case emptySubscriptionID(scope: CloudDataDatabaseScope)
+
+  /// A subscription identifier must target one of the enabled databases.
+  case subscriptionIDForDisabledScope(scope: CloudDataDatabaseScope)
 
   /// A CloudKit schema containing asset slots requires consumer filesystem
   /// hooks before transport can start.

@@ -42,11 +42,11 @@ struct VaultActivityRetentionTests {
     #expect(query.recordType == VaultRecordType.activity.rawValue)
     #expect(query.predicate.evaluate(with: nil))
     #expect(query.sortDescriptors?.count == 1)
-    #expect(query.sortDescriptors?.first?.key == VaultRecordMapper.VaultActivityKey.createdAt)
+    #expect(query.sortDescriptors?.first?.key == "createdAt")
     #expect(query.sortDescriptors?.first?.ascending == true)
     #expect(
       VaultActivityRetentionCloudKitQuery.desiredKeys
-        == [VaultRecordMapper.VaultActivityKey.createdAt]
+        == ["createdAt"]
     )
     #expect(VaultActivityRetentionCloudKitQuery.pageSize == 200)
   }
@@ -88,7 +88,7 @@ struct VaultActivityRetentionTests {
       recordType: VaultRecordType.activity.rawValue,
       recordID: succeededRecordID
     )
-    succeededRecord[VaultRecordMapper.VaultActivityKey.createdAt] = Date()
+    succeededRecord["createdAt"] = Date()
 
     do {
       _ = try VaultActivityRetentionCloudKitQuery.candidates(
@@ -181,112 +181,6 @@ struct VaultActivityRetentionTests {
     #expect(generation.isCurrent(oldAccountGeneration) == false)
   }
 
-  @Test
-  func exactDescriptor_requiresScopeAndCompleteZoneIdentity() throws {
-    let privateVaultID = try #require(VaultID(uuidString: UUID().uuidString))
-    let privateDescriptor = VaultDescriptor(
-      vaultID: privateVaultID,
-      title: "Private",
-      ownership: .owned
-    )
-    let sharedVaultID = try #require(VaultID(uuidString: UUID().uuidString))
-    let sharedDescriptor = VaultDescriptor(
-      vaultID: sharedVaultID,
-      title: "Shared",
-      ownership: .participant,
-      zoneOwnerName: "owner-a"
-    )
-    let descriptors = [
-      privateVaultID: privateDescriptor,
-      sharedVaultID: sharedDescriptor,
-    ]
-
-    #expect(
-      CloudKitVaultSyncEngine.exactDescriptor(
-        for: privateDescriptor.zoneID,
-        scope: .private,
-        in: descriptors
-      ) == privateDescriptor
-    )
-    #expect(
-      CloudKitVaultSyncEngine.exactDescriptor(
-        for: privateDescriptor.zoneID,
-        scope: .shared,
-        in: descriptors
-      ) == nil
-    )
-    #expect(
-      CloudKitVaultSyncEngine.exactDescriptor(
-        for: CKRecordZone.ID(zoneName: sharedVaultID.zoneName, ownerName: "owner-b"),
-        scope: .shared,
-        in: descriptors
-      ) == nil
-    )
-    #expect(
-      CloudKitVaultSyncEngine.exactDescriptor(
-        for: sharedDescriptor.zoneID,
-        scope: .private,
-        in: descriptors
-      ) == nil
-    )
-  }
-
-  @Test
-  func deleteSafety_failsClosedForUnknownIndeterminateAndMissingDecisions() {
-    let zoneID = CKRecordZone.ID(zoneName: "delete-safety")
-    let knownID = CKRecord.ID(recordName: "known", zoneID: zoneID)
-    let unknownID = CKRecord.ID(recordName: "unknown", zoneID: zoneID)
-    let indeterminateID = CKRecord.ID(recordName: "indeterminate", zoneID: zoneID)
-    let missingID = CKRecord.ID(recordName: "missing", zoneID: zoneID)
-    let saveID = CKRecord.ID(recordName: "save", zoneID: zoneID)
-    let changes: [CKSyncEngine.PendingRecordZoneChange] = [
-      .deleteRecord(knownID),
-      .deleteRecord(unknownID),
-      .deleteRecord(indeterminateID),
-      .deleteRecord(missingID),
-      .saveRecord(saveID),
-    ]
-
-    let filtered = CloudKitVaultSyncEngine.filteringOutboxDeletes(
-      changes,
-      decisions: [
-        knownID: .eligible,
-        unknownID: .unknownFutureType,
-        indeterminateID: .indeterminate,
-      ]
-    )
-
-    #expect(filtered == [.deleteRecord(knownID), .saveRecord(saveID)])
-  }
-
-  @Test
-  func deleteBatchCap_preservesSavesAndDrainsRemainingDeletesInLaterBatch() {
-    let zoneID = CKRecordZone.ID(zoneName: "retention-test")
-    let deleteChanges: [CKSyncEngine.PendingRecordZoneChange] = (0..<205).map { index in
-      .deleteRecord(CKRecord.ID(recordName: "delete-\(index)", zoneID: zoneID))
-    }
-    let saveOne = CKSyncEngine.PendingRecordZoneChange.saveRecord(
-      CKRecord.ID(recordName: "save-one", zoneID: zoneID)
-    )
-    let saveTwo = CKSyncEngine.PendingRecordZoneChange.saveRecord(
-      CKRecord.ID(recordName: "save-two", zoneID: zoneID)
-    )
-    let firstDeletes = Array(deleteChanges.prefix(100))
-    let remainingDeletes = Array(deleteChanges.dropFirst(100))
-    let pending = firstDeletes + [saveOne] + remainingDeletes + [saveTwo]
-
-    let firstBatch = CloudKitVaultSyncEngine.limitingDeleteChanges(pending)
-    let remaining = pending.filter { firstBatch.contains($0) == false }
-    let secondBatch = CloudKitVaultSyncEngine.limitingDeleteChanges(remaining)
-
-    #expect(deleteCount(in: firstBatch) == 200)
-    #expect(firstBatch.contains(saveOne))
-    #expect(firstBatch.contains(saveTwo))
-    #expect(deleteRecordNames(in: firstBatch) == (0..<200).map { "delete-\($0)" })
-    #expect(deleteCount(in: secondBatch) == 5)
-    #expect(deleteRecordNames(in: secondBatch) == (200..<205).map { "delete-\($0)" })
-  }
-
   private func retentionCandidates(count: Int) -> [VaultActivityRetentionCandidate] {
     validActivityRecordNames(count: count).enumerated().map { index, recordName in
       VaultActivityRetentionCandidate(
@@ -312,7 +206,7 @@ struct VaultActivityRetentionTests {
     return recordNames.enumerated().map { index, recordName in
       let recordID = CKRecord.ID(recordName: recordName, zoneID: zoneID)
       let record = CKRecord(recordType: VaultRecordType.activity.rawValue, recordID: recordID)
-      record[VaultRecordMapper.VaultActivityKey.createdAt] = Date(
+      record["createdAt"] = Date(
         timeIntervalSince1970: TimeInterval(index)
       )
       let result: Result<CKRecord, any Error> = .success(record)
@@ -320,22 +214,6 @@ struct VaultActivityRetentionTests {
     }
   }
 
-  private func deleteCount(in changes: [CKSyncEngine.PendingRecordZoneChange]) -> Int {
-    changes.reduce(into: 0) { count, change in
-      if case .deleteRecord = change {
-        count += 1
-      }
-    }
-  }
-
-  private func deleteRecordNames(
-    in changes: [CKSyncEngine.PendingRecordZoneChange]
-  ) -> [String] {
-    changes.compactMap { change in
-      guard case .deleteRecord(let recordID) = change else { return nil }
-      return recordID.recordName
-    }
-  }
 }
 
 private enum RetentionTestError: Error {

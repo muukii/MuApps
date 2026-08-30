@@ -1,4 +1,5 @@
 import CloudKit
+import CloudKitDataStack
 import Foundation
 
 /// Stable IDs for the silent `CKSyncEngine` database subscriptions.
@@ -14,21 +15,11 @@ public nonisolated enum VaultSyncEngineSubscription {
   /// Silent subscription for participant Vaults in the shared CloudKit database.
   public static let sharedDatabaseIdentifier = "tinycurve.vault-sync.shared.v1"
 
-  /// Returns the silent sync subscription ID for a database scope that Tinycurve
-  /// synchronizes. The public database is intentionally outside the Vault sync
-  /// contract and has no corresponding `CKSyncEngine` subscription.
-  public static func identifier(for databaseScope: CKDatabase.Scope) -> CKSubscription.ID? {
-    switch databaseScope {
-    case .private:
-      privateDatabaseIdentifier
-    case .shared:
-      sharedDatabaseIdentifier
-    case .public:
-      nil
-    @unknown default:
-      nil
-    }
-  }
+  /// Stable IDs passed to the package-owned private and shared sync engines.
+  static let cloudDataIDs: [CloudDataDatabaseScope: CloudDataSubscriptionID] = [
+    .private: .init(rawValue: privateDatabaseIdentifier),
+    .shared: .init(rawValue: sharedDatabaseIdentifier),
+  ]
 }
 
 /// The exact server-side shape of one participant-visible Pulse subscription.

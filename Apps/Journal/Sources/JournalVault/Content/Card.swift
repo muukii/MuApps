@@ -1,3 +1,4 @@
+import CloudKitData
 import Foundation
 import SwiftData
 import TypedIdentifier
@@ -8,16 +9,20 @@ import TypedIdentifier
 /// `CardEdge`; every visible card is referenced by exactly one edge.
 ///
 /// CloudKit mirroring is disabled for this store, so `.unique` and non-optional
-/// properties are fine.
+/// properties are fine. `@CloudSynced` generates the mapping consumed by the
+/// integrated CloudKitData stack.
+///
 /// CloudKit record ids stay as stable UUIDs, while SwiftData relationships keep
 /// the app UI on the local object graph instead of manual CloudKit-shaped joins.
 @Model
+@CloudSynced(recordType: "Card", zoneDomain: "vault")
 public final class Card: TypedIdentifiable {
 
   /// Raw identifier representation persisted by SwiftData and CloudKit.
   public typealias TypedIdentifierRawValue = UUID
 
   @Attribute(.unique)
+  @CloudRecordName
   public var id: UUID
 
   /// Type-safe domain identity for this authored entry.
@@ -33,12 +38,14 @@ public final class Card: TypedIdentifiable {
   /// `Kind` enum) so a card kind introduced by a newer app version survives a
   /// round-trip through this build unchanged instead of collapsing to
   /// `"unknown"`. Read through `kind` unless re-encoding for transport.
+  @CloudField("kind")
   public var kindRawValue: String
 
   /// Body-backed payload for card metadata. `.text` and `.todo` store written
   /// content, `.link` stores the canonical URL string, and `.file` stores the
   /// original user-facing file name. Other media and authored JSON kinds keep
   /// this empty and point at `Attachment` rows instead.
+  @CloudField("body")
   public var body: String
 
   /// When this Todo was completed, or `nil` while it remains open.
@@ -46,13 +53,25 @@ public final class Card: TypedIdentifiable {
   /// The optional timestamp is the single persisted completion source of truth;
   /// `isCompleted` is deliberately derived instead of storing a duplicate Bool.
   /// Non-Todo cards keep this value `nil`.
+  @CloudField("completedAt")
   public var completedAt: Date?
 
+  @CloudField("createdAt")
   public var createdAt: Date
+
+  @CloudField("updatedAt")
   public var updatedAt: Date
 
-  /// Where the card was created, recorded only when the user opted in.
-  public var location: Coordinate?
+  /// Latitude backing the optional domain coordinate.
+  ///
+  /// Latitude and longitude remain independent primitive fields so the same
+  /// declaration is natively supported by both SwiftData and CloudKitData.
+  @CloudField("locationLatitude")
+  public private(set) var locationLatitude: Double?
+
+  /// Longitude backing the optional domain coordinate.
+  @CloudField("locationLongitude")
+  public private(set) var locationLongitude: Double?
 
   /// Media or authored payload rows owned by this card.
   ///
@@ -83,7 +102,33 @@ public final class Card: TypedIdentifiable {
     self.completedAt = kind == .todo ? completedAt : nil
     self.createdAt = createdAt
     self.updatedAt = updatedAt
-    self.location = location
+    self.locationLatitude = location?.latitude
+    self.locationLongitude = location?.longitude
+  }
+}
+
+// MARK: - Location
+
+extension Card {
+
+  /// Where the card was created, recorded only when the user opted in.
+  ///
+  /// A partially populated primitive pair is treated as absent. Assigning a
+  /// value always updates both fields, and assigning `nil` clears both.
+  public var location: Coordinate? {
+    get {
+      guard let locationLatitude, let locationLongitude else {
+        return nil
+      }
+      return Coordinate(
+        latitude: locationLatitude,
+        longitude: locationLongitude
+      )
+    }
+    set {
+      locationLatitude = newValue?.latitude
+      locationLongitude = newValue?.longitude
+    }
   }
 }
 

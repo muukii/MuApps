@@ -1,3 +1,4 @@
+import CloudKitData
 import Foundation
 import SwiftData
 
@@ -8,21 +9,29 @@ import SwiftData
 /// the later `CKShare(recordZoneID:)` flow builds its share preview from it,
 /// and a device that discovers the zone remotely learns its title and icon.
 @Model
+@CloudSynced(recordType: "VaultInfo", zoneDomain: "vault")
 public final class VaultInfo {
 
   @Attribute(.unique)
+  @CloudRecordName
   public var vaultID: UUID
 
+  @CloudField("title")
   public var title: String
 
   /// Raw `VaultIcon.Kind` value synchronized with the vault metadata record.
   /// `nil` means the CloudKit record predates synchronized vault icons.
+  @CloudField("iconKind")
   public var iconKindRawValue: String?
 
   /// SF Symbol name or emoji string paired with `iconKindRawValue`.
+  @CloudField("iconValue")
   public var iconValue: String?
 
+  @CloudField("createdAt")
   public var createdAt: Date
+
+  @CloudField("updatedAt")
   public var updatedAt: Date
 
   public init(

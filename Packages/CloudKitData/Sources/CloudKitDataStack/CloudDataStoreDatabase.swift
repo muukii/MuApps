@@ -91,6 +91,21 @@ enum CloudDataStoreRuntimeError: Error, Sendable, Equatable {
   case assetMutationRevisionMismatch(recordName: String, fieldKey: String)
   case assetStagedFileMissing(recordName: String, fieldKey: String)
   case corruptAssetTransferDirection(fileID: String, rawValue: String)
+  case remoteSavePolicyRequiresExistingModel(recordType: String, recordName: String)
+}
+
+struct CloudDataSavedRecordAcknowledgement: Sendable {
+  let metrics: CloudDataStoreMetrics
+  let didConsumePendingMutation: Bool
+
+  var pendingCount: Int { metrics.pendingCount }
+}
+
+struct CloudDataDeletedRecordAcknowledgement: Sendable {
+  let metrics: CloudDataStoreMetrics
+  let didConsumePendingMutation: Bool
+
+  var pendingCount: Int { metrics.pendingCount }
 }
 
 /// Background SwiftData access for one store's transport work.
@@ -101,6 +116,7 @@ actor CloudDataStoreDatabase: ModelActor {
   private let registry: CloudDataModelRegistry
   private let storeID: CloudDataStoreID
   private let assetStore: CloudDataAssetStore?
+  private let storePolicy: CloudDataStorePolicy
   private let assetFileStore: CloudDataAssetFileStore
   private let storeLock: CloudDataStoreLock
   private var assetInstallOperations: [String: CloudDataAssetInstallOperation] = [:]
@@ -112,6 +128,7 @@ actor CloudDataStoreDatabase: ModelActor {
     registry: CloudDataModelRegistry,
     storeID: CloudDataStoreID,
     assetStore: CloudDataAssetStore?,
+    storePolicy: CloudDataStorePolicy,
     assetFileStore: CloudDataAssetFileStore,
     storeLock: CloudDataStoreLock
   ) {
@@ -119,6 +136,7 @@ actor CloudDataStoreDatabase: ModelActor {
     self.registry = registry
     self.storeID = storeID
     self.assetStore = assetStore
+    self.storePolicy = storePolicy
     self.assetFileStore = assetFileStore
     self.storeLock = storeLock
     let context = ModelContext(modelContainer)
@@ -130,6 +148,7 @@ actor CloudDataStoreDatabase: ModelActor {
   func pendingChanges(resetStaging: Bool) throws -> [CloudDataPendingChange] {
     try storeLock.withLock {
       do {
+        refreshModelContext()
         var descriptor = FetchDescriptor<CloudDataPendingMutation>(
           sortBy: [
             SortDescriptor(\.enqueuedAt),
@@ -187,6 +206,7 @@ actor CloudDataStoreDatabase: ModelActor {
 
   func pendingChange(recordName: String) throws -> CloudDataPendingChange? {
     try storeLock.withLock {
+      refreshModelContext()
       guard let mutation = try fetchPending(recordName: recordName) else { return nil }
       guard let kind = mutation.kind else {
         throw CloudDataStoreRuntimeError.corruptMutationKind(
@@ -219,6 +239,7 @@ actor CloudDataStoreDatabase: ModelActor {
   ) throws -> CloudDataOutgoingRecord? {
     try storeLock.withLock {
       do {
+        refreshModelContext()
         guard let pending = try fetchPending(recordName: recordName) else { return nil }
         guard pending.kind == .save else { return nil }
         guard let registration = registry.registrationsByRecordType[pending.recordType] else {
@@ -287,6 +308,7 @@ actor CloudDataStoreDatabase: ModelActor {
   func stageDelete(recordName: String, at date: Date = .now) throws -> String? {
     try storeLock.withLock {
       do {
+        refreshModelContext()
         guard
           let pending = try fetchPending(recordName: recordName),
           pending.kind == .delete
@@ -324,6 +346,7 @@ actor CloudDataStoreDatabase: ModelActor {
     var obsoleteFileIDs = Set<String>()
     let outcome: CloudDataRemoteImportOutcome = try storeLock.withLock {
       do {
+        refreshModelContext()
         guard let registration = registry.registrationsByRecordType[recordType] else {
           throw CloudDataStoreRuntimeError.unknownRecordType(recordType)
         }
@@ -381,19 +404,44 @@ actor CloudDataStoreDatabase: ModelActor {
           return .keptLocalPending
         }
 
-        let model: any PersistentModel
-        let outcome: CloudDataRemoteImportOutcome
-        if let existing = try registration.fetch(
+        let existing = try registration.fetch(
           recordName: snapshot.recordName,
           in: modelContext
-        ) {
-          try registration.apply(snapshot, to: existing)
+        )
+        let action = try storePolicy.prepareSave(
+          CloudDataRemoteSavePolicyContext(
+            storeID: storeID,
+            recordType: recordType,
+            snapshot: snapshot,
+            acceptedAt: acceptedAt,
+            modelContext: modelContext,
+            existingModel: existing
+          )
+        )
+
+        let model: any PersistentModel
+        let outcome: CloudDataRemoteImportOutcome
+        switch action {
+        case .apply(let resolvedSnapshot):
+          if let existing {
+            try registration.apply(resolvedSnapshot, to: existing)
+            model = existing
+            outcome = .merged
+          } else {
+            model = try registration.materialize(resolvedSnapshot)
+            modelContext.insert(model)
+            outcome = .inserted
+          }
+
+        case .preserveExisting:
+          guard let existing else {
+            throw CloudDataStoreRuntimeError.remoteSavePolicyRequiresExistingModel(
+              recordType: recordType,
+              recordName: snapshot.recordName
+            )
+          }
           model = existing
           outcome = .merged
-        } else {
-          model = try registration.materialize(snapshot)
-          modelContext.insert(model)
-          outcome = .inserted
         }
 
         try reconcileRelationships(
@@ -416,6 +464,17 @@ actor CloudDataStoreDatabase: ModelActor {
           observedAt: acceptedAt,
           newlyStagedFileIDs: &newlyStagedFileIDs,
           obsoleteFileIDs: &obsoleteFileIDs
+        )
+        try storePolicy.didApplySave(
+          CloudDataAppliedRemoteSaveContext(
+            storeID: storeID,
+            recordType: recordType,
+            recordName: snapshot.recordName,
+            acceptedAt: acceptedAt,
+            modelContext: modelContext,
+            model: model,
+            wasInserted: outcome == .inserted
+          )
         )
         try modelContext.save()
         return outcome
@@ -440,12 +499,14 @@ actor CloudDataStoreDatabase: ModelActor {
   /// deletion, then delivered to the consumer before this operation returns.
   func applyRemoteDelete(
     recordType: String,
-    recordName: String
+    recordName: String,
+    observedAt: Date = .now
   ) async throws -> CloudDataRemoteImportOutcome {
     var newlyStagedFileIDs = Set<String>()
     var filesToDelete = Set<String>()
     let outcome: CloudDataRemoteImportOutcome = try storeLock.withLock {
       do {
+        refreshModelContext()
         guard let registration = registry.registrationsByRecordType[recordType] else {
           throw CloudDataStoreRuntimeError.unknownRecordType(recordType)
         }
@@ -465,6 +526,38 @@ actor CloudDataStoreDatabase: ModelActor {
           )
           modelContext.delete(metadata)
         }
+        let existingModel = try registration.fetch(
+          recordName: recordName,
+          in: modelContext
+        )
+        switch try storePolicy.applyDelete(
+          CloudDataRemoteDeletePolicyContext(
+            storeID: storeID,
+            recordType: recordType,
+            recordName: recordName,
+            observedAt: observedAt,
+            hasPendingMutation: pending != nil,
+            modelContext: modelContext,
+            existingModel: existingModel
+          )
+        ) {
+        case .applyDefault:
+          break
+
+        case .handled(let discardPendingMutation):
+          try deleteUnresolvedRelationships(
+            recordType: recordType,
+            recordName: recordName
+          )
+          if discardPendingMutation {
+            try discardPendingMutationAndAssets(
+              recordName: recordName,
+              filesToDelete: &filesToDelete
+            )
+          }
+          try modelContext.save()
+          return existingModel == nil ? .absent : .merged
+        }
         if pending != nil {
           try deletePendingAssetInstalls(
             recordName: recordName,
@@ -483,7 +576,7 @@ actor CloudDataStoreDatabase: ModelActor {
           try supersedePendingAssetInstallsWithRemovals(
             recordType: recordType,
             recordName: recordName,
-            observedAt: .now,
+            observedAt: observedAt,
             filesToDelete: &filesToDelete
           )
           try modelContext.save()
@@ -499,7 +592,7 @@ actor CloudDataStoreDatabase: ModelActor {
           for: model,
           registration: registration,
           recordName: recordName,
-          observedAt: .now,
+          observedAt: observedAt,
           newlyStagedFileIDs: &newlyStagedFileIDs,
           obsoleteFileIDs: &filesToDelete
         )
@@ -528,16 +621,18 @@ actor CloudDataStoreDatabase: ModelActor {
     stagedRevision: String,
     systemFieldsData: Data,
     acceptedAt: Date = .now
-  ) throws -> CloudDataStoreMetrics {
+  ) throws -> CloudDataSavedRecordAcknowledgement {
     var filesToDelete = Set<String>()
-    let metrics = try storeLock.withLock {
+    let acknowledgement = try storeLock.withLock {
       do {
+        refreshModelContext()
         try upsertMetadata(
           recordType: recordType,
           recordName: recordName,
           systemFieldsData: systemFieldsData,
           acceptedAt: acceptedAt
         )
+        var didConsumePendingMutation = false
         if let pending = try fetchPending(recordName: recordName) {
           try validateRecordType(
             pending.recordType,
@@ -553,6 +648,7 @@ actor CloudDataStoreDatabase: ModelActor {
               mutationRevision: stagedRevision
             )
             modelContext.delete(pending)
+            didConsumePendingMutation = true
           }
         }
         try pruneOutgoingStagedFiles(
@@ -561,7 +657,10 @@ actor CloudDataStoreDatabase: ModelActor {
         )
         let metrics = try metricsUnlocked()
         try modelContext.save()
-        return metrics
+        return CloudDataSavedRecordAcknowledgement(
+          metrics: metrics,
+          didConsumePendingMutation: didConsumePendingMutation
+        )
       } catch {
         modelContext.rollback()
         throw error
@@ -570,23 +669,26 @@ actor CloudDataStoreDatabase: ModelActor {
     for fileID in filesToDelete {
       removeAssetFileWhenUnused(fileID: fileID)
     }
-    return metrics
+    return acknowledgement
   }
 
   /// Consumes only a staged delete and removes its obsolete system-field shell.
   func acknowledgeDeletedRecord(
     recordName: String,
     stagedRevision: String
-  ) throws -> CloudDataStoreMetrics {
+  ) throws -> CloudDataDeletedRecordAcknowledgement {
     var filesToDelete = Set<String>()
-    let metrics = try storeLock.withLock {
+    let acknowledgement = try storeLock.withLock {
       do {
+        refreshModelContext()
+        var didConsumePendingMutation = false
         if let pending = try fetchPending(recordName: recordName),
           pending.kind == .delete,
           pending.revisionRawValue == stagedRevision,
           pending.stagedRevisionRawValue == stagedRevision
         {
           modelContext.delete(pending)
+          didConsumePendingMutation = true
         }
         if let metadata = try fetchMetadata(recordName: recordName) {
           modelContext.delete(metadata)
@@ -597,7 +699,10 @@ actor CloudDataStoreDatabase: ModelActor {
         )
         let metrics = try metricsUnlocked()
         try modelContext.save()
-        return metrics
+        return CloudDataDeletedRecordAcknowledgement(
+          metrics: metrics,
+          didConsumePendingMutation: didConsumePendingMutation
+        )
       } catch {
         modelContext.rollback()
         throw error
@@ -606,7 +711,7 @@ actor CloudDataStoreDatabase: ModelActor {
     for fileID in filesToDelete {
       removeAssetFileWhenUnused(fileID: fileID)
     }
-    return metrics
+    return acknowledgement
   }
 
   func forgetMetadata(recordName: String) throws {
@@ -1591,6 +1696,42 @@ actor CloudDataStoreDatabase: ModelActor {
     }
   }
 
+  private func discardPendingMutationAndAssets(
+    recordName: String,
+    filesToDelete: inout Set<String>
+  ) throws {
+    if let pending = try fetchPending(recordName: recordName) {
+      modelContext.delete(pending)
+    }
+    try deletePendingAssetInstalls(
+      recordName: recordName,
+      filesToDelete: &filesToDelete
+    )
+
+    var mutationDescriptor = FetchDescriptor<CloudDataPendingAssetMutation>(
+      predicate: #Predicate { $0.recordName == recordName }
+    )
+    mutationDescriptor.includePendingChanges = true
+    for mutation in try modelContext.fetch(mutationDescriptor) {
+      if let fileID = mutation.stagedFileID {
+        filesToDelete.insert(fileID)
+        if let stagedFile = try fetchStagedAssetFile(id: fileID) {
+          modelContext.delete(stagedFile)
+        }
+      }
+      modelContext.delete(mutation)
+    }
+
+    var stagedFileDescriptor = FetchDescriptor<CloudDataStagedAssetFile>(
+      predicate: #Predicate { $0.recordName == recordName }
+    )
+    stagedFileDescriptor.includePendingChanges = true
+    for stagedFile in try modelContext.fetch(stagedFileDescriptor) {
+      filesToDelete.insert(stagedFile.id)
+      modelContext.delete(stagedFile)
+    }
+  }
+
   private func pruneOutgoingStagedFiles(
     recordName: String,
     filesToDelete: inout Set<String>
@@ -1627,5 +1768,12 @@ actor CloudDataStoreDatabase: ModelActor {
     )
     descriptor.fetchLimit = 1
     return try modelContext.fetch(descriptor).first
+  }
+
+  /// Discards this actor context's registered snapshots before a coordinated
+  /// transaction reads a store that another app-group process may have changed.
+  private func refreshModelContext() {
+    modelContext.rollback()
+    modelContext.processPendingChanges()
   }
 }

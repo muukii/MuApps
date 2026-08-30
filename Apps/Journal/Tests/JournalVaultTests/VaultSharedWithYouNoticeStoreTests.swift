@@ -5,6 +5,7 @@ import Testing
 @testable import JournalVault
 
 @Suite("Vault Shared with You notice store")
+@MainActor
 struct VaultSharedWithYouNoticeStoreTests {
 
   @Test("A root Activity maps to edit and a Reply maps to comment")

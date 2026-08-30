@@ -14,17 +14,14 @@ import Foundation
 ///         store.sqlite         VaultContentStore(vaultID)
 ///         media/               attachment bytes, one file per attachment id
 ///         .authored-write.lock  advisory lock for app/extension authored writes
-///     SyncState/               CKSyncEngine state serializations. Engine state
+///     SyncState/               CKSyncEngine state envelopes. Engine state
 ///                              is per CloudKit *database* (private / shared),
 ///                              not per vault, so it lives at the environment root.
-///     Vaults/<vault-id>/needs-cloudkit-refetch
-///                              Pre-release recovery marker consumed by the
-///                              CloudKit sync engine after a local store reset.
 /// ```
 ///
 /// Per-vault sync bookkeeping (record system fields, the pending-mutation
 /// outbox) deliberately lives *inside* each vault's `store.sqlite`
-/// (`SyncMetadata` / `PendingMutation`), so deleting, resetting, or repairing
+/// (package-owned sync metadata and outbox rows), so deleting, resetting, or repairing
 /// one vault is a vault-directory-scoped operation that cannot touch its
 /// siblings.
 ///
@@ -112,15 +109,12 @@ public struct VaultStoreLayout: Hashable, Sendable {
       .appending(path: ".authored-write.lock", directoryHint: .notDirectory)
   }
 
-  func preReleaseCloudKitRefetchMarkerURL(for vaultID: VaultID) -> URL {
-    vaultDirectoryURL(for: vaultID)
-      .appending(path: "needs-cloudkit-refetch", directoryHint: .notDirectory)
-  }
-
   public func syncStateFileURLs() -> [URL] {
     [
-      syncStateDirectoryURL.appending(path: "private-database.json", directoryHint: .notDirectory),
-      syncStateDirectoryURL.appending(path: "shared-database.json", directoryHint: .notDirectory),
+      syncStateDirectoryURL.appending(
+        path: "cksyncengine-private.json", directoryHint: .notDirectory),
+      syncStateDirectoryURL.appending(
+        path: "cksyncengine-shared.json", directoryHint: .notDirectory),
     ]
   }
 
@@ -160,10 +154,11 @@ public struct VaultStoreLayout: Hashable, Sendable {
 
   /// Removes one vault's local content database and media files.
   ///
-  /// This is intentionally scoped to `Vaults/<vault-id>/`: the catalog, sync
-  /// engine state, and sibling vault stores are left untouched. Pre-release
-  /// schema breaks use this to discard incompatible local content instead of
-  /// carrying migration code for shapes that never shipped.
+  /// Content deletion is intentionally scoped to `Vaults/<vault-id>/`: the
+  /// catalog and sibling vault stores are left untouched. Database-wide engine
+  /// state is invalidated so the replacement store receives a full refetch.
+  /// Pre-release schema breaks use this instead of carrying migration code for
+  /// shapes that never shipped.
   func resetPreReleaseContentStoreForCloudKitRecovery(for vaultID: VaultID) throws {
     let storeURL = contentStoreURL(for: vaultID)
     let fileManager = FileManager.default
@@ -186,20 +181,17 @@ public struct VaultStoreLayout: Hashable, Sendable {
       try fileManager.removeItem(at: mediaURL)
     }
     try ensureVaultDirectories(for: vaultID)
-    try Data().write(to: preReleaseCloudKitRefetchMarkerURL(for: vaultID), options: .atomic)
     try resetCloudKitSyncStateFiles()
-  }
-
-  func consumePreReleaseCloudKitRefetchRequest(for vaultID: VaultID) throws -> Bool {
-    let markerURL = preReleaseCloudKitRefetchMarkerURL(for: vaultID)
-    guard FileManager.default.fileExists(atPath: markerURL.path) else { return false }
-    try FileManager.default.removeItem(at: markerURL)
-    return true
   }
 
   func resetCloudKitSyncStateFiles() throws {
     let fileManager = FileManager.default
-    for fileURL in syncStateFileURLs() where fileManager.fileExists(atPath: fileURL.path) {
+    let legacyFileURLs = [
+      syncStateDirectoryURL.appending(path: "private-database.json", directoryHint: .notDirectory),
+      syncStateDirectoryURL.appending(path: "shared-database.json", directoryHint: .notDirectory),
+    ]
+    for fileURL in syncStateFileURLs() + legacyFileURLs
+    where fileManager.fileExists(atPath: fileURL.path) {
       try fileManager.removeItem(at: fileURL)
     }
   }

@@ -24,6 +24,18 @@ public enum CloudDataTransactionError: Error, Sendable, Equatable {
   case preparedAssetAlreadyConsumed(String)
 }
 
+/// Describes whether a committed store transaction changed transport work.
+///
+/// Local SwiftData state and CloudKit intent deliberately share one transaction
+/// API, but only explicit synchronization operations should wake the transport.
+enum CloudDataStoreCommitEffect: Sendable, Equatable {
+  /// The commit changed only local domain or presentation state.
+  case localOnly
+
+  /// The commit created, coalesced, or cancelled package-owned transport work.
+  case refreshTransport
+}
+
 /// One explicit authored-write transaction over an application's main context.
 ///
 /// Mutate arbitrary domain models through `modelContext`, then call
@@ -41,6 +53,13 @@ public final class CloudDataTransaction {
   private let now: () -> Date
   private var authoredRevisionsByRecordName: [String: String] = [:]
   private var filesToDeleteAfterCommit = Set<String>()
+  private var filesToDeleteAfterRollback = Set<String>()
+  private var requiresTransportRefresh = false
+
+  /// The transport consequence accumulated by explicit sync operations.
+  var commitEffect: CloudDataStoreCommitEffect {
+    requiresTransportRefresh ? .refreshTransport : .localOnly
+  }
 
   init(
     modelContext: ModelContext,
@@ -136,6 +155,30 @@ public final class CloudDataTransaction {
     )
   }
 
+  /// Replaces one remote asset by synchronously copying an existing local file
+  /// into package-owned immutable staging.
+  ///
+  /// Use this when the authored domain operation already produced a concrete
+  /// file before commit. The source is never moved or deleted by the package.
+  public func replaceAsset<Model: CloudSyncedModel>(
+    _ model: Model,
+    at keyPath: KeyPath<Model, CloudAssetSlot>,
+    copyingFileAt sourceURL: URL
+  ) throws {
+    let resolved = try resolveAsset(model, at: keyPath)
+    let prepared = try assetFileStore.copyOutgoing(
+      from: sourceURL,
+      reference: resolved.reference
+    )
+    do {
+      try replaceAsset(model, at: keyPath, with: prepared)
+      filesToDeleteAfterRollback.insert(prepared.fileID)
+    } catch {
+      try? assetFileStore.removeFile(fileID: prepared.fileID)
+      throw error
+    }
+  }
+
   /// Removes one remote asset field without deleting or inspecting local files.
   public func removeAsset<Model: CloudSyncedModel>(
     _ model: Model,
@@ -172,8 +215,66 @@ public final class CloudDataTransaction {
     modelContext.delete(model)
   }
 
+  /// Enqueues a remote tombstone while retaining the local model.
+  ///
+  /// This supports domain-level logical deletion where local history remains
+  /// available for restore even though the CloudKit record must disappear.
+  public func tombstone<Model: CloudSyncedModel>(_ model: Model) throws {
+    guard let registration = registry.registration(for: Model.self) else {
+      throw CloudDataTransactionError.modelNotInSchema(String(reflecting: Model.self))
+    }
+    let snapshot = try registration.makeSnapshot(from: model)
+    guard snapshot.recordName.isEmpty == false else {
+      throw CloudDataTransactionError.emptyRecordName(
+        recordType: registration.descriptor.recordType
+      )
+    }
+    try noteDelete(
+      recordType: registration.descriptor.recordType,
+      recordName: snapshot.recordName
+    )
+  }
+
+  /// Enqueues a remote tombstone when the corresponding model is not loaded
+  /// in this store.
+  ///
+  /// Server-authoritative retention policies can discover records that the
+  /// local cache never materialized. The model type still selects and
+  /// validates the generated registration, while `recordName` carries the
+  /// exact remote identity. An existing delete remains untouched so a repeated
+  /// retention pass cannot invalidate an in-flight acknowledgement.
+  public func tombstone<Model: CloudSyncedModel>(
+    _ modelType: Model.Type,
+    recordName: String,
+    orderedAt: Date? = nil
+  ) throws {
+    guard let registration = registry.registration(for: modelType) else {
+      throw CloudDataTransactionError.modelNotInSchema(String(reflecting: modelType))
+    }
+    guard recordName.isEmpty == false else {
+      throw CloudDataTransactionError.emptyRecordName(
+        recordType: registration.descriptor.recordType
+      )
+    }
+    if let pending = try fetchPending(recordName: recordName), pending.kind == .delete {
+      try validateRecordType(
+        pending.recordType,
+        requestedRecordType: registration.descriptor.recordType,
+        recordName: recordName
+      )
+      requiresTransportRefresh = true
+      return
+    }
+    try noteDelete(
+      recordType: registration.descriptor.recordType,
+      recordName: recordName,
+      enqueuedAt: orderedAt ?? now()
+    )
+  }
+
   private func noteSave(recordType: String, recordName: String) throws -> String {
     try validateMetadataRecordType(recordType, recordName: recordName)
+    requiresTransportRefresh = true
     if let revision = authoredRevisionsByRecordName[recordName] {
       return revision
     }
@@ -212,7 +313,11 @@ public final class CloudDataTransaction {
     return revision
   }
 
-  private func noteDelete(recordType: String, recordName: String) throws {
+  private func noteDelete(
+    recordType: String,
+    recordName: String,
+    enqueuedAt: Date? = nil
+  ) throws {
     let pending = try fetchPending(recordName: recordName)
     let metadata = try fetchMetadata(recordName: recordName)
 
@@ -230,6 +335,7 @@ public final class CloudDataTransaction {
         recordName: recordName
       )
     }
+    requiresTransportRefresh = true
     try deleteUnresolvedRelationships(
       recordType: recordType,
       recordName: recordName
@@ -254,7 +360,7 @@ public final class CloudDataTransaction {
     if let pending {
       pending.kind = .delete
       pending.revisionRawValue = revision
-      pending.enqueuedAt = now()
+      pending.enqueuedAt = enqueuedAt ?? now()
       pending.stagedAt = nil
       pending.stagedRevisionRawValue = nil
       pending.latestErrorCategoryRawValue = nil
@@ -267,7 +373,7 @@ public final class CloudDataTransaction {
           recordType: recordType,
           kind: .delete,
           revision: revision,
-          enqueuedAt: now()
+          enqueuedAt: enqueuedAt ?? now()
         )
       )
     }
@@ -493,6 +599,14 @@ public final class CloudDataTransaction {
       try? assetFileStore.removeFile(fileID: fileID)
     }
     filesToDeleteAfterCommit.removeAll()
+    filesToDeleteAfterRollback.removeAll()
+  }
+
+  func didRollback() {
+    for fileID in filesToDeleteAfterRollback {
+      try? assetFileStore.removeFile(fileID: fileID)
+    }
+    filesToDeleteAfterRollback.removeAll()
   }
 }
 
@@ -514,9 +628,11 @@ public final class CloudDataStore {
 
   private let registry: CloudDataModelRegistry
   private let assetStore: CloudDataAssetStore?
+  private let storePolicy: CloudDataStorePolicy
   private let assetFileStore: CloudDataAssetFileStore
   private let storeLock: CloudDataStoreLock
-  private var commitHandler: (@MainActor (CloudDataStoreID, CloudDataStoreMetrics) -> Void)?
+  private var commitHandler:
+    (@MainActor (CloudDataStoreID, CloudDataStoreMetrics, CloudDataStoreCommitEffect) -> Void)?
   private var isPerformingTransaction = false
 
   init(
@@ -524,6 +640,7 @@ public final class CloudDataStore {
     modelContainer: ModelContainer,
     registry: CloudDataModelRegistry,
     assetStore: CloudDataAssetStore?,
+    storePolicy: CloudDataStorePolicy,
     assetFileStore: CloudDataAssetFileStore,
     storeLock: CloudDataStoreLock
   ) {
@@ -532,6 +649,7 @@ public final class CloudDataStore {
     self.modelContainer = modelContainer
     self.registry = registry
     self.assetStore = assetStore
+    self.storePolicy = storePolicy
     self.assetFileStore = assetFileStore
     self.storeLock = storeLock
     self.modelContainer.mainContext.autosaveEnabled = false
@@ -540,6 +658,7 @@ public final class CloudDataStore {
       registry: registry,
       storeID: configuration.id,
       assetStore: assetStore,
+      storePolicy: storePolicy,
       assetFileStore: assetFileStore,
       storeLock: storeLock
     )
@@ -571,8 +690,43 @@ public final class CloudDataStore {
   }
 
   /// Performs arbitrary domain changes plus explicit sync intents in one save.
+  ///
+  /// After acquiring the store's coordination boundary, this method discards
+  /// cached snapshots in the process-stable main context. That makes a
+  /// fetch-then-mutate command observe commits from another app-group process
+  /// while preserving main-context model identity for SwiftUI callers.
   @discardableResult
   public func transaction<Result>(
+    _ operation: (CloudDataTransaction) throws -> Result
+  ) throws -> Result {
+    try performTransaction(
+      modelContext: modelContainer.mainContext,
+      refreshBeforeOperation: true,
+      operation
+    )
+  }
+
+  /// Performs one authored transaction in a newly-created context.
+  ///
+  /// Consumers that share a SQLite file with extensions should use this form
+  /// for fetch-then-mutate commands so every invocation starts from current
+  /// durable state after acquiring its cross-process coordination boundary.
+  @discardableResult
+  public func transactionWithFreshContext<Result>(
+    _ operation: (CloudDataTransaction) throws -> Result
+  ) throws -> Result {
+    let context = ModelContext(modelContainer)
+    context.autosaveEnabled = false
+    return try performTransaction(
+      modelContext: context,
+      refreshBeforeOperation: false,
+      operation
+    )
+  }
+
+  private func performTransaction<Result>(
+    modelContext context: ModelContext,
+    refreshBeforeOperation: Bool,
     _ operation: (CloudDataTransaction) throws -> Result
   ) throws -> Result {
     guard isPerformingTransaction == false else {
@@ -582,7 +736,9 @@ public final class CloudDataStore {
     defer { isPerformingTransaction = false }
 
     return try storeLock.withLock {
-      let context = modelContainer.mainContext
+      if refreshBeforeOperation {
+        Self.refresh(context)
+      }
       let transaction = CloudDataTransaction(
         modelContext: context,
         registry: registry,
@@ -596,10 +752,11 @@ public final class CloudDataStore {
         let metrics = try Self.metrics(in: context)
         try context.save()
         transaction.didCommit()
-        commitHandler?(id, metrics)
+        commitHandler?(id, metrics, transaction.commitEffect)
         return result
       } catch {
         context.rollback()
+        transaction.didRollback()
         throw error
       }
     }
@@ -608,20 +765,60 @@ public final class CloudDataStore {
   /// Current durable outbox depth, primarily for diagnostics and tests.
   public func pendingMutationCount() throws -> Int {
     try storeLock.withLock {
-      try modelContainer.mainContext.fetchCount(
+      Self.refresh(modelContainer.mainContext)
+      return try modelContainer.mainContext.fetchCount(
         FetchDescriptor<CloudDataPendingMutation>()
       )
     }
   }
 
+  /// Current durable outbox entries without exposing package system models.
+  public func pendingMutations() throws -> [CloudDataPendingMutationSnapshot] {
+    try storeLock.withLock {
+      Self.refresh(modelContainer.mainContext)
+      let descriptor = FetchDescriptor<CloudDataPendingMutation>(
+        sortBy: [
+          SortDescriptor(\.enqueuedAt),
+          SortDescriptor(\.recordName),
+        ]
+      )
+      return try modelContainer.mainContext.fetch(descriptor).map { mutation in
+        guard let kind = mutation.kind else {
+          throw CloudDataStoreRuntimeError.corruptMutationKind(
+            recordName: mutation.recordName,
+            rawValue: mutation.kindRawValue
+          )
+        }
+        return CloudDataPendingMutationSnapshot(
+          recordName: mutation.recordName,
+          recordType: mutation.recordType,
+          kind: kind,
+          enqueuedAt: mutation.enqueuedAt,
+          stagedAt: mutation.stagedAt,
+          latestErrorCategory: mutation.latestErrorCategoryRawValue.flatMap(
+            CloudDataErrorCategory.init(rawValue:)
+          ),
+          latestErrorMessage: mutation.latestErrorMessage,
+          latestErrorAt: mutation.latestErrorAt
+        )
+      }
+    }
+  }
+
   func currentMetrics() throws -> CloudDataStoreMetrics {
     try storeLock.withLock {
-      try Self.metrics(in: modelContainer.mainContext)
+      Self.refresh(modelContainer.mainContext)
+      return try Self.metrics(in: modelContainer.mainContext)
     }
   }
 
   func setCommitHandler(
-    _ handler: @escaping @MainActor (CloudDataStoreID, CloudDataStoreMetrics) -> Void
+    _ handler:
+      @escaping @MainActor (
+        CloudDataStoreID,
+        CloudDataStoreMetrics,
+        CloudDataStoreCommitEffect
+      ) -> Void
   ) {
     commitHandler = handler
   }
@@ -642,6 +839,12 @@ public final class CloudDataStore {
         + context.fetchCount(assetInstallDescriptor)
     )
   }
+
+  /// Invalidates one context only after the shared store lock is held.
+  private static func refresh(_ context: ModelContext) {
+    context.rollback()
+    context.processPendingChanges()
+  }
 }
 
 /// Serializes authored and sync-side transactions that share one container.
@@ -649,9 +852,15 @@ public final class CloudDataStore {
 final class CloudDataStoreLock: @unchecked Sendable {
   private let lock = NSRecursiveLock()
 
-  func withLock<Result>(_ operation: () throws -> Result) rethrows -> Result {
+  private let coordination: CloudDataStoreCoordination
+
+  init(coordination: CloudDataStoreCoordination) {
+    self.coordination = coordination
+  }
+
+  func withLock<Result>(_ operation: () throws -> Result) throws -> Result {
     lock.lock()
     defer { lock.unlock() }
-    return try operation()
+    return try coordination.withCriticalSection(operation)
   }
 }

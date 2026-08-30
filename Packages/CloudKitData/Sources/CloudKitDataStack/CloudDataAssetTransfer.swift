@@ -161,6 +161,35 @@ struct CloudDataAssetFileStore: Sendable {
     }
   }
 
+  /// Copies an already-materialized consumer file into package-owned staging.
+  ///
+  /// This synchronous path is useful when the domain transaction itself has
+  /// just produced the final local file and can name it explicitly. The copied
+  /// bytes have the same durable lifetime and revision binding as the async
+  /// consumer materializer path.
+  func copyOutgoing(
+    from sourceURL: URL,
+    reference: CloudDataAssetReference
+  ) throws -> CloudDataPreparedAssetReplacement {
+    let fileID = UUID().uuidString
+    let destinationURL = try prepareDestination(fileID: fileID)
+    do {
+      try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
+      guard try isRegularFile(at: destinationURL) else {
+        throw CloudDataAssetTransferError.stagedFileWasNotMaterialized(
+          destinationURL
+        )
+      }
+      return CloudDataPreparedAssetReplacement(
+        reference: reference,
+        fileID: fileID
+      )
+    } catch {
+      try? removeFile(fileID: fileID)
+      throw error
+    }
+  }
+
   func stageIncoming(from sourceURL: URL) throws -> String {
     let fileID = UUID().uuidString
     let destinationURL = try prepareDestination(fileID: fileID)

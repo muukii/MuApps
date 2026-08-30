@@ -280,7 +280,7 @@ let project = Project(
       ],
       buildableFolders: ["Sources/Journal"],
       // iCloud + CloudKit for JournalVault's explicit vault sync. The container
-      // id is the transport boundary used by `CloudKitVaultSyncEngine`.
+      // id is the transport boundary used by `CloudKitDataStack`.
       // `com.apple.developer.icloud-container-environment` chooses the CloudKit
       // server database. Its value is independent from `aps-environment`, which
       // must match the signing profile's push environment. The Info.plist mirrors
@@ -388,7 +388,8 @@ let project = Project(
       buildableFolders: ["Sources/JournalVault"],
       dependencies: [
         .sdk(name: "CloudKit", type: .framework),
-        .external(name: "CloudKitSupport"),
+        .external(name: "CloudKitData"),
+        .external(name: "CloudKitDataStack"),
         .external(name: "TypedIdentifier"),
       ],
       settings: .settings(
@@ -408,7 +409,8 @@ let project = Project(
       infoPlist: .default,
       buildableFolders: ["Tests/JournalVaultTests"],
       dependencies: [
-        .external(name: "CloudKitSupport"),
+        .external(name: "CloudKitData"),
+        .external(name: "CloudKitDataStack"),
         .external(name: "TypedIdentifier"),
         .target(name: "JournalVault"),
       ],

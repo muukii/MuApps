@@ -239,7 +239,8 @@ final class CloudDataUnresolvedRelationship {
   }
 }
 
-enum CloudDataMutationKind: String, Sendable, Hashable {
+/// Remote operation represented by one durable pending mutation.
+public enum CloudDataMutationKind: String, Sendable, Hashable, Codable {
   case save
   case delete
 }
