@@ -8,6 +8,26 @@ import CoreImage
 import Foundation
 import ToneCurveCore
 
+/// Selects the deliberately unmanaged boundary for an Unknown LUT thumbnail.
+nonisolated enum LUTPreviewUnknownContractRendering: Hashable, Sendable {
+
+  /// Preserves the Editor's source-aware pre-contract compatibility behavior.
+  case editorCompatibility
+
+  /// Evaluates the cube against the source's untagged stored pixel values.
+  case directPixelValues
+}
+
+/// The exact color boundary evaluated by the still-preview renderer.
+nonisolated enum LUTPreviewRenderMode: Hashable, Sendable {
+
+  /// An Unknown contract rendered through one explicit unmanaged behavior.
+  case unknown(LUTPreviewUnknownContractRendering)
+
+  /// A complete contract rendered through its declared Input and Output.
+  case colorManaged(ResolvedLUTColorSpaceContract)
+}
+
 /// The file-backed, lightweight input needed to render one LUT thumbnail.
 struct LUTPreviewRecipe: Sendable {
 
@@ -15,8 +35,8 @@ struct LUTPreviewRecipe: Sendable {
   var name: String
   var format: LUT.Format
   var fileURL: URL
-  /// Confirmed color management or the visibly warned compatibility path.
-  var renderMode: LUTEditorRenderMode
+  /// Confirmed color management or one explicit Unknown inspection boundary.
+  var renderMode: LUTPreviewRenderMode
 }
 
 /// Holds a decoded LUT as an object suitable for actor-owned `NSCache` storage.
@@ -29,7 +49,7 @@ private final class LUTPreviewFeatureCacheEntry {
   }
 }
 
-/// Render-significant values used to coalesce and cache one Editor LUT still.
+/// Render-significant values used to coalesce and cache one LUT still.
 private nonisolated struct LUTPreviewRenderKey: Hashable, Sendable {
 
   let sourceID: String
@@ -40,6 +60,7 @@ private nonisolated struct LUTPreviewRenderKey: Hashable, Sendable {
   let exposureEV: Double
   let toneCurveIdentity: ToneCurveRenderIdentity?
   let lutInputColorSpace: ColorSpaceDescriptor?
+  let lutRenderMode: LUTPreviewRenderMode?
 }
 
 /// Bridges the value-semantic render key to `NSCache`'s object-key contract.
@@ -115,7 +136,8 @@ actor LUTPreviewRenderer {
       whiteBalanceTint: whiteBalance.tint,
       exposureEV: exposure.ev,
       toneCurveIdentity: toneCurveIdentity,
-      lutInputColorSpace: lutInputColorSpace
+      lutInputColorSpace: lutInputColorSpace,
+      lutRenderMode: recipe?.renderMode
     )
     let cacheKey = LUTPreviewRenderCacheKey(key)
     if let cached = imageCache.object(forKey: cacheKey) {
@@ -223,15 +245,31 @@ actor LUTPreviewRenderer {
   private nonisolated static func makeImage(
     source: LUTPreviewSourceImage,
     feature: ColorCubeFeature?,
-    lutRenderMode: LUTEditorRenderMode?,
+    lutRenderMode: LUTPreviewRenderMode?,
     whiteBalance: WhiteBalanceAdjustment,
     exposure: ExposureAdjustment,
     toneCurve: ToneCurveEditorValue,
     lutInputColorSpace: ColorSpaceDescriptor?
   ) throws -> CGImage {
     try autoreleasepool {
+      let usesDirectPixelValues: Bool = {
+        guard let lutRenderMode else { return false }
+        switch lutRenderMode {
+        case .unknown(let rendering):
+          switch rendering {
+          case .editorCompatibility:
+            return false
+          case .directPixelValues:
+            return true
+          }
+        case .colorManaged:
+          return false
+        }
+      }()
       let usesSourceInputTransform =
-        feature != nil && lutInputColorSpace?.cameraLogSpecification != nil
+        feature != nil
+        && usesDirectPixelValues == false
+        && lutInputColorSpace?.cameraLogSpecification != nil
       var features: [MainFeature] = []
       if usesSourceInputTransform, let lutInputColorSpace {
         features.append(
@@ -245,14 +283,19 @@ actor LUTPreviewRenderer {
       features.append(.effect(FargToneCurveFeature(value: toneCurve)))
       if let feature, let lutRenderMode {
         switch lutRenderMode {
-        case .unmanaged:
-          if usesSourceInputTransform {
-            features.append(
-              .effect(
-                DaVinciIntermediateLUTFeature(lut: feature, amount: 1)
+        case .unknown(let rendering):
+          switch rendering {
+          case .editorCompatibility:
+            if usesSourceInputTransform {
+              features.append(
+                .effect(
+                  DaVinciIntermediateLUTFeature(lut: feature, amount: 1)
+                )
               )
-            )
-          } else {
+            } else {
+              features.append(.effect(feature))
+            }
+          case .directPixelValues:
             features.append(.effect(feature))
           }
         case .colorManaged(let contract):
@@ -272,7 +315,7 @@ actor LUTPreviewRenderer {
         mainTree: MainTree(features: features)
       )
       let sourceImage =
-        usesSourceInputTransform
+        usesSourceInputTransform || usesDirectPixelValues
         ? CIImage(
           cgImage: source.image,
           options: [.colorSpace: NSNull()]

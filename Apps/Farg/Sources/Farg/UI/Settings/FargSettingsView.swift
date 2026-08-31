@@ -19,9 +19,9 @@ struct FargSettingsView: View {
   @State private var pickedPreviewItem: PhotosPickerItem?
   @State private var pendingPreviewImage: PickedLUTPreviewImage?
   @State private var sampleLabel = ""
-  @State private var isNamingSample = false
-  @State private var sampleBeingRenamed: LUTPreviewSample?
-  @State private var isRenamingSample = false
+  @State private var sampleInputColorSpaceID: ColorSpaceDescriptor.ID?
+  @State private var sampleBeingEdited: LUTPreviewSample?
+  @State private var isSampleEditorPresented = false
   @State private var sampleToDelete: LUTPreviewSample?
   @State private var isShowingSampleDeleteConfirmation = false
   @State private var previewSources: [LUTPreviewSample.ID: LUTPreviewSourceImage]
@@ -43,13 +43,14 @@ struct FargSettingsView: View {
     self.previewSamples = previewSamples
     _previewSources = State(
       initialValue: initialPreviewSource.map {
-        [LUTPreviewSample.colorTest.id: $0]
+        [LUTPreviewSample.technicalColorChart.id: $0]
       } ?? [:]
     )
   }
 
   var body: some View {
     let previewSource = previewSources[previewSamples.selectedSampleID]
+    let previewSourceContext = PreviewSourceContext(source: previewSource)
     let content = FargSettingsList(
       library: library,
       defaultVideoFolder: defaultVideoFolder,
@@ -57,7 +58,7 @@ struct FargSettingsView: View {
       previewSources: previewSources,
       pickedPreviewItem: $pickedPreviewItem,
       onSelectSample: selectSample,
-      onRenameSample: beginRenaming,
+      onEditSample: beginEditing,
       onDeleteSample: beginDeleting,
       onSetDefaultVideoFolder: setDefaultVideoFolder,
       onClearDefaultVideoFolder: clearDefaultVideoFolder,
@@ -100,27 +101,17 @@ struct FargSettingsView: View {
       .onChange(of: pickedPreviewItem) { _, item in
         loadPickedPreviewImage(item)
       }
-      .alert("Label Preview Sample", isPresented: $isNamingSample) {
-        TextField("Sony S-Log3", text: $sampleLabel)
-        Button("Add") {
-          addPendingPreviewSample()
-        }
-        .disabled(isSampleLabelInvalid)
-        Button("Cancel", role: .cancel) {
-          discardPendingPreviewImage()
-        }
-      } message: {
-        Text("Use a camera or Log profile name so the LUT result is unambiguous.")
-      }
-      .alert("Rename Preview Sample", isPresented: $isRenamingSample) {
-        TextField("Sample label", text: $sampleLabel)
-        Button("Save") {
-          renameSample()
-        }
-        .disabled(isSampleLabelInvalid)
-        Button("Cancel", role: .cancel) {
-          sampleBeingRenamed = nil
-        }
+      .sheet(
+        isPresented: $isSampleEditorPresented,
+        onDismiss: resetSampleEditor
+      ) {
+        PreviewSampleEditorSheet(
+          mode: sampleEditorMode,
+          label: $sampleLabel,
+          inputColorSpaceID: $sampleInputColorSpaceID,
+          onCancel: { isSampleEditorPresented = false },
+          onSave: saveSample
+        )
       }
 
     let destructivePresentation = samplePresentation
@@ -164,16 +155,17 @@ struct FargSettingsView: View {
       .task(
         id: PreviewSourcesTaskID(
           selectedSampleID: previewSamples.selectedSampleID,
-          sampleIDs: previewSamples.samples.map(\.id)
+          samples: previewSamples.samples
         )
       ) {
         await loadPreviewSources()
       }
-      .onChange(of: previewSource?.id, initial: true) { _, sourceID in
+      .onChange(of: previewSourceContext, initial: true) { _, context in
         lutPreviewModels.updateContext(
           LUTPreviewContextID(
-            sourceID: sourceID,
-            libraryRevision: library.revision
+            sourceID: context.sourceID,
+            libraryRevision: library.revision,
+            lutInputColorSpace: context.inputColorSpace
           )
         )
       }
@@ -182,7 +174,8 @@ struct FargSettingsView: View {
         lutPreviewModels.updateContext(
           LUTPreviewContextID(
             sourceID: previewSource?.id,
-            libraryRevision: revision
+            libraryRevision: revision,
+            lutInputColorSpace: previewSource?.inputColorSpace
           )
         )
       }
@@ -191,8 +184,11 @@ struct FargSettingsView: View {
       }
   }
 
-  private var isSampleLabelInvalid: Bool {
-    sampleLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+  private var sampleEditorMode: PreviewSampleEditorMode {
+    if sampleBeingEdited != nil {
+      return .edit
+    }
+    return .add
   }
 
   private func loadPickedPreviewImage(_ item: PhotosPickerItem?) {
@@ -208,18 +204,37 @@ struct FargSettingsView: View {
           return
         }
         pendingPreviewImage = image
+        sampleBeingEdited = nil
         sampleLabel = ""
-        isNamingSample = true
+        sampleInputColorSpaceID = nil
+        isSampleEditorPresented = true
       } catch {
         present(error)
       }
     }
   }
 
-  private func addPendingPreviewSample() {
+  private func saveSample() {
+    if let sampleBeingEdited {
+      do {
+        try previewSamples.update(
+          sampleBeingEdited,
+          label: sampleLabel,
+          inputColorSpaceID: sampleInputColorSpaceID
+        )
+        previewSources[sampleBeingEdited.id] = nil
+        isSampleEditorPresented = false
+      } catch {
+        present(error)
+      }
+      return
+    }
+
     guard let pendingPreviewImage else { return }
     let label = sampleLabel
+    let inputColorSpaceID = sampleInputColorSpaceID
     self.pendingPreviewImage = nil
+    isSampleEditorPresented = false
     Task {
       defer {
         try? FileManager.default.removeItem(at: pendingPreviewImage.url)
@@ -227,7 +242,8 @@ struct FargSettingsView: View {
       do {
         try await previewSamples.addSample(
           from: pendingPreviewImage.url,
-          label: label
+          label: label,
+          inputColorSpaceID: inputColorSpaceID
         )
       } catch {
         present(error)
@@ -241,6 +257,13 @@ struct FargSettingsView: View {
     self.pendingPreviewImage = nil
   }
 
+  private func resetSampleEditor() {
+    sampleBeingEdited = nil
+    sampleLabel = ""
+    sampleInputColorSpaceID = nil
+    discardPendingPreviewImage()
+  }
+
   private func selectSample(_ sample: LUTPreviewSample) {
     do {
       try previewSamples.select(id: sample.id)
@@ -249,20 +272,12 @@ struct FargSettingsView: View {
     }
   }
 
-  private func beginRenaming(_ sample: LUTPreviewSample) {
-    sampleBeingRenamed = sample
+  private func beginEditing(_ sample: LUTPreviewSample) {
+    guard sample.canEdit else { return }
+    sampleBeingEdited = sample
     sampleLabel = sample.label
-    isRenamingSample = true
-  }
-
-  private func renameSample() {
-    guard let sampleBeingRenamed else { return }
-    do {
-      try previewSamples.rename(sampleBeingRenamed, label: sampleLabel)
-      self.sampleBeingRenamed = nil
-    } catch {
-      present(error)
-    }
+    sampleInputColorSpaceID = sample.inputColorSpaceID
+    isSampleEditorPresented = true
   }
 
   private func beginDeleting(_ sample: LUTPreviewSample) {
@@ -298,7 +313,7 @@ struct FargSettingsView: View {
         guard
           Task.isCancelled == false,
           previewSamples.samples.contains(where: {
-            $0.id == sample.id && $0.source == sample.source
+            $0 == sample
           })
         else {
           return
@@ -419,6 +434,77 @@ private enum LUTFileImporterMode {
   }
 }
 
+/// Distinguishes creating a copied sample from editing its persisted metadata.
+private enum PreviewSampleEditorMode {
+  case add
+  case edit
+
+  var navigationTitle: LocalizedStringKey {
+    switch self {
+    case .add:
+      "Add Preview Sample"
+    case .edit:
+      "Edit Preview Sample"
+    }
+  }
+
+  var confirmationTitle: LocalizedStringKey {
+    switch self {
+    case .add:
+      "Add"
+    case .edit:
+      "Save"
+    }
+  }
+}
+
+/// Edits the user-visible label and optional Camera Log pixel interpretation.
+private struct PreviewSampleEditorSheet: View {
+
+  let mode: PreviewSampleEditorMode
+  @Binding var label: String
+  @Binding var inputColorSpaceID: ColorSpaceDescriptor.ID?
+  let onCancel: @MainActor @Sendable () -> Void
+  let onSave: @MainActor @Sendable () -> Void
+
+  var body: some View {
+    NavigationStack {
+      Form {
+        Section {
+          TextField("Sample Name", text: $label)
+
+          ColorSpaceSelectionMenu(
+            "Camera Log Input",
+            selectionID: $inputColorSpaceID,
+            colorSpaces: ColorSpaceDescriptor.lutInputOptions,
+            noSelectionTitle: "Unknown"
+          )
+        } footer: {
+          Text(
+            "Choose a Camera Log only when the imported pixels use that exact encoding. Choose Unknown when the Camera Log input cannot be verified."
+          )
+        }
+      }
+      .navigationTitle(mode.navigationTitle)
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) {
+          Button("Cancel", role: .cancel, action: onCancel)
+        }
+        ToolbarItem(placement: .confirmationAction) {
+          Button(mode.confirmationTitle, action: onSave)
+            .disabled(isLabelInvalid)
+        }
+      }
+    }
+    .presentationDetents([.medium])
+  }
+
+  private var isLabelInvalid: Bool {
+    label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+  }
+}
+
 /// Navigation actions for dismissing Settings and adding LUT sources.
 private struct FargSettingsToolbar: ToolbarContent {
 
@@ -455,7 +541,7 @@ private struct FargSettingsList: View {
   let previewSources: [LUTPreviewSample.ID: LUTPreviewSourceImage]
   @Binding var pickedPreviewItem: PhotosPickerItem?
   let onSelectSample: @MainActor @Sendable (LUTPreviewSample) -> Void
-  let onRenameSample: @MainActor @Sendable (LUTPreviewSample) -> Void
+  let onEditSample: @MainActor @Sendable (LUTPreviewSample) -> Void
   let onDeleteSample: @MainActor @Sendable (LUTPreviewSample) -> Void
   let onSetDefaultVideoFolder: @MainActor @Sendable (URL) -> Void
   let onClearDefaultVideoFolder: @MainActor @Sendable () -> Void
@@ -478,7 +564,7 @@ private struct FargSettingsList: View {
         previewSources: previewSources,
         pickedItem: $pickedPreviewItem,
         onSelect: onSelectSample,
-        onRename: onRenameSample,
+        onEdit: onEditSample,
         onDelete: onDeleteSample
       )
 
@@ -596,7 +682,19 @@ private struct DefaultVideoFolderSection: View {
 /// Reprioritizes decoding when the active sample or source membership changes.
 private struct PreviewSourcesTaskID: Hashable {
   var selectedSampleID: LUTPreviewSample.ID
-  var sampleIDs: [LUTPreviewSample.ID]
+  var samples: [LUTPreviewSample]
+}
+
+/// Tracks the source fields that invalidate shared LUT preview render models.
+private struct PreviewSourceContext: Hashable {
+
+  var sourceID: String?
+  var inputColorSpace: ColorSpaceDescriptor?
+
+  init(source: LUTPreviewSourceImage?) {
+    sourceID = source?.id
+    inputColorSpace = source?.inputColorSpace
+  }
 }
 
 /// Selects and manages the common labeled input used by every LUT result.
@@ -607,7 +705,7 @@ private struct PreviewSamplesSection: View {
   let previewSources: [LUTPreviewSample.ID: LUTPreviewSourceImage]
   @Binding var pickedItem: PhotosPickerItem?
   let onSelect: @MainActor @Sendable (LUTPreviewSample) -> Void
-  let onRename: @MainActor @Sendable (LUTPreviewSample) -> Void
+  let onEdit: @MainActor @Sendable (LUTPreviewSample) -> Void
   let onDelete: @MainActor @Sendable (LUTPreviewSample) -> Void
 
   var body: some View {
@@ -618,7 +716,7 @@ private struct PreviewSamplesSection: View {
         previewSources: previewSources,
         pickedItem: $pickedItem,
         onSelect: onSelect,
-        onRename: onRename,
+        onEdit: onEdit,
         onDelete: onDelete
       )
       .padding(.vertical, 8)
@@ -626,7 +724,7 @@ private struct PreviewSamplesSection: View {
       Text("LUT Preview Source")
     } footer: {
       Text(
-        "Tap a sample to apply it to every LUT below. Touch and hold a custom sample to rename or delete it."
+        "Tap a sample to apply it to every LUT below. Its Camera Log input state is shown under the name. Touch and hold a custom sample to edit or delete it."
       )
     }
   }
@@ -640,7 +738,7 @@ private struct PreviewSampleRail: View {
   let previewSources: [LUTPreviewSample.ID: LUTPreviewSourceImage]
   @Binding var pickedItem: PhotosPickerItem?
   let onSelect: @MainActor @Sendable (LUTPreviewSample) -> Void
-  let onRename: @MainActor @Sendable (LUTPreviewSample) -> Void
+  let onEdit: @MainActor @Sendable (LUTPreviewSample) -> Void
   let onDelete: @MainActor @Sendable (LUTPreviewSample) -> Void
 
   var body: some View {
@@ -652,7 +750,7 @@ private struct PreviewSampleRail: View {
             previewSource: previewSources[sample.id],
             isSelected: selectedSampleID == sample.id,
             onSelect: onSelect,
-            onRename: onRename,
+            onEdit: onEdit,
             onDelete: onDelete
           )
         }
@@ -672,7 +770,7 @@ private struct PreviewSampleRailItem: View {
   let previewSource: LUTPreviewSourceImage?
   let isSelected: Bool
   let onSelect: @MainActor @Sendable (LUTPreviewSample) -> Void
-  let onRename: @MainActor @Sendable (LUTPreviewSample) -> Void
+  let onEdit: @MainActor @Sendable (LUTPreviewSample) -> Void
   let onDelete: @MainActor @Sendable (LUTPreviewSample) -> Void
 
   var body: some View {
@@ -685,9 +783,9 @@ private struct PreviewSampleRailItem: View {
       )
       .contextMenu {
         Button {
-          onRename(sample)
+          onEdit(sample)
         } label: {
-          Label("Rename Sample", systemImage: "pencil")
+          Label("Edit Sample", systemImage: "pencil")
         }
 
         Button(role: .destructive) {
@@ -696,8 +794,8 @@ private struct PreviewSampleRailItem: View {
           Label("Delete Sample", systemImage: "trash")
         }
       }
-      .accessibilityAction(named: "Rename Sample") {
-        onRename(sample)
+      .accessibilityAction(named: "Edit Sample") {
+        onEdit(sample)
       }
       .accessibilityAction(named: "Delete Sample") {
         onDelete(sample)
@@ -735,6 +833,9 @@ private struct PreviewSampleSelectionButton: View {
           .font(.subheadline.weight(isSelected ? .semibold : .regular))
           .foregroundStyle(isSelected ? Color.primary : Color.secondary)
           .lineLimit(1)
+          .minimumScaleFactor(0.8)
+
+        PreviewSampleInputLabel(sample: sample)
       }
       .frame(width: 144)
       .contentShape(Rectangle())
@@ -742,8 +843,51 @@ private struct PreviewSampleSelectionButton: View {
     .buttonStyle(.plain)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(sample.label)
+    .accessibilityValue(inputAccessibilityValue)
     .accessibilityHint("Applies this sample to every LUT preview")
     .accessibilityAddTraits(isSelected ? .isSelected : [])
+  }
+
+  private var inputAccessibilityValue: String {
+    if let inputColorSpace = sample.inputColorSpace {
+      return inputColorSpace.name
+    }
+    if sample.hasUnsupportedInputColorSpace {
+      return String(localized: "Unsupported Camera Log Input")
+    }
+    switch sample.source {
+    case .builtIn:
+      return "sRGB"
+    case .imported:
+      return String(localized: "Unknown")
+    }
+  }
+}
+
+/// Displays the verified chart profile or an imported sample's Log input state.
+private struct PreviewSampleInputLabel: View {
+
+  let sample: LUTPreviewSample
+
+  var body: some View {
+    Group {
+      if let inputColorSpace = sample.inputColorSpace {
+        Text(inputColorSpace.name)
+      } else if sample.hasUnsupportedInputColorSpace {
+        Text("Unsupported Camera Log Input")
+      } else {
+        switch sample.source {
+        case .builtIn:
+          Text(verbatim: "sRGB")
+        case .imported:
+          Text("Unknown")
+        }
+      }
+    }
+    .font(.caption2)
+    .foregroundStyle(.secondary)
+    .lineLimit(1)
+    .minimumScaleFactor(0.8)
   }
 }
 
@@ -757,13 +901,11 @@ private struct PreviewSampleThumbnail: View {
     Color.clear.overlay {
       ZStack {
         Color.secondary.opacity(0.12)
-        
+
         if let previewSource {
-          
           Image(decorative: previewSource.image, scale: 1)
             .resizable()
             .scaledToFill()
-          
         } else {
           Image(systemName: "photo")
             .font(.title2)
@@ -814,7 +956,7 @@ private struct PreviewSampleAddItem: View {
             .foregroundStyle(.secondary)
         }
         .frame(width: 144, height: 90)
-       
+
         Text("Add Sample")
           .font(.subheadline)
           .foregroundStyle(.secondary)
@@ -1067,7 +1209,7 @@ fileprivate struct ImportedLUTCollectionSection: View {
 }
 
 /// A stable, single-root list row for one app-owned LUT copy.
-fileprivate struct LUTLibraryRow: View {
+private struct LUTLibraryRow: View {
 
   let lut: LUT
   let previewSource: LUTPreviewSourceImage?
@@ -1077,51 +1219,77 @@ fileprivate struct LUTLibraryRow: View {
     NavigationLink {
       LUTColorSpaceContractEditorView(lut: lut, library: library)
     } label: {
-      VStack(alignment: .leading, spacing: 10) {
-        HStack {
-          Image(systemName: symbolName)
-            .foregroundStyle(.secondary)
-            .accessibilityHidden(true)
-          VStack(alignment: .leading, spacing: 2) {
-            Text(lut.name)
-            Text("\(formatTitle) • \(lut.dimension)³")
-              .font(.caption)
-              .foregroundStyle(.secondary)
-          }
-          Spacer()
-          Label(contractStatus.title, systemImage: contractStatus.symbolName)
-            .font(.caption)
-            .foregroundStyle(contractStatus.color)
-            .labelStyle(.titleAndIcon)
-        }
-
+      HStack(spacing: 12) {
         LUTPreviewImageView(
           source: previewSource,
-          lut: lut.resolvedColorSpaceContract == nil ? nil : lut,
-          library: library
+          lut: canRenderLUTPreview ? lut : nil,
+          library: library,
+          unknownContractRendering: .directPixelValues
         )
-        .aspectRatio(16 / 10, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .frame(width: 112, height: 70)
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay {
-          if lut.resolvedColorSpaceContract == nil {
+          if canRenderLUTPreview == false {
             ZStack {
               Color.black.opacity(0.32)
-              Label(contractStatus.title, systemImage: contractStatus.symbolName)
+              Image(systemName: contractStatus.symbolName)
                 .font(.callout.weight(.semibold))
                 .foregroundStyle(.white)
             }
           }
         }
-        .accessibilityLabel("\(lut.name) applied preview")
+        .accessibilityHidden(true)
+
+        VStack(alignment: .leading, spacing: 4) {
+          HStack(spacing: 6) {
+            Image(systemName: symbolName)
+              .foregroundStyle(.secondary)
+              .accessibilityHidden(true)
+            Text(lut.name)
+              .lineLimit(2)
+          }
+
+          Text("\(formatTitle) • \(lut.dimension)³")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+
+          switch lut.colorSpaceContractStatus {
+          case .unknown:
+            HStack(spacing: 4) {
+              LUTUnknownContractBadge()
+              Text("Input/Output Unknown")
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+
+          case .needsReview, .unsupportedInput, .unsupportedOutput, .ready:
+            Label(contractStatus.title, systemImage: contractStatus.symbolName)
+              .font(.caption)
+              .foregroundStyle(contractStatus.color)
+              .labelStyle(.titleAndIcon)
+          }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
       }
       .padding(.vertical, 4)
       .accessibilityElement(children: .contain)
+      .accessibilityLabel("\(lut.name), \(contractStatus.title)")
     }
     .buttonStyle(.plain)
   }
 
   private var contractStatus: LUTContractPresentation {
     LUTContractPresentation(lut.colorSpaceContractStatus)
+  }
+
+  /// Allows direct Unknown inspection without rendering stale or unsupported LUTs.
+  private var canRenderLUTPreview: Bool {
+    switch lut.colorSpaceContractStatus {
+    case .unknown, .ready:
+      return true
+    case .needsReview, .unsupportedInput, .unsupportedOutput:
+      return false
+    }
   }
 
   private var symbolName: String {
@@ -1154,8 +1322,8 @@ private struct LUTContractPresentation {
     switch status {
     case .unknown:
       self.init(
-        title: "Unknown",
-        symbolName: "questionmark.circle",
+        title: "Input/Output Unknown",
+        symbolName: "exclamationmark.triangle.fill",
         color: .secondary
       )
     case .needsReview:

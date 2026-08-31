@@ -6,6 +6,7 @@ import CoreGraphics
 import CoreMedia
 import FargStabilization
 import Foundation
+import StateGraph
 import Testing
 
 @testable import Farg
@@ -38,6 +39,52 @@ struct VideoClipStabilizationTests {
     case .analyzing, .ready, .failed, .unavailable:
       Issue.record("An available model should begin idle.")
     }
+  }
+
+  @Test
+  func renderInputTracksPreparedStabilizationConfiguration() async throws {
+    let analysis = try makeAnalysis()
+    let operation = ControlledAnalysisOperation()
+    let source = makeSource()
+    let stabilization = makeModel(
+      analysisOperation: { _, progress in
+        try await operation.run(progress: progress)
+      }
+    )
+    let clip = VideoClip(
+      source: source,
+      displayName: "Clip",
+      colorInfo: .sdrRec709,
+      stabilization: stabilization
+    )
+    var observedInputs: [VideoClipRenderInput] = []
+
+    let subscription = withGraphTracking {
+      withGraphTrackingMap(
+        { clip.renderInput },
+        onChange: { observedInputs.append($0) }
+      )
+    }
+    defer { subscription.cancel() }
+
+    stabilization.enable(for: source)
+    await operation.waitUntilStarted(count: 1)
+    await operation.succeed(with: analysis)
+    await waitUntil {
+      if case .ready = stabilization.state {
+        return true
+      }
+      return false
+    }
+
+    await waitUntil {
+      observedInputs.last?.stabilizationRenderRevision == 1
+    }
+    let input = try #require(observedInputs.last)
+    #expect(input.stabilizationIsEnabled)
+    #expect(input.stabilizationConfiguration?.sourceID == source.id)
+    #expect(input.stabilizationConfiguration?.analysis == analysis)
+    #expect(input.stabilizationRenderRevision == 1)
   }
 
   @Test

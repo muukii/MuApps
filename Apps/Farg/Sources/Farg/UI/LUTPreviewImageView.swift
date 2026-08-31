@@ -15,6 +15,7 @@ struct LUTPreviewImageView: View {
   let exposure: ExposureAdjustment
   let toneCurve: ToneCurveEditorValue
   let lutInputColorSpace: ColorSpaceDescriptor?
+  let unknownContractRendering: LUTPreviewUnknownContractRendering
   @Environment(LUTPreviewModelStore.self) private var previewModels
 
   init(
@@ -24,7 +25,9 @@ struct LUTPreviewImageView: View {
     whiteBalance: WhiteBalanceAdjustment = .neutral,
     exposure: ExposureAdjustment = .neutral,
     toneCurve: ToneCurveEditorValue = .neutral,
-    lutInputColorSpace: ColorSpaceDescriptor? = nil
+    lutInputColorSpace: ColorSpaceDescriptor? = nil,
+    unknownContractRendering: LUTPreviewUnknownContractRendering =
+      .editorCompatibility
   ) {
     self.source = source
     self.lut = lut
@@ -33,6 +36,7 @@ struct LUTPreviewImageView: View {
     self.exposure = exposure
     self.toneCurve = toneCurve
     self.lutInputColorSpace = lutInputColorSpace
+    self.unknownContractRendering = unknownContractRendering
   }
 
   var body: some View {
@@ -89,8 +93,18 @@ struct LUTPreviewImageView: View {
       whiteBalanceTemperature: whiteBalance.temperature,
       whiteBalanceTint: whiteBalance.tint,
       toneCurveIdentity: toneCurveIdentity,
-      lutInputColorSpace: lutInputColorSpace
+      lutInputColorSpace: effectiveLUTInputColorSpace,
+      unknownContractRendering: unknownContractRendering
     )
+  }
+
+  /// Uses a caller-owned video input before a Camera Log input on a sample.
+  ///
+  /// Editor video frames continue to provide their interpretation explicitly;
+  /// imported Settings samples may carry a Camera Log override. A sample without
+  /// one remains Unknown while normal image metadata stays decoder-owned.
+  private var effectiveLUTInputColorSpace: ColorSpaceDescriptor? {
+    lutInputColorSpace ?? source?.inputColorSpace
   }
 
   private var taskID: LUTPreviewViewTaskID {
@@ -136,7 +150,10 @@ struct LUTPreviewImageView: View {
     do {
       let recipe: LUTPreviewRecipe?
       if let lut {
-        recipe = try library.previewRecipe(for: lut)
+        recipe = try library.previewRecipe(
+          for: lut,
+          unknownContractRendering: unknownContractRendering
+        )
       } else {
         recipe = nil
       }
@@ -147,7 +164,7 @@ struct LUTPreviewImageView: View {
         whiteBalance: whiteBalance,
         exposure: exposure,
         toneCurve: toneCurve,
-        lutInputColorSpace: lutInputColorSpace
+        lutInputColorSpace: effectiveLUTInputColorSpace
       )
     } catch {
       previewModel.fail(requestID: requestID)

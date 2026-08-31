@@ -113,14 +113,19 @@ struct HorizontalFolderView<
   var body: some View {
     NavigationToolbar(
       usesGlass: usesGlass,
-      initialStack: initialStack
-    ) {
-      ItemsView(
-        items: FileSystemNode.ordered(items),
-        itemView: itemView,
-        folderView: folderView
-      )
-    }
+      initialStack: initialStack,
+      backButtonLabel: {
+        Image(systemName: "chevron.backward")
+          .padding(12)
+      },
+      root: {
+        ItemsView(
+          items: FileSystemNode.ordered(items),
+          itemView: itemView,
+          folderView: folderView
+        )
+      }
+    )
   }
 
   /// Resolves the initial directory path into already-open view levels.

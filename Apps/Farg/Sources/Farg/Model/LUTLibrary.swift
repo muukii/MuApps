@@ -5,6 +5,7 @@
 import BrightroomParametric
 import Foundation
 import Observation
+import StateGraph
 import UniformTypeIdentifiers
 
 /// A validated staged LUT whose heavyweight cube data has been released.
@@ -18,8 +19,7 @@ private struct PreparedLinkedLUT: Sendable {
 /// / image LUTs from Files, persists a JSON index, synchronizes linked folders,
 /// and materializes features.
 @MainActor
-@Observable
-final class LUTLibrary {
+final class LUTLibrary: GraphObject {
 
   /// The app-owned LUT that establishes the initial library on a new install.
   ///
@@ -52,29 +52,41 @@ final class LUTLibrary {
   }
 
   /// The private-library LUTs available to the editor.
-  private(set) var luts: [LUT] = []
+  @GraphStored private(set) var luts: [LUT] = []
 
   /// Directories the user authorized as renewable LUT sources.
-  private(set) var linkedFolders: [LUTFolderLink] = []
+  @GraphStored private(set) var linkedFolders: [LUTFolderLink] = []
 
   /// LUTs imported independently or retained after unlinking their folder.
-  private(set) var importedLUTs: [LUT] = []
+  @GraphStored private(set) var importedLUTs: [LUT] = []
 
   /// Linked LUTs grouped by their Files directory hierarchy.
-  private(set) var linkedFolderCollections: [LUTFolderCollection] = []
+  @GraphStored private(set) var linkedFolderCollections: [LUTFolderCollection] = []
 
   /// Access or automatic synchronization failures keyed by linked-folder id.
-  private(set) var linkedFolderErrors: [String: String] = [:]
+  @GraphStored private(set) var linkedFolderErrors: [String: String] = [:]
 
   /// Active synchronization progress keyed by linked-folder id.
-  private(set) var linkedFolderSyncProgress:
+  @GraphStored private(set) var linkedFolderSyncProgress:
     [String: LUTFolderSyncProgress] = [:]
 
   /// Whether a linked-folder refresh is currently reading File Providers.
-  private(set) var isRefreshingLinkedFolders = false
+  @GraphStored private(set) var isRefreshingLinkedFolders: Bool = false
 
   /// Advances when a sync changes LUT bytes without necessarily changing ids.
-  private(set) var revision: UInt = 0
+  @GraphStored private(set) var revision: UInt = 0
+
+  /// The authoritative LUT metadata nodes used by editor render planning.
+  ///
+  /// Feature materialization and file-provider work remain outside these
+  /// nodes. A plan can therefore observe a digest/contract revision without
+  /// making a pure graph computation perform filesystem I/O.
+  var renderGraphNodes: (
+    luts: Stored<[LUT]>,
+    revision: Stored<UInt>
+  ) {
+    ($luts, $revision)
+  }
 
   /// Materialized features keyed by LUT id (cubeData is multi-MB, so cache it).
   private var featureCache: [String: ColorCubeFeature] = [:]
@@ -144,9 +156,8 @@ final class LUTLibrary {
         }
 
       try persist(luts: updatedLUTs, linkedFolders: linkedFolders)
-      luts = updatedLUTs
+      publishLUTUpdate(updatedLUTs)
       featureCache[starterLUT.id] = feature
-      revision &+= 1
     } catch {
       try? fileManager.removeItem(at: destinationURL)
       assertionFailure("Failed to install bundled starter LUT: \(error)")
@@ -201,10 +212,9 @@ final class LUTLibrary {
       )
       let updatedLUTs = [lut] + luts
       try persist(luts: updatedLUTs, linkedFolders: linkedFolders)
-      luts = updatedLUTs
+      publishLUTUpdate(updatedLUTs)
       rebuildOrganization()
       featureCache[id] = feature
-      revision &+= 1
       return lut
     } catch {
       try? fileManager.removeItem(at: destination)
@@ -220,13 +230,12 @@ final class LUTLibrary {
 
     let updatedLUTs = luts.filter { $0.id != lut.id }
     try persist(luts: updatedLUTs, linkedFolders: linkedFolders)
-    luts = updatedLUTs
+    publishLUTUpdate(updatedLUTs)
     rebuildOrganization()
     featureCache[lut.id] = nil
     try? fileManager.removeItem(
       at: storageDirectory.appendingPathComponent(lut.storedFileName)
     )
-    revision &+= 1
   }
 
   // MARK: - Linked folders
@@ -276,12 +285,11 @@ final class LUTLibrary {
     let updatedFolders = linkedFolders.filter { $0.id != folder.id }
 
     try persist(luts: updatedLUTs, linkedFolders: updatedFolders)
-    luts = updatedLUTs
+    publishLUTUpdate(updatedLUTs)
     linkedFolders = updatedFolders
     rebuildOrganization()
     linkedFolderErrors[folder.id] = nil
     removeFolderPresenter(folderID: folder.id)
-    revision &+= 1
   }
 
   /// Scans every link away from the main actor and applies changes automatically.
@@ -616,7 +624,7 @@ final class LUTLibrary {
       throw error
     }
 
-    luts = updatedLUTs
+    publishLUTUpdate(updatedLUTs)
     linkedFolders = updatedFolders
     rebuildOrganization()
     for change in plan.changes {
@@ -633,7 +641,6 @@ final class LUTLibrary {
       )
     }
     try? fileManager.removeItem(at: stagingDirectory)
-    revision &+= 1
   }
 
   /// Persists scan metadata when no LUT bytes need to change.
@@ -718,17 +725,28 @@ final class LUTLibrary {
     updatedLUTs[index].colorSpaceContractRequiresReview = false
 
     try persist(luts: updatedLUTs, linkedFolders: linkedFolders)
-    luts = updatedLUTs
+    publishLUTUpdate(updatedLUTs)
     rebuildOrganization()
-    revision &+= 1
   }
 
   /// Resolves only the file metadata needed by the thumbnail renderer.
   ///
   /// Unlike `feature(for:)`, this path does not retain every decoded cube in the
   /// live editing cache. The preview renderer owns a separate cost-limited cache.
-  func previewRecipe(for lut: LUT) throws -> LUTPreviewRecipe {
-    guard let renderMode = lut.editorRenderMode else {
+  /// Callers must choose whether an Unknown LUT follows Editor compatibility or
+  /// inspects the source's direct pixel values.
+  func previewRecipe(
+    for lut: LUT,
+    unknownContractRendering: LUTPreviewUnknownContractRendering =
+      .editorCompatibility
+  ) throws -> LUTPreviewRecipe {
+    let renderMode: LUTPreviewRenderMode
+    switch lut.colorSpaceContractStatus {
+    case .unknown:
+      renderMode = .unknown(unknownContractRendering)
+    case .ready(let contract):
+      renderMode = .colorManaged(contract)
+    case .needsReview, .unsupportedInput, .unsupportedOutput:
       throw LibraryError.colorSpaceContractNotReady(lut.name)
     }
     return LUTPreviewRecipe(
@@ -1011,6 +1029,18 @@ final class LUTLibrary {
       try persist(luts: luts, linkedFolders: linkedFolders)
     } catch {
       assertionFailure("Failed to migrate the Files-only LUT library: \(error)")
+    }
+  }
+
+  /// Publishes LUT metadata and its invalidation token as one graph change.
+  ///
+  /// The render plan reads both nodes. A transaction prevents Preview from
+  /// compiling once with new metadata and then again with the corresponding
+  /// revision when one catalog operation updates both values.
+  private func publishLUTUpdate(_ updatedLUTs: [LUT]) {
+    withGraphTransaction {
+      luts = updatedLUTs
+      revision &+= 1
     }
   }
 

@@ -87,6 +87,35 @@ nonisolated struct VideoSource: Identifiable, Equatable, Sendable {
   }
 }
 
+/// The source-specific values consumed by the editor's render plan.
+///
+/// This is deliberately a value snapshot. It lets a ``GraphComputed`` rule
+/// depend on a clip without capturing the main-actor model or its loading
+/// task, and it excludes high-frequency import progress.
+nonisolated struct VideoClipRenderInput: Equatable, Sendable {
+
+  /// The clip identity used to distinguish source changes from adjustments.
+  let clipID: UUID
+
+  /// Resolved media source, or `nil` while the clip is queued/loading.
+  let source: VideoSource?
+
+  /// Color metadata published atomically with the source.
+  let colorInfo: VideoColorInfo?
+
+  /// User-authored source interpretation for LUT evaluation.
+  let lutInputColorSpace: ColorSpaceDescriptor?
+
+  /// Whether this clip has stabilization enabled.
+  let stabilizationIsEnabled: Bool
+
+  /// The source-matched analysis and authored settings, when renderable.
+  let stabilizationConfiguration: VideoClipStabilization.RenderConfiguration?
+
+  /// The invalidation token for prepared stabilization rendering.
+  let stabilizationRenderRevision: UInt
+}
+
 /// A stateful movie in the editor's ordered video collection.
 ///
 /// A clip receives its stable identity as soon as the user commits a picker
@@ -94,11 +123,10 @@ nonisolated struct VideoSource: Identifiable, Equatable, Sendable {
 /// renderable source. Color metadata belongs to the clip rather than the shared
 /// edit recipe because a batch may mix SDR, Display-P3, and HDR sources.
 @MainActor
-@Observable
-final class VideoClip: Identifiable {
+final class VideoClip: GraphObject, Identifiable {
 
   /// Source-specific values that become valid atomically after loading.
-  struct Content {
+  nonisolated struct Content: Equatable, Sendable {
     let source: VideoSource
     let displayName: String
     let colorInfo: VideoColorInfo
@@ -124,7 +152,7 @@ final class VideoClip: Identifiable {
   }
 
   /// The mutually exclusive phases of one clip's import lifecycle.
-  enum State {
+  nonisolated enum State {
     /// The clip has a loading operation but sequential import has not started it.
     case queued
     /// Färg is resolving and inspecting the selected movie.
@@ -148,19 +176,12 @@ final class VideoClip: Identifiable {
   /// This remains clip-specific because one editor batch may mix cameras and
   /// Log encodings while sharing its creative LUT and adjustment controls.
   /// `nil` preserves the movie's recorded color-management path.
-  var lutInputColorSpace: ColorSpaceDescriptor? {
-    get { lutInputColorSpaceNode.wrappedValue }
-    set { lutInputColorSpaceNode.wrappedValue = newValue }
-  }
+  @GraphStored var lutInputColorSpace: ColorSpaceDescriptor?
 
-  /// The stable authored Video Input node observed by retained Editor cells.
-  ///
-  /// Exposing the node keeps observation attached to this clip even when a
-  /// navigation container retains a cell's view value across parent updates.
-  @ObservationIgnored
-  let lutInputColorSpaceNode: Stored<ColorSpaceDescriptor?>
+  @GraphStored private(set) var state: State
 
-  private(set) var state: State
+  /// The graph node used by ``EditorViewModel`` to derive its render plan.
+  @GraphComputed var renderInput: VideoClipRenderInput
 
   @ObservationIgnored
   private var loadingOperation: LoadingOperation?
@@ -196,18 +217,27 @@ final class VideoClip: Identifiable {
     source: VideoSource,
     displayName: String,
     colorInfo: VideoColorInfo,
+    inferredSourceColorSpace: ColorSpaceDescriptor? = nil,
     lutInputColorSpace: ColorSpaceDescriptor? = nil,
     stabilization: VideoClipStabilization = VideoClipStabilization()
   ) {
     self.id = source.id
     self.stabilization = stabilization
-    self.lutInputColorSpaceNode = .init(wrappedValue: lutInputColorSpace)
+    self.lutInputColorSpace = lutInputColorSpace
     self.state = .ready(
       Content(
         source: source,
         displayName: displayName,
-        colorInfo: colorInfo
+        colorInfo: colorInfo,
+        inferredSourceColorSpace: inferredSourceColorSpace
       )
+    )
+    let stabilizationNodes = stabilization.renderGraphNodes
+    self.$renderInput = Self.makeRenderInputNode(
+      clipID: id,
+      state: $state,
+      lutInputColorSpace: $lutInputColorSpace,
+      stabilizationNodes: stabilizationNodes
     )
   }
 
@@ -220,9 +250,29 @@ final class VideoClip: Identifiable {
   ) {
     self.id = id
     self.stabilization = stabilization
-    self.lutInputColorSpaceNode = .init(wrappedValue: lutInputColorSpace)
+    self.lutInputColorSpace = lutInputColorSpace
     self.state = .queued
     self.loadingOperation = loadingOperation
+    let stabilizationNodes = stabilization.renderGraphNodes
+    self.$renderInput = Self.makeRenderInputNode(
+      clipID: id,
+      state: $state,
+      lutInputColorSpace: $lutInputColorSpace,
+      stabilizationNodes: stabilizationNodes
+    )
+  }
+
+  /// Exposes the computed node without exposing a mutable graph property.
+  var renderInputNode: Computed<VideoClipRenderInput> {
+    $renderInput
+  }
+
+  /// The stable authored Video Input node observed by retained Editor cells.
+  ///
+  /// Exposing the node keeps observation attached to this clip even when a
+  /// navigation container retains a cell's view value across parent updates.
+  var lutInputColorSpaceNode: Stored<ColorSpaceDescriptor?> {
+    $lutInputColorSpace
   }
 
   /// Runs this clip's pending operation and publishes one atomic ready value.
@@ -248,6 +298,42 @@ final class VideoClip: Identifiable {
       state = .failed(message: error.localizedDescription)
       self.loadingOperation = nil
       throw error
+    }
+  }
+
+  private nonisolated static func makeRenderInputNode(
+    clipID: UUID,
+    state: Stored<State>,
+    lutInputColorSpace: Stored<ColorSpaceDescriptor?>,
+    stabilizationNodes: (
+      isEnabled: Stored<Bool>,
+      configuration: Stored<VideoClipStabilization.RenderConfiguration?>,
+      revision: Stored<UInt>
+    )
+  ) -> Computed<VideoClipRenderInput> {
+    return .init(name: "renderInput") {
+      [
+        state, lutInputColorSpace,
+        stabilizationIsEnabled = stabilizationNodes.isEnabled,
+        stabilizationConfiguration = stabilizationNodes.configuration,
+        stabilizationRenderRevision = stabilizationNodes.revision
+      ] _ in
+      let content: Content?
+      switch state.wrappedValue {
+      case .ready(let readyContent):
+        content = readyContent
+      case .queued, .loading, .failed:
+        content = nil
+      }
+      return VideoClipRenderInput(
+        clipID: clipID,
+        source: content?.source,
+        colorInfo: content?.colorInfo,
+        lutInputColorSpace: lutInputColorSpace.wrappedValue,
+        stabilizationIsEnabled: stabilizationIsEnabled.wrappedValue,
+        stabilizationConfiguration: stabilizationConfiguration.wrappedValue,
+        stabilizationRenderRevision: stabilizationRenderRevision.wrappedValue
+      )
     }
   }
 }

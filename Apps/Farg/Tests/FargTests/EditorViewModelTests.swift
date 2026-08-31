@@ -152,6 +152,90 @@ struct EditorViewModelTests {
     #expect(clip.lutInputColorSpace == .Apple.appleLogBT2020)
   }
 
+  @Test
+  func previewRenderPlanTracksGraphBackedEditorInputs() async {
+    let firstClip = makeClip()
+    let secondClip = makeClip()
+    let model = makeModel(initialClips: [firstClip])
+    var observedPlans: [EditorPreviewRenderPlan] = []
+
+    let subscription = withGraphTracking {
+      withGraphTrackingMap(
+        { model.previewRenderPlan },
+        onChange: { observedPlans.append($0) }
+      )
+    }
+    defer { subscription.cancel() }
+
+    #expect(observedPlans.count == 1)
+    #expect(observedPlans[0].clipInput?.clipID == firstClip.id)
+
+    model.exposure = ExposureAdjustment(ev: 0.5)
+    await waitUntil { observedPlans.last?.exposure.ev == 0.5 }
+    #expect(observedPlans.last?.exposure.ev == 0.5)
+
+    let lutInput = ColorSpaceDescriptor.Sony.sLog3SGamut3Cine
+    firstClip.lutInputColorSpace = lutInput
+    await waitUntil {
+      observedPlans.last?.clipInput?.lutInputColorSpace == lutInput
+    }
+    #expect(observedPlans.last?.clipInput?.lutInputColorSpace == lutInput)
+
+    model.append(clips: [secondClip])
+    model.selectClip(id: secondClip.id)
+    await waitUntil { observedPlans.last?.clipInput?.clipID == secondClip.id }
+    #expect(observedPlans.last?.clipInput?.clipID == secondClip.id)
+  }
+
+  @Test
+  func previewRenderPlanTracksLUTLibraryRevision() async throws {
+    let library = LUTLibrary()
+    let lut = try #require(library.luts.first)
+    let model = makeModel(library: library)
+    var observedPlans: [EditorPreviewRenderPlan] = []
+
+    let subscription = withGraphTracking {
+      withGraphTrackingMap(
+        { model.previewRenderPlan },
+        onChange: { observedPlans.append($0) }
+      )
+    }
+    defer { subscription.cancel() }
+
+    let initialRevision = try #require(observedPlans.first).libraryRevision
+    try library.setColorSpaceContract(
+      for: lut.id,
+      inputColorSpaceID: nil,
+      outputColorSpaceID: nil
+    )
+
+    await waitUntil { observedPlans.last?.libraryRevision != initialRevision }
+    #expect(observedPlans.last?.libraryRevision != initialRevision)
+    #expect(observedPlans.count == 2)
+  }
+
+  private func waitUntil(
+    _ condition: @MainActor () -> Bool
+  ) async {
+    for _ in 0..<10_000 {
+      guard condition() == false else { return }
+      await Task.yield()
+    }
+    Issue.record("Timed out waiting for graph tracking update.")
+  }
+
+  private func makeModel(
+    library: LUTLibrary = LUTLibrary(),
+    initialClips: [VideoClip] = []
+  ) -> EditorViewModel {
+    EditorViewModel(
+      library: library,
+      defaultVideoFolder: DefaultVideoFolderStore(),
+      previewSamples: LUTPreviewSampleLibrary(),
+      initialClips: initialClips
+    )
+  }
+
   private func makeClip() -> VideoClip {
     let url = FileManager.default.temporaryDirectory
       .appendingPathComponent(UUID().uuidString)

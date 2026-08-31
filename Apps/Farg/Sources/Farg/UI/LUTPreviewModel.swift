@@ -41,6 +41,9 @@ nonisolated struct LUTPreviewRequestID: Hashable, Sendable {
   var toneCurveIdentity: ToneCurveRenderIdentity? = nil
   /// Invalidates LUT results when this clip's source interpretation changes.
   var lutInputColorSpace: ColorSpaceDescriptor? = nil
+  /// Invalidates an Unknown LUT when its unmanaged preview boundary changes.
+  var unknownContractRendering: LUTPreviewUnknownContractRendering =
+    .editorCompatibility
 }
 
 /// The source and library state shared by every LUT model on one screen.

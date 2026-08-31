@@ -716,7 +716,7 @@ struct LUTInputRecipeTests {
     let recipe = try model.makeRenderRecipe(for: clip)
     let features = recipe.document.mainTree.features
 
-    #expect(previewRecipe.renderMode == .unmanaged)
+    #expect(previewRecipe.renderMode == .unknown(.editorCompatibility))
     #expect(model.selectedLUTID == importedLUT.id)
     #expect(features.count == 5)
     #expect(effect(at: 0, in: features) is TemperatureFeature)
@@ -730,6 +730,55 @@ struct LUTInputRecipeTests {
     #expect(recipe.sourceColorManagement == .automatic)
     #expect(recipe.lutOutputColorSpace == .rec709)
     #expect(recipe.lutExpectedInputColorSpace == nil)
+  }
+
+  @Test
+  func settingsUnknownPreviewAppliesDirectPixelsAndIgnoresSampleInput() async throws {
+    let library = LUTLibrary()
+    let importedLUT = try Self.importIdentityLUT(into: library)
+    defer { try? library.delete(importedLUT) }
+    let image = try #require(Self.makeSourceImage())
+    let source = LUTPreviewSourceImage(
+      id: "settings-unknown-direct",
+      image: image
+    )
+    let compatibilityRecipe = try library.previewRecipe(for: importedLUT)
+    let directRecipe = try library.previewRecipe(
+      for: importedLUT,
+      unknownContractRendering: .directPixelValues
+    )
+    let inputColorSpace = ColorSpaceDescriptor.Apple.appleLog2WideGamut
+    let renderer = LUTPreviewRenderer()
+
+    #expect(
+      compatibilityRecipe.renderMode == .unknown(.editorCompatibility)
+    )
+    #expect(directRecipe.renderMode == .unknown(.directPixelValues))
+
+    let compatibilityResult = try await renderer.render(
+      source: source,
+      recipe: compatibilityRecipe,
+      lutInputColorSpace: inputColorSpace,
+      libraryRevision: library.revision
+    )
+    let directLogResult = try await renderer.render(
+      source: source,
+      recipe: directRecipe,
+      lutInputColorSpace: inputColorSpace,
+      libraryRevision: library.revision
+    )
+    let directEmbeddedResult = try await renderer.render(
+      source: source,
+      recipe: directRecipe,
+      lutInputColorSpace: nil,
+      libraryRevision: library.revision
+    )
+
+    let compatibilityPixel = Self.rgba8CenterPixel(in: compatibilityResult)
+    let directLogPixel = Self.rgba8CenterPixel(in: directLogResult)
+    let directEmbeddedPixel = Self.rgba8CenterPixel(in: directEmbeddedResult)
+    #expect(directLogPixel == directEmbeddedPixel)
+    #expect(directLogPixel != compatibilityPixel)
   }
 
   @Test
@@ -993,7 +1042,16 @@ struct LUTInputRecipeTests {
       exposureEV: 0,
       lutInputColorSpace: .Apple.appleLogBT2020
     )
+    let directUnknownRequest = LUTPreviewRequestID(
+      sourceID: "source",
+      itemID: .lut("look"),
+      libraryRevision: 1,
+      exposureEV: 0,
+      lutInputColorSpace: .Apple.appleLogBT2020,
+      unknownContractRendering: .directPixelValues
+    )
     #expect(recordedRequest != logRequest)
+    #expect(logRequest != directUnknownRequest)
 
     let recordedContext = LUTPreviewContextID(
       sourceID: "source",
@@ -1118,6 +1176,34 @@ struct LUTInputRecipeTests {
     )
     context.fill(CGRect(x: 0, y: 0, width: 2, height: 2))
     return context.makeImage()
+  }
+
+  /// Reads the uniform preview fixture through one deterministic sRGB sample.
+  private static func rgba8CenterPixel(in image: CGImage) -> RGBA8Pixel {
+    var bytes = [UInt8](repeating: 0, count: 4)
+    bytes.withUnsafeMutableBytes { buffer in
+      CIContext().render(
+        CIImage(cgImage: image),
+        toBitmap: buffer.baseAddress!,
+        rowBytes: 4,
+        bounds: CGRect(x: 1, y: 1, width: 1, height: 1),
+        format: .RGBA8,
+        colorSpace: CGColorSpace(name: CGColorSpace.sRGB)
+      )
+    }
+    return RGBA8Pixel(
+      red: bytes[0],
+      green: bytes[1],
+      blue: bytes[2],
+      alpha: bytes[3]
+    )
+  }
+
+  private struct RGBA8Pixel: Equatable {
+    var red: UInt8
+    var green: UInt8
+    var blue: UInt8
+    var alpha: UInt8
   }
 
   private func effect(

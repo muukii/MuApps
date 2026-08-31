@@ -41,9 +41,16 @@ struct EditorEffectTabBar: View {
 
   var body: some View {
 
-    NavigationToolbar {
-      topMenuItems
-    }
+    NavigationToolbar.init(
+      usesGlass: true,
+      initialStack: [],
+      backButtonLabel: {
+        Image(systemName: "chevron.backward")
+          .padding(12)
+      },
+      root: { topMenuItems }
+    )
+    .sensoryFeedback(.impact, trigger: selection)
     .padding(.horizontal, 24)
 
   }

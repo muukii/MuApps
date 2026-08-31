@@ -8,6 +8,88 @@ import Foundation
 import StateGraph
 import ToneCurveCore
 
+/// The pure render inputs consumed by the interactive Preview sink.
+///
+/// LUT feature materialization is intentionally excluded. It touches the
+/// filesystem-backed cache and therefore belongs to the main-actor compiler
+/// after this graph has produced a stable value snapshot.
+nonisolated struct EditorPreviewRenderPlan: Equatable, Sendable {
+
+  /// The selected clip's source, color interpretation, and stabilization state.
+  let clipInput: VideoClipRenderInput?
+
+  /// The selected LUT while its authored amount makes it render-active.
+  let activeLUT: LUT?
+
+  /// The authored LUT intensity.
+  let amount: Double
+
+  /// Exposure evaluated before the tone curve and LUT.
+  let exposure: ExposureAdjustment
+
+  /// White balance evaluated before exposure.
+  let whiteBalance: WhiteBalanceAdjustment
+
+  /// The full authored tone curve retained for document compilation.
+  let toneCurve: ToneCurveEditorValue
+
+  /// Motion blur shared by every clip in the editor session.
+  let motionBlur: MotionBlurSettings
+
+  /// Film grain shared by every clip in the editor session.
+  let grain: FilmGrainFeature
+
+  /// The LUT catalog revision used to invalidate still-image previews.
+  let libraryRevision: UInt
+
+  /// Tone-curve changes that preserve the rendered identity are ignored by
+  /// ``Equatable`` so a UI-only point identity update does not rebuild Preview.
+  private var toneCurveRenderIdentity: ToneCurveRenderIdentity? {
+    ToneCurveRenderIdentity(activeValue: toneCurve)
+  }
+
+  static func == (
+    lhs: EditorPreviewRenderPlan,
+    rhs: EditorPreviewRenderPlan
+  ) -> Bool {
+    lhs.clipInput == rhs.clipInput
+      && lhs.activeLUT == rhs.activeLUT
+      && lhs.amount == rhs.amount
+      && lhs.exposure == rhs.exposure
+      && lhs.whiteBalance == rhs.whiteBalance
+      && lhs.toneCurveRenderIdentity == rhs.toneCurveRenderIdentity
+      && lhs.motionBlur == rhs.motionBlur
+      && lhs.grain == rhs.grain
+      && lhs.libraryRevision == rhs.libraryRevision
+  }
+
+  /// Chooses the narrowest Preview recipe update for one graph transition.
+  func recipeChange(
+    comparedTo previous: EditorPreviewRenderPlan
+  ) -> VideoPreviewRecipeChange {
+    guard
+      clipInput == previous.clipInput,
+      activeLUT == previous.activeLUT,
+      amount == previous.amount,
+      libraryRevision == previous.libraryRevision
+    else {
+      return .complete
+    }
+    if motionBlur != previous.motionBlur {
+      guard
+        exposure == previous.exposure,
+        whiteBalance == previous.whiteBalance,
+        toneCurveRenderIdentity == previous.toneCurveRenderIdentity,
+        grain == previous.grain
+      else {
+        return .complete
+      }
+      return .motionBlur
+    }
+    return .parametricDocument
+  }
+}
+
 /// Owns the authored state and long-lived collaborators for one Editor session.
 ///
 /// `RootView` creates a new instance whenever the full-screen Editor is opened
@@ -46,6 +128,13 @@ final class EditorViewModel: GraphObject, Identifiable {
   /// The clip currently shown by the preview.
   @GraphStored private(set) var selectedClipID: VideoClip.ID? = nil
 
+  /// The selected clip's computed render input, if a clip is selected.
+  ///
+  /// Storing the nested node rather than the `VideoClip` object itself keeps
+  /// the outer render rule independent of main-actor model isolation and means
+  /// unselected clip changes do not invalidate the selected preview plan.
+  @GraphStored private var selectedClipRenderInputNode: Computed<VideoClipRenderInput>? = nil
+
   /// Stable identifier of the batch-shared LUT. `nil` means no LUT.
   ///
   /// Per-clip source interpretation changes how pixels enter the linear
@@ -71,6 +160,9 @@ final class EditorViewModel: GraphObject, Identifiable {
   @GraphStored var grain: FilmGrainFeature = FilmGrainFeature(
     id: FeatureID(rawValue: "farg.film-grain")
   )
+
+  /// A pure plan derived from graph nodes and consumed by Preview separately.
+  @GraphComputed var previewRenderPlan: EditorPreviewRenderPlan
 
   /// Whether the session contains at least one video.
   var hasVideos: Bool { clips.isEmpty == false }
@@ -141,6 +233,137 @@ final class EditorViewModel: GraphObject, Identifiable {
       guard let lut = library.lut(id: id) else { return nil }
       return lut.editorRenderMode == nil ? nil : lut.id
     }
+    self.selectedClipRenderInputNode = initialClips.first?.renderInputNode
+
+    let selectedClipRenderInputNode = self.$selectedClipRenderInputNode
+    let libraryNodes = library.renderGraphNodes
+    let selectedLUTID = self.$selectedLUTID
+    let amount = self.$amount
+    let exposure = self.$exposure
+    let toneCurve = self.$toneCurve
+    let whiteBalance = self.$whiteBalance
+    let motionBlur = self.$motionBlur
+    let grain = self.$grain
+    let libraryRevision = libraryNodes.revision
+    let minimumAmount = Self.minimumAmount
+    self.$previewRenderPlan = .init(name: "previewRenderPlan") {
+      [
+        selectedClipRenderInputNode, libraryNodes, selectedLUTID, amount,
+        exposure, toneCurve, whiteBalance, motionBlur, grain, libraryRevision
+      ] _ in
+      let clipInput = selectedClipRenderInputNode.wrappedValue?.wrappedValue
+      let selectedLUT = selectedLUTID.wrappedValue.flatMap { id in
+        libraryNodes.luts.wrappedValue.first { $0.id == id }
+      }
+      let activeLUT =
+        amount.wrappedValue > minimumAmount
+        ? selectedLUT
+        : nil
+      return EditorPreviewRenderPlan(
+        clipInput: clipInput,
+        activeLUT: activeLUT,
+        amount: amount.wrappedValue,
+        exposure: exposure.wrappedValue,
+        whiteBalance: whiteBalance.wrappedValue,
+        toneCurve: toneCurve.wrappedValue,
+        motionBlur: motionBlur.wrappedValue,
+        grain: grain.wrappedValue,
+        libraryRevision: libraryRevision.wrappedValue
+      )
+    }
+  }
+
+  /// Reattaches the outer graph to the selected clip's computed input node.
+  private func updateSelectedClipRenderInputNode() {
+    selectedClipRenderInputNode = selectedClip?.renderInputNode
+  }
+
+  /// Builds a pure render plan for the selected clip or an export clip.
+  ///
+  /// Export may ask for a clip other than the selected one, so it cannot use
+  /// the session's selected-node projection directly. It still uses the same
+  /// value-level plan builder as Preview to keep the recipe contract aligned.
+  func makeRenderPlan(for clip: VideoClip? = nil) -> EditorPreviewRenderPlan {
+    let resolvedClip = clip ?? selectedClip
+    return Self.makeRenderPlan(
+      clipInput: resolvedClip?.renderInput,
+      luts: library.luts,
+      selectedLUTID: selectedLUTID,
+      amount: amount,
+      exposure: exposure,
+      whiteBalance: whiteBalance,
+      toneCurve: toneCurve,
+      motionBlur: motionBlur,
+      grain: grain,
+      libraryRevision: library.revision
+    )
+  }
+
+  /// Applies a graph-produced plan at the one imperative Preview boundary.
+  ///
+  /// `sourceChanged` is supplied by the graph-tracking sink because loading a
+  /// source replaces the player topology, while all other changes can reuse the
+  /// source-owned Preview state.
+  @discardableResult
+  func applyPreviewRenderPlan(
+    _ plan: EditorPreviewRenderPlan,
+    sourceChanged: Bool = false,
+    change: VideoPreviewRecipeChange = .complete
+  ) -> String? {
+    guard
+      let clipInput = plan.clipInput,
+      let source = clipInput.source,
+      let colorInfo = clipInput.colorInfo
+    else {
+      preview.clear()
+      return nil
+    }
+
+    if sourceChanged {
+      preview.load(source)
+    }
+
+    do {
+      let recipe = try makeRenderRecipe(
+        from: plan,
+        requiresReadyStabilization: false
+      )
+      preview.apply(
+        recipe: recipe,
+        for: source,
+        colorInfo: colorInfo,
+        change: change
+      )
+      return nil
+    } catch {
+      preview.failCurrentRender(error)
+      return error.localizedDescription
+    }
+  }
+
+  /// Synchronizes the still-image cache from the same graph snapshot used by
+  /// Preview and updates the current LUT context without reading graph state in
+  /// the callback itself.
+  func synchronizeLUTPreviewModels(for plan: EditorPreviewRenderPlan) {
+    lutPreviewModels.synchronize(lutIDs: library.luts.map(\.id))
+    updateLUTPreviewContext(for: plan)
+  }
+
+  /// Updates the still-image cache context from a frozen render plan.
+  func updateLUTPreviewContext(for plan: EditorPreviewRenderPlan) {
+    lutPreviewModels.updateContext(
+      LUTPreviewContextID(
+        sourceID: preview.lutPreviewSource?.id,
+        libraryRevision: plan.libraryRevision,
+        exposureEV: plan.exposure.ev,
+        whiteBalanceTemperature: plan.whiteBalance.temperature,
+        whiteBalanceTint: plan.whiteBalance.tint,
+        toneCurveIdentity: ToneCurveRenderIdentity(
+          activeValue: plan.toneCurve
+        ),
+        lutInputColorSpace: plan.clipInput?.lutInputColorSpace
+      )
+    )
   }
 
   /// Adds videos without disturbing the clip currently being evaluated.
@@ -150,6 +373,7 @@ final class EditorViewModel: GraphObject, Identifiable {
     clips.append(contentsOf: newClips)
     if shouldSelectFirstClip {
       selectedClipID = newClips[0].id
+      updateSelectedClipRenderInputNode()
     }
   }
 
@@ -157,6 +381,7 @@ final class EditorViewModel: GraphObject, Identifiable {
   func selectClip(id: VideoClip.ID) {
     guard clips.contains(where: { $0.id == id }) else { return }
     selectedClipID = id
+    updateSelectedClipRenderInputNode()
   }
 
   /// Removes one clip and keeps selection on the nearest surviving neighbor.
@@ -170,10 +395,12 @@ final class EditorViewModel: GraphObject, Identifiable {
 
     guard clips.isEmpty == false else {
       selectedClipID = nil
+      selectedClipRenderInputNode = nil
       return
     }
     if wasSelected {
       selectedClipID = clips[min(removedIndex, clips.count - 1)].id
+      updateSelectedClipRenderInputNode()
     }
   }
 
@@ -188,6 +415,7 @@ final class EditorViewModel: GraphObject, Identifiable {
 
     if let selectedID, ids.contains(selectedID) {
       selectedClipID = clips.first?.id
+      updateSelectedClipRenderInputNode()
     }
   }
 
@@ -221,10 +449,23 @@ final class EditorViewModel: GraphObject, Identifiable {
     for clip: VideoClip? = nil,
     requiresReadyStabilization: Bool = false
   ) throws -> FargVideoRenderRecipe {
-    let resolvedClip = clip ?? selectedClip
-    let sourceInputColorSpace = resolvedClip?.lutInputColorSpace
-    let selectedLUT = selectedLUTID.flatMap(library.lut(id:))
-    let activeLUT = amount > Self.minimumAmount ? selectedLUT : nil
+    try makeRenderRecipe(
+      from: makeRenderPlan(for: clip),
+      requiresReadyStabilization: requiresReadyStabilization
+    )
+  }
+
+  /// Materializes a pure plan into Brightroom features and temporal settings.
+  ///
+  /// This is intentionally separate from ``previewRenderPlan``. The graph
+  /// remains a deterministic value computation, while LUT bytes are loaded
+  /// lazily here and retained by the library's bounded materialization cache.
+  private func makeRenderRecipe(
+    from plan: EditorPreviewRenderPlan,
+    requiresReadyStabilization: Bool
+  ) throws -> FargVideoRenderRecipe {
+    let sourceInputColorSpace = plan.clipInput?.lutInputColorSpace
+    let activeLUT = plan.activeLUT
     let lutRenderMode: LUTEditorRenderMode?
     if let activeLUT {
       guard let renderMode = activeLUT.editorRenderMode else {
@@ -247,13 +488,14 @@ final class EditorViewModel: GraphObject, Identifiable {
       sourceInputColorSpace?.cameraLogSpecification != nil && activeLUT != nil
     return FargVideoRenderRecipe(
       document: try makeDocument(
+        for: plan,
         sourceInputColorSpace: sourceInputColorSpace,
         activeLUT: activeLUT,
         lutRenderMode: lutRenderMode
       ),
-      motionBlur: motionBlur,
+      motionBlur: plan.motionBlur,
       stabilization: try makeStabilizationRecipe(
-        for: resolvedClip,
+        for: plan.clipInput,
         requiresReadyAnalysis: requiresReadyStabilization
       ),
       lutOutputColorSpace: activeLUT == nil ? nil : .rec709,
@@ -265,15 +507,15 @@ final class EditorViewModel: GraphObject, Identifiable {
 
   /// Freezes one enabled clip's ready analysis without retaining runtime work.
   private func makeStabilizationRecipe(
-    for clip: VideoClip?,
+    for clipInput: VideoClipRenderInput?,
     requiresReadyAnalysis: Bool
   ) throws -> FargVideoStabilizationRecipe? {
-    guard let clip, let content = clip.content else { return nil }
-    guard clip.stabilization.isEnabled else { return nil }
-    guard
-      let configuration = clip.stabilization.renderConfiguration(
-        for: content.source.id
-      )
+    guard let clipInput, let sourceID = clipInput.source?.id else {
+      return nil
+    }
+    guard clipInput.stabilizationIsEnabled else { return nil }
+    guard let configuration = clipInput.stabilizationConfiguration,
+      configuration.sourceID == sourceID
     else {
       if requiresReadyAnalysis {
         throw EditorRenderRecipeError.stabilizationAnalysisNotReady
@@ -293,6 +535,7 @@ final class EditorViewModel: GraphObject, Identifiable {
   /// uses the pre-contract compatibility path and remains visibly diagnosed in
   /// the Editor rather than being mistaken for a confirmed color contract.
   private func makeDocument(
+    for plan: EditorPreviewRenderPlan,
     sourceInputColorSpace: ColorSpaceDescriptor?,
     activeLUT: LUT?,
     lutRenderMode: LUTEditorRenderMode?
@@ -308,9 +551,9 @@ final class EditorViewModel: GraphObject, Identifiable {
         )
       )
     }
-    features.append(.effect(whiteBalance.feature))
-    features.append(.effect(exposure.feature))
-    features.append(.effect(FargToneCurveFeature(value: toneCurve)))
+    features.append(.effect(plan.whiteBalance.feature))
+    features.append(.effect(plan.exposure.feature))
+    features.append(.effect(FargToneCurveFeature(value: plan.toneCurve)))
 
     if let activeLUT, let lutRenderMode {
       switch lutRenderMode {
@@ -319,12 +562,14 @@ final class EditorViewModel: GraphObject, Identifiable {
           let lut = try library.feature(for: activeLUT, amount: 1)
           features.append(
             .effect(
-              DaVinciIntermediateLUTFeature(lut: lut, amount: amount)
+              DaVinciIntermediateLUTFeature(lut: lut, amount: plan.amount)
             )
           )
         } else {
           features.append(
-            .effect(try library.feature(for: activeLUT, amount: amount))
+            .effect(
+              try library.feature(for: activeLUT, amount: plan.amount)
+            )
           )
         }
       case .colorManaged(let contract):
@@ -333,7 +578,7 @@ final class EditorViewModel: GraphObject, Identifiable {
           .effect(
             ColorManagedLUTFeature(
               lut: lut,
-              amount: amount,
+              amount: plan.amount,
               inputColorSpace: contract.inputColorSpace,
               outputColorSpace: contract.outputColorSpace
             )
@@ -342,8 +587,37 @@ final class EditorViewModel: GraphObject, Identifiable {
       }
     }
 
-    features.append(.effect(grain))
+    features.append(.effect(plan.grain))
     return EditingDocument(mainTree: MainTree(features: features))
+  }
+
+  /// Combines graph node values without touching the LUT filesystem cache.
+  private nonisolated static func makeRenderPlan(
+    clipInput: VideoClipRenderInput?,
+    luts: [LUT],
+    selectedLUTID: LUT.ID?,
+    amount: Double,
+    exposure: ExposureAdjustment,
+    whiteBalance: WhiteBalanceAdjustment,
+    toneCurve: ToneCurveEditorValue,
+    motionBlur: MotionBlurSettings,
+    grain: FilmGrainFeature,
+    libraryRevision: UInt
+  ) -> EditorPreviewRenderPlan {
+    let selectedLUT = selectedLUTID.flatMap { id in
+      luts.first { $0.id == id }
+    }
+    return EditorPreviewRenderPlan(
+      clipInput: clipInput,
+      activeLUT: amount > 0.001 ? selectedLUT : nil,
+      amount: amount,
+      exposure: exposure,
+      whiteBalance: whiteBalance,
+      toneCurve: toneCurve,
+      motionBlur: motionBlur,
+      grain: grain,
+      libraryRevision: libraryRevision
+    )
   }
 }
 

@@ -13,12 +13,16 @@ extension EnvironmentValues {
 /// Descendant content can use ``EnvironmentValues/stackedView`` to push a new
 /// level. The toolbar keeps earlier levels mounted and provides a back button
 /// while a pushed level is visible.
-public struct NavigationToolbar<Root: View>: View {
+public struct NavigationToolbar<
+  Root: View,
+  BackButtonLabel: View
+>: View {
 
   @Namespace private var namespace
 
   @State private var stackedView: [AnyView]
 
+  private let backButtonLabel: BackButtonLabel
   private let root: Root
   private let usesGlass: Bool
 
@@ -31,9 +35,11 @@ public struct NavigationToolbar<Root: View>: View {
   public init(
     usesGlass: Bool = true,
     initialStack: [AnyView] = [],
+    @ViewBuilder backButtonLabel: () -> BackButtonLabel,
     @ViewBuilder root: () -> Root
   ) {
     self.usesGlass = usesGlass
+    self.backButtonLabel = backButtonLabel()
     _stackedView = State(initialValue: initialStack)
     self.root = root()
   }
@@ -63,7 +69,7 @@ public struct NavigationToolbar<Root: View>: View {
         ForEach(stackedView.enumerated(), id: \.offset) { index, view in
 
           GlassEffectContainer {
-            HStack {
+            HStack(spacing: 12) {
 
               if stackedView.isEmpty == false {
                 backButton
@@ -96,8 +102,7 @@ public struct NavigationToolbar<Root: View>: View {
     Button {
       stackedView.removeLast()
     } label: {
-      Image(systemName: "chevron.backward")
-        .padding(12)
+      backButtonLabel
     }
     .map {
       if usesGlass {

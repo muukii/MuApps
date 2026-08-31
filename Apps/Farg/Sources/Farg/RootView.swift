@@ -218,13 +218,18 @@ struct RootView: View {
     }
 
     let source = VideoSource(appOwnedURL: request.videoURL)
-    let colorInfo = await VideoColorInfo.resolve(from: source.asset)
+    async let colorInfo = VideoColorInfo.resolve(from: source.asset)
+    async let inferredSourceColorSpace = try? VideoColorSpaceInference.infer(
+      from: source.asset
+    )
+    let sourceInspection = await (colorInfo, inferredSourceColorSpace)
     guard Task.isCancelled == false else { return }
 
     let clip = VideoClip(
       source: source,
       displayName: request.videoURL.deletingPathExtension().lastPathComponent,
-      colorInfo: colorInfo
+      colorInfo: sourceInspection.0,
+      inferredSourceColorSpace: sourceInspection.1
     )
     pickerItems = []
     presentEditor(clips: [clip], initialSelectedLUTID: lut.id)

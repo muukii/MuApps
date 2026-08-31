@@ -6,6 +6,7 @@
 import FargStabilization
 import Foundation
 import Observation
+import StateGraph
 
 /// Owns one clip's authored stabilization state and source analysis lifecycle.
 ///
@@ -14,8 +15,7 @@ import Observation
 /// result, while changes to authored settings only invalidate the inexpensive
 /// render plan.
 @MainActor
-@Observable
-final class VideoClipStabilization {
+final class VideoClipStabilization: GraphObject {
 
   /// The mutually exclusive phases of the clip's stabilization lifecycle.
   enum State: Equatable {
@@ -32,7 +32,9 @@ final class VideoClipStabilization {
   }
 
   /// An enabled, source-matched snapshot safe to put in a render recipe.
-  struct RenderConfiguration: Equatable, Sendable {
+  nonisolated struct RenderConfiguration: Equatable, Sendable {
+    /// The source whose analysis produced this configuration.
+    let sourceID: UUID
     /// Immutable observations shared by Preview and Export.
     let analysis: StabilizationAnalysis
     /// The clip's authored smoothing, strength, and crop policy.
@@ -47,23 +49,49 @@ final class VideoClipStabilization {
     ) async throws -> StabilizationAnalysis
 
   /// Whether the user has requested stabilization for this clip.
-  private(set) var isEnabled = false
+  @GraphStored private(set) var isEnabled: Bool = false
 
   /// The current analysis lifecycle phase.
-  private(set) var state: State
+  @GraphStored private(set) var state: State
 
   /// Authored settings retained independently for each clip.
-  var settings: StabilizationSettings {
+  @GraphStored var settings: StabilizationSettings {
     didSet {
       guard settings != oldValue else { return }
       guard isEnabled else { return }
       guard case .ready = state else { return }
-      advanceRenderRevision()
+      guard let snapshot = renderConfigurationSnapshot else { return }
+      publishRenderConfiguration(
+        RenderConfiguration(
+          sourceID: snapshot.sourceID,
+          analysis: snapshot.analysis,
+          settings: settings
+        )
+      )
     }
   }
 
   /// A monotonically increasing token for invalidating prepared render recipes.
-  private(set) var renderRevision: UInt = 0
+  @GraphStored private(set) var renderRevision: UInt = 0
+
+  /// The last source-matched configuration that is safe for rendering.
+  ///
+  /// Analysis progress is intentionally kept in ``state`` and is not read by
+  /// the editor's render graph. This snapshot changes only when the renderable
+  /// configuration changes, so a high-frequency progress stream cannot rebuild
+  /// the preview plan.
+  @GraphStored private(set) var renderConfigurationSnapshot: RenderConfiguration?
+
+  /// The render-only node handles captured by a clip's computed input.
+  var renderGraphNodes:
+    (
+      isEnabled: Stored<Bool>,
+      configuration: Stored<RenderConfiguration?>,
+      revision: Stored<UInt>
+    )
+  {
+    ($isEnabled, $renderConfigurationSnapshot, $renderRevision)
+  }
 
   /// Whether the clip can be rendered without silently omitting an enabled effect.
   var isReadyForRendering: Bool {
@@ -125,6 +153,7 @@ final class VideoClipStabilization {
     self.canAttemptMotionEstimation = canAttemptMotionEstimation
     self.analysisOperation = analysisOperation
     self.state = canAttemptMotionEstimation ? .idle : .unavailable
+    self.renderConfigurationSnapshot = nil
   }
 
   deinit {
@@ -141,6 +170,7 @@ final class VideoClipStabilization {
     guard canAttemptMotionEstimation else {
       isEnabled = false
       state = .unavailable
+      renderConfigurationSnapshot = nil
       return
     }
 
@@ -159,7 +189,13 @@ final class VideoClipStabilization {
     if let cachedAnalysis, cachedAnalysis.sourceID == source.id {
       cancelActiveAnalysis()
       state = .ready
-      advanceRenderRevision()
+      publishRenderConfiguration(
+        RenderConfiguration(
+          sourceID: source.id,
+          analysis: cachedAnalysis.analysis,
+          settings: settings
+        )
+      )
       return
     }
 
@@ -179,7 +215,12 @@ final class VideoClipStabilization {
     cancelActiveAnalysis()
     state = canAttemptMotionEstimation ? .idle : .unavailable
     if hadInstalledEffect {
-      advanceRenderRevision()
+      withGraphTransaction {
+        renderConfigurationSnapshot = nil
+        renderRevision &+= 1
+      }
+    } else {
+      renderConfigurationSnapshot = nil
     }
   }
 
@@ -198,14 +239,10 @@ final class VideoClipStabilization {
   /// Returns the enabled render snapshot only when it matches the given source.
   func renderConfiguration(for sourceID: UUID) -> RenderConfiguration? {
     guard isEnabled else { return nil }
-    guard case .ready = state else { return nil }
-    guard let cachedAnalysis, cachedAnalysis.sourceID == sourceID else {
+    guard renderConfigurationSnapshot?.sourceID == sourceID else {
       return nil
     }
-    return RenderConfiguration(
-      analysis: cachedAnalysis.analysis,
-      settings: settings
-    )
+    return renderConfigurationSnapshot
   }
 
   /// Cancels work and releases source-derived state before the clip is removed.
@@ -221,7 +258,12 @@ final class VideoClipStabilization {
     cachedAnalysis = nil
     state = canAttemptMotionEstimation ? .idle : .unavailable
     if hadInstalledEffect {
-      advanceRenderRevision()
+      withGraphTransaction {
+        renderConfigurationSnapshot = nil
+        renderRevision &+= 1
+      }
+    } else {
+      renderConfigurationSnapshot = nil
     }
   }
 
@@ -234,6 +276,7 @@ final class VideoClipStabilization {
     let requestID = UUID()
     activeRequestID = requestID
     state = .analyzing(progress: nil)
+    renderConfigurationSnapshot = nil
 
     let analysisOperation = self.analysisOperation
     let updateProgress:
@@ -289,7 +332,13 @@ final class VideoClipStabilization {
           self.activeRequestID = nil
           self.analysisTask = nil
           self.state = .ready
-          self.advanceRenderRevision()
+          self.publishRenderConfiguration(
+            RenderConfiguration(
+              sourceID: source.id,
+              analysis: analysis,
+              settings: self.settings
+            )
+          )
         }
       } catch is CancellationError {
         return
@@ -311,8 +360,18 @@ final class VideoClipStabilization {
     analysisTask = nil
   }
 
-  private func advanceRenderRevision() {
-    renderRevision &+= 1
+  /// Publishes a complete render snapshot and its invalidation token together.
+  ///
+  /// Preview observes both values through ``VideoClipRenderInput``. Keeping
+  /// them in one graph transaction prevents an intermediate plan from being
+  /// compiled with a new analysis but an old revision.
+  private func publishRenderConfiguration(
+    _ configuration: RenderConfiguration
+  ) {
+    withGraphTransaction {
+      renderConfigurationSnapshot = configuration
+      renderRevision &+= 1
+    }
   }
 }
 

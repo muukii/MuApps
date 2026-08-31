@@ -492,19 +492,38 @@ when a person searches for **Farg** without the diacritic.
   while the video is playing. Editor stills evaluate the current White Balance,
   Exposure, and Tone Curve before the configured color-managed or warned
   compatibility LUT boundary so each available choice matches the live recipe.
-- Settings includes a built-in color test and lets the user add multiple sample
-  images from Photos. Each custom sample is copied into Application Support,
-  normalized to a bounded JPEG, and given a required user-authored label such
-  as a camera or Log profile.
+- Settings includes a built-in **Technical Color Chart** and lets the user add
+  multiple sample images from Photos. The built-in sample is ordinary
+  display-referred sRGB imagery made from Farg-owned SwiftUI rectangles,
+  gradients, and labels, then rasterized for the same LUT preview pipeline. It
+  includes neutral steps, saturated and natural-color patches, continuous
+  luminance and hue ramps, and skin-tone patches so the LUT's visible response
+  can be compared without treating the chart as Camera Log footage.
+- Each custom sample is copied into Application Support, normalized to a
+  bounded JPEG, and given a required user-authored name. Its optional **Camera
+  Log Input** can be selected from Farg's verified analytic Camera Log catalog.
+  **Unknown** means no Camera Log interpretation has been verified or applied.
+  Normal image decoding may still honor embedded ICC metadata, but that metadata
+  is not presented as a verified Camera Log input. An explicitly persisted
+  Camera Log that is no longer supported fails closed instead of becoming
+  Unknown.
 - Settings presents preview samples in a horizontally scrolling strip. Scrolling
   only browses the strip; tapping a sample selects it as the common input for
-  the LUT previews below. An Add Sample tile stays at the trailing end, while
-  each custom sample exposes Rename and Delete through its context menu.
+  the LUT previews below. The built-in chart displays **sRGB** beneath its label;
+  a custom sample displays its selected Camera Log Input or **Unknown**.
+  An Add Sample tile stays at the trailing end, while each custom sample exposes
+  Edit and Delete through its context menu.
 - The active Settings sample is applied to every LUT under identical input
-  conditions. Each LUT row shows only the rendered result at the same aspect
-  ratio as the source preview when its contract is Ready; unavailable rows show
-  the source beneath their contract status. Custom sample labels can be renamed
-  and their app-owned copies can be deleted without changing the LUT library.
+  conditions. Each LUT row uses a compact 112 x 70-point preview beside its
+  name, format, dimension, and contract status. A Ready LUT uses its managed
+  Input and Output boundary. An Unknown LUT uses the same orange warning badge
+  and **Input/Output Unknown** wording as its Editor tile, but applies its cube
+  directly to the sample's stored pixel values, ignoring both the sample Camera
+  Log interpretation and LUT color-space transforms for this Settings thumbnail
+  only. Needs Review and unsupported rows remain unavailable and show the source
+  beneath a compact status overlay. Custom sample names and Camera Log Inputs
+  can be edited, and their app-owned copies can be deleted, without changing the
+  LUT library.
 
 ## White Balance
 

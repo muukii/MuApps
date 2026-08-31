@@ -11,13 +11,13 @@ import UniformTypeIdentifiers
 
 /// A labeled still image used to preview every LUT under the same input.
 ///
-/// Labels are intentionally user-authored so a sample can carry the source
-/// color-space meaning that pixels alone cannot express, such as “Sony S-Log3”.
-struct LUTPreviewSample: Identifiable, Codable, Hashable, Sendable {
+/// An imported sample may declare the Camera Log encoding of its numeric pixel
+/// values. That source interpretation is separate from each LUT's own contract.
+nonisolated struct LUTPreviewSample: Identifiable, Codable, Hashable, Sendable {
 
   /// The storage backing a preview source.
   enum Source: Codable, Hashable, Sendable {
-    /// The app-generated color and tone test pattern.
+    /// A deterministic display-referred sRGB chart rendered by Farg.
     case builtIn
     /// A normalized JPEG in the app's Application Support directory.
     case imported(fileName: String)
@@ -25,21 +25,45 @@ struct LUTPreviewSample: Identifiable, Codable, Hashable, Sendable {
 
   /// The stable sample identity used by selection and render caches.
   var id: String
-  /// The input profile or camera name shown beside every LUT result.
+  /// The user-facing name shown beside every LUT result.
   var label: String
   /// The pixels used as the common LUT input.
   var source: Source
+  /// An explicit Camera Log interpretation for imported numeric pixel values.
+  ///
+  /// `nil` means the Camera Log input is unknown. Image decoding may still honor
+  /// ordinary ICC metadata, but that metadata is not a verified Log contract.
+  /// The stable identifier lets a catalog update fail closed when an old Camera
+  /// Log is no longer known.
+  var inputColorSpaceID: ColorSpaceDescriptor.ID? = nil
+
+  /// The supported Camera Log descriptor for the pixels, when explicitly set.
+  var inputColorSpace: ColorSpaceDescriptor? {
+    guard let inputColorSpaceID else { return nil }
+    return ColorSpaceDescriptor.lutInputOptions.first {
+      $0.id == inputColorSpaceID
+    }
+  }
+
+  /// Whether persisted metadata names a Camera Log Farg can no longer decode.
+  var hasUnsupportedInputColorSpace: Bool {
+    inputColorSpaceID != nil && inputColorSpace == nil
+  }
 
   var canEdit: Bool {
     if case .imported = source { return true }
     return false
   }
 
-  static let colorTest = LUTPreviewSample(
+  /// The app-owned display-referred sample used on a fresh installation.
+  static let technicalColorChart = LUTPreviewSample(
     id: "built-in.color-test",
-    label: "Color Test",
+    label: "Technical Color Chart",
     source: .builtIn
   )
+
+  /// Compatibility spelling retained for the original built-in sample name.
+  static let colorTest = technicalColorChart
 }
 
 /// A decoded, orientation-normalized source shared by visible LUT previews.
@@ -52,15 +76,22 @@ struct LUTPreviewSourceImage: Sendable {
   var id: String
   /// The source pixels before LUT evaluation, bounded by `maximumPixelSize`.
   nonisolated(unsafe) var image: CGImage
+  /// An explicit Camera Log override; `nil` leaves that interpretation unknown.
+  var inputColorSpace: ColorSpaceDescriptor?
 
   /// Creates a preview input and catches oversized producers in debug builds.
-  nonisolated init(id: String, image: CGImage) {
+  nonisolated init(
+    id: String,
+    image: CGImage,
+    inputColorSpace: ColorSpaceDescriptor? = nil
+  ) {
     assert(
       max(image.width, image.height) <= Self.maximumPixelSize,
       "LUT preview sources must be pixel-bounded before cell rendering."
     )
     self.id = id
     self.image = image
+    self.inputColorSpace = inputColorSpace
   }
 }
 
@@ -100,6 +131,7 @@ final class LUTPreviewSampleLibrary {
     case emptyLabel
     case invalidImage
     case missingImage(String)
+    case unsupportedInputColorSpace(String)
 
     var errorDescription: String? {
       switch self {
@@ -109,15 +141,17 @@ final class LUTPreviewSampleLibrary {
         return "The selected item could not be decoded as an image."
       case .missingImage(let label):
         return "The preview image for “\(label)” is missing."
+      case .unsupportedInputColorSpace(let id):
+        return "The Camera Log Input “\(id)” is not supported."
       }
     }
   }
 
   /// Built-in and user-added samples available to every LUT preview.
-  private(set) var samples: [LUTPreviewSample] = [.colorTest]
+  private(set) var samples: [LUTPreviewSample] = [.technicalColorChart]
 
   /// The sample applied to Settings previews.
-  private(set) var selectedSampleID = LUTPreviewSample.colorTest.id
+  private(set) var selectedSampleID = LUTPreviewSample.technicalColorChart.id
 
   private let fileManager = FileManager.default
 
@@ -145,9 +179,11 @@ final class LUTPreviewSampleLibrary {
   @discardableResult
   func addSample(
     from pickedURL: URL,
-    label: String
+    label: String,
+    inputColorSpaceID: ColorSpaceDescriptor.ID?
   ) async throws -> LUTPreviewSample {
     let normalizedLabel = try Self.normalized(label: label)
+    _ = try Self.validatedInputColorSpace(id: inputColorSpaceID)
     let encodedImage = try await Task.detached(priority: .userInitiated) {
       try Self.makeNormalizedJPEG(from: pickedURL)
     }.value
@@ -163,7 +199,8 @@ final class LUTPreviewSampleLibrary {
     let sample = LUTPreviewSample(
       id: UUID().uuidString,
       label: normalizedLabel,
-      source: .imported(fileName: fileName)
+      source: .imported(fileName: fileName),
+      inputColorSpaceID: inputColorSpaceID
     )
     let updatedSamples = importedSamples + [sample]
     do {
@@ -178,44 +215,50 @@ final class LUTPreviewSampleLibrary {
       throw error
     }
 
-    samples = [.colorTest] + updatedSamples
+    samples = [.technicalColorChart] + updatedSamples
     selectedSampleID = sample.id
     return sample
   }
 
-  /// Updates the semantic input label without rewriting its image.
-  func rename(_ sample: LUTPreviewSample, label: String) throws {
+  /// Updates an imported sample's label and pixel interpretation in one write.
+  func update(
+    _ sample: LUTPreviewSample,
+    label: String,
+    inputColorSpaceID: ColorSpaceDescriptor.ID?
+  ) throws {
     guard sample.canEdit else { return }
     let normalizedLabel = try Self.normalized(label: label)
+    _ = try Self.validatedInputColorSpace(id: inputColorSpaceID)
     var updatedSamples = importedSamples
     guard let index = updatedSamples.firstIndex(where: { $0.id == sample.id }) else {
       return
     }
     updatedSamples[index].label = normalizedLabel
+    updatedSamples[index].inputColorSpaceID = inputColorSpaceID
     try persist(
       PersistedSamples(
         samples: updatedSamples,
         selectedSampleID: selectedSampleID
       )
     )
-    samples = [.colorTest] + updatedSamples
+    samples = [.technicalColorChart] + updatedSamples
   }
 
-  /// Deletes one user-added sample and falls back to the color test if selected.
+  /// Deletes one user-added sample and falls back to the color chart if selected.
   func delete(_ sample: LUTPreviewSample) throws {
     guard sample.canEdit else { return }
     let updatedSamples = importedSamples.filter { $0.id != sample.id }
     let updatedSelection =
       selectedSampleID == sample.id
-        ? LUTPreviewSample.colorTest.id
-        : selectedSampleID
+      ? LUTPreviewSample.technicalColorChart.id
+      : selectedSampleID
     try persist(
       PersistedSamples(
         samples: updatedSamples,
         selectedSampleID: updatedSelection
       )
     )
-    samples = [.colorTest] + updatedSamples
+    samples = [.technicalColorChart] + updatedSamples
     selectedSampleID = updatedSelection
     if case .imported(let fileName) = sample.source {
       try? fileManager.removeItem(
@@ -226,35 +269,41 @@ final class LUTPreviewSampleLibrary {
 
   /// Decodes one preview sample without changing the persisted selection.
   func loadImage(for sample: LUTPreviewSample) async throws -> LUTPreviewSourceImage {
-    let url: URL?
+    let inputColorSpace = try Self.validatedInputColorSpace(
+      id: sample.inputColorSpaceID
+    )
+
+    let image: CGImage
     switch sample.source {
     case .builtIn:
-      url = nil
+      image = try TechnicalColorChartRenderer.makeImage()
     case .imported(let fileName):
-      url = imageDirectory.appendingPathComponent(fileName)
-    }
-
-    let image = try await Task.detached(priority: .userInitiated) {
-      if let url {
+      let url = imageDirectory.appendingPathComponent(fileName)
+      image = try await Task.detached(priority: .userInitiated) {
         do {
           return try Self.makeThumbnail(from: url)
         } catch {
           throw SampleError.missingImage(sample.label)
         }
-      }
-      return try Self.makeColorTestImage()
-    }.value
+      }.value
+    }
 
     return LUTPreviewSourceImage(
       id: sample.id,
-      image: image
+      image: image,
+      inputColorSpace: inputColorSpace
     )
   }
 
   /// Supplies deterministic pixels to Xcode previews without touching storage.
-  nonisolated static func makePreviewSource() -> LUTPreviewSourceImage? {
-    guard let image = try? makeColorTestImage() else { return nil }
-    return LUTPreviewSourceImage(id: "preview.color-test", image: image)
+  static func makePreviewSource() -> LUTPreviewSourceImage? {
+    guard let image = try? TechnicalColorChartRenderer.makeImage() else {
+      return nil
+    }
+    return LUTPreviewSourceImage(
+      id: "preview.technical-color-chart",
+      image: image
+    )
   }
 
   // MARK: - Persistence
@@ -291,11 +340,11 @@ final class LUTPreviewSampleLibrary {
     else {
       return
     }
-    samples = [.colorTest] + payload.samples.filter(\.canEdit)
+    samples = [.technicalColorChart] + payload.samples.filter(\.canEdit)
     selectedSampleID =
       samples.contains(where: { $0.id == payload.selectedSampleID })
-        ? payload.selectedSampleID
-        : LUTPreviewSample.colorTest.id
+      ? payload.selectedSampleID
+      : LUTPreviewSample.technicalColorChart.id
   }
 
   private func persist(_ payload: PersistedSamples) throws {
@@ -317,6 +366,21 @@ final class LUTPreviewSampleLibrary {
     return normalized
   }
 
+  /// Resolves only Camera Log inputs that have a verified analytic decode.
+  private nonisolated static func validatedInputColorSpace(
+    id: ColorSpaceDescriptor.ID?
+  ) throws -> ColorSpaceDescriptor? {
+    guard let id else { return nil }
+    guard
+      let colorSpace = ColorSpaceDescriptor.lutInputOptions.first(where: {
+        $0.id == id
+      })
+    else {
+      throw SampleError.unsupportedInputColorSpace(id)
+    }
+    return colorSpace
+  }
+
   /// Downsamples large Photos assets and bakes their EXIF orientation.
   private nonisolated static func makeNormalizedJPEG(from url: URL) throws -> Data {
     let image = try makeThumbnail(from: url)
@@ -336,7 +400,7 @@ final class LUTPreviewSampleLibrary {
       destination,
       image,
       [
-        kCGImageDestinationLossyCompressionQuality: 0.92,
+        kCGImageDestinationLossyCompressionQuality: 0.92
       ] as CFDictionary
     )
     guard CGImageDestinationFinalize(destination) else {
@@ -368,87 +432,4 @@ final class LUTPreviewSampleLibrary {
     return image
   }
 
-  /// Produces an always-available neutral input before custom Log samples exist.
-  private nonisolated static func makeColorTestImage() throws -> CGImage {
-    let designSize = CGSize(width: 960, height: 600)
-    let width = LUTPreviewSourceImage.maximumPixelSize
-    let height = Int(
-      (CGFloat(width) * designSize.height / designSize.width).rounded()
-    )
-    let colorSpace =
-      CGColorSpace(name: CGColorSpace.displayP3)
-      ?? CGColorSpaceCreateDeviceRGB()
-    guard
-      let context = CGContext(
-        data: nil,
-        width: width,
-        height: height,
-        bitsPerComponent: 8,
-        bytesPerRow: 0,
-        space: colorSpace,
-        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-      )
-    else {
-      throw SampleError.invalidImage
-    }
-    context.scaleBy(
-      x: CGFloat(width) / designSize.width,
-      y: CGFloat(height) / designSize.height
-    )
-
-    context.setFillColor(
-      CGColor(
-        colorSpace: colorSpace,
-        components: [0.18, 0.18, 0.18, 1]
-      )!
-    )
-    context.fill(CGRect(origin: .zero, size: designSize))
-
-    let gradientColors = [
-      CGColor(colorSpace: colorSpace, components: [0.03, 0.03, 0.03, 1])!,
-      CGColor(colorSpace: colorSpace, components: [0.92, 0.92, 0.92, 1])!,
-    ] as CFArray
-    if let gradient = CGGradient(
-      colorsSpace: colorSpace,
-      colors: gradientColors,
-      locations: [0, 1]
-    ) {
-      context.drawLinearGradient(
-        gradient,
-        start: CGPoint(x: 80, y: 420),
-        end: CGPoint(x: 880, y: 420),
-        options: []
-      )
-    }
-
-    let patches: [[CGFloat]] = [
-      [0.72, 0.15, 0.12, 1],
-      [0.89, 0.47, 0.12, 1],
-      [0.91, 0.78, 0.13, 1],
-      [0.24, 0.64, 0.22, 1],
-      [0.13, 0.52, 0.76, 1],
-      [0.23, 0.22, 0.69, 1],
-      [0.55, 0.20, 0.68, 1],
-      [0.78, 0.28, 0.52, 1],
-    ]
-    let patchWidth: CGFloat = 100
-    for (index, components) in patches.enumerated() {
-      context.setFillColor(
-        CGColor(colorSpace: colorSpace, components: components)!
-      )
-      context.fill(
-        CGRect(
-          x: 80 + CGFloat(index) * patchWidth,
-          y: 110,
-          width: patchWidth,
-          height: 180
-        ).insetBy(dx: 6, dy: 6)
-      )
-    }
-
-    guard let image = context.makeImage() else {
-      throw SampleError.invalidImage
-    }
-    return image
-  }
 }

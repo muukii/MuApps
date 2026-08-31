@@ -84,14 +84,6 @@ struct EditorView: View {
       )
       .modifier(
         EditorToolbarModifier(
-          canExport:
-            viewModel.hasVideos
-            && viewModel.isPreparingClips == false
-            && viewModel.areReadyClipsPreparedForExport
-            && preview.renderState == .ready
-            && preview.isLatestRecipeReady,
-          canShowVideoInformation: viewModel.selectedClip?.content != nil,
-          showsLUTDiagnostics: lutDiagnostic != nil,
           onDiscard: finishEditing,
           onShowSettings: { isSettingsPresented = true },
           onShowVideoInformation: showSelectedVideoInformation,
@@ -109,51 +101,10 @@ struct EditorView: View {
         reloadPreview()
       }
       .onChange(of: pickerItems) { _, items in loadPickedPhotos(items) }
-      .onChange(of: viewModel.selectedClip?.content?.source.id) { _, _ in
-        reloadPreview()
-      }
-      .onChange(of: viewModel.selectedClip?.lutInputColorSpace) { _, _ in
-        applyComposition()
-        updateLUTPreviewContext()
-      }
-      .onChange(of: viewModel.selectedLUTID) { _, _ in
-        viewModel.reconcileSelectedLUT()
-        applyComposition()
-      }
-      .onChange(of: viewModel.amount) { _, _ in applyComposition() }
   }
 
   private var adjustmentObservedEditor: some View {
     mediaObservedEditor
-      .onChange(of: viewModel.whiteBalance) { _, _ in
-        applyComposition(change: .parametricDocument)
-        updateLUTPreviewContext()
-      }
-      .onChange(of: viewModel.exposure) { _, _ in
-        applyComposition(change: .parametricDocument)
-        updateLUTPreviewContext()
-      }
-      .onChange(of: viewModel.toneCurve) { previousValue, value in
-        guard
-          ToneCurveRenderIdentity(activeValue: previousValue)
-            != ToneCurveRenderIdentity(activeValue: value)
-        else {
-          return
-        }
-        applyComposition(change: .parametricDocument)
-        updateLUTPreviewContext()
-      }
-      .onChange(of: viewModel.motionBlur) { _, _ in
-        applyComposition(change: .motionBlur)
-      }
-      .onChange(
-        of: viewModel.selectedClip?.stabilization.renderRevision
-      ) { _, _ in
-        applyComposition()
-      }
-      .onChange(of: viewModel.grain) { _, _ in
-        applyComposition(change: .parametricDocument)
-      }
       .onChange(of: preview.renderingErrorMessage) { _, message in
         if let message {
           errorMessage = message
@@ -164,16 +115,51 @@ struct EditorView: View {
   private var previewObservedEditor: some View {
     adjustmentObservedEditor
       .onChange(of: preview.lutPreviewSource?.id, initial: true) { _, _ in
-        updateLUTPreviewContext()
+        viewModel.updateLUTPreviewContext(for: viewModel.previewRenderPlan)
       }
-      .onChange(of: library.revision, initial: true) { _, _ in
-        lutPreviewModels.synchronize(lutIDs: library.luts.map(\.id))
-        updateLUTPreviewContext()
-      }
-      .onChange(of: library.revision) { _, _ in
-        viewModel.reconcileSelectedLUT()
-        // A synchronized LUT may keep the same ID while its fingerprint changes.
-        applyComposition()
+      .graphTracking(id: ObjectIdentifier(viewModel)) {
+        var previousPlan: EditorPreviewRenderPlan?
+        withGraphTrackingMap(
+          { viewModel.previewRenderPlan },
+          onChange: { plan in
+            let oldPlan = previousPlan
+
+            let sourceChanged =
+              oldPlan?.clipInput?.source?.id
+              != plan.clipInput?.source?.id
+            let change =
+              oldPlan.map {
+                plan.recipeChange(comparedTo: $0)
+              } ?? .complete
+
+            if oldPlan == nil
+              || oldPlan?.libraryRevision != plan.libraryRevision
+            {
+              viewModel.synchronizeLUTPreviewModels(for: plan)
+            } else {
+              viewModel.updateLUTPreviewContext(for: plan)
+            }
+
+            if let message = viewModel.applyPreviewRenderPlan(
+              plan,
+              sourceChanged: sourceChanged,
+              change: change
+            ) {
+              errorMessage = message
+            }
+
+            // Reconcile after the graph callback returns. A synchronized LUT
+            // may invalidate the selected ID, and mutating a node synchronously
+            // from its own tracking callback would suppress re-registration.
+            if oldPlan?.libraryRevision != plan.libraryRevision {
+              Task { @MainActor in
+                viewModel.reconcileSelectedLUT()
+              }
+            }
+
+            previousPlan = plan
+          }
+        )
       }
   }
 
@@ -403,42 +389,17 @@ struct EditorView: View {
       return
     }
     preview.load(content.source)
-    applyComposition()
   }
 
   private func applyComposition(
     change: VideoPreviewRecipeChange = .complete
   ) {
-    guard let content = viewModel.selectedClip?.content else { return }
-    do {
-      let recipe = try viewModel.makeRenderRecipe()
-      preview.apply(
-        recipe: recipe,
-        for: content.source,
-        colorInfo: content.colorInfo,
-        change: change
-      )
-    } catch {
-      preview.failCurrentRender(error)
-      errorMessage = error.localizedDescription
+    if let message = viewModel.applyPreviewRenderPlan(
+      viewModel.previewRenderPlan,
+      change: change
+    ) {
+      errorMessage = message
     }
-  }
-
-  /// Invalidates LUT stills when their source, bytes, profile, or input changes.
-  private func updateLUTPreviewContext() {
-    lutPreviewModels.updateContext(
-      LUTPreviewContextID(
-        sourceID: preview.lutPreviewSource?.id,
-        libraryRevision: library.revision,
-        exposureEV: viewModel.exposure.ev,
-        whiteBalanceTemperature: viewModel.whiteBalance.temperature,
-        whiteBalanceTint: viewModel.whiteBalance.tint,
-        toneCurveIdentity: ToneCurveRenderIdentity(
-          activeValue: viewModel.toneCurve
-        ),
-        lutInputColorSpace: viewModel.selectedClip?.lutInputColorSpace
-      )
-    )
   }
 
   // MARK: - Export
@@ -518,14 +479,34 @@ struct EditorView: View {
 /// modifier chain so each remains a bounded SwiftUI type-checking expression.
 private struct EditorToolbarModifier: ViewModifier {
 
-  let canExport: Bool
-  let canShowVideoInformation: Bool
-  let showsLUTDiagnostics: Bool
+  /// Keep Preview readiness observation inside the toolbar subtree.
+  ///
+  /// `VideoPreviewModel.latestRecipeState` changes to `.pending` for every
+  /// authored render edit. Reading it while `EditorView` builds this modifier
+  /// would make the entire editor body depend on Preview's installation state.
+  @Environment(EditorViewModel.self) private var viewModel
+
   let onDiscard: @MainActor @Sendable () -> Void
   let onShowSettings: @MainActor @Sendable () -> Void
   let onShowVideoInformation: @MainActor @Sendable () -> Void
   let onShowLUTDiagnostics: @MainActor @Sendable () -> Void
   let onExport: @MainActor @Sendable () -> Void
+
+  private var canExport: Bool {
+    viewModel.hasVideos
+      && viewModel.isPreparingClips == false
+      && viewModel.areReadyClipsPreparedForExport
+      && viewModel.preview.renderState == .ready
+      && viewModel.preview.isLatestRecipeReady
+  }
+
+  private var canShowVideoInformation: Bool {
+    viewModel.selectedClip?.content != nil
+  }
+
+  private var showsLUTDiagnostics: Bool {
+    viewModel.selectedLUTDiagnostics != nil
+  }
 
   func body(content: Content) -> some View {
     content.toolbar {

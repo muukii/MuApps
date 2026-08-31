@@ -16,9 +16,11 @@ let packageConfigurations: [Configuration] = [
 ]
 
 let packageSettings = PackageSettings(
-  // Package products use Tuist's default static linkage. Tinycurve's app-local
-  // modules are static too, so each executable host owns one package copy.
-  productTypes: [:],
+  // StateGraph owns process-wide NodeStore and thread-local tracking state.
+  // Keep one copy when an app and its test/framework consumers share a process.
+  productTypes: [
+    "StateGraph": .framework,
+  ],
   baseSettings: .settings(
     base: [
       // Enable Xcode 26's reusable compilation cache for generated Swift
