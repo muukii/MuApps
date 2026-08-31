@@ -62,15 +62,16 @@ public final class Card: TypedIdentifiable {
   @CloudField("updatedAt")
   public var updatedAt: Date
 
-  /// Latitude backing the optional domain coordinate.
+  /// Latitude backing the optional domain coordinate and native CloudKit
+  /// location.
   ///
-  /// Latitude and longitude remain independent primitive fields so the same
-  /// declaration is natively supported by both SwiftData and CloudKitData.
-  @CloudField("locationLatitude")
+  /// SwiftData persists this as an independently queryable primitive column.
+  /// `@CloudLocation` pairs it with longitude only at the wire boundary.
+  @CloudLocation("location", component: .latitude)
   public private(set) var locationLatitude: Double?
 
-  /// Longitude backing the optional domain coordinate.
-  @CloudField("locationLongitude")
+  /// Longitude backing the same native CloudKit location field.
+  @CloudLocation("location", component: .longitude)
   public private(set) var locationLongitude: Double?
 
   /// Media or authored payload rows owned by this card.
@@ -113,8 +114,9 @@ extension Card {
 
   /// Where the card was created, recorded only when the user opted in.
   ///
-  /// A partially populated primitive pair is treated as absent. Assigning a
-  /// value always updates both fields, and assigning `nil` clears both.
+  /// A partially populated primitive pair is not exposed as a domain value and
+  /// is rejected by generated outgoing mapping. Assigning a value always
+  /// updates both fields, and assigning `nil` clears both.
   public var location: Coordinate? {
     get {
       guard let locationLatitude, let locationLongitude else {

@@ -4,7 +4,7 @@ import SwiftData
 /// type.
 ///
 /// The macro reads only source-written properties. It generates immutable
-/// schema metadata and private primitive mapping helpers without replacing
+/// schema metadata and private field-mapping helpers without replacing
 /// SwiftData's storage or accessors.
 @attached(
   member,
@@ -29,6 +29,30 @@ public macro CloudSynced(recordType: StaticString, zoneDomain: StaticString) =
 /// marker generates no accessor or backing storage.
 @attached(peer)
 public macro CloudField(_ key: StaticString) =
+  #externalMacro(
+    module: "CloudKitDataMacros",
+    type: "CloudMarkerMacro"
+  )
+
+/// One primitive storage component of a native CloudKit location field.
+public enum CloudLocationComponent: Sendable, Hashable {
+  /// The latitude column, expressed in degrees.
+  case latitude
+
+  /// The longitude column, expressed in degrees.
+  case longitude
+}
+
+/// Groups two source-written `Double` columns into one native location field.
+///
+/// The same explicit field key must appear once with `.latitude` and once with
+/// `.longitude`. Both properties remain ordinary queryable SwiftData columns;
+/// generated mapping combines them only in the transport-neutral snapshot.
+@attached(peer)
+public macro CloudLocation(
+  _ key: StaticString,
+  component: CloudLocationComponent
+) =
   #externalMacro(
     module: "CloudKitDataMacros",
     type: "CloudMarkerMacro"

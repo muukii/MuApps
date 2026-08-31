@@ -10,9 +10,9 @@ public struct CloudRecordSnapshot: Sendable, Hashable {
   ///
   /// Optional values are omitted when `nil`; the dictionary never stores a
   /// separate null sentinel.
-  public let fields: [String: CloudPrimitiveValue]
+  public let fields: [String: CloudFieldValue]
 
-  public init(recordName: String, fields: [String: CloudPrimitiveValue]) {
+  public init(recordName: String, fields: [String: CloudFieldValue]) {
     self.recordName = recordName
     self.fields = fields
   }
@@ -26,7 +26,13 @@ public enum CloudRecordSnapshotError: Error, Sendable, Equatable {
   /// A fetched snapshot was routed to an existing model with another identity.
   case recordNameMismatch(expected: String, actual: String)
 
-  /// A required value is absent or a present value has the wrong primitive
+  /// A required value is absent or a present value has the wrong field
   /// category.
-  case missingOrInvalidField(key: String, expected: CloudPrimitiveKind)
+  case missingOrInvalidField(key: String, expected: CloudFieldKind)
+
+  /// Exactly one component of an optional composite location is present.
+  case incompleteLocation(key: String)
+
+  /// Latitude or longitude is non-finite or outside its geographic range.
+  case invalidLocation(key: String)
 }

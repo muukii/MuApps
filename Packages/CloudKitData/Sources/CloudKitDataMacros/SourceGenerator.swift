@@ -19,28 +19,46 @@ func generatedMembers(
         zoneDomain: zoneDomain,
         identity: identity,
         fields: model.fields,
+        locations: model.locations,
         relationships: model.relationships,
         assets: model.assets
       )
     ),
     DeclSyntax(
-      stringLiteral: decodedValuesSource(identity: identity, fields: model.wireFields)
+      stringLiteral: decodedValuesSource(
+        identity: identity,
+        fields: model.wireFields,
+        locations: model.locations
+      )
     ),
     DeclSyntax(
-      stringLiteral: decodingSource(identity: identity, fields: model.wireFields)
+      stringLiteral: decodingSource(
+        identity: identity,
+        fields: model.wireFields,
+        locations: model.locations
+      )
     ),
     DeclSyntax(
       stringLiteral: materializationSource(
         identity: identity,
         fields: model.wireFields,
+        locations: model.locations,
         defaultedProperties: model.defaultedProperties
       )
     ),
     DeclSyntax(
-      stringLiteral: snapshotEncodingSource(identity: identity, fields: model.wireFields)
+      stringLiteral: snapshotEncodingSource(
+        identity: identity,
+        fields: model.wireFields,
+        locations: model.locations
+      )
     ),
     DeclSyntax(
-      stringLiteral: mergeSource(identity: identity, fields: model.wireFields)
+      stringLiteral: mergeSource(
+        identity: identity,
+        fields: model.wireFields,
+        locations: model.locations
+      )
     ),
   ]
 }
@@ -52,14 +70,19 @@ private func registrationSource(
   zoneDomain: ParsedStringLiteral,
   identity: ParsedProperty,
   fields: [ParsedField],
+  locations: [ParsedLocation],
   relationships: [ParsedRelationship],
   assets: [ParsedAsset]
 ) -> String {
-  let fieldDescriptors = fields.map { field in
-    let key = field.key.source
-    return
-      "CloudKitData.CloudFieldDescriptor(key: \(key), kind: .\(field.baseType.rawValue), isOptional: \(field.isOptional))"
-  }
+  let fieldDescriptors =
+    fields.map { field in
+      let key = field.key.source
+      return
+        "CloudKitData.CloudFieldDescriptor(key: \(key), kind: .\(field.baseType.rawValue), isOptional: \(field.isOptional))"
+    }
+    + locations.map { location in
+      "CloudKitData.CloudFieldDescriptor(key: \(location.key.source), kind: .location, isOptional: \(location.isOptional))"
+    }
   let fieldsSource = arraySource(fieldDescriptors, indentBy: 8)
   let relationshipDescriptors = relationships.map(relationshipDescriptorSource)
   let relationshipDescriptorsSource = arraySource(
@@ -95,7 +118,7 @@ private func registrationSource(
   let assetRegistrationsSource = arraySource(assetRegistrations, indentBy: 6)
 
   return """
-    /// The generated schema and primitive mapping operations for this model.
+    /// The generated schema and field-mapping operations for this model.
     \(access)static var cloudModelRegistration: CloudKitData.CloudModelRegistration {
       CloudKitData.CloudModelRegistration(
         modelType: \(className).self,
@@ -113,7 +136,7 @@ private func registrationSource(
     \(indent(fetchSource(className: className, identity: identity), by: 6))
         },
         makeSnapshot: { model in
-          model._cloudRecordSnapshot()
+          try model._cloudRecordSnapshot()
         },
         applySnapshot: { model, snapshot in
           try model._applyCloudRecordSnapshot(snapshot)
@@ -198,12 +221,19 @@ private func fetchSource(
 
 private func decodedValuesSource(
   identity: ParsedProperty,
-  fields: [ParsedField]
+  fields: [ParsedField],
+  locations: [ParsedLocation]
 ) -> String {
   let properties =
     ["let \(identity.nameSource): \(identity.typeSource)"]
     + fields.map { field in
       "let \(field.nameSource): \(field.typeSource)"
+    }
+    + locations.flatMap { location in
+      [
+        "let \(location.latitude.nameSource): \(location.latitude.typeSource)",
+        "let \(location.longitude.nameSource): \(location.longitude.typeSource)",
+      ]
     }
   return """
     private struct _CloudDecodedValues {
@@ -214,7 +244,8 @@ private func decodedValuesSource(
 
 private func decodingSource(
   identity: ParsedProperty,
-  fields: [ParsedField]
+  fields: [ParsedField],
+  locations: [ParsedLocation]
 ) -> String {
   let identitySource: String
   switch identity.baseType {
@@ -233,10 +264,19 @@ private func decodingSource(
   let fieldSources = fields.enumerated().map { index, field in
     decodedFieldSource(index: index, field: field)
   }
+  let locationSources = locations.enumerated().map { index, location in
+    decodedLocationSource(index: index, location: location)
+  }
   let arguments =
     ["\(identity.nameSource): _cloudIdentity"]
     + fields.enumerated().map { index, field in
       "\(field.nameSource): _cloudField\(index)"
+    }
+    + locations.enumerated().flatMap { index, location in
+      [
+        "\(location.latitude.nameSource): _cloudLocation\(index)Latitude",
+        "\(location.longitude.nameSource): _cloudLocation\(index)Longitude",
+      ]
     }
 
   return """
@@ -244,11 +284,54 @@ private func decodingSource(
       _ snapshot: CloudKitData.CloudRecordSnapshot
     ) throws -> _CloudDecodedValues {
     \(indent(identitySource, by: 2))
-    \(indent(fieldSources.joined(separator: "\n"), by: 2))
+    \(indent((fieldSources + locationSources).joined(separator: "\n"), by: 2))
       return _CloudDecodedValues(
     \(indent(arguments.joined(separator: ",\n"), by: 4))
       )
     }
+    """
+}
+
+private func decodedLocationSource(
+  index: Int,
+  location: ParsedLocation
+) -> String {
+  let key = location.key.source
+  if location.isOptional {
+    return """
+      let _cloudLocation\(index)Latitude: Double?
+      let _cloudLocation\(index)Longitude: Double?
+      if let _cloudValueLocation\(index) = snapshot.fields[\(key)] {
+        guard case .location(let _cloudLocation\(index)) = _cloudValueLocation\(index) else {
+          throw CloudKitData.CloudRecordSnapshotError.missingOrInvalidField(
+            key: \(key),
+            expected: .location
+          )
+        }
+        _cloudLocation\(index)Latitude = _cloudLocation\(index).latitude
+        _cloudLocation\(index)Longitude = _cloudLocation\(index).longitude
+      } else {
+        _cloudLocation\(index)Latitude = nil
+        _cloudLocation\(index)Longitude = nil
+      }
+      """
+  }
+
+  return """
+    guard let _cloudValueLocation\(index) = snapshot.fields[\(key)] else {
+      throw CloudKitData.CloudRecordSnapshotError.missingOrInvalidField(
+        key: \(key),
+        expected: .location
+      )
+    }
+    guard case .location(let _cloudLocation\(index)) = _cloudValueLocation\(index) else {
+      throw CloudKitData.CloudRecordSnapshotError.missingOrInvalidField(
+        key: \(key),
+        expected: .location
+      )
+    }
+    let _cloudLocation\(index)Latitude = _cloudLocation\(index).latitude
+    let _cloudLocation\(index)Longitude = _cloudLocation\(index).longitude
     """
 }
 
@@ -291,6 +374,7 @@ private func decodedFieldSource(index: Int, field: ParsedField) -> String {
 private func materializationSource(
   identity: ParsedProperty,
   fields: [ParsedField],
+  locations: [ParsedLocation],
   defaultedProperties: [DefaultedProperty]
 ) -> String {
   let decodedAssignments =
@@ -299,6 +383,12 @@ private func materializationSource(
     ]
     + fields.map { field in
       "self.\(field.nameSource) = values.\(field.nameSource)"
+    }
+    + locations.flatMap { location in
+      [
+        "self.\(location.latitude.nameSource) = values.\(location.latitude.nameSource)",
+        "self.\(location.longitude.nameSource) = values.\(location.longitude.nameSource)",
+      ]
     }
   let defaultAssignments = defaultedProperties.map { property in
     "self.\(property.nameSource) = \(property.expressionSource)"
@@ -316,7 +406,8 @@ private func materializationSource(
 
 private func snapshotEncodingSource(
   identity: ParsedProperty,
-  fields: [ParsedField]
+  fields: [ParsedField],
+  locations: [ParsedLocation]
 ) -> String {
   let recordName: String
   switch identity.baseType {
@@ -330,7 +421,7 @@ private func snapshotEncodingSource(
 
   let assignments = fields.map { field -> String in
     let key = field.key.source
-    let value = "CloudKitData.CloudPrimitiveValue.\(field.baseType.rawValue)"
+    let value = "CloudKitData.CloudFieldValue.\(field.baseType.rawValue)"
     if field.isOptional {
       return """
         if let value = self.\(field.nameSource) {
@@ -340,11 +431,12 @@ private func snapshotEncodingSource(
     }
     return "fields[\(key)] = \(value)(self.\(field.nameSource))"
   }
+  let locationAssignments = locations.map(encodedLocationSource)
 
   return """
-    private func _cloudRecordSnapshot() -> CloudKitData.CloudRecordSnapshot {
-      var fields: [String: CloudKitData.CloudPrimitiveValue] = [:]
-    \(indent(assignments.joined(separator: "\n"), by: 2))
+    private func _cloudRecordSnapshot() throws -> CloudKitData.CloudRecordSnapshot {
+      var fields: [String: CloudKitData.CloudFieldValue] = [:]
+    \(indent((assignments + locationAssignments).joined(separator: "\n"), by: 2))
       return CloudKitData.CloudRecordSnapshot(
         recordName: \(recordName),
         fields: fields
@@ -353,9 +445,41 @@ private func snapshotEncodingSource(
     """
 }
 
+private func encodedLocationSource(_ location: ParsedLocation) -> String {
+  let key = location.key.source
+  let latitude = "self.\(location.latitude.nameSource)"
+  let longitude = "self.\(location.longitude.nameSource)"
+  if location.isOptional {
+    return """
+      if let latitude = \(latitude), let longitude = \(longitude) {
+        guard let location = CloudKitData.CloudLocationValue(
+          latitude: latitude,
+          longitude: longitude
+        ) else {
+          throw CloudKitData.CloudRecordSnapshotError.invalidLocation(key: \(key))
+        }
+        fields[\(key)] = .location(location)
+      } else if \(latitude) != nil || \(longitude) != nil {
+        throw CloudKitData.CloudRecordSnapshotError.incompleteLocation(key: \(key))
+      }
+      """
+  }
+
+  return """
+    guard let location = CloudKitData.CloudLocationValue(
+      latitude: \(latitude),
+      longitude: \(longitude)
+    ) else {
+      throw CloudKitData.CloudRecordSnapshotError.invalidLocation(key: \(key))
+    }
+    fields[\(key)] = .location(location)
+    """
+}
+
 private func mergeSource(
   identity: ParsedProperty,
-  fields: [ParsedField]
+  fields: [ParsedField],
+  locations: [ParsedLocation]
 ) -> String {
   let expectedRecordName: String
   switch identity.baseType {
@@ -366,9 +490,16 @@ private func mergeSource(
   case .bool, .int, .int64, .double, .date, .data:
     expectedRecordName = "\"\""
   }
-  let assignments = fields.map { field in
-    "self.\(field.nameSource) = values.\(field.nameSource)"
-  }
+  let assignments =
+    fields.map { field in
+      "self.\(field.nameSource) = values.\(field.nameSource)"
+    }
+    + locations.flatMap { location in
+      [
+        "self.\(location.latitude.nameSource) = values.\(location.latitude.nameSource)",
+        "self.\(location.longitude.nameSource) = values.\(location.longitude.nameSource)",
+      ]
+    }
 
   return """
     private func _applyCloudRecordSnapshot(

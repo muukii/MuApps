@@ -73,8 +73,8 @@ public final class AttachmentResource {
   public var isHDR: Bool
 
   /// Color space name, when the media pipeline can determine it.
-  @CloudField("colorSpaceName")
-  public var colorSpaceName: String?
+  @CloudLocal
+  public var colorSpaceName: String? = nil
 
   /// Local-only file availability revision.
   ///

@@ -1,6 +1,7 @@
 import CloudKit
 import CloudKitData
 import CloudKitDataConsumerFixture
+import CoreLocation
 import Foundation
 import SwiftData
 import Testing
@@ -1627,7 +1628,7 @@ struct CloudKitDataStackTests {
   }
 
   @Test
-  func recordAdapterRoundTripsEveryPrimitiveAndClearsAbsentOptionals() throws {
+  func recordAdapterRoundTripsEveryFieldKindAndClearsAbsentOptionals() throws {
     let card = Card(
       kind: .text,
       body: "primitive",
@@ -1659,6 +1660,9 @@ struct CloudKitDataStackTests {
 
     #expect(record.changedKeys().contains("score"))
     #expect(record.changedKeys().contains("payload"))
+    let recordLocation = try #require(record["location"] as? CLLocation)
+    #expect(recordLocation.coordinate.latitude == 59.3)
+    #expect(recordLocation.coordinate.longitude == 18.0)
     let decoded = try CloudKitRecordAdapter.snapshot(
       from: record,
       descriptor: registration.descriptor

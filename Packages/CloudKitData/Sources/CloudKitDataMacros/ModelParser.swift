@@ -14,6 +14,7 @@ struct ParsedCloudSyncedArguments {
 struct ParsedModel {
   let identity: ParsedProperty?
   let fields: [ParsedField]
+  let locations: [ParsedLocation]
   let relationships: [ParsedRelationship]
   let assets: [ParsedAsset]
   let wireFields: [ParsedField]
@@ -51,6 +52,14 @@ struct ParsedAsset {
   let key: ParsedStringLiteral
 }
 
+struct ParsedLocation {
+  let key: ParsedStringLiteral
+  let latitude: ParsedProperty
+  let longitude: ParsedProperty
+
+  var isOptional: Bool { latitude.isOptional }
+}
+
 struct DefaultedProperty {
   let nameSource: String
   let expressionSource: String
@@ -79,12 +88,25 @@ enum ParsedRelationshipRequirement: String {
 
 private enum MarkerKind: Equatable {
   case cloudField
+  case cloudLocation
   case cloudRelationship
   case cloudAsset
   case recordName
   case cloudLocal
   case localRelationship
   case transient
+}
+
+private enum ParsedLocationComponentKind: String {
+  case latitude
+  case longitude
+}
+
+private struct ParsedLocationComponent {
+  let property: ParsedProperty
+  let key: ParsedStringLiteral
+  let component: ParsedLocationComponentKind
+  let attribute: AttributeSyntax
 }
 
 private struct DeclaredProperty {
@@ -102,6 +124,11 @@ private struct ParsedRelationshipArguments {
   let localKeyPathNode: Syntax
   let localPropertyName: String
   let requirement: ParsedRelationshipRequirement
+}
+
+private struct ParsedLocationArguments {
+  let key: ParsedStringLiteral
+  let component: ParsedLocationComponentKind
 }
 
 func parseCloudSyncedArguments(
@@ -165,6 +192,7 @@ func parseModel(_ declaration: ClassDeclSyntax) -> ParsedModel {
   var identity: ParsedProperty?
   var identityMarkerCount = 0
   var fields: [ParsedField] = []
+  var locationComponents: [ParsedLocationComponent] = []
   var relationships: [ParsedRelationship] = []
   var assets: [ParsedAsset] = []
   var wireFields: [ParsedField] = []
@@ -198,6 +226,13 @@ func parseModel(_ declaration: ClassDeclSyntax) -> ParsedModel {
           ModelIssue(
             node: Syntax(variable),
             diagnostic: .computedCloudField(displayName)
+          )
+        )
+      case .cloudLocation:
+        issues.append(
+          ModelIssue(
+            node: Syntax(variable),
+            diagnostic: .computedLocationComponent(displayName)
           )
         )
       case .cloudAsset:
@@ -313,6 +348,50 @@ func parseModel(_ declaration: ClassDeclSyntax) -> ParsedModel {
         )
       )
 
+    case .cloudLocation:
+      guard let type = binding.typeAnnotation?.type else {
+        issues.append(
+          ModelIssue(
+            node: Syntax(binding),
+            diagnostic: .explicitTypeRequired(displayName)
+          )
+        )
+        continue
+      }
+      guard
+        let parsedType = parsePrimitiveType(type),
+        parsedType.base == .double
+      else {
+        issues.append(
+          ModelIssue(
+            node: Syntax(type),
+            diagnostic: .invalidLocationComponentType(type.trimmed.description)
+          )
+        )
+        continue
+      }
+      guard
+        let arguments = parseLocationArguments(
+          from: marker.attribute,
+          issues: &issues
+        )
+      else {
+        continue
+      }
+      locationComponents.append(
+        ParsedLocationComponent(
+          property: ParsedProperty(
+            nameSource: declaredProperty.nameSource,
+            typeSource: type.trimmed.description,
+            baseType: parsedType.base,
+            isOptional: parsedType.isOptional
+          ),
+          key: arguments.key,
+          component: arguments.component,
+          attribute: marker.attribute
+        )
+      )
+
     case .recordName, .cloudField, .cloudRelationship:
       guard let type = binding.typeAnnotation?.type else {
         issues.append(
@@ -332,7 +411,7 @@ func parseModel(_ declaration: ClassDeclSyntax) -> ParsedModel {
           diagnostic = .invalidRelationshipIdentityType
         case .cloudField:
           diagnostic = .unsupportedType(type.trimmed.description)
-        case .cloudAsset, .cloudLocal, .localRelationship, .transient:
+        case .cloudAsset, .cloudLocation, .cloudLocal, .localRelationship, .transient:
           continue
         }
         issues.append(ModelIssue(node: Syntax(type), diagnostic: diagnostic))
@@ -481,11 +560,17 @@ func parseModel(_ declaration: ClassDeclSyntax) -> ParsedModel {
         )
         wireFields.append(field)
 
-      case .cloudAsset, .cloudLocal, .localRelationship, .transient:
+      case .cloudAsset, .cloudLocation, .cloudLocal, .localRelationship, .transient:
         break
       }
     }
   }
+
+  let locations = parseLocations(
+    from: locationComponents,
+    wireKeys: &wireKeys,
+    issues: &issues
+  )
 
   for property in missingDefaults {
     if property.markers.first?.kind == .localRelationship,
@@ -516,6 +601,7 @@ func parseModel(_ declaration: ClassDeclSyntax) -> ParsedModel {
   return ParsedModel(
     identity: identity,
     fields: fields,
+    locations: locations,
     relationships: relationships,
     assets: assets,
     wireFields: wireFields,
@@ -586,6 +672,8 @@ private func classificationMarkers(
     switch name {
     case "CloudField":
       return (.cloudField, attribute)
+    case "CloudLocation":
+      return (.cloudLocation, attribute)
     case "CloudRelationship":
       return (.cloudRelationship, attribute)
     case "CloudAsset":
@@ -668,6 +756,159 @@ private func parseFieldKey(
     return nil
   }
   return literal
+}
+
+private func parseLocationArguments(
+  from attribute: AttributeSyntax,
+  issues: inout [ModelIssue]
+) -> ParsedLocationArguments? {
+  guard
+    let arguments = attribute.arguments?.as(LabeledExprListSyntax.self),
+    arguments.count == 2,
+    let keyArgument = arguments.first,
+    keyArgument.label == nil,
+    let componentArgument = arguments.last,
+    componentArgument.label?.text == "component"
+  else {
+    issues.append(
+      ModelIssue(
+        node: Syntax(attribute),
+        diagnostic: .invalidLocationArguments
+      )
+    )
+    return nil
+  }
+  guard let key = parseStringLiteral(keyArgument.expression) else {
+    issues.append(
+      ModelIssue(
+        node: Syntax(keyArgument.expression),
+        diagnostic: .locationKeyLiteralRequired
+      )
+    )
+    return nil
+  }
+  guard key.value.isEmpty == false else {
+    issues.append(
+      ModelIssue(
+        node: Syntax(keyArgument.expression),
+        diagnostic: .emptyLocationKey
+      )
+    )
+    return nil
+  }
+
+  let componentSource = componentArgument.expression.trimmed.description
+  let component: ParsedLocationComponentKind
+  switch componentSource {
+  case ".latitude", "CloudLocationComponent.latitude",
+    "CloudKitData.CloudLocationComponent.latitude":
+    component = .latitude
+  case ".longitude", "CloudLocationComponent.longitude",
+    "CloudKitData.CloudLocationComponent.longitude":
+    component = .longitude
+  default:
+    issues.append(
+      ModelIssue(
+        node: Syntax(componentArgument.expression),
+        diagnostic: .invalidLocationComponent
+      )
+    )
+    return nil
+  }
+
+  return ParsedLocationArguments(key: key, component: component)
+}
+
+private func parseLocations(
+  from components: [ParsedLocationComponent],
+  wireKeys: inout Set<String>,
+  issues: inout [ModelIssue]
+) -> [ParsedLocation] {
+  var orderedKeys: [String] = []
+  var componentsByKey: [String: [ParsedLocationComponent]] = [:]
+  for component in components {
+    if componentsByKey[component.key.value] == nil {
+      orderedKeys.append(component.key.value)
+    }
+    componentsByKey[component.key.value, default: []].append(component)
+  }
+
+  return orderedKeys.compactMap { key in
+    guard let components = componentsByKey[key] else { return nil }
+    var latitude: ParsedLocationComponent?
+    var longitude: ParsedLocationComponent?
+    var hasDuplicateComponent = false
+
+    for component in components {
+      switch component.component {
+      case .latitude:
+        if latitude == nil {
+          latitude = component
+        } else {
+          hasDuplicateComponent = true
+          issues.append(
+            ModelIssue(
+              node: Syntax(component.attribute),
+              diagnostic: .duplicateLocationComponent(
+                key: key,
+                component: component.component.rawValue
+              )
+            )
+          )
+        }
+      case .longitude:
+        if longitude == nil {
+          longitude = component
+        } else {
+          hasDuplicateComponent = true
+          issues.append(
+            ModelIssue(
+              node: Syntax(component.attribute),
+              diagnostic: .duplicateLocationComponent(
+                key: key,
+                component: component.component.rawValue
+              )
+            )
+          )
+        }
+      }
+    }
+
+    guard hasDuplicateComponent == false else { return nil }
+    guard let latitude, let longitude else {
+      let missing = latitude == nil ? "latitude" : "longitude"
+      issues.append(
+        ModelIssue(
+          node: Syntax(components[0].attribute),
+          diagnostic: .missingLocationComponent(key: key, component: missing)
+        )
+      )
+      return nil
+    }
+    guard latitude.property.isOptional == longitude.property.isOptional else {
+      issues.append(
+        ModelIssue(
+          node: Syntax(longitude.attribute),
+          diagnostic: .locationOptionalityMismatch(key)
+        )
+      )
+      return nil
+    }
+    guard wireKeys.insert(key).inserted else {
+      issues.append(
+        ModelIssue(
+          node: Syntax(latitude.attribute),
+          diagnostic: .duplicateWireKey(key)
+        )
+      )
+      return nil
+    }
+    return ParsedLocation(
+      key: latitude.key,
+      latitude: latitude.property,
+      longitude: longitude.property
+    )
+  }
 }
 
 private func parseRelationshipArguments(

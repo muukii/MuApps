@@ -29,7 +29,6 @@ struct CardEdgeCloudKitDataIntegrationTests {
     #expect(
       descriptor.fields == [
         .init(key: "sortIndex", kind: .int, isOptional: false),
-        .init(key: "layout", kind: .data, isOptional: true),
         .init(key: "createdAt", kind: .date, isOptional: false),
         .init(key: "updatedAt", kind: .date, isOptional: false),
       ]
@@ -82,7 +81,8 @@ struct CardEdgeCloudKitDataIntegrationTests {
     #expect(snapshot.fields["cardID"] == .string(cardID.uuidString))
     #expect(snapshot.fields["parentEdgeID"] == .string(parentEdgeID.uuidString))
     #expect(snapshot.fields["sortIndex"] == .int(7))
-    #expect(snapshot.fields["layout"] == .data(layout))
+    #expect(edge.layout == layout)
+    #expect(snapshot.fields["layout"] == nil)
     #expect(snapshot.fields["createdAt"] == .date(createdAt))
     #expect(snapshot.fields["updatedAt"] == .date(updatedAt))
     #expect(snapshot.fields["deletedAt"] == nil)
@@ -106,6 +106,7 @@ struct CardEdgeCloudKitDataIntegrationTests {
     #expect(edge.parentEdgeID == CardEdge.TypedID(parentEdgeID))
     #expect(edge.card == nil)
     #expect(edge.parent == nil)
+    #expect(edge.layout == nil)
     #expect(edge.deletedAt == nil)
 
     let context = try makeContext()
@@ -167,7 +168,6 @@ struct CardEdgeCloudKitDataIntegrationTests {
         "cardID": .string(cardID.uuidString),
         "parentEdgeID": .string(parentEdgeID.uuidString),
         "sortIndex": .int(3),
-        "layout": .data(Data([0x0A])),
         "createdAt": .date(Date(timeIntervalSince1970: 1_810_000_000)),
         "updatedAt": .date(Date(timeIntervalSince1970: 1_810_000_060)),
       ]

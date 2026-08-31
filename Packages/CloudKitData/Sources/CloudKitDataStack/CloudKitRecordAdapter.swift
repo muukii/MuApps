@@ -1,6 +1,7 @@
 import CloudKit
 import CloudKitData
 import CoreFoundation
+import CoreLocation
 import Foundation
 
 enum CloudKitRecordAdapterError: Error, Sendable, Equatable {
@@ -13,10 +14,10 @@ enum CloudKitRecordAdapterError: Error, Sendable, Equatable {
   case missingRequiredSnapshotField(String)
   case snapshotFieldKindMismatch(
     key: String,
-    expected: CloudPrimitiveKind,
-    actual: CloudPrimitiveKind
+    expected: CloudFieldKind,
+    actual: CloudFieldKind
   )
-  case invalidField(key: String, expected: CloudPrimitiveKind)
+  case invalidField(key: String, expected: CloudFieldKind)
   case integerOutOfRange(key: String)
   case unexpectedAssetField(String)
   case duplicateAssetMutation(String)
@@ -29,7 +30,7 @@ struct CloudKitDecodedRecord: Sendable, Hashable {
   let assets: [CloudDataRemoteAssetChange]
 }
 
-/// Fixed primitive conversion between the CK-free snapshot and CKRecord.
+/// Fixed field conversion between the CK-free snapshot and CKRecord.
 enum CloudKitRecordAdapter {
   static func makeRecord(
     from outgoing: CloudDataOutgoingRecord,
@@ -93,6 +94,11 @@ enum CloudKitRecordAdapter {
         record[key] = value
       case .data(let value):
         record[key] = value
+      case .location(let value):
+        record[key] = CLLocation(
+          latitude: value.latitude,
+          longitude: value.longitude
+        )
       }
     }
     let assetKeys = Set(descriptor.assets.map(\.key))
@@ -128,13 +134,13 @@ enum CloudKitRecordAdapter {
     from record: CKRecord,
     descriptor: CloudModelDescriptor
   ) throws -> CloudKitDecodedRecord {
-    var fields: [String: CloudPrimitiveValue] = [:]
+    var fields: [String: CloudFieldValue] = [:]
     fields.reserveCapacity(descriptor.wireFields.count)
 
     for field in descriptor.wireFields {
       let rawValue: (any CKRecordValueProtocol)? = record[field.key]
       guard let rawValue else { continue }
-      fields[field.key] = try primitiveValue(
+      fields[field.key] = try fieldValue(
         from: rawValue,
         field: field
       )
@@ -179,10 +185,10 @@ enum CloudKitRecordAdapter {
     return CKRecord(coder: unarchiver)
   }
 
-  private static func primitiveValue(
+  private static func fieldValue(
     from rawValue: any CKRecordValueProtocol,
     field: CloudFieldDescriptor
-  ) throws -> CloudPrimitiveValue {
+  ) throws -> CloudFieldValue {
     switch field.kind {
     case .string:
       guard let value = rawValue as? String else {
@@ -243,6 +249,18 @@ enum CloudKitRecordAdapter {
         throw invalid(field)
       }
       return .data(value)
+
+    case .location:
+      guard
+        let value = rawValue as? CLLocation,
+        let location = CloudLocationValue(
+          latitude: value.coordinate.latitude,
+          longitude: value.coordinate.longitude
+        )
+      else {
+        throw invalid(field)
+      }
+      return .location(location)
     }
   }
 

@@ -90,6 +90,61 @@ struct CloudDiagnostic: DiagnosticMessage {
     diagnosticID: .init(domain: "CloudKitData", id: "empty-field-key")
   )
 
+  static let invalidLocationArguments = CloudDiagnostic(
+    message:
+      "@CloudLocation requires one field-key literal followed by component: .latitude or .longitude",
+    diagnosticID: .init(domain: "CloudKitData", id: "invalid-location-arguments")
+  )
+
+  static let locationKeyLiteralRequired = CloudDiagnostic(
+    message: "@CloudLocation key must be a string literal",
+    diagnosticID: .init(domain: "CloudKitData", id: "location-key-literal-required")
+  )
+
+  static let emptyLocationKey = CloudDiagnostic(
+    message: "@CloudLocation key cannot be empty",
+    diagnosticID: .init(domain: "CloudKitData", id: "empty-location-key")
+  )
+
+  static let invalidLocationComponent = CloudDiagnostic(
+    message: "@CloudLocation component must be .latitude or .longitude",
+    diagnosticID: .init(domain: "CloudKitData", id: "invalid-location-component")
+  )
+
+  static func invalidLocationComponentType(_ type: String) -> CloudDiagnostic {
+    CloudDiagnostic(
+      message: "@CloudLocation must be attached to Double or Double?, not '\(type)'",
+      diagnosticID: .init(domain: "CloudKitData", id: "invalid-location-component-type")
+    )
+  }
+
+  static func duplicateLocationComponent(
+    key: String,
+    component: String
+  ) -> CloudDiagnostic {
+    CloudDiagnostic(
+      message: "Cloud location '\(key)' declares more than one .\(component) component",
+      diagnosticID: .init(domain: "CloudKitData", id: "duplicate-location-component")
+    )
+  }
+
+  static func missingLocationComponent(
+    key: String,
+    component: String
+  ) -> CloudDiagnostic {
+    CloudDiagnostic(
+      message: "Cloud location '\(key)' is missing its .\(component) component",
+      diagnosticID: .init(domain: "CloudKitData", id: "missing-location-component")
+    )
+  }
+
+  static func locationOptionalityMismatch(_ key: String) -> CloudDiagnostic {
+    CloudDiagnostic(
+      message: "Cloud location '\(key)' components must have matching optionality",
+      diagnosticID: .init(domain: "CloudKitData", id: "location-optionality-mismatch")
+    )
+  }
+
   static let invalidAssetArguments = CloudDiagnostic(
     message: "@CloudAsset accepts exactly one unlabeled field-key literal",
     diagnosticID: .init(domain: "CloudKitData", id: "invalid-asset-arguments")
@@ -272,6 +327,13 @@ struct CloudDiagnostic: DiagnosticMessage {
     CloudDiagnostic(
       message: "computed property '\(name)' cannot be a Cloud field",
       diagnosticID: .init(domain: "CloudKitData", id: "computed-cloud-field")
+    )
+  }
+
+  static func computedLocationComponent(_ name: String) -> CloudDiagnostic {
+    CloudDiagnostic(
+      message: "@CloudLocation component '\(name)' must be a stored property",
+      diagnosticID: .init(domain: "CloudKitData", id: "computed-location-component")
     )
   }
 

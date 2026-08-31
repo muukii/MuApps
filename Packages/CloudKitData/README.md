@@ -5,7 +5,7 @@ CloudKit wire schema on an application-owned SwiftData model.
 
 The package does not own concrete application models. Types such as `Card` and
 `Vault` remain in the consuming application's first-party module. The package
-provides macros, immutable descriptors, transport-neutral primitive values,
+provides macros, immutable descriptors, transport-neutral field values,
 and type-erased schema registration.
 
 ```swift
@@ -35,6 +35,24 @@ let schema = try CloudDataSchema(models: [Card.self])
 Every synchronized field has an explicit literal key. Custom stored codecs are
 intentionally unsupported: domain-specific values should be computed from raw
 primitive properties.
+
+Native CloudKit locations remain query-friendly SwiftData primitives. Each
+component repeats the same explicit wire key so the macro can prove the pair
+without a naming convention or custom codec:
+
+```swift
+@CloudLocation("location", component: .latitude)
+public var locationLatitude: Double?
+
+@CloudLocation("location", component: .longitude)
+public var locationLongitude: Double?
+```
+
+`@CloudSynced` emits one optional `location` field. Outgoing mapping requires
+both components or neither, validates geographic ranges, and
+`CloudKitDataStack` alone converts the CK-free pair to and from `CLLocation`.
+An application-specific `Coordinate` should remain an ordinary computed
+property over these two stored columns.
 
 To-one relationships keep an explicit record-name source property. The local
 SwiftData relationship is optional so a source can materialize before an
@@ -298,7 +316,7 @@ revision never implies remote removal.
 - Concrete SwiftData models stay in the consumer module.
 - `CloudKitData` does not import CloudKit or expose `CKRecord` types.
 - `CloudKitDataStack` owns stable ModelContainers, library system entities,
-  transactional outbox, primitive CKRecord conversion, private/shared
+  transactional outbox, closed CKRecord field conversion, private/shared
   CKSyncEngine lifecycle/state, stable silent-subscription selection, durable
   account authorization and account-change gating, custom-zone
   routing/inspection, remote record-count probes, durable asset transfer/replay,

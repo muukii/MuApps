@@ -61,7 +61,6 @@ struct AttachmentCloudKitDataIntegrationTests {
         .init(key: "duration", kind: .double, isOptional: true),
         .init(key: "waveformData", kind: .data, isOptional: true),
         .init(key: "isHDR", kind: .bool, isOptional: false),
-        .init(key: "colorSpaceName", kind: .string, isOptional: true),
         .init(key: "createdAt", kind: .date, isOptional: false),
       ]
     )
@@ -135,6 +134,8 @@ struct AttachmentCloudKitDataIntegrationTests {
     #expect(resourceSnapshot.fields["byteSize"] == .int(54_321))
     #expect(resourceSnapshot.fields["waveformData"] == .data(waveform))
     #expect(resourceSnapshot.fields["isHDR"] == .bool(true))
+    #expect(resource.colorSpaceName == "ITU_R_2020")
+    #expect(resourceSnapshot.fields["colorSpaceName"] == nil)
     #expect(resourceSnapshot.fields["file"] == nil)
     #expect(resourceSnapshot.fields["localFileRevision"] == nil)
   }

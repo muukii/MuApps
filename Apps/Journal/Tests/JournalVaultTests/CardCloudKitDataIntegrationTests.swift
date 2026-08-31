@@ -11,7 +11,7 @@ import TypedIdentifier
 struct CardCloudKitDataIntegrationTests {
 
   @Test
-  func generatedDescriptorUsesOnlySharedNativePrimitives() throws {
+  func generatedDescriptorUsesNativeFieldsAndCompositeLocation() throws {
     let schema = try CloudDataSchema(
       models: [
         Card.self,
@@ -34,8 +34,7 @@ struct CardCloudKitDataIntegrationTests {
         .init(key: "completedAt", kind: .date, isOptional: true),
         .init(key: "createdAt", kind: .date, isOptional: false),
         .init(key: "updatedAt", kind: .date, isOptional: false),
-        .init(key: "locationLatitude", kind: .double, isOptional: true),
-        .init(key: "locationLongitude", kind: .double, isOptional: true),
+        .init(key: "location", kind: .location, isOptional: true),
       ]
     )
     #expect(descriptor.relationships.isEmpty)
@@ -43,7 +42,7 @@ struct CardCloudKitDataIntegrationTests {
   }
 
   @Test
-  func generatedSnapshotIncludesEveryPrimitiveAndComputedCoordinateBacking() throws {
+  func generatedSnapshotCombinesCoordinateBackingIntoOneLocation() throws {
     let id = UUID()
     let completedAt = Date(timeIntervalSince1970: 1_760_000_030)
     let createdAt = Date(timeIntervalSince1970: 1_760_000_000)
@@ -67,8 +66,17 @@ struct CardCloudKitDataIntegrationTests {
     #expect(snapshot.fields["completedAt"] == .date(completedAt))
     #expect(snapshot.fields["createdAt"] == .date(createdAt))
     #expect(snapshot.fields["updatedAt"] == .date(updatedAt))
-    #expect(snapshot.fields["locationLatitude"] == .double(location.latitude))
-    #expect(snapshot.fields["locationLongitude"] == .double(location.longitude))
+    #expect(
+      snapshot.fields["location"]
+        == .location(
+          try #require(
+            CloudLocationValue(
+              latitude: location.latitude,
+              longitude: location.longitude
+            )
+          )
+        )
+    )
   }
 
   @Test
@@ -81,8 +89,11 @@ struct CardCloudKitDataIntegrationTests {
         "body": .string("materialized"),
         "createdAt": .date(Date(timeIntervalSince1970: 1_780_000_000)),
         "updatedAt": .date(Date(timeIntervalSince1970: 1_780_000_060)),
-        "locationLatitude": .double(51.5072),
-        "locationLongitude": .double(-0.1276),
+        "location": .location(
+          try #require(
+            CloudLocationValue(latitude: 51.5072, longitude: -0.1276)
+          )
+        ),
       ]
     )
 
@@ -108,24 +119,38 @@ struct CardCloudKitDataIntegrationTests {
   }
 
   @Test
-  func generatedMaterializationDoesNotExposePartialCoordinatePair() throws {
+  func generatedMaterializationClearsBothColumnsWhenLocationIsAbsent() throws {
     let snapshot = CloudRecordSnapshot(
       recordName: UUID().uuidString,
       fields: [
         "kind": .string(Card.Kind.text.rawValue),
-        "body": .string("partial coordinate"),
+        "body": .string("no coordinate"),
         "createdAt": .date(Date(timeIntervalSince1970: 1_790_000_000)),
         "updatedAt": .date(Date(timeIntervalSince1970: 1_790_000_060)),
-        "locationLatitude": .double(48.8566),
       ]
     )
 
     let card = try #require(
       try Card.cloudModelRegistration.materialize(snapshot) as? Card
     )
-    #expect(card.locationLatitude == 48.8566)
+    #expect(card.locationLatitude == nil)
     #expect(card.locationLongitude == nil)
     #expect(card.location == nil)
+  }
+
+  @Test
+  func generatedSnapshotRejectsAnInvalidCoordinate() throws {
+    let card = Card(
+      kind: .text,
+      body: "invalid coordinate",
+      location: Coordinate(latitude: 91, longitude: 0)
+    )
+
+    #expect(
+      throws: CloudRecordSnapshotError.invalidLocation(key: "location")
+    ) {
+      try Card.cloudModelRegistration.makeSnapshot(from: card)
+    }
   }
 
   private func makeContext() throws -> ModelContext {

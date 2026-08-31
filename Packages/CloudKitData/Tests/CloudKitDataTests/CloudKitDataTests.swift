@@ -32,8 +32,7 @@ struct CloudKitDataTests {
             .init(key: "revision", kind: .int, isOptional: false),
             .init(key: "byteSize", kind: .int64, isOptional: false),
             .init(key: "payload", kind: .data, isOptional: true),
-            .init(key: "locationLatitude", kind: .double, isOptional: true),
-            .init(key: "locationLongitude", kind: .double, isOptional: true),
+            .init(key: "location", kind: .location, isOptional: true),
           ],
           relationships: []
         )
@@ -178,8 +177,17 @@ struct CloudKitDataTests {
     #expect(encoded.fields["revision"] == .int(7))
     #expect(encoded.fields["byteSize"] == .int64(42))
     #expect(encoded.fields["payload"] == .data(payload))
-    #expect(encoded.fields["locationLatitude"] == .double(location.latitude))
-    #expect(encoded.fields["locationLongitude"] == .double(location.longitude))
+    #expect(
+      encoded.fields["location"]
+        == .location(
+          try #require(
+            CloudLocationValue(
+              latitude: location.latitude,
+              longitude: location.longitude
+            )
+          )
+        )
+    )
 
     var fields = encoded.fields
     fields["body"] = .string("after")
@@ -207,8 +215,11 @@ struct CloudKitDataTests {
         "revision": .int(8),
         "byteSize": .int64(128),
         "payload": .data(Data([0x01])),
-        "locationLatitude": .double(35.6762),
-        "locationLongitude": .double(139.6503),
+        "location": .location(
+          try #require(
+            CloudLocationValue(latitude: 35.6762, longitude: 139.6503)
+          )
+        ),
       ]
     )
 
@@ -241,6 +252,31 @@ struct CloudKitDataTests {
     #expect(fetched.kind == .todo)
     #expect(fetched.body == "persisted")
     #expect(fetched.score == 0.5)
+  }
+
+  @Test
+  func generatedSnapshotRejectsPartialAndInvalidLocations() throws {
+    let card = Card(
+      kind: .text,
+      body: "location validation",
+      createdAt: .now,
+      location: nil
+    )
+
+    card.locationLatitude = 59.3293
+    #expect(
+      throws: CloudRecordSnapshotError.incompleteLocation(key: "location")
+    ) {
+      try Card.cloudModelRegistration.makeSnapshot(from: card)
+    }
+
+    card.locationLongitude = 18.0686
+    card.locationLatitude = 91
+    #expect(
+      throws: CloudRecordSnapshotError.invalidLocation(key: "location")
+    ) {
+      try Card.cloudModelRegistration.makeSnapshot(from: card)
+    }
   }
 
   @Test

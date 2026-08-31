@@ -8,6 +8,7 @@ import XCTest
   private let testMacros: [String: Macro.Type] = [
     "CloudAsset": CloudMarkerMacro.self,
     "CloudField": CloudMarkerMacro.self,
+    "CloudLocation": CloudMarkerMacro.self,
     "CloudLocal": CloudMarkerMacro.self,
     "CloudRelationship": CloudMarkerMacro.self,
     "CloudRecordName": CloudMarkerMacro.self,
@@ -38,7 +39,7 @@ final class CloudKitDataMacrosTests: XCTestCase {
             public var title: String
             public var isSelected: Bool = false
 
-            /// The generated schema and primitive mapping operations for this model.
+            /// The generated schema and field-mapping operations for this model.
             public static var cloudModelRegistration: CloudKitData.CloudModelRegistration {
               CloudKitData.CloudModelRegistration(
                 modelType: Note.self,
@@ -67,7 +68,7 @@ final class CloudKitDataMacrosTests: XCTestCase {
                   return try context.fetch(descriptor).first
                 },
                 makeSnapshot: { model in
-                  model._cloudRecordSnapshot()
+                  try model._cloudRecordSnapshot()
                 },
                 applySnapshot: { model, snapshot in
                   try model._applyCloudRecordSnapshot(snapshot)
@@ -116,9 +117,9 @@ final class CloudKitDataMacrosTests: XCTestCase {
               self.isSelected = false
             }
 
-            private func _cloudRecordSnapshot() -> CloudKitData.CloudRecordSnapshot {
-              var fields: [String: CloudKitData.CloudPrimitiveValue] = [:]
-              fields["title"] = CloudKitData.CloudPrimitiveValue.string(self.title)
+            private func _cloudRecordSnapshot() throws -> CloudKitData.CloudRecordSnapshot {
+              var fields: [String: CloudKitData.CloudFieldValue] = [:]
+              fields["title"] = CloudKitData.CloudFieldValue.string(self.title)
               return CloudKitData.CloudRecordSnapshot(
                 recordName: self.id.uuidString,
                 fields: fields
@@ -180,7 +181,7 @@ final class CloudKitDataMacrosTests: XCTestCase {
             @Relationship
             var card: Card?
 
-            /// The generated schema and primitive mapping operations for this model.
+            /// The generated schema and field-mapping operations for this model.
             static var cloudModelRegistration: CloudKitData.CloudModelRegistration {
               CloudKitData.CloudModelRegistration(
                 modelType: CardEdge.self,
@@ -233,7 +234,7 @@ final class CloudKitDataMacrosTests: XCTestCase {
                   return try context.fetch(descriptor).first
                 },
                 makeSnapshot: { model in
-                  model._cloudRecordSnapshot()
+                  try model._cloudRecordSnapshot()
                 },
                 applySnapshot: { model, snapshot in
                   try model._applyCloudRecordSnapshot(snapshot)
@@ -282,9 +283,9 @@ final class CloudKitDataMacrosTests: XCTestCase {
               self.card = nil
             }
 
-            private func _cloudRecordSnapshot() -> CloudKitData.CloudRecordSnapshot {
-              var fields: [String: CloudKitData.CloudPrimitiveValue] = [:]
-              fields["cardID"] = CloudKitData.CloudPrimitiveValue.string(self.cardRecordName)
+            private func _cloudRecordSnapshot() throws -> CloudKitData.CloudRecordSnapshot {
+              var fields: [String: CloudKitData.CloudFieldValue] = [:]
+              fields["cardID"] = CloudKitData.CloudFieldValue.string(self.cardRecordName)
               return CloudKitData.CloudRecordSnapshot(
                 recordName: self.id.uuidString,
                 fields: fields
@@ -524,6 +525,71 @@ final class CloudKitDataMacrosTests: XCTestCase {
           DiagnosticSpec(
             message: "@CloudField accepts exactly one unlabeled field-key literal and no codec",
             line: 8,
+            column: 3
+          ),
+        ],
+        macros: testMacros,
+        indentationWidth: .spaces(2)
+      )
+    #else
+      throw XCTSkip("macros are only supported when running tests for the host platform")
+    #endif
+  }
+
+  func testLocationDiagnostics() throws {
+    #if canImport(CloudKitDataMacros)
+      assertMacroExpansion(
+        """
+        @CloudSynced(recordType: "BrokenLocation", zoneDomain: "vault")
+        final class BrokenLocation {
+          @CloudRecordName
+          var id: UUID
+
+          @CloudLocation("missing", component: .latitude)
+          var missingLongitude: Double?
+
+          @CloudLocation("mismatch", component: .latitude)
+          var requiredLatitude: Double
+
+          @CloudLocation("mismatch", component: .longitude)
+          var optionalLongitude: Double?
+
+          @CloudLocation("wrong", component: .latitude)
+          var wrong: String
+
+          @CloudLocation("computed", component: .longitude)
+          var computed: Double? { nil }
+        }
+        """,
+        expandedSource: """
+          final class BrokenLocation {
+            var id: UUID
+            var missingLongitude: Double?
+            var requiredLatitude: Double
+            var optionalLongitude: Double?
+            var wrong: String
+            var computed: Double? { nil }
+          }
+          """,
+        diagnostics: [
+          DiagnosticSpec(
+            message: "@CloudLocation must be attached to Double or Double?, not 'String'",
+            line: 16,
+            column: 14
+          ),
+          DiagnosticSpec(
+            message: "@CloudLocation component 'computed' must be a stored property",
+            line: 18,
+            column: 3
+          ),
+          DiagnosticSpec(
+            message: "Cloud location 'missing' is missing its .longitude component",
+            line: 6,
+            column: 3
+          ),
+          DiagnosticSpec(
+            message: "Cloud location 'mismatch' components must have matching optionality",
+            line: 12,
             column: 3
           ),
         ],

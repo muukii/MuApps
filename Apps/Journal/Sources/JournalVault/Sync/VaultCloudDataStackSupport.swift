@@ -200,8 +200,8 @@ extension VaultCloudDataStackSupport {
     }
 
     var fields = context.snapshot.fields
-    fields["iconKind"] = existing.iconKindRawValue.map(CloudPrimitiveValue.string)
-    fields["iconValue"] = existing.iconValue.map(CloudPrimitiveValue.string)
+    fields["iconKind"] = existing.iconKindRawValue.map(CloudFieldValue.string)
+    fields["iconValue"] = existing.iconValue.map(CloudFieldValue.string)
     return .apply(
       CloudRecordSnapshot(recordName: context.snapshot.recordName, fields: fields)
     )
@@ -563,12 +563,17 @@ extension VaultCloudDataStackSupport {
       return
     }
     let prefix = resourceID.uuidString
+    // Temporary and App Group paths can refer to the same file through
+    // different symlink spellings (for example, `/var` and `/private/var`).
+    // Compare resolved paths so cleanup never deletes the newly installed
+    // resource that the caller asked us to retain.
+    let normalizedRetainedURL = retainedURL.map(normalizedFileURL)
     for url in urls
     where
       url.lastPathComponent == prefix
       || url.lastPathComponent.hasPrefix("\(prefix).")
     {
-      guard url != retainedURL else { continue }
+      guard normalizedFileURL(url) != normalizedRetainedURL else { continue }
       try? FileManager.default.removeItem(at: url)
     }
   }

@@ -25,7 +25,7 @@ public final class Attachment {
   }
 }
 
-/// An application-owned model that exercises every Phase 1 primitive.
+/// An application-owned model that exercises every supported field kind.
 @Model
 @CloudSynced(recordType: "Card", zoneDomain: "vault")
 public final class Card {
@@ -57,10 +57,10 @@ public final class Card {
   @CloudField("payload")
   public var payload: Data?
 
-  @CloudField("locationLatitude")
+  @CloudLocation("location", component: .latitude)
   public var locationLatitude: Double?
 
-  @CloudField("locationLongitude")
+  @CloudLocation("location", component: .longitude)
   public var locationLongitude: Double?
 
   @CloudLocal

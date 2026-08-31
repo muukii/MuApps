@@ -75,8 +75,8 @@ public final class CardEdge: TypedIdentifiable {
 
   /// Encoded layout metadata for spatial trees (mind-map positions). Shape is
   /// intentionally undecided; linear posts leave it `nil`.
-  @CloudField("layout")
-  public var layout: Data?
+  @CloudLocal
+  public var layout: Data? = nil
 
   @CloudField("createdAt")
   public var createdAt: Date

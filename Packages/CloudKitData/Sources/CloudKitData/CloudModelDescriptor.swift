@@ -14,14 +14,14 @@ public struct CloudFieldDescriptor: Sendable, Hashable {
   /// The stable wire key stored by the remote record.
   public let key: String
 
-  /// The closed primitive category accepted for the field.
-  public let kind: CloudPrimitiveKind
+  /// The closed field category accepted for the field.
+  public let kind: CloudFieldKind
 
   /// Whether an absent remote value maps to `nil` instead of a validation
   /// error.
   public let isOptional: Bool
 
-  public init(key: String, kind: CloudPrimitiveKind, isOptional: Bool) {
+  public init(key: String, kind: CloudFieldKind, isOptional: Bool) {
     self.key = key
     self.kind = kind
     self.isOptional = isOptional
@@ -98,7 +98,10 @@ public struct CloudModelDescriptor: Sendable, Hashable {
   /// The conversion rule used for the record identity property.
   public let recordNameKind: CloudRecordNameKind
 
-  /// User fields in deterministic source declaration order.
+  /// User fields in deterministic generated order.
+  ///
+  /// Composite fields are emitted after directly stored fields. Consumers must
+  /// address fields by key rather than relying on this collection's order.
   public let fields: [CloudFieldDescriptor]
 
   /// To-one relationship identities in deterministic source declaration
@@ -108,7 +111,7 @@ public struct CloudModelDescriptor: Sendable, Hashable {
   /// CKAsset-backed fields in deterministic source declaration order.
   public let assets: [CloudAssetDescriptor]
 
-  /// Every primitive wire field consumed by the transport adapter.
+  /// Every wire field consumed by the transport adapter.
   ///
   /// Relationship identities use String storage but remain separately
   /// classified in `relationships` for validation and repair.
