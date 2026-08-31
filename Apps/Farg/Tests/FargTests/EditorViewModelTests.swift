@@ -1,3 +1,6 @@
+import Foundation
+import Observation
+import StateGraph
 import Testing
 import ToneCurveCore
 
@@ -126,5 +129,37 @@ struct EditorViewModelTests {
     #expect(first.toneCurve.y.isNeutral)
     #expect(second.toneCurve.isNeutral)
     #expect(first.preview !== second.preview)
+  }
+
+  @Test
+  func videoInputNodeKeepsIdentityAndPublishesAuthoredChanges() async {
+    let clip = makeClip()
+    let videoInputNode = clip.lutInputColorSpaceNode
+
+    #expect(videoInputNode === clip.lutInputColorSpaceNode)
+
+    await confirmation(expectedCount: 1) { confirmation in
+      withObservationTracking {
+        _ = videoInputNode.wrappedValue
+      } onChange: {
+        confirmation.confirm()
+      }
+
+      videoInputNode.wrappedValue = .Apple.appleLogBT2020
+      await Task.yield()
+    }
+
+    #expect(clip.lutInputColorSpace == .Apple.appleLogBT2020)
+  }
+
+  private func makeClip() -> VideoClip {
+    let url = FileManager.default.temporaryDirectory
+      .appendingPathComponent(UUID().uuidString)
+      .appendingPathExtension("mov")
+    return VideoClip(
+      source: VideoSource(appOwnedURL: url),
+      displayName: "Clip",
+      colorInfo: .sdrRec709
+    )
   }
 }

@@ -86,7 +86,15 @@ nonisolated enum VideoPickerImport {
             source.asset,
             logContext: logContext
           )
-          let colorInfo = await VideoColorInfo.resolve(from: source.asset)
+          async let colorInfo = VideoColorInfo.resolve(from: source.asset)
+          async let inferredSourceColorSpace = inferSourceColorSpace(
+            from: source.asset,
+            logContext: logContext
+          )
+          let sourceInspection = await (
+            colorInfo,
+            inferredSourceColorSpace
+          )
           try Task.checkCancellation()
           VideoImportDiagnostics.sourcePrepared(
             logContext,
@@ -96,7 +104,8 @@ nonisolated enum VideoPickerImport {
           return VideoClip.Content(
             source: source,
             displayName: displayName,
-            colorInfo: colorInfo
+            colorInfo: sourceInspection.0,
+            inferredSourceColorSpace: sourceInspection.1
           )
         } catch is CancellationError {
           VideoImportDiagnostics.sourcePreparationCancelled(logContext)
@@ -244,6 +253,25 @@ nonisolated enum VideoPickerImport {
       throw VideoImportError.unsupportedVideo
     }
     return validation.1.count
+  }
+
+  /// Collects optional diagnostic evidence without making it an import gate.
+  private static func inferSourceColorSpace(
+    from asset: AVAsset,
+    logContext: VideoImportLogContext
+  ) async -> ColorSpaceDescriptor? {
+    do {
+      return try await VideoColorSpaceInference.infer(from: asset)
+    } catch is CancellationError {
+      return nil
+    } catch {
+      VideoImportDiagnostics.log(
+        error: error,
+        stage: "inferSourceColorSpace",
+        context: logContext
+      )
+      return nil
+    }
   }
 
   private static func photoDisplayName(_ asset: PHAsset) -> String {

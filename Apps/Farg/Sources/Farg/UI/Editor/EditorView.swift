@@ -47,19 +47,14 @@ struct EditorView: View {
     guard
       let selectedLUTID = viewModel.selectedLUTID,
       let lut = library.lut(id: selectedLUTID),
-      let diagnostic = lut.editorDiagnostic
+      let diagnostics = viewModel.selectedLUTDiagnostics
     else {
       return nil
     }
-    switch diagnostic {
-    case .unknown:
-      return .unknown(lutName: lut.name)
-    case .finalRec709Transform(let outputColorSpace):
-      return .finalRec709Transform(
-        lutName: lut.name,
-        outputColorSpaceName: outputColorSpace.name
-      )
-    }
+    return LUTDiagnosticPresentation(
+      lutName: lut.name,
+      diagnostics: diagnostics
+    )
   }
 
   private var isErrorPresented: Binding<Bool> {
@@ -223,19 +218,22 @@ struct EditorView: View {
         "LUT Diagnostics",
         isPresented: $isLUTDiagnosticsPresented,
         presenting: lutDiagnostic
-      ) { _ in
+      ) { diagnostic in
+        if let recommendedSourceInput =
+          diagnostic.diagnostics.sourceInput?.recommendedSourceInput
+        {
+          Button("Use \(recommendedSourceInput.name) for Video Input") {
+            viewModel.selectedClip?.lutInputColorSpace = recommendedSourceInput
+          }
+        }
+        if diagnostic.diagnostics.sourceInput != nil {
+          Button("Review Video Input") {
+            selectedEffect = .lutInput
+          }
+        }
         Button("OK", role: .cancel) {}
       } message: { diagnostic in
-        switch diagnostic {
-        case .unknown(let lutName):
-          Text(
-            "\(lutName) has an Unknown Input or Output. With As Recorded, Färg applies the LUT directly. With a camera Log Input, it uses the legacy DaVinci Intermediate compatibility path. Preview and Export remain available, but the result may differ from the LUT author's intent. Set both values in Settings for color-managed rendering."
-          )
-        case .finalRec709Transform(let lutName, let outputColorSpaceName):
-          Text(
-            "\(lutName) declares \(outputColorSpaceName) output. Färg decodes that space and converts it to Rec.709 for Preview and Export. This technical conversion adds no manufacturer display look or tone mapping."
-          )
-        }
+        Text(diagnostic.message)
       }
       .alert(
         "Something went wrong",
@@ -551,15 +549,62 @@ private struct VideoInformationPresentation: Identifiable {
   let content: VideoClip.Content
 }
 
-/// One warning the active LUT exposes through the Editor diagnostics button.
-private enum LUTDiagnosticPresentation {
-  /// The LUT is intentionally usable without a confirmed numeric boundary.
-  case unknown(lutName: String)
-  /// The LUT needs a supported technical conversion before Rec.709 delivery.
-  case finalRec709Transform(
-    lutName: String,
-    outputColorSpaceName: String
-  )
+/// Freezes the selected LUT's warning copy when its toolbar button is pressed.
+private struct LUTDiagnosticPresentation {
+
+  let lutName: String
+  let diagnostics: EditorLUTDiagnostics
+
+  /// Localized diagnostic paragraphs shown by the native alert.
+  var message: String {
+    [sourceInputMessage, lutContractMessage]
+      .compactMap { $0 }
+      .joined(separator: "\n\n")
+  }
+
+  private var sourceInputMessage: String? {
+    guard let sourceInput = diagnostics.sourceInput else { return nil }
+    switch sourceInput {
+    case .inferredSourceIsAsRecorded(
+      let inferredSourceInput,
+      let lutExpectedInput
+    ):
+      return String(
+        localized:
+          "Video metadata identifies \(inferredSourceInput.name), but Video Input is As Recorded. Select \(inferredSourceInput.name) so Färg decodes the recorded pixels before encoding \(lutExpectedInput.name) for \(lutName). The video and LUT inputs do not have to match."
+      )
+    case .selectedSourceDoesNotMatchInference(
+      let selectedSourceInput,
+      let inferredSourceInput,
+      let lutExpectedInput
+    ):
+      return String(
+        localized:
+          "Video metadata identifies \(inferredSourceInput.name), but Video Input is \(selectedSourceInput.name). Select \(inferredSourceInput.name) for the recorded pixels. \(lutName) expects \(lutExpectedInput.name); Färg bridges the source through linear light, so the video and LUT inputs do not have to match."
+      )
+    case .unverifiedAsRecorded(let lutExpectedInput):
+      return String(
+        localized:
+          "\(lutName) expects \(lutExpectedInput.name), but Video Input is As Recorded. Färg cannot verify or decode an untagged camera Log in this state. If this video was recorded in Log, select its exact recording space under Input; Färg will bridge it through linear light to the LUT's expected input."
+      )
+    }
+  }
+
+  private var lutContractMessage: String? {
+    guard let lutContract = diagnostics.lutContract else { return nil }
+    switch lutContract {
+    case .unknown:
+      return String(
+        localized:
+          "\(lutName) has an Unknown Input or Output. With As Recorded, Färg applies the LUT directly. With a camera Log Input, it uses the legacy DaVinci Intermediate compatibility path. Preview and Export remain available, but the result may differ from the LUT author's intent. Set both values in Settings for color-managed rendering."
+      )
+    case .finalRec709Transform(let outputColorSpace):
+      return String(
+        localized:
+          "\(lutName) declares \(outputColorSpace.name) output. Färg decodes that space and converts it to Rec.709 for Preview and Export. This technical conversion adds no manufacturer display look or tone mapping."
+      )
+    }
+  }
 }
 
 /// Binds the LUT control to session graph state at the edge of the display tree.
@@ -571,6 +616,7 @@ private struct EditorLUTStripBindingView: View {
   let whiteBalance: WhiteBalanceAdjustment
   let exposure: ExposureAdjustment
   let toneCurve: ToneCurveEditorValue
+  let onReviewVideoInput: @MainActor @Sendable () -> Void
 
   var body: some View {
     LUTStripView(
@@ -579,8 +625,11 @@ private struct EditorLUTStripBindingView: View {
       whiteBalance: whiteBalance,
       exposure: exposure,
       toneCurve: toneCurve,
-      lutInputColorSpace: viewModel.selectedClip?.lutInputColorSpace,
-      _selectedLUTID: viewModel.$selectedLUTID
+      videoInputNode: viewModel.selectedClip?.lutInputColorSpaceNode,
+      inferredSourceColorSpace:
+        viewModel.selectedClip?.content?.inferredSourceColorSpace,
+      _selectedLUTID: viewModel.$selectedLUTID,
+      onReviewVideoInput: onReviewVideoInput
     )
   }
 }
@@ -596,7 +645,9 @@ private struct EditorLUTInputBindingView: View {
     if let clip = viewModel.selectedClip {
       EditorLUTInputControls(
         clip: clip,
-        hasSelectedLUT: viewModel.selectedLUTID != nil
+        hasSelectedLUT: viewModel.selectedLUTID != nil,
+        sourceInputDiagnostic:
+          viewModel.selectedLUTDiagnostics?.sourceInput
       )
       .padding(.horizontal, contentPadding)
     }
@@ -608,6 +659,7 @@ private struct EditorLUTInputControls: View {
 
   @Bindable var clip: VideoClip
   let hasSelectedLUT: Bool
+  let sourceInputDiagnostic: EditorLUTSourceInputDiagnostic?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
@@ -629,6 +681,15 @@ private struct EditorLUTInputControls: View {
         noSelectionTitle: "As Recorded"
       )
       .accessibilityIdentifier("lut-input-color-profile-picker")
+
+      if let sourceInputDiagnostic {
+        EditorLUTSourceInputWarning(
+          diagnostic: sourceInputDiagnostic,
+          onUseRecommendedInput: { colorSpace in
+            clip.lutInputColorSpace = colorSpace
+          }
+        )
+      }
 
       VStack(alignment: .leading, spacing: 4) {
         Text(clip.lutInputColorSpace?.name ?? "As Recorded")
@@ -662,6 +723,75 @@ private struct EditorLUTInputControls: View {
         .font(.caption)
         .foregroundStyle(.secondary)
       }
+    }
+  }
+}
+
+/// Explains the selected video's source warning beside the control that fixes it.
+private struct EditorLUTSourceInputWarning: View {
+
+  let diagnostic: EditorLUTSourceInputDiagnostic
+  let onUseRecommendedInput: @MainActor @Sendable (ColorSpaceDescriptor) -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Label {
+        warningTitle
+      } icon: {
+        Image(systemName: "exclamationmark.triangle.fill")
+      }
+      .font(.caption.weight(.semibold))
+      .foregroundStyle(.orange)
+
+      warningMessage
+        .font(.caption)
+        .foregroundStyle(.secondary)
+
+      if let recommendedSourceInput = diagnostic.recommendedSourceInput {
+        Button("Use \(recommendedSourceInput.name)") {
+          onUseRecommendedInput(recommendedSourceInput)
+        }
+        .font(.caption.weight(.semibold))
+      }
+    }
+    .padding(10)
+    .background(.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+  }
+
+  @ViewBuilder
+  private var warningTitle: some View {
+    switch diagnostic {
+    case .inferredSourceIsAsRecorded(let inferredSourceInput, _):
+      Text("Detected \(inferredSourceInput.name)")
+    case .selectedSourceDoesNotMatchInference:
+      Text("Video Input Mismatch")
+    case .unverifiedAsRecorded:
+      Text("Video Input Unverified")
+    }
+  }
+
+  @ViewBuilder
+  private var warningMessage: some View {
+    switch diagnostic {
+    case .inferredSourceIsAsRecorded(
+      let inferredSourceInput,
+      let lutExpectedInput
+    ):
+      Text(
+        "Video Input is As Recorded. Select \(inferredSourceInput.name) for the recorded pixels; Färg will bridge it to \(lutExpectedInput.name) for the LUT."
+      )
+    case .selectedSourceDoesNotMatchInference(
+      let selectedSourceInput,
+      let inferredSourceInput,
+      let lutExpectedInput
+    ):
+      Text(
+        "Metadata identifies \(inferredSourceInput.name), not \(selectedSourceInput.name). The LUT separately expects \(lutExpectedInput.name)."
+      )
+    case .unverifiedAsRecorded(let lutExpectedInput):
+      Text(
+        "This LUT expects \(lutExpectedInput.name), but As Recorded cannot verify an untagged camera Log. Select the video's exact recording space if it was recorded in Log."
+      )
     }
   }
 }
@@ -725,6 +855,9 @@ private struct EditorLayout: View {
             motionBlur: motionBlur,
             grain: grain,
             selectedEffect: selectedEffect,
+            onReviewVideoInput: {
+              selectedEffect = .lutInput
+            },
             onSelectClip: onSelectClip,
             onRemoveClip: onRemoveClip,
             onSelectPhotos: onSelectPhotos,
@@ -783,6 +916,7 @@ private struct EditorLowerPanel: View {
   let motionBlur: Stored<MotionBlurSettings>
   let grain: Stored<FilmGrainFeature>
   let selectedEffect: EditorEffectTab
+  let onReviewVideoInput: @MainActor @Sendable () -> Void
   let onSelectClip: @MainActor @Sendable (VideoClip.ID) -> Void
   let onRemoveClip: @MainActor @Sendable (VideoClip.ID) -> Void
   let onSelectPhotos: @MainActor @Sendable () -> Void
@@ -799,6 +933,7 @@ private struct EditorLowerPanel: View {
       motionBlur: motionBlur,
       grain: grain,
       selectedEffect: selectedEffect,
+      onReviewVideoInput: onReviewVideoInput,
       onSelectClip: onSelectClip,
       onRemoveClip: onRemoveClip,
       onSelectPhotos: onSelectPhotos,
@@ -818,6 +953,7 @@ private struct EditorLowerPanel: View {
     let motionBlur: Stored<MotionBlurSettings>
     let grain: Stored<FilmGrainFeature>
     let selectedEffect: EditorEffectTab
+    let onReviewVideoInput: @MainActor @Sendable () -> Void
     let onSelectClip: @MainActor @Sendable (VideoClip.ID) -> Void
     let onRemoveClip: @MainActor @Sendable (VideoClip.ID) -> Void
     let onSelectPhotos: @MainActor @Sendable () -> Void
@@ -833,7 +969,8 @@ private struct EditorLowerPanel: View {
           exposure: exposure,
           toneCurve: toneCurve,
           motionBlur: motionBlur,
-          grain: grain
+          grain: grain,
+          onReviewVideoInput: onReviewVideoInput
         )
         .padding(.vertical, 12)
       }
@@ -852,6 +989,7 @@ private struct EditorLowerPanel: View {
     let toneCurve: Stored<ToneCurveEditorValue>
     let motionBlur: Stored<MotionBlurSettings>
     let grain: Stored<FilmGrainFeature>
+    let onReviewVideoInput: @MainActor @Sendable () -> Void
 
     var body: some View {
       ZStack(alignment: .topLeading) {
@@ -865,7 +1003,8 @@ private struct EditorLowerPanel: View {
             source: lutPreviewSource,
             whiteBalance: whiteBalance.wrappedValue,
             exposure: exposure.wrappedValue,
-            toneCurve: toneCurve.wrappedValue
+            toneCurve: toneCurve.wrappedValue,
+            onReviewVideoInput: onReviewVideoInput
           )
           .transition(.opacity)
 

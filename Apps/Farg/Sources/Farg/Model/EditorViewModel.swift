@@ -110,6 +110,21 @@ final class EditorViewModel: GraphObject, Identifiable {
     clips.count { $0.content?.colorInfo.isHDR == true }
   }
 
+  /// Source and contract warnings for the selected LUT against this video.
+  var selectedLUTDiagnostics: EditorLUTDiagnostics? {
+    guard
+      let selectedLUTID,
+      let lut = library.lut(id: selectedLUTID)
+    else {
+      return nil
+    }
+    return EditorLUTDiagnostics(
+      lut: lut,
+      selectedSourceInput: selectedClip?.lutInputColorSpace,
+      inferredSourceInput: selectedClip?.content?.inferredSourceColorSpace
+    )
+  }
+
   init(
     library: LUTLibrary,
     defaultVideoFolder: DefaultVideoFolderStore,

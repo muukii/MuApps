@@ -290,6 +290,23 @@ when a person searches for **Farg** without the diacritic.
   example, a Sony S-Log3 source can be decoded to linear Display-P3, adjusted,
   and re-encoded to S-Log3 / S-Gamut3.Cine for a Sony Base LUT; a
   DWG/Intermediate-authored LUT instead receives DWG/Intermediate values.
+- The Editor diagnoses the selected video's source interpretation separately
+  from the LUT contract. A recognized Log transfer identifier left **As
+  Recorded**, or an explicit video Input that conflicts with that identifier,
+  produces a non-blocking warning. When metadata does not identify an exact
+  source space, **As Recorded** also produces a conservative warning for LUTs
+  whose declared Input is not Rec.709, including DaVinci Wide Gamut /
+  Intermediate, because Färg cannot verify or decode an untagged camera Log.
+  The warning does not require the video Input and LUT Input to have the same
+  identifier; a correctly selected camera Log source feeding a different LUT
+  Input is valid through the linear-light bridge.
+- The **Input** control presents the same source warning beside its picker. It
+  names detected or conflicting spaces, distinguishes the LUT's expected Input,
+  and offers a one-tap exact source selection only when metadata proves one.
+- Exact source evidence is currently limited to recognized Apple Log and Apple
+  Log 2 movie-track identifiers. Färg does not guess a source profile from the
+  camera model, filename, codec, or generic BT.2020 metadata. Choosing a source
+  Input remains an authored edit rather than an automatic import mutation.
 - Core Image source color management is disabled only for active analytic input
   recipes, allowing the inverse-Log kernel to receive the recorded RGB code
   values. **As Recorded** retains automatic source color management.
@@ -378,11 +395,16 @@ when a person searches for **Farg** without the diacritic.
   Display-P3 working space, then performs the existing final Rec.709 delivery
   transform; it never merely relabels those pixels as Rec.709.
 - The Editor shows an orange **LUT Diagnostics** button in the top-right toolbar
-  only while the selected LUT has a warning. For Unknown it explains the
-  compatibility path and unverified color result. For a supported non-Rec.709
-  Output it names the declared Output and explains the technical conversion to
-  Rec.709. That conversion adds no manufacturer display look, OOTF, or tone
-  mapping. Direct non-Rec.709 file delivery is not currently offered.
+  only while the selected LUT or its source-video interpretation has a warning.
+  A source warning names the inferred, selected, and LUT-expected spaces that
+  are known, explains that video and LUT inputs are independent, and offers the
+  exact inferred video Input when available plus a **Review Video Input**
+  action. For Unknown it explains the compatibility path and unverified color
+  result. For a supported non-Rec.709 Output it names the declared Output and
+  explains the technical conversion to Rec.709. Source and Output warnings can
+  be presented together. That conversion adds no manufacturer display look,
+  OOTF, or tone mapping. Direct non-Rec.709 file delivery is not currently
+  offered.
 - Färg treats the authored Rec.709 result as a Gamma 2.4 mastering intent, then
   materializes Preview, LUT thumbnails, and Export through Core Media's Rec.709
   delivery color space. This compensates the final pixel values for standard
@@ -434,12 +456,28 @@ when a person searches for **Farg** without the diacritic.
 - The editor keeps the currently selected LUT visible when the selection
   changes, including selections supplied by Shortcuts or linked folders.
 - Unknown LUTs stay visible and selectable in the editor's hierarchy, carry an
-  **Input/Output Unknown** subtitle and warning badge, and render through the
-  warned compatibility path. Needs Review and unsupported-input/output LUTs
+  **Input/Output Unknown** subtitle and orange warning badge, and render through
+  the warned compatibility path. Needs Review and unsupported-input/output LUTs
   remain disabled. A supported non-Rec.709 Output is enabled and carries a
   **Final Rec.709 Transform** subtitle. If sync invalidates the currently
   selected LUT, the selection is cleared; recipe creation also revalidates the
   contract and fails closed against a stale selection.
+- A Ready LUT tile also carries the orange warning badge and a **Video Input: As
+  Recorded** or **Video Input Mismatch** subtitle when its source-video
+  diagnostic is active for the selected clip. The state is evaluated per LUT,
+  so changing LUTs can change which tiles need source review without changing
+  the video's authored Input.
+- Touching and holding any LUT tile in the editor opens a context menu for that
+  exact LUT. Its action sets an Unknown contract, reviews changed bytes, changes
+  an unsupported boundary, or edits a Ready contract by presenting the existing
+  Input/Output editor without leaving Editor. Needs Review and unsupported LUTs
+  remain unavailable for selection while this context action stays available.
+  A source-video warning adds **Review Video Input** to the same context menu;
+  when recognized metadata proves an exact source space, it also adds a direct
+  **Use [color space] for Video Input** repair. Unverified sources never receive
+  a guessed one-tap profile.
+  Saving refreshes the tile from the library's current digest-bound contract;
+  cancelling leaves it unchanged. **No LUT** has no contract action.
 - Unlinking a folder stops future synchronization but preserves its current LUT
   copies as regular imported LUTs.
 - LUTs imported individually from Files can be deleted from the LUT library.

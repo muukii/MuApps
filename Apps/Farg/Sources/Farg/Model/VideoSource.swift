@@ -5,6 +5,7 @@
 @preconcurrency import AVFoundation
 import Foundation
 import Observation
+import StateGraph
 
 /// A video opened from its original Photos or Files storage.
 ///
@@ -101,6 +102,25 @@ final class VideoClip: Identifiable {
     let source: VideoSource
     let displayName: String
     let colorInfo: VideoColorInfo
+
+    /// Exact source encoding inferred from recognized movie-track metadata.
+    ///
+    /// This is diagnostic evidence rather than an authored choice. `nil`
+    /// means the metadata did not prove a catalog color space, not that the
+    /// pixels are known to be Rec.709.
+    let inferredSourceColorSpace: ColorSpaceDescriptor?
+
+    init(
+      source: VideoSource,
+      displayName: String,
+      colorInfo: VideoColorInfo,
+      inferredSourceColorSpace: ColorSpaceDescriptor? = nil
+    ) {
+      self.source = source
+      self.displayName = displayName
+      self.colorInfo = colorInfo
+      self.inferredSourceColorSpace = inferredSourceColorSpace
+    }
   }
 
   /// The mutually exclusive phases of one clip's import lifecycle.
@@ -128,7 +148,17 @@ final class VideoClip: Identifiable {
   /// This remains clip-specific because one editor batch may mix cameras and
   /// Log encodings while sharing its creative LUT and adjustment controls.
   /// `nil` preserves the movie's recorded color-management path.
-  var lutInputColorSpace: ColorSpaceDescriptor?
+  var lutInputColorSpace: ColorSpaceDescriptor? {
+    get { lutInputColorSpaceNode.wrappedValue }
+    set { lutInputColorSpaceNode.wrappedValue = newValue }
+  }
+
+  /// The stable authored Video Input node observed by retained Editor cells.
+  ///
+  /// Exposing the node keeps observation attached to this clip even when a
+  /// navigation container retains a cell's view value across parent updates.
+  @ObservationIgnored
+  let lutInputColorSpaceNode: Stored<ColorSpaceDescriptor?>
 
   private(set) var state: State
 
@@ -171,7 +201,7 @@ final class VideoClip: Identifiable {
   ) {
     self.id = source.id
     self.stabilization = stabilization
-    self.lutInputColorSpace = lutInputColorSpace
+    self.lutInputColorSpaceNode = .init(wrappedValue: lutInputColorSpace)
     self.state = .ready(
       Content(
         source: source,
@@ -190,7 +220,7 @@ final class VideoClip: Identifiable {
   ) {
     self.id = id
     self.stabilization = stabilization
-    self.lutInputColorSpace = lutInputColorSpace
+    self.lutInputColorSpaceNode = .init(wrappedValue: lutInputColorSpace)
     self.state = .queued
     self.loadingOperation = loadingOperation
   }
