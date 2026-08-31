@@ -262,19 +262,18 @@ when a person searches for **Farg** without the diacritic.
   - **Sony**
     - **Sony S-Log3 / S-Gamut3**
     - **Sony S-Log3 / S-Gamut3.Cine**
-- An analytic source profile is active only while a renderable LUT is selected.
-  Färg converts camera Log code values to scene-linear source RGB, converts
-  source primaries to the extended-linear Display-P3 working space, evaluates
-  White Balance, Exposure, and Tone Curve, then encodes the result into the
-  selected LUT's declared **Input** color space before cube evaluation. Film
-  Grain follows the LUT.
+- An analytic source profile is active whenever it is selected, including with
+  **No LUT**. Färg converts camera Log code values to scene-linear source RGB,
+  converts source primaries to the extended-linear Display-P3 working space,
+  and evaluates White Balance, Exposure, and Tone Curve. If a LUT is selected,
+  Färg then encodes the adjusted result into that LUT's declared **Input** color
+  space before cube evaluation. Film Grain follows the optional LUT boundary.
 - The input conversion is scene-referred and includes no OOTF, tone mapping, or
-  default display rendering. An OOTF is not required for a camera-Log-to-linear
-  source interpretation; it would introduce a display/system rendering intent
-  that belongs to the selected LUT's output contract. **No LUT** therefore
-  keeps the profile inert; emitting scene-linear camera values without a
-  selected display-producing LUT would have neither a supported display
-  transform nor a truthful delivery tag in the current product.
+  manufacturer display look. Färg's existing final Rec.709 / Gamma 2.4
+  mastering and Core Media 1-1-1 delivery transform materializes the adjusted
+  linear result for display. **No LUT** therefore restores an explicitly
+  interpreted camera Log source to technical display-referred Rec.709 without
+  adding a creative Look.
 - The profile's published code-value normalization and the media file's actual
   **Video/Full Data Levels metadata** are separate contracts. AVFoundation must
   first expand the stored nominal range correctly; the analytic profile then
@@ -358,10 +357,11 @@ when a person searches for **Farg** without the diacritic.
   can be selected immediately through the warned compatibility path and becomes
   deterministically color-managed after the user assigns its exact Apple Log
   Input and Rec.709 / Gamma 2.4 Output.
-- For configured LUTs, Live Preview, Editor LUT stills, and Export share the
-  same analytic feature order: camera Log decode → White Balance → Exposure →
-  Tone Curve → declared LUT Input encode → LUT → declared LUT Output decode →
-  final Rec.709 delivery transform.
+- Live Preview, Editor LUT stills, and Export share the same analytic feature
+  order: camera Log decode → White Balance → Exposure → Tone Curve → optional
+  declared LUT Input encode → optional LUT → optional declared LUT Output decode
+  → final Rec.709 delivery transform. **No LUT** omits only the three LUT-boundary
+  steps.
   LUT still capture requests
   source-matched dynamic range and includes the clip's LUT Input and Tone Curve
   coordinates in its cache identity. Exact code-value preservation by
@@ -373,7 +373,8 @@ when a person searches for **Farg** without the diacritic.
 
 ## LUT editing
 
-- **No LUT** disables LUT processing.
+- **No LUT** disables LUT processing without disabling an explicitly selected
+  analytic Video Input or its final Rec.709 delivery transform.
 - Every LUT stores an independent **Input** and **Output** color-space contract.
   New, bundled, and legacy-migrated LUTs begin with both values **Unknown**;
   Färg does not infer them from a filename, directory, or `.cube` title.
@@ -405,7 +406,8 @@ when a person searches for **Farg** without the diacritic.
   be presented together. That conversion adds no manufacturer display look,
   OOTF, or tone mapping. Direct non-Rec.709 file delivery is not currently
   offered.
-- Färg treats the authored Rec.709 result as a Gamma 2.4 mastering intent, then
+- Färg treats the authored or technically normalized Rec.709 result as a Gamma
+  2.4 mastering intent, then
   materializes Preview, LUT thumbnails, and Export through Core Media's Rec.709
   delivery color space. This compensates the final pixel values for standard
   Apple 1-1-1 playback without adding an Apple Log-specific processing branch
@@ -545,10 +547,11 @@ when a person searches for **Farg** without the diacritic.
   blur and before Exposure, Tone Curve, and the optional LUT boundary.
 - White Balance changes update the live Brightroom parametric document without
   replacing the Preview composition, player item, or playhead.
-- Editor LUT stills include both White Balance axes in their request identity
-  and cache key. The **No LUT** still applies White Balance, Exposure, and Tone
-  Curve without adding a LUT; obsolete results are discarded after any of those
-  adjustments change.
+- Editor LUT stills include both White Balance axes and the clip's Video Input
+  in their request identity and cache key. The **No LUT** still applies analytic
+  source decode, White Balance, Exposure, and Tone Curve plus final Rec.709
+  delivery when an explicit Video Input is selected, without adding a LUT;
+  obsolete results are discarded after any of those inputs changes.
 - Preview and export evaluate the same White Balance node in the same feature
   order. Existing Brightroom Temperature documents decode with neutral Tint.
 
@@ -737,9 +740,10 @@ when a person searches for **Farg** without the diacritic.
   matching a temporal capture stage followed by color processing.
 - Decoded source color is preserved through the temporal stage. A configured
   LUT's declared Output is decoded before the final Rec.709 delivery transform;
-  an Unknown LUT uses its warned compatibility boundary. The composition must
-  not convert an Apple Log or wide-gamut source to Rec.709 before either LUT
-  path evaluates it.
+  an Unknown LUT uses its warned compatibility boundary, and **No LUT** proceeds
+  directly from the adjusted linear working result to that final transform. The
+  composition must not convert an Apple Log or wide-gamut source to Rec.709
+  before the optional LUT path evaluates it.
 - Preview and export use the same temporal samples, ordering, and `Strength`
   value. Preview runs Optical Flow at its fixed orientation-aware 1080p working
   resolution; export runs at the source display resolution. `Strength` follows
@@ -829,12 +833,13 @@ when a person searches for **Farg** without the diacritic.
   This asks players to present high-frame-rate exports at their authored sample
   timing instead of inferring slow motion; it does not replace or retime the
   actual video timestamps.
-- An export with a selected LUT carries Rec.709 primaries, transfer, and matrix
-  metadata from the video-composition output through the asset reader and HEVC
-  writer as NCLC 1-1-1. The output contract is determined by the LUT rather than
-  copied from the source movie. When the declared LUT Output is not Rec.709,
-  Färg first decodes it to the linear working space; the following Core Media
-  delivery transform changes the materialized pixel values, not only these tags.
+- An export with a selected LUT or an explicit analytic Video Input carries
+  Rec.709 primaries, transfer, and matrix metadata from the video-composition
+  output through the asset reader and HEVC writer as NCLC 1-1-1. The output
+  contract is determined by the authored render recipe rather than copied from
+  the source movie. When the declared LUT Output is not Rec.709, Färg first
+  decodes it to the linear working space; the following Core Media delivery
+  transform changes the materialized pixel values, not only these tags.
 - Before a rendered video sample reaches the HEVC writer, its format dimensions
   must exactly match the composition's source-resolution encoder dimensions.
   A portrait geometry mismatch fails at this boundary with expected and actual

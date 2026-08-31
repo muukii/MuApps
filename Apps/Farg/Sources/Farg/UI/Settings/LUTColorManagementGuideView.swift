@@ -77,7 +77,15 @@ private struct CameraLogInputSection: View {
 
       Label {
         Text(
-          "After adjustments, Färg encodes pixels into the selected LUT's own Input, such as S-Log3 / S-Gamut3.Cine or DaVinci Wide Gamut / Intermediate."
+          "With No LUT, Färg skips cube processing and converts the adjusted linear result to display-referred Rec.709 for Preview and Export."
+        )
+      } icon: {
+        Image(systemName: "display")
+      }
+
+      Label {
+        Text(
+          "With a LUT, Färg first encodes pixels into that LUT's own Input, such as S-Log3 / S-Gamut3.Cine or DaVinci Wide Gamut / Intermediate."
         )
       } icon: {
         Image(systemName: "circle.lefthalf.filled")
@@ -94,7 +102,7 @@ private struct CameraLogInputSection: View {
       Text("Camera Log Input")
     } footer: {
       Text(
-        "The source decode and LUT Input encode are scene-referred. They add no OOTF, tone mapping, or default display look."
+        "The source decode and optional LUT Input encode are scene-referred. The final Rec.709 transform is technical and adds no manufacturer display look, OOTF, or tone mapping."
       )
     }
   }

@@ -134,6 +134,7 @@ struct LUTPreviewImageView: View {
         || whiteBalance.isNeutral == false
         || exposure.isNeutral == false
         || toneCurveIdentity != nil
+        || effectiveLUTInputColorSpace?.cameraLogSpecification != nil
     else {
       return
     }

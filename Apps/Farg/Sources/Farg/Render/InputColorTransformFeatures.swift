@@ -374,7 +374,7 @@ nonisolated enum InputColorTransformRenderer {
     if colorSpace == .Standard.rec709Gamma24 {
       guard
         let output = image.matchedToWorkingSpace(
-          from: FargLUTOutputColorSpace.rec709.lutResultColorSpace
+          from: FargVideoOutputColorSpace.rec709.lutResultColorSpace
         )
       else {
         throw InputColorTransformError.cannotApplyKernel

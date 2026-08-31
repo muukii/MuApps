@@ -9,13 +9,15 @@ import FargMotionBlur
 import FargStabilization
 import Foundation
 
-/// The display-referred delivery space produced after Färg's LUT stage.
+/// The display-referred delivery space produced after Färg's optional LUT stage.
 ///
 /// A `.cube` file does not carry a standardized input/output color-space
 /// declaration. Färg therefore owns this contract separately from Brightroom's
 /// color-cube data. Each declared LUT Output is decoded inside the document;
-/// this type owns the separate final mastering and encoder contract.
-nonisolated enum FargLUTOutputColorSpace: Equatable, Sendable {
+/// this type owns the separate final mastering and encoder contract. An
+/// analytic source interpretation uses the same final contract without
+/// requiring a LUT.
+nonisolated enum FargVideoOutputColorSpace: Equatable, Sendable {
   case rec709
 
   var videoColorInfo: VideoColorInfo {
@@ -66,16 +68,18 @@ nonisolated struct FargVideoRenderRecipe: Sendable {
   /// safely snapshot and share the exact same source-derived observations.
   let stabilization: FargVideoStabilizationRecipe?
 
-  /// Final delivery selected after the declared LUT Output is decoded.
+  /// Final delivery selected after source interpretation and the optional LUT.
   ///
-  /// This is `nil` for pass-through and Rec.709 for every current LUT recipe,
-  /// including LUTs whose own Output requires a final technical transform.
-  let lutOutputColorSpace: FargLUTOutputColorSpace?
+  /// This is `nil` only for pass-through SDR recipes. Rec.709 is selected for
+  /// every analytic Video Input and every current LUT recipe, including LUTs
+  /// whose own Output requires a final technical transform.
+  let outputColorSpace: FargVideoOutputColorSpace?
 
   /// Clip-specific source interpretation selected before linear adjustments.
   ///
   /// `nil` preserves the recorded source path. Non-`nil` values identify the
-  /// exact transfer-and-gamut pairing decoded before the LUT stage.
+  /// exact transfer-and-gamut pairing decoded before shared linear adjustments
+  /// and the optional LUT boundary.
   let lutInputColorSpace: ColorSpaceDescriptor?
 
   /// The selected LUT's declared numeric Input, after contract resolution.
@@ -87,8 +91,8 @@ nonisolated struct FargVideoRenderRecipe: Sendable {
 
   /// Whether this recipe actually evaluates the analytic input transform.
   ///
-  /// A selected color space remains inert while there is no LUT because Färg does
-  /// not silently invent a DWG/Intermediate-to-display transform.
+  /// A verified Video Input is decoded even without a LUT, then materialized by
+  /// the recipe's explicit final Rec.709 delivery contract.
   let usesInputColorTransform: Bool
 
   /// Source wrapping policy required before the first document feature runs.
@@ -100,7 +104,7 @@ nonisolated struct FargVideoRenderRecipe: Sendable {
     document: EditingDocument,
     motionBlur: MotionBlurSettings,
     stabilization: FargVideoStabilizationRecipe? = nil,
-    lutOutputColorSpace: FargLUTOutputColorSpace? = nil,
+    outputColorSpace: FargVideoOutputColorSpace? = nil,
     lutInputColorSpace: ColorSpaceDescriptor? = nil,
     lutExpectedInputColorSpace: ColorSpaceDescriptor? = nil,
     usesInputColorTransform: Bool = false
@@ -108,17 +112,18 @@ nonisolated struct FargVideoRenderRecipe: Sendable {
     self.document = document
     self.motionBlur = motionBlur
     self.stabilization = stabilization
-    self.lutOutputColorSpace = lutOutputColorSpace
+    self.outputColorSpace = outputColorSpace
     self.lutInputColorSpace = lutInputColorSpace
     self.lutExpectedInputColorSpace = lutExpectedInputColorSpace
     self.usesInputColorTransform = usesInputColorTransform
   }
 
-  /// Resolves concrete output tags without reusing the source as LUT metadata.
+  /// Resolves concrete output tags without reusing source tags for an authored
+  /// or technically normalized result.
   func resolveOutputColorInfo(
     sourceColorInfo: VideoColorInfo
   ) -> VideoColorInfo {
-    lutOutputColorSpace?.videoColorInfo
+    outputColorSpace?.videoColorInfo
       ?? sourceColorInfo.resolvedForCurrentSDRPipeline
   }
 }
@@ -353,7 +358,7 @@ nonisolated struct FargVideoRenderPipeline: Sendable {
       sourceColorManagement: recipe.sourceColorManagement,
       outputColorProperties: outputColorInfo.motionBlurOutputColorProperties,
       outputColorSpace:
-        recipe.lutOutputColorSpace?.coreMediaDeliveryColorSpace,
+        recipe.outputColorSpace?.coreMediaDeliveryColorSpace,
       preProcessor: stabilization?.preProcessor,
       postProcessor: Self.makePostProcessor(
         documentSource: documentSource
@@ -406,7 +411,7 @@ nonisolated struct FargVideoRenderPipeline: Sendable {
       sourceColorManagement: recipe.sourceColorManagement,
       outputColorProperties: outputColorInfo.motionBlurOutputColorProperties,
       outputColorSpace:
-        recipe.lutOutputColorSpace?.coreMediaDeliveryColorSpace,
+        recipe.outputColorSpace?.coreMediaDeliveryColorSpace,
       preProcessor: stabilization?.preProcessor,
       postProcessor: Self.makePostProcessor(
         documentSource: ParametricDocumentSource(document: recipe.document)

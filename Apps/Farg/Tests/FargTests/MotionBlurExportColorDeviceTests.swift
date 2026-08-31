@@ -49,7 +49,7 @@ import Testing
       let disabledRecipe = FargVideoRenderRecipe(
         document: document,
         motionBlur: .disabled,
-        lutOutputColorSpace: .rec709
+        outputColorSpace: .rec709
       )
       let enabledRecipe = FargVideoRenderRecipe(
         document: document,
@@ -57,7 +57,7 @@ import Testing
           isEnabled: true,
           strength: 80
         ),
-        lutOutputColorSpace: .rec709
+        outputColorSpace: .rec709
       )
       let pipeline = FargVideoRenderPipeline()
       let disabledPreparation = try await pipeline.prepare(

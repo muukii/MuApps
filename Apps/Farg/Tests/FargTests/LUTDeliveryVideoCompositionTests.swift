@@ -399,7 +399,7 @@ struct LUTDeliveryVideoCompositionTests {
       FargVideoRenderRecipe(
         document: EditingDocument(),
         motionBlur: .disabled,
-        lutOutputColorSpace: .rec709,
+        outputColorSpace: .rec709,
         lutInputColorSpace: .Apple.appleLogBT2020,
         usesInputColorTransform: true
       ),
@@ -573,7 +573,7 @@ struct LUTDeliveryVideoCompositionTests {
     let recipe = FargVideoRenderRecipe(
       document: ConstantRec709ColorCubeFixture.document,
       motionBlur: .disabled,
-      lutOutputColorSpace: .rec709
+      outputColorSpace: .rec709
     )
     let pipeline = FargVideoRenderPipeline()
     let previewSource = try await pipeline.prepareTemporalPreviewSource(
@@ -642,7 +642,7 @@ struct LUTDeliveryVideoCompositionTests {
       outputColorProperties:
         VideoColorInfo.sdrRec709.motionBlurOutputColorProperties,
       outputColorSpace:
-        FargLUTOutputColorSpace.rec709.lutResultColorSpace
+        FargVideoOutputColorSpace.rec709.lutResultColorSpace
     ) { image, renderExtent, compositionTime in
       try renderer.makeFrameImage(
         from: image,

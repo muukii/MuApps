@@ -484,7 +484,7 @@ struct InputColorTransformTests {
     )
     let actual = Self.sample(
       output,
-      colorSpace: FargLUTOutputColorSpace.rec709.coreMediaDeliveryColorSpace
+      colorSpace: FargVideoOutputColorSpace.rec709.coreMediaDeliveryColorSpace
     )
 
     // A Rec.709 mastering value of 0.5 becomes approximately 0.43018 in
@@ -728,7 +728,7 @@ struct LUTInputRecipeTests {
     #expect(effect(at: 4, in: features) is FilmGrainFeature)
     #expect(recipe.usesInputColorTransform == false)
     #expect(recipe.sourceColorManagement == .automatic)
-    #expect(recipe.lutOutputColorSpace == .rec709)
+    #expect(recipe.outputColorSpace == .rec709)
     #expect(recipe.lutExpectedInputColorSpace == nil)
   }
 
@@ -818,7 +818,7 @@ struct LUTInputRecipeTests {
     #expect(effect(at: 5, in: features) is FilmGrainFeature)
     #expect(recipe.usesInputColorTransform)
     #expect(recipe.sourceColorManagement == .unmanaged)
-    #expect(recipe.lutOutputColorSpace == .rec709)
+    #expect(recipe.outputColorSpace == .rec709)
     #expect(recipe.lutExpectedInputColorSpace == nil)
   }
 
@@ -861,37 +861,40 @@ struct LUTInputRecipeTests {
     #expect(effect(at: 5, in: features) is FilmGrainFeature)
     #expect(recipe.usesInputColorTransform)
     #expect(recipe.sourceColorManagement == .unmanaged)
-    #expect(recipe.lutOutputColorSpace == .rec709)
+    #expect(recipe.outputColorSpace == .rec709)
     #expect(
       recipe.lutExpectedInputColorSpace == .Sony.sLog3SGamut3Cine
     )
   }
 
-  @Test
-  func analyticColorSpaceIsInertWithoutAnActiveLUT() throws {
+  @Test(arguments: ColorSpaceDescriptor.lutInputOptions)
+  func analyticColorSpaceProducesRec709WithoutAnActiveLUT(
+    inputColorSpace: ColorSpaceDescriptor
+  ) throws {
     let library = LUTLibrary()
-    let clip = Self.makeClip(inputColorSpace: .Apple.appleLogBT2020)
+    let clip = Self.makeClip(inputColorSpace: inputColorSpace)
     let model = Self.makeModel(library: library, clips: [clip])
     model.toneCurve = try Self.makeToneCurveValue()
 
     let recipe = try model.makeRenderRecipe(for: clip)
     let features = recipe.document.mainTree.features
 
-    #expect(features.count == 4)
-    #expect(effect(at: 0, in: features) is TemperatureFeature)
-    #expect(effect(at: 1, in: features) is ExposureFeature)
-    let toneCurve = effect(at: 2, in: features) as? FargToneCurveFeature
+    #expect(features.count == 5)
+    let decode = effect(at: 0, in: features) as? CameraLogDecodeFeature
+    #expect(decode?.inputColorSpace == inputColorSpace)
+    #expect(effect(at: 1, in: features) is TemperatureFeature)
+    #expect(effect(at: 2, in: features) is ExposureFeature)
+    let toneCurve = effect(at: 3, in: features) as? FargToneCurveFeature
     #expect(toneCurve?.isEnabled == true)
-    #expect(effect(at: 3, in: features) is FilmGrainFeature)
+    #expect(effect(at: 4, in: features) is FilmGrainFeature)
     #expect(
       features.allSatisfy { feature in
         guard case .effect(let effect) = feature else { return false }
-        return effect is CameraLogDecodeFeature == false
-          && effect is DaVinciIntermediateLUTFeature == false
+        return effect is DaVinciIntermediateLUTFeature == false
       })
-    #expect(recipe.usesInputColorTransform == false)
-    #expect(recipe.sourceColorManagement == .automatic)
-    #expect(recipe.lutOutputColorSpace == nil)
+    #expect(recipe.usesInputColorTransform)
+    #expect(recipe.sourceColorManagement == .unmanaged)
+    #expect(recipe.outputColorSpace == .rec709)
   }
 
   @Test
@@ -968,7 +971,7 @@ struct LUTInputRecipeTests {
     let recipe = FargVideoRenderRecipe(
       document: EditingDocument(),
       motionBlur: .disabled,
-      lutOutputColorSpace: .rec709,
+      outputColorSpace: .rec709,
       lutInputColorSpace: inputColorSpace,
       usesInputColorTransform: true
     )
@@ -1067,13 +1070,29 @@ struct LUTInputRecipeTests {
   }
 
   @Test
-  func noLUTPreviewRemainsOriginalForAnAnalyticColorSpace() async throws {
+  func analyticNoLUTPreviewMaterializesRec709() async throws {
     let image = try #require(Self.makeSourceImage())
     let source = LUTPreviewSourceImage(id: "log-no-lut", image: image)
     let result = try await LUTPreviewRenderer().render(
       source: source,
       recipe: nil,
       lutInputColorSpace: .Apple.appleLogBT2020,
+      libraryRevision: 0
+    )
+
+    #expect(result !== image)
+    #expect(result.colorSpace?.name == CGColorSpace.coreMedia709)
+    #expect(Self.rgba8CenterPixel(in: result) != Self.rgba8CenterPixel(in: image))
+  }
+
+  @Test
+  func asRecordedNoLUTPreviewRemainsOriginal() async throws {
+    let image = try #require(Self.makeSourceImage())
+    let source = LUTPreviewSourceImage(id: "recorded-no-lut", image: image)
+    let result = try await LUTPreviewRenderer().render(
+      source: source,
+      recipe: nil,
+      lutInputColorSpace: nil,
       libraryRevision: 0
     )
 

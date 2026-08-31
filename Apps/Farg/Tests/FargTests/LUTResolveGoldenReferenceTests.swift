@@ -28,7 +28,7 @@ struct LUTResolveGoldenReferenceTests {
     try fixture.validateProvenance()
 
     let colorSpace =
-      FargLUTOutputColorSpace.rec709.lutResultColorSpace
+      FargVideoOutputColorSpace.rec709.lutResultColorSpace
     let sourceCGImage = try fixture.loadSourceImage()
     let goldenCGImage = try fixture.loadGoldenImage()
     try Self.validateFixtureImage(sourceCGImage, named: fixture.sourceFileName)

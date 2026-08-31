@@ -485,7 +485,7 @@ final class EditorViewModel: GraphObject, Identifiable {
       lutExpectedInputColorSpace = nil
     }
     let usesInputColorTransform =
-      sourceInputColorSpace?.cameraLogSpecification != nil && activeLUT != nil
+      sourceInputColorSpace?.cameraLogSpecification != nil
     return FargVideoRenderRecipe(
       document: try makeDocument(
         for: plan,
@@ -498,7 +498,8 @@ final class EditorViewModel: GraphObject, Identifiable {
         for: plan.clipInput,
         requiresReadyAnalysis: requiresReadyStabilization
       ),
-      lutOutputColorSpace: activeLUT == nil ? nil : .rec709,
+      outputColorSpace:
+        usesInputColorTransform || activeLUT != nil ? .rec709 : nil,
       lutInputColorSpace: sourceInputColorSpace,
       lutExpectedInputColorSpace: lutExpectedInputColorSpace,
       usesInputColorTransform: usesInputColorTransform
@@ -542,8 +543,7 @@ final class EditorViewModel: GraphObject, Identifiable {
   ) throws -> EditingDocument {
     var features: [MainFeature] = []
     if let sourceInputColorSpace,
-      sourceInputColorSpace.cameraLogSpecification != nil,
-      activeLUT != nil
+      sourceInputColorSpace.cameraLogSpecification != nil
     {
       features.append(
         .effect(

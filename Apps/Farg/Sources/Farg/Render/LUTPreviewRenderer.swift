@@ -108,7 +108,8 @@ actor LUTPreviewRenderer {
     featureCache.totalCostLimit = 64 * 1_024 * 1_024
   }
 
-  /// Returns a cached or newly rendered pre-LUT adjustment and LUT result.
+  /// Returns cached or newly rendered source interpretation, adjustments, and
+  /// optional LUT processing.
   func render(
     source: LUTPreviewSourceImage,
     recipe: LUTPreviewRecipe?,
@@ -124,6 +125,7 @@ actor LUTPreviewRenderer {
         || whiteBalance.isNeutral == false
         || exposure.isNeutral == false
         || toneCurveIdentity != nil
+        || lutInputColorSpace?.cameraLogSpecification != nil
     else {
       return source.image
     }
@@ -267,8 +269,7 @@ actor LUTPreviewRenderer {
         }
       }()
       let usesSourceInputTransform =
-        feature != nil
-        && usesDirectPixelValues == false
+        usesDirectPixelValues == false
         && lutInputColorSpace?.cameraLogSpecification != nil
       var features: [MainFeature] = []
       if usesSourceInputTransform, let lutInputColorSpace {
@@ -331,10 +332,10 @@ actor LUTPreviewRenderer {
           from: output.extent,
           format: .RGBA8,
           colorSpace:
-            feature == nil
-            ? source.image.colorSpace
-              ?? CGColorSpace(name: CGColorSpace.sRGB)!
-            : FargLUTOutputColorSpace.rec709.coreMediaDeliveryColorSpace,
+            usesSourceInputTransform || feature != nil
+            ? FargVideoOutputColorSpace.rec709.coreMediaDeliveryColorSpace
+            : source.image.colorSpace
+              ?? CGColorSpace(name: CGColorSpace.sRGB)!,
           deferred: false
         )
       else {

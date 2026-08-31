@@ -18,7 +18,7 @@ struct LUTOutputColorSpaceTests {
 
   @Test
   func rec709LUTSeparatesMasteringFromCoreMediaDelivery() {
-    let outputColorSpace = FargLUTOutputColorSpace.rec709
+    let outputColorSpace = FargVideoOutputColorSpace.rec709
 
     #expect(
       outputColorSpace.lutResultColorSpace.name
@@ -54,7 +54,7 @@ struct LUTOutputColorSpaceTests {
 
   @Test
   func coreMediaDeliveryCompensatesRec709MasteringMidtone() {
-    let outputColorSpace = FargLUTOutputColorSpace.rec709
+    let outputColorSpace = FargVideoOutputColorSpace.rec709
     let sourceImage = CIImage(
       bitmapData: Data([128, 128, 128, 255]),
       bytesPerRow: 4,
@@ -94,7 +94,7 @@ struct LUTOutputColorSpaceTests {
     let recipe = FargVideoRenderRecipe(
       document: emptyDocument,
       motionBlur: .disabled,
-      lutOutputColorSpace: .rec709
+      outputColorSpace: .rec709
     )
 
     #expect(

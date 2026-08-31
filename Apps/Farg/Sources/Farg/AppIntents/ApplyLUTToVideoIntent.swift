@@ -87,7 +87,7 @@ struct ApplyLUTToVideoIntent: ProgressReportingIntent {
           recipe: FargVideoRenderRecipe(
             document: document,
             motionBlur: .disabled,
-            lutOutputColorSpace: .rec709,
+            outputColorSpace: .rec709,
             lutExpectedInputColorSpace: lutContract.inputColorSpace
           ),
           colorInfo: colorInfo,

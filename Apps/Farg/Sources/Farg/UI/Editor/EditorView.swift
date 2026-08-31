@@ -615,7 +615,7 @@ private struct EditorLUTStripBindingView: View {
   }
 }
 
-/// Binds the LUT-input control to the currently selected clip's source state.
+/// Binds the Video Input control to the currently selected clip's source state.
 private struct EditorLUTInputBindingView: View {
 
   @Environment(EditorViewModel.self) private var viewModel
@@ -635,7 +635,7 @@ private struct EditorLUTInputBindingView: View {
   }
 }
 
-/// Authors the selected video's source interpretation for LUT evaluation.
+/// Authors the selected video's source interpretation and delivery path.
 private struct EditorLUTInputControls: View {
 
   @Bindable var clip: VideoClip
@@ -679,7 +679,9 @@ private struct EditorLUTInputControls: View {
         Text(
           clip.lutInputColorSpace?.cameraLogSpecification == nil
             ? "No input color transform"
-            : "DaVinci Wide Gamut / Intermediate before LUT"
+            : hasSelectedLUT
+              ? "Rec.709 output • Color-managed LUT"
+              : "Rec.709 output • No LUT"
         )
         .font(.caption)
         .foregroundStyle(.secondary)
@@ -687,16 +689,10 @@ private struct EditorLUTInputControls: View {
 
       if clip.lutInputColorSpace?.cameraLogSpecification != nil {
         Text(
-          "Log footage is converted to DaVinci Wide Gamut / Intermediate before the LUT. Every LUT remains available; choose one designed for that input when color accuracy matters."
+          "Log footage is decoded into Färg's linear working space and delivered as Rec.709. A selected LUT receives its declared Input—such as DaVinci Wide Gamut / Intermediate—at the LUT boundary."
         )
         .font(.caption)
         .foregroundStyle(.secondary)
-
-        if hasSelectedLUT == false {
-          Text("The input transform becomes active when you select a LUT.")
-            .font(.caption)
-            .foregroundStyle(.tertiary)
-        }
       } else {
         Text(
           "Uses the source color metadata and preserves Färg's existing render path."

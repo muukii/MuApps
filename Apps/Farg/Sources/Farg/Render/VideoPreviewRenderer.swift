@@ -430,8 +430,8 @@ final class VideoPreviewRenderer {
     recipe: FargVideoRenderRecipe,
     sourceColorInfo: VideoColorInfo
   ) -> CGColorSpace? {
-    if let lutOutputColorSpace = recipe.lutOutputColorSpace {
-      return lutOutputColorSpace.coreMediaDeliveryColorSpace
+    if let outputColorSpace = recipe.outputColorSpace {
+      return outputColorSpace.coreMediaDeliveryColorSpace
     }
     guard sourceColorInfo.isHDR else { return nil }
     return CGColorSpace(name: CGColorSpace.coreMedia709)
