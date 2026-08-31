@@ -1,0 +1,913 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 55;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		03B2250B829CB8BB8CCB1316 /* _SwiftSyntaxCShims.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FB39A42ECF337B056F83D1BB /* _SwiftSyntaxCShims.framework */; };
+		11CB90CE15781B69224EC021 /* SwiftSyntax.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 104EEE32316BC9A02DA41A4D /* SwiftSyntax.framework */; };
+		1D6DFD6D7946906A6E03E3C6 /* CloudKitRecordDescriptor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E758C4FF4AEF5BB0ADF15AA /* CloudKitRecordDescriptor.swift */; };
+		319B6ECA1261E927D549260C /* SwiftDiagnostics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E585AE50C37426FE14D2B777 /* SwiftDiagnostics.framework */; };
+		3335B6ABC7CB6BBF49541CBF /* SwiftCompilerPluginMessageHandling.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8558BD5BCD8BFA4EAC326CDB /* SwiftCompilerPluginMessageHandling.framework */; };
+		3A404B60471C475F7EB4E965 /* SwiftSyntaxMacroExpansion.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D1768B2B8E51EF8424CB1704 /* SwiftSyntaxMacroExpansion.framework */; };
+		3D03FEBDF72E3F8A01B35347 /* SwiftSyntaxBuilder.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D4FFF19916C884C39F107BBD /* SwiftSyntaxBuilder.framework */; };
+		434FC7F3DE93B3A78DDEFB0D /* SwiftSyntax602.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4C62BB806D2B805E2C92C793 /* SwiftSyntax602.framework */; };
+		468FE571B9396DEF25FFB973 /* Macros.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50783D7DF595502BD6B172E3 /* Macros.swift */; };
+		4806A8FBD069AD48909BED88 /* SwiftOperators.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 49EE457A00DDEA03286B3634 /* SwiftOperators.framework */; };
+		5FE4C29CD23B059A252FF2A5 /* SwiftSyntax509.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0AD82761621B475C9F6216B8 /* SwiftSyntax509.framework */; };
+		6055A3D9BCDACF0A54D90B9C /* SwiftCompilerPlugin.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 734F2F187E85AEFA5B499F16 /* SwiftCompilerPlugin.framework */; };
+		694177C0B82D82BA7A957B0F /* SwiftParser.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 21BFB238D2C967725C2C9FEC /* SwiftParser.framework */; };
+		74A671F3F0DC8EB752CF859C /* CloudKitRecordMacro.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44092D2EFE9F164A818EA7F3 /* CloudKitRecordMacro.swift */; };
+		7CA885235D9374F8B0FDBE28 /* CKFieldBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF11674E4AA189D2C86D77A5 /* CKFieldBridge.swift */; };
+		7D4C1F0AFBEE2263FB10ED7C /* SwiftBasicFormat.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 08E309894FC31B8B66E0822B /* SwiftBasicFormat.framework */; };
+		A57577653283F4F43D838963 /* SwiftSyntax600.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F056BAF64E8D7EA953A500ED /* SwiftSyntax600.framework */; };
+		AFC63A1D2152CC02DB2AD99D /* SwiftSyntaxMacros.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C804B4998F6AA68460A7E950 /* SwiftSyntaxMacros.framework */; };
+		C1838ED95C387ABBDE2BE7D7 /* CloudKitFieldDescriptor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 635DDFEBFE91CA739E54210A /* CloudKitFieldDescriptor.swift */; };
+		D51D02149EC3E9DDD7EEF71D /* SwiftSyntax510.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A7BB102D451031282015EE3C /* SwiftSyntax510.framework */; };
+		F8666EFBF2BC120D1D109AB3 /* SwiftSyntax601.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FC7419030D4D209650809C81 /* SwiftSyntax601.framework */; };
+		FB3EE120C104B105F575B73F /* SwiftParserDiagnostics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E322C6683EF7B5C34A93F086 /* SwiftParserDiagnostics.framework */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		E2E20006C7FDFC53890004ED /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 8E66670AE44ACED60B77E407 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = DA0CE4C1AA22C1A035C36BE6;
+			remoteInfo = CloudKitSupportMacros;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		70557E70A32D07583C7DD5AB /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+			);
+			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BE8715DFD2332FE1C814732F /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+			);
+			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		08E309894FC31B8B66E0822B /* SwiftBasicFormat.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = SwiftBasicFormat.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		0AD82761621B475C9F6216B8 /* SwiftSyntax509.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = SwiftSyntax509.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		104EEE32316BC9A02DA41A4D /* SwiftSyntax.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = SwiftSyntax.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		21BFB238D2C967725C2C9FEC /* SwiftParser.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = SwiftParser.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		2E758C4FF4AEF5BB0ADF15AA /* CloudKitRecordDescriptor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudKitRecordDescriptor.swift; sourceTree = "<group>"; };
+		3084A9A58953B32B8A2F34B8 /* CloudKitSupportMacros-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = "CloudKitSupportMacros-Info.plist"; sourceTree = "<group>"; };
+		44092D2EFE9F164A818EA7F3 /* CloudKitRecordMacro.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudKitRecordMacro.swift; sourceTree = "<group>"; };
+		49EE457A00DDEA03286B3634 /* SwiftOperators.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = SwiftOperators.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		4C62BB806D2B805E2C92C793 /* SwiftSyntax602.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = SwiftSyntax602.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		50783D7DF595502BD6B172E3 /* Macros.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Macros.swift; sourceTree = "<group>"; };
+		635DDFEBFE91CA739E54210A /* CloudKitFieldDescriptor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudKitFieldDescriptor.swift; sourceTree = "<group>"; };
+		68604225CD2A30ADC448B62B /* CloudKitSupportMacros */ = {isa = PBXFileReference; includeInIndex = 0; path = CloudKitSupportMacros; sourceTree = BUILT_PRODUCTS_DIR; };
+		734F2F187E85AEFA5B499F16 /* SwiftCompilerPlugin.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = SwiftCompilerPlugin.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		8558BD5BCD8BFA4EAC326CDB /* SwiftCompilerPluginMessageHandling.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = SwiftCompilerPluginMessageHandling.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		A7BB102D451031282015EE3C /* SwiftSyntax510.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = SwiftSyntax510.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		B904131F07FE5D363680F316 /* CloudKitSupport.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = CloudKitSupport.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		C804B4998F6AA68460A7E950 /* SwiftSyntaxMacros.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = SwiftSyntaxMacros.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		D1768B2B8E51EF8424CB1704 /* SwiftSyntaxMacroExpansion.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = SwiftSyntaxMacroExpansion.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		D4FFF19916C884C39F107BBD /* SwiftSyntaxBuilder.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = SwiftSyntaxBuilder.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		E322C6683EF7B5C34A93F086 /* SwiftParserDiagnostics.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = SwiftParserDiagnostics.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		E585AE50C37426FE14D2B777 /* SwiftDiagnostics.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = SwiftDiagnostics.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		EF11674E4AA189D2C86D77A5 /* CKFieldBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CKFieldBridge.swift; sourceTree = "<group>"; };
+		F026BB61C15B5BBB02D3BED8 /* CloudKitSupport-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = "CloudKitSupport-Info.plist"; sourceTree = "<group>"; };
+		F056BAF64E8D7EA953A500ED /* SwiftSyntax600.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = SwiftSyntax600.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		FB39A42ECF337B056F83D1BB /* _SwiftSyntaxCShims.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = _SwiftSyntaxCShims.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		FC7419030D4D209650809C81 /* SwiftSyntax601.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = SwiftSyntax601.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		22B9758DC0144A77E277B984 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7D4C1F0AFBEE2263FB10ED7C /* SwiftBasicFormat.framework in Frameworks */,
+				6055A3D9BCDACF0A54D90B9C /* SwiftCompilerPlugin.framework in Frameworks */,
+				3335B6ABC7CB6BBF49541CBF /* SwiftCompilerPluginMessageHandling.framework in Frameworks */,
+				319B6ECA1261E927D549260C /* SwiftDiagnostics.framework in Frameworks */,
+				4806A8FBD069AD48909BED88 /* SwiftOperators.framework in Frameworks */,
+				694177C0B82D82BA7A957B0F /* SwiftParser.framework in Frameworks */,
+				FB3EE120C104B105F575B73F /* SwiftParserDiagnostics.framework in Frameworks */,
+				11CB90CE15781B69224EC021 /* SwiftSyntax.framework in Frameworks */,
+				5FE4C29CD23B059A252FF2A5 /* SwiftSyntax509.framework in Frameworks */,
+				D51D02149EC3E9DDD7EEF71D /* SwiftSyntax510.framework in Frameworks */,
+				A57577653283F4F43D838963 /* SwiftSyntax600.framework in Frameworks */,
+				F8666EFBF2BC120D1D109AB3 /* SwiftSyntax601.framework in Frameworks */,
+				434FC7F3DE93B3A78DDEFB0D /* SwiftSyntax602.framework in Frameworks */,
+				3D03FEBDF72E3F8A01B35347 /* SwiftSyntaxBuilder.framework in Frameworks */,
+				3A404B60471C475F7EB4E965 /* SwiftSyntaxMacroExpansion.framework in Frameworks */,
+				AFC63A1D2152CC02DB2AD99D /* SwiftSyntaxMacros.framework in Frameworks */,
+				03B2250B829CB8BB8CCB1316 /* _SwiftSyntaxCShims.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		2E729E1CE6612EB9997A27F2 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		10EC0B091300B4409146EF56 = {
+			isa = PBXGroup;
+			children = (
+				7265B76E91A502BD913A08EF /* Products */,
+				B8EC0F69DA4EE7FCB68AF1BA /* Project */,
+			);
+			sourceTree = "<group>";
+		};
+		39677F52AD848B9816D72472 /* CloudKitSupportMacros */ = {
+			isa = PBXGroup;
+			children = (
+				44092D2EFE9F164A818EA7F3 /* CloudKitRecordMacro.swift */,
+			);
+			path = CloudKitSupportMacros;
+			sourceTree = "<group>";
+		};
+		67B3734CE4CD912DDB0EBFAA /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				AF4D168D7FB7370D8D5FA824 /* CloudKitSupport */,
+				39677F52AD848B9816D72472 /* CloudKitSupportMacros */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		7265B76E91A502BD913A08EF /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				FB39A42ECF337B056F83D1BB /* _SwiftSyntaxCShims.framework */,
+				B904131F07FE5D363680F316 /* CloudKitSupport.framework */,
+				68604225CD2A30ADC448B62B /* CloudKitSupportMacros */,
+				08E309894FC31B8B66E0822B /* SwiftBasicFormat.framework */,
+				734F2F187E85AEFA5B499F16 /* SwiftCompilerPlugin.framework */,
+				8558BD5BCD8BFA4EAC326CDB /* SwiftCompilerPluginMessageHandling.framework */,
+				E585AE50C37426FE14D2B777 /* SwiftDiagnostics.framework */,
+				49EE457A00DDEA03286B3634 /* SwiftOperators.framework */,
+				21BFB238D2C967725C2C9FEC /* SwiftParser.framework */,
+				E322C6683EF7B5C34A93F086 /* SwiftParserDiagnostics.framework */,
+				104EEE32316BC9A02DA41A4D /* SwiftSyntax.framework */,
+				0AD82761621B475C9F6216B8 /* SwiftSyntax509.framework */,
+				A7BB102D451031282015EE3C /* SwiftSyntax510.framework */,
+				F056BAF64E8D7EA953A500ED /* SwiftSyntax600.framework */,
+				FC7419030D4D209650809C81 /* SwiftSyntax601.framework */,
+				4C62BB806D2B805E2C92C793 /* SwiftSyntax602.framework */,
+				D4FFF19916C884C39F107BBD /* SwiftSyntaxBuilder.framework */,
+				D1768B2B8E51EF8424CB1704 /* SwiftSyntaxMacroExpansion.framework */,
+				C804B4998F6AA68460A7E950 /* SwiftSyntaxMacros.framework */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A74476D8490332530943ABC8 /* InfoPlists */ = {
+			isa = PBXGroup;
+			children = (
+				F026BB61C15B5BBB02D3BED8 /* CloudKitSupport-Info.plist */,
+				3084A9A58953B32B8A2F34B8 /* CloudKitSupportMacros-Info.plist */,
+			);
+			path = InfoPlists;
+			sourceTree = "<group>";
+		};
+		AF4D168D7FB7370D8D5FA824 /* CloudKitSupport */ = {
+			isa = PBXGroup;
+			children = (
+				EF11674E4AA189D2C86D77A5 /* CKFieldBridge.swift */,
+				635DDFEBFE91CA739E54210A /* CloudKitFieldDescriptor.swift */,
+				2E758C4FF4AEF5BB0ADF15AA /* CloudKitRecordDescriptor.swift */,
+				50783D7DF595502BD6B172E3 /* Macros.swift */,
+			);
+			path = CloudKitSupport;
+			sourceTree = "<group>";
+		};
+		B8EC0F69DA4EE7FCB68AF1BA /* Project */ = {
+			isa = PBXGroup;
+			children = (
+				CABF493B513D64C046BDF7C9 /* Derived */,
+				67B3734CE4CD912DDB0EBFAA /* Sources */,
+			);
+			name = Project;
+			sourceTree = "<group>";
+		};
+		CABF493B513D64C046BDF7C9 /* Derived */ = {
+			isa = PBXGroup;
+			children = (
+				A74476D8490332530943ABC8 /* InfoPlists */,
+			);
+			path = Derived;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		CDF37C8DB6C9563D141C0BD8 /* CloudKitSupport */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4FDC21B07CC4696BC16FDBE2 /* Build configuration list for PBXNativeTarget "CloudKitSupport" */;
+			buildPhases = (
+				3E53D8505A0712D014A3D55A /* Sources */,
+				6C45F5D6052C87A36D3E8D8C /* Resources */,
+				2E729E1CE6612EB9997A27F2 /* Frameworks */,
+				70557E70A32D07583C7DD5AB /* Embed Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				7A1B8A1651A9269DA1C4D1A5 /* PBXTargetDependency */,
+			);
+			name = CloudKitSupport;
+			packageProductDependencies = (
+			);
+			productName = CloudKitSupport;
+			productReference = B904131F07FE5D363680F316 /* CloudKitSupport.framework */;
+			productType = "com.apple.product-type.framework";
+		};
+		DA0CE4C1AA22C1A035C36BE6 /* CloudKitSupportMacros */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7E34220920D490272E841C04 /* Build configuration list for PBXNativeTarget "CloudKitSupportMacros" */;
+			buildPhases = (
+				5260A055688F7CF6A04FD67C /* Sources */,
+				F4DF1D49BBE757A517291DAE /* Resources */,
+				22B9758DC0144A77E277B984 /* Frameworks */,
+				BE8715DFD2332FE1C814732F /* Embed Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CloudKitSupportMacros;
+			packageProductDependencies = (
+			);
+			productName = CloudKitSupportMacros;
+			productReference = 68604225CD2A30ADC448B62B /* CloudKitSupportMacros */;
+			productType = "com.apple.product-type.tool";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		8E66670AE44ACED60B77E407 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 9999;
+				TargetAttributes = {
+				};
+			};
+			buildConfigurationList = B14FE667CB83DADFBED3E683 /* Build configuration list for PBXProject "CloudKitSupport" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 10EC0B091300B4409146EF56;
+			productRefGroup = 7265B76E91A502BD913A08EF /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				CDF37C8DB6C9563D141C0BD8 /* CloudKitSupport */,
+				DA0CE4C1AA22C1A035C36BE6 /* CloudKitSupportMacros */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		6C45F5D6052C87A36D3E8D8C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F4DF1D49BBE757A517291DAE /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		3E53D8505A0712D014A3D55A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7CA885235D9374F8B0FDBE28 /* CKFieldBridge.swift in Sources */,
+				C1838ED95C387ABBDE2BE7D7 /* CloudKitFieldDescriptor.swift in Sources */,
+				1D6DFD6D7946906A6E03E3C6 /* CloudKitRecordDescriptor.swift in Sources */,
+				468FE571B9396DEF25FFB973 /* Macros.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5260A055688F7CF6A04FD67C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				74A671F3F0DC8EB752CF859C /* CloudKitRecordMacro.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		7A1B8A1651A9269DA1C4D1A5 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = CloudKitSupportMacros;
+			target = DA0CE4C1AA22C1A035C36BE6 /* CloudKitSupportMacros */;
+			targetProxy = E2E20006C7FDFC53890004ED /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		084D5CF907609244AD1F23A9 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				COMPILATION_CACHE_ENABLE_CACHING = YES;
+				EAGER_COMPILATION_DISABLE = YES;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/../../../../Tuist/.build/checkouts/swift-syntax/Sources/_SwiftSyntaxCShims/include",
+				);
+				INFOPLIST_FILE = "Derived/InfoPlists/CloudKitSupportMacros-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(TOOLCHAIN_DIR)/usr/lib/swift-6.2/$(PLATFORM_NAME)",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				ONLY_ACTIVE_ARCH = YES;
+				OTHER_CFLAGS = (
+					"$(inherited)",
+					"-fmodule-map-file=\"$(SRCROOT)/Derived/ModuleMaps/CloudKitSupportMacros-deps.modulemap\"",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-L$(DT_TOOLCHAIN_DIR)/usr/lib/swift/$(PLATFORM_NAME)",
+				);
+				OTHER_SWIFT_FLAGS = (
+					"$(inherited)",
+					"-package-name",
+					CloudKitSupport,
+					"-Xcc",
+					"-fmodule-map-file=\"$(SRCROOT)/Derived/ModuleMaps/CloudKitSupportMacros-deps.modulemap\"",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = CloudKitSupportMacros;
+				PRODUCT_NAME = CloudKitSupportMacros;
+				SDKROOT = auto;
+				SKIP_BUILDING_DOCUMENTATION = YES;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "$(HOST_PLATFORM)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = (
+					"$(inherited)",
+					DEBUG,
+				);
+				SWIFT_COMPILATION_MODE = singlefile;
+				SWIFT_IMPLEMENTS_MACROS_FOR_MODULE_NAMES = "$(PRODUCT_MODULE_NAME)";
+				SWIFT_INSTALL_MODULE = NO;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		29C6156DD0BEEEC70D5BFBF3 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				COMPILATION_CACHE_ENABLE_CACHING = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEFINES_MODULE = YES;
+				DYLIB_COMPATIBILITY_VERSION = 1;
+				DYLIB_CURRENT_VERSION = 1;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/../../../../Tuist/.build/checkouts/swift-syntax/Sources/_SwiftSyntaxCShims/include",
+				);
+				INFOPLIST_FILE = "Derived/InfoPlists/CloudKitSupport-Info.plist";
+				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Frameworks";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+					"$(TOOLCHAIN_DIR)/usr/lib/swift-6.2/$(PLATFORM_NAME)",
+				);
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACH_O_TYPE = staticlib;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				OTHER_CFLAGS = (
+					"$(inherited)",
+					"-fmodule-map-file=\"$(SRCROOT)/Derived/ModuleMaps/CloudKitSupport-deps.modulemap\"",
+				);
+				OTHER_SWIFT_FLAGS = (
+					"$(inherited)",
+					"-package-name",
+					CloudKitSupport,
+					"-Xcc",
+					"-fmodule-map-file=\"$(SRCROOT)/Derived/ModuleMaps/CloudKitSupport-deps.modulemap\"",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = CloudKitSupport;
+				PRODUCT_NAME = CloudKitSupport;
+				SDKROOT = auto;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = (
+					"$(inherited)",
+					DEBUG,
+				);
+				SWIFT_COMPILATION_MODE = singlefile;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VERSIONING_SYSTEM = "apple-generic";
+				VERSION_INFO_PREFIX = "";
+			};
+			name = Debug;
+		};
+		385642DF02417B119AE88793 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				COMPILATION_CACHE_ENABLE_CACHING = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEFINES_MODULE = YES;
+				DYLIB_COMPATIBILITY_VERSION = 1;
+				DYLIB_CURRENT_VERSION = 1;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/../../../../Tuist/.build/checkouts/swift-syntax/Sources/_SwiftSyntaxCShims/include",
+				);
+				INFOPLIST_FILE = "Derived/InfoPlists/CloudKitSupport-Info.plist";
+				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Frameworks";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+					"$(TOOLCHAIN_DIR)/usr/lib/swift-6.2/$(PLATFORM_NAME)",
+				);
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACH_O_TYPE = staticlib;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				OTHER_CFLAGS = (
+					"$(inherited)",
+					"-fmodule-map-file=\"$(SRCROOT)/Derived/ModuleMaps/CloudKitSupport-deps.modulemap\"",
+				);
+				OTHER_SWIFT_FLAGS = (
+					"$(inherited)",
+					"-package-name",
+					CloudKitSupport,
+					"-Xcc",
+					"-fmodule-map-file=\"$(SRCROOT)/Derived/ModuleMaps/CloudKitSupport-deps.modulemap\"",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = CloudKitSupport;
+				PRODUCT_NAME = CloudKitSupport;
+				SDKROOT = auto;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VERSIONING_SYSTEM = "apple-generic";
+				VERSION_INFO_PREFIX = "";
+			};
+			name = Release;
+		};
+		5B0ED72F823F26170DE9E9C5 /* DebugProduction */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				COMPILATION_CACHE_ENABLE_CACHING = YES;
+				EAGER_COMPILATION_DISABLE = YES;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/../../../../Tuist/.build/checkouts/swift-syntax/Sources/_SwiftSyntaxCShims/include",
+				);
+				INFOPLIST_FILE = "Derived/InfoPlists/CloudKitSupportMacros-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(TOOLCHAIN_DIR)/usr/lib/swift-6.2/$(PLATFORM_NAME)",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				ONLY_ACTIVE_ARCH = YES;
+				OTHER_CFLAGS = (
+					"$(inherited)",
+					"-fmodule-map-file=\"$(SRCROOT)/Derived/ModuleMaps/CloudKitSupportMacros-deps.modulemap\"",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-L$(DT_TOOLCHAIN_DIR)/usr/lib/swift/$(PLATFORM_NAME)",
+				);
+				OTHER_SWIFT_FLAGS = (
+					"$(inherited)",
+					"-package-name",
+					CloudKitSupport,
+					"-Xcc",
+					"-fmodule-map-file=\"$(SRCROOT)/Derived/ModuleMaps/CloudKitSupportMacros-deps.modulemap\"",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = CloudKitSupportMacros;
+				PRODUCT_NAME = CloudKitSupportMacros;
+				SDKROOT = auto;
+				SKIP_BUILDING_DOCUMENTATION = YES;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "$(HOST_PLATFORM)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = (
+					"$(inherited)",
+					DEBUG,
+				);
+				SWIFT_COMPILATION_MODE = singlefile;
+				SWIFT_IMPLEMENTS_MACROS_FOR_MODULE_NAMES = "$(PRODUCT_MODULE_NAME)";
+				SWIFT_INSTALL_MODULE = NO;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = DebugProduction;
+		};
+		7694359C6E46DCA6469B26B7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = YES;
+				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = NO;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COMPILATION_CACHE_ENABLE_CACHING = YES;
+				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = NO;
+				ENABLE_TESTABILITY = YES;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PLATFORM_DIR)/Developer/Library/Frameworks",
+				);
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+					"SWIFT_PACKAGE=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_INHIBIT_ALL_WARNINGS = YES;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = (
+					"$(inherited)",
+					SWIFT_PACKAGE,
+				);
+				SWIFT_SUPPRESS_WARNINGS = YES;
+				SWIFT_VERSION = 6.0.0;
+				USE_HEADERMAP = NO;
+			};
+			name = Debug;
+		};
+		92F0F8E7DB30EE98C144B638 /* DebugProduction */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				COMPILATION_CACHE_ENABLE_CACHING = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEFINES_MODULE = YES;
+				DYLIB_COMPATIBILITY_VERSION = 1;
+				DYLIB_CURRENT_VERSION = 1;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/../../../../Tuist/.build/checkouts/swift-syntax/Sources/_SwiftSyntaxCShims/include",
+				);
+				INFOPLIST_FILE = "Derived/InfoPlists/CloudKitSupport-Info.plist";
+				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Frameworks";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+					"$(TOOLCHAIN_DIR)/usr/lib/swift-6.2/$(PLATFORM_NAME)",
+				);
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACH_O_TYPE = staticlib;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				OTHER_CFLAGS = (
+					"$(inherited)",
+					"-fmodule-map-file=\"$(SRCROOT)/Derived/ModuleMaps/CloudKitSupport-deps.modulemap\"",
+				);
+				OTHER_SWIFT_FLAGS = (
+					"$(inherited)",
+					"-package-name",
+					CloudKitSupport,
+					"-Xcc",
+					"-fmodule-map-file=\"$(SRCROOT)/Derived/ModuleMaps/CloudKitSupport-deps.modulemap\"",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = CloudKitSupport;
+				PRODUCT_NAME = CloudKitSupport;
+				SDKROOT = auto;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = (
+					"$(inherited)",
+					DEBUG,
+				);
+				SWIFT_COMPILATION_MODE = singlefile;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VERSIONING_SYSTEM = "apple-generic";
+				VERSION_INFO_PREFIX = "";
+			};
+			name = DebugProduction;
+		};
+		9AD8439BAED3674A06EF636F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = YES;
+				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = NO;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COMPILATION_CACHE_ENABLE_CACHING = YES;
+				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = NO;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PLATFORM_DIR)/Developer/Library/Frameworks",
+				);
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = NO;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"SWIFT_PACKAGE=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_INHIBIT_ALL_WARNINGS = YES;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = (
+					"$(inherited)",
+					SWIFT_PACKAGE,
+				);
+				SWIFT_SUPPRESS_WARNINGS = YES;
+				SWIFT_VERSION = 6.0.0;
+				USE_HEADERMAP = NO;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		9E4360C434C1F2E453154261 /* DebugProduction */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = YES;
+				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = NO;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COMPILATION_CACHE_ENABLE_CACHING = YES;
+				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = NO;
+				ENABLE_TESTABILITY = YES;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PLATFORM_DIR)/Developer/Library/Frameworks",
+				);
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+					"SWIFT_PACKAGE=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_INHIBIT_ALL_WARNINGS = YES;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = (
+					"$(inherited)",
+					SWIFT_PACKAGE,
+				);
+				SWIFT_SUPPRESS_WARNINGS = YES;
+				SWIFT_VERSION = 6.0.0;
+				USE_HEADERMAP = NO;
+			};
+			name = DebugProduction;
+		};
+		FF3CEB4E335CA81904CF0AC8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				COMPILATION_CACHE_ENABLE_CACHING = YES;
+				EAGER_COMPILATION_DISABLE = YES;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/../../../../Tuist/.build/checkouts/swift-syntax/Sources/_SwiftSyntaxCShims/include",
+				);
+				INFOPLIST_FILE = "Derived/InfoPlists/CloudKitSupportMacros-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(TOOLCHAIN_DIR)/usr/lib/swift-6.2/$(PLATFORM_NAME)",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				ONLY_ACTIVE_ARCH = YES;
+				OTHER_CFLAGS = (
+					"$(inherited)",
+					"-fmodule-map-file=\"$(SRCROOT)/Derived/ModuleMaps/CloudKitSupportMacros-deps.modulemap\"",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-L$(DT_TOOLCHAIN_DIR)/usr/lib/swift/$(PLATFORM_NAME)",
+				);
+				OTHER_SWIFT_FLAGS = (
+					"$(inherited)",
+					"-package-name",
+					CloudKitSupport,
+					"-Xcc",
+					"-fmodule-map-file=\"$(SRCROOT)/Derived/ModuleMaps/CloudKitSupportMacros-deps.modulemap\"",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = CloudKitSupportMacros;
+				PRODUCT_NAME = CloudKitSupportMacros;
+				SDKROOT = auto;
+				SKIP_BUILDING_DOCUMENTATION = YES;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "$(HOST_PLATFORM)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_IMPLEMENTS_MACROS_FOR_MODULE_NAMES = "$(PRODUCT_MODULE_NAME)";
+				SWIFT_INSTALL_MODULE = NO;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		4FDC21B07CC4696BC16FDBE2 /* Build configuration list for PBXNativeTarget "CloudKitSupport" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				29C6156DD0BEEEC70D5BFBF3 /* Debug */,
+				92F0F8E7DB30EE98C144B638 /* DebugProduction */,
+				385642DF02417B119AE88793 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		7E34220920D490272E841C04 /* Build configuration list for PBXNativeTarget "CloudKitSupportMacros" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				084D5CF907609244AD1F23A9 /* Debug */,
+				5B0ED72F823F26170DE9E9C5 /* DebugProduction */,
+				FF3CEB4E335CA81904CF0AC8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B14FE667CB83DADFBED3E683 /* Build configuration list for PBXProject "CloudKitSupport" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7694359C6E46DCA6469B26B7 /* Debug */,
+				9E4360C434C1F2E453154261 /* DebugProduction */,
+				9AD8439BAED3674A06EF636F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 8E66670AE44ACED60B77E407 /* Project object */;
+}
