@@ -16,11 +16,6 @@ let packageConfigurations: [Configuration] = [
 ]
 
 let packageSettings = PackageSettings(
-  // StateGraph owns process-wide NodeStore and thread-local tracking state.
-  // Keep one copy when an app and its test/framework consumers share a process.
-  productTypes: [
-    "StateGraph": .framework,
-  ],
   baseSettings: .settings(
     base: [
       // Enable Xcode 26's reusable compilation cache for generated Swift
