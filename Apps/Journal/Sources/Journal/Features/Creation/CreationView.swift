@@ -4,7 +4,6 @@ import CaptureAudio
 import CaptureBauhaus
 import CaptureDoodle
 import CapturePhoto
-import CaptureSuggestions
 import CloudKit
 import CoreLocation
 import CoreTransferable
@@ -91,8 +90,6 @@ struct CreationView: View {
   @State private var contentRemovalConfirmation: ComposerContentRemovalConfirmation?
   @State private var contentReplacementConfirmation: ComposerContentReplacementConfirmation?
   @State private var isSystemCaptureDiscardConfirmationPresented = false
-  @State private var isSuggestionCapturePresented = false
-  @State private var suggestionCaptureTarget: CardEditDraft?
   @State private var isImportingMediaFromLibrary: Bool = false
   @State private var selectedLibraryMediaItem: PhotosPickerItem?
   @State private var libraryMediaImportTarget: CardEditDraft?
@@ -238,15 +235,12 @@ struct CreationView: View {
     } menuContent: {
       CreationAddMenuContent(
         canDiscardTextDraft: canDiscardActiveTextDraft,
-        isSuggestionCaptureEnabled:
-          JournalFeatureFlags.isJournalingSuggestionsCaptureEnabled,
         onComposeLink: { requestContentAction(.link) },
         onCapturePhoto: { requestContentAction(.camera) },
         onChooseMediaFromLibrary: { requestContentAction(.photoLibrary) },
         onDrawDoodle: { requestContentAction(.doodle) },
         onComposeBauhaus: { requestContentAction(.bauhaus) },
         onRecordVoice: { requestContentAction(.voice) },
-        onChooseSuggestion: { requestContentAction(.suggestion) },
         onDiscardDraft: requestComposerDraftDiscard
       )
     }
@@ -431,10 +425,6 @@ struct CreationView: View {
       photoLibrary: .shared()
     )
     .appNavigationBarStyle()
-    .journalSuggestionCapturePresenter(
-      isPresented: $isSuggestionCapturePresented,
-      onCommit: finishSuggestionCapture
-    )
     .task(id: systemCaptureRequest?.id) {
       await routeSystemCaptureRequestIfNeeded()
     }
@@ -724,14 +714,9 @@ struct CreationView: View {
       performContentAction(.voice, target: composerDraft)
     case .doodle:
       performContentAction(.doodle, target: composerDraft)
-    case .suggestion:
-      guard JournalFeatureFlags.isJournalingSuggestionsCaptureEnabled else {
-        onSystemCaptureFailure(
-          String(localized: "Journaling Suggestions are not available in this build of Journal.")
-        )
-        return
-      }
-      presentSuggestionCapture(for: composerDraft)
+    case nil:
+      // The app rejects unresolved modes before forwarding capture requests.
+      return
     }
   }
 
@@ -858,8 +843,6 @@ struct CreationView: View {
       presentBauhausGrid(for: target)
     case .voice:
       voiceRecorderPresentation = VoiceRecorderPresentation(target: target)
-    case .suggestion:
-      presentSuggestionCapture(for: target)
     }
   }
 
@@ -897,8 +880,6 @@ struct CreationView: View {
 
   private func discardAllComposerDrafts() {
     cancelSavedEntryEdit()
-    suggestionCaptureTarget = nil
-    isSuggestionCapturePresented = false
     composerState.discardAllDrafts()
     Task {
       await composerDraftAutosaver.discardPersistedState()
@@ -1062,24 +1043,6 @@ struct CreationView: View {
     target: CardEditDraft
   ) {
     target.setAudio(recording)
-    attachLocationIfNeeded(to: target)
-  }
-
-  private func presentSuggestionCapture(for target: CardEditDraft) {
-    // Keep the destination stable while the system-owned picker is presented.
-    // As with PhotosPicker, cancellation may retain this reference until the
-    // next presentation; no draft mutation occurs without a committed value.
-    suggestionCaptureTarget = target
-    isSuggestionCapturePresented = true
-  }
-
-  private func finishSuggestionCapture(_ capturedSuggestion: CapturedSuggestion) {
-    guard let target = suggestionCaptureTarget else { return }
-    suggestionCaptureTarget = nil
-    isSuggestionCapturePresented = false
-    target.setSuggestion(
-      SuggestionCardPayload(capturedSuggestion: capturedSuggestion)
-    )
     attachLocationIfNeeded(to: target)
   }
 
@@ -1296,10 +1259,6 @@ struct CreationView: View {
     if quickBauhausGridPresentation?.target.displayID == sourceDraftID {
       quickBauhausGridPresentation = nil
     }
-    if suggestionCaptureTarget?.displayID == sourceDraftID {
-      suggestionCaptureTarget = nil
-      isSuggestionCapturePresented = false
-    }
   }
 
   /// Posts every successfully transferred item as its own Home root.
@@ -1386,7 +1345,6 @@ private enum ComposerContentAction {
   case doodle
   case bauhaus
   case voice
-  case suggestion
 
   /// User-facing destination included in replacement confirmation chrome.
   var destinationName: String {
@@ -1403,8 +1361,6 @@ private enum ComposerContentAction {
       String(localized: "Bauhaus")
     case .voice:
       String(localized: "Voice")
-    case .suggestion:
-      String(localized: "Suggestion")
     }
   }
 
@@ -1429,7 +1385,7 @@ private enum ComposerContentAction {
       return draft.kind != .doodle
     case .bauhaus:
       return draft.kind != .bauhaus
-    case .camera, .photoLibrary, .voice, .suggestion:
+    case .camera, .photoLibrary, .voice:
       return true
     }
   }
@@ -1862,14 +1818,12 @@ extension CMTime {
 private struct CreationAddMenuContent: View {
 
   let canDiscardTextDraft: Bool
-  let isSuggestionCaptureEnabled: Bool
   let onComposeLink: @MainActor @Sendable () -> Void
   let onCapturePhoto: @MainActor @Sendable () -> Void
   let onChooseMediaFromLibrary: @MainActor @Sendable () -> Void
   let onDrawDoodle: @MainActor @Sendable () -> Void
   let onComposeBauhaus: @MainActor @Sendable () -> Void
   let onRecordVoice: @MainActor @Sendable () -> Void
-  let onChooseSuggestion: @MainActor @Sendable () -> Void
   let onDiscardDraft: @MainActor @Sendable () -> Void
 
   var body: some View {
@@ -1895,12 +1849,6 @@ private struct CreationAddMenuContent: View {
 
     Button(action: onRecordVoice) {
       Label("Voice", systemImage: "waveform")
-    }
-
-    if isSuggestionCaptureEnabled {
-      Button(action: onChooseSuggestion) {
-        Label("Suggestion", systemImage: "sparkles")
-      }
     }
 
     if canDiscardTextDraft {

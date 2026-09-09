@@ -17,10 +17,11 @@ Apps/Farg/Tests/FargTests/Fixtures/ResolveLUTReference/
   rec709-full-range-resolve-21.manifest.json.sha256
 ```
 
-The production LUT defaults to:
+The exact reference LUT is supplied separately for local oracle verification.
+It is not bundled with Färg. The generator and tests look for it at:
 
 ```text
-Apps/Farg/Resources/StarterLUTs/AppleLog1 Example.cube
+Apps/Farg/Tests/FargTests/Fixtures/ResolveLUTReference/AppleLog1 Example.cube
 ```
 
 The manifest records the SHA-256 and byte count of the source TIFF,

@@ -8,10 +8,10 @@ import CoreImage
 import Foundation
 import ToneCurveCore
 
-/// Selects the deliberately unmanaged boundary for an Unknown LUT thumbnail.
-nonisolated enum LUTPreviewUnknownContractRendering: Hashable, Sendable {
+/// Selects the deliberately unmanaged boundary for an Unmanaged LUT thumbnail.
+nonisolated enum LUTPreviewUnmanagedContractRendering: Hashable, Sendable {
 
-  /// Preserves the Editor's source-aware pre-contract compatibility behavior.
+  /// Preserves the Editor's source-aware linear-adjustment behavior.
   case editorCompatibility
 
   /// Evaluates the cube against the source's untagged stored pixel values.
@@ -21,8 +21,8 @@ nonisolated enum LUTPreviewUnknownContractRendering: Hashable, Sendable {
 /// The exact color boundary evaluated by the still-preview renderer.
 nonisolated enum LUTPreviewRenderMode: Hashable, Sendable {
 
-  /// An Unknown contract rendered through one explicit unmanaged behavior.
-  case unknown(LUTPreviewUnknownContractRendering)
+  /// An Unmanaged contract rendered through one explicit numeric behavior.
+  case unmanaged(LUTPreviewUnmanagedContractRendering)
 
   /// A complete contract rendered through its declared Input and Output.
   case colorManaged(ResolvedLUTColorSpaceContract)
@@ -31,12 +31,41 @@ nonisolated enum LUTPreviewRenderMode: Hashable, Sendable {
 /// The file-backed, lightweight input needed to render one LUT thumbnail.
 struct LUTPreviewRecipe: Sendable {
 
+  var lut: LUT
   var lutID: String
   var name: String
   var format: LUT.Format
   var fileURL: URL
-  /// Confirmed color management or one explicit Unknown inspection boundary.
+  /// Confirmed color management or one explicit Unmanaged inspection boundary.
   var renderMode: LUTPreviewRenderMode
+}
+
+/// The fixed color-grade recipe used by Base and Look candidate thumbnails.
+nonisolated struct LUTPreviewColorGradeRecipe: Hashable, Sendable {
+
+  /// The same pure boundary plan consumed by Preview and Export.
+  let plan: ColorGradePipelinePlan
+
+  /// File-backed payload for the active Base operation.
+  let baseRecipe: LUTPreviewRecipe?
+
+  /// File-backed payload for the active Look operation.
+  let lookRecipe: LUTPreviewRecipe?
+
+  static func == (
+    lhs: LUTPreviewColorGradeRecipe,
+    rhs: LUTPreviewColorGradeRecipe
+  ) -> Bool {
+    lhs.plan == rhs.plan
+      && lhs.baseRecipe?.fileURL == rhs.baseRecipe?.fileURL
+      && lhs.lookRecipe?.fileURL == rhs.lookRecipe?.fileURL
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine(plan)
+    hasher.combine(baseRecipe?.fileURL)
+    hasher.combine(lookRecipe?.fileURL)
+  }
 }
 
 /// Holds a decoded LUT as an object suitable for actor-owned `NSCache` storage.
@@ -59,8 +88,10 @@ private nonisolated struct LUTPreviewRenderKey: Hashable, Sendable {
   let whiteBalanceTint: Double
   let exposureEV: Double
   let toneCurveIdentity: ToneCurveRenderIdentity?
+  let colorMixerIdentity: ColorMixerRenderIdentity?
   let lutInputColorSpace: ColorSpaceDescriptor?
   let lutRenderMode: LUTPreviewRenderMode?
+  let colorGradeRecipe: LUTPreviewColorGradeRecipe?
 }
 
 /// Bridges the value-semantic render key to `NSCache`'s object-key contract.
@@ -113,23 +144,32 @@ actor LUTPreviewRenderer {
   func render(
     source: LUTPreviewSourceImage,
     recipe: LUTPreviewRecipe?,
+    colorGradeRecipe: LUTPreviewColorGradeRecipe? = nil,
     whiteBalance: WhiteBalanceAdjustment = .neutral,
     exposure: ExposureAdjustment = .neutral,
     toneCurve: ToneCurveEditorValue = .neutral,
+    colorMixer: ColorMixerAdjustment = .neutral,
     lutInputColorSpace: ColorSpaceDescriptor? = nil,
     libraryRevision: UInt
   ) async throws -> CGImage {
     let toneCurveIdentity = ToneCurveRenderIdentity(activeValue: toneCurve)
     guard
       recipe != nil
+        || colorGradeRecipe?.plan.isActive == true
         || whiteBalance.isNeutral == false
         || exposure.isNeutral == false
         || toneCurveIdentity != nil
+        || colorMixer.isNeutral == false
         || lutInputColorSpace?.cameraLogSpecification != nil
     else {
       return source.image
     }
-    let itemKey = recipe.map { "lut:\($0.lutID)" } ?? "original"
+    let itemKey: String
+    if let colorGradeRecipe {
+      itemKey = "grade:\(colorGradeRecipe.hashValue)"
+    } else {
+      itemKey = recipe.map { "lut:\($0.lutID)" } ?? "original"
+    }
     let key = LUTPreviewRenderKey(
       sourceID: source.id,
       itemKey: itemKey,
@@ -138,8 +178,12 @@ actor LUTPreviewRenderer {
       whiteBalanceTint: whiteBalance.tint,
       exposureEV: exposure.ev,
       toneCurveIdentity: toneCurveIdentity,
+      colorMixerIdentity: ColorMixerRenderIdentity(
+        activeAdjustment: colorMixer
+      ),
       lutInputColorSpace: lutInputColorSpace,
-      lutRenderMode: recipe?.renderMode
+      lutRenderMode: recipe?.renderMode,
+      colorGradeRecipe: colorGradeRecipe
     )
     let cacheKey = LUTPreviewRenderCacheKey(key)
     if let cached = imageCache.object(forKey: cacheKey) {
@@ -159,13 +203,35 @@ actor LUTPreviewRenderer {
       } else {
         lutFeature = nil
       }
+      let baseFeature: ColorCubeFeature?
+      if let baseRecipe = colorGradeRecipe?.baseRecipe {
+        baseFeature = try await feature(
+          for: baseRecipe,
+          libraryRevision: libraryRevision
+        )
+      } else {
+        baseFeature = nil
+      }
+      let lookFeature: ColorCubeFeature?
+      if let lookRecipe = colorGradeRecipe?.lookRecipe {
+        lookFeature = try await feature(
+          for: lookRecipe,
+          libraryRevision: libraryRevision
+        )
+      } else {
+        lookFeature = nil
+      }
       return try Self.makeImage(
         source: source,
-        feature: lutFeature,
-        lutRenderMode: recipe?.renderMode,
+        singleRecipe: recipe,
+        singleFeature: lutFeature,
+        colorGradePlan: colorGradeRecipe?.plan,
+        baseFeature: baseFeature,
+        lookFeature: lookFeature,
         whiteBalance: whiteBalance,
         exposure: exposure,
         toneCurve: toneCurve,
+        colorMixer: colorMixer,
         lutInputColorSpace: lutInputColorSpace
       )
     }
@@ -246,18 +312,22 @@ actor LUTPreviewRenderer {
   /// Materializes one result from already-decoded LUT data.
   private nonisolated static func makeImage(
     source: LUTPreviewSourceImage,
-    feature: ColorCubeFeature?,
-    lutRenderMode: LUTPreviewRenderMode?,
+    singleRecipe: LUTPreviewRecipe?,
+    singleFeature: ColorCubeFeature?,
+    colorGradePlan: ColorGradePipelinePlan?,
+    baseFeature: ColorCubeFeature?,
+    lookFeature: ColorCubeFeature?,
     whiteBalance: WhiteBalanceAdjustment,
     exposure: ExposureAdjustment,
     toneCurve: ToneCurveEditorValue,
+    colorMixer: ColorMixerAdjustment,
     lutInputColorSpace: ColorSpaceDescriptor?
   ) throws -> CGImage {
     try autoreleasepool {
       let usesDirectPixelValues: Bool = {
-        guard let lutRenderMode else { return false }
-        switch lutRenderMode {
-        case .unknown(let rendering):
+        guard let singleRecipe else { return false }
+        switch singleRecipe.renderMode {
+        case .unmanaged(let rendering):
           switch rendering {
           case .editorCompatibility:
             return false
@@ -268,8 +338,13 @@ actor LUTPreviewRenderer {
           return false
         }
       }()
+      let usesBaseLUTSourceValues: Bool = {
+        guard let colorGradePlan else { return false }
+        return colorGradePlan.inputConversionMode == .baseLUT
+      }()
       let usesSourceInputTransform =
         usesDirectPixelValues == false
+        && usesBaseLUTSourceValues == false
         && lutInputColorSpace?.cameraLogSpecification != nil
       var features: [MainFeature] = []
       if usesSourceInputTransform, let lutInputColorSpace {
@@ -282,31 +357,32 @@ actor LUTPreviewRenderer {
       features.append(.effect(whiteBalance.feature))
       features.append(.effect(exposure.feature))
       features.append(.effect(FargToneCurveFeature(value: toneCurve)))
-      if let feature, let lutRenderMode {
-        switch lutRenderMode {
-        case .unknown(let rendering):
-          switch rendering {
-          case .editorCompatibility:
-            if usesSourceInputTransform {
-              features.append(
-                .effect(
-                  DaVinciIntermediateLUTFeature(lut: feature, amount: 1)
-                )
-              )
-            } else {
-              features.append(.effect(feature))
-            }
-          case .directPixelValues:
-            features.append(.effect(feature))
-          }
-        case .colorManaged(let contract):
+      features.append(.effect(FargColorMixerFeature(adjustment: colorMixer)))
+      if let colorGradePlan, colorGradePlan.isActive {
+        features.append(
+          .effect(
+            ColorGradePipelineFeature(
+              plan: colorGradePlan,
+              baseLUT: baseFeature,
+              lookLUT: lookFeature
+            )
+          )
+        )
+      } else if let singleRecipe, let singleFeature {
+        if usesDirectPixelValues {
+          features.append(.effect(singleFeature))
+        } else {
+          let plan = try ColorGradePipelinePlan(
+            inputConversionMode: .baseLUT,
+            baseLUT: singleRecipe.lut,
+            lookLUT: nil
+          )
           features.append(
             .effect(
-              ColorManagedLUTFeature(
-                lut: feature,
-                amount: 1,
-                inputColorSpace: contract.inputColorSpace,
-                outputColorSpace: contract.outputColorSpace
+              ColorGradePipelineFeature(
+                plan: plan,
+                baseLUT: singleFeature,
+                lookLUT: nil
               )
             )
           )
@@ -317,6 +393,7 @@ actor LUTPreviewRenderer {
       )
       let sourceImage =
         usesSourceInputTransform || usesDirectPixelValues
+          || usesBaseLUTSourceValues
         ? CIImage(
           cgImage: source.image,
           options: [.colorSpace: NSNull()]
@@ -326,16 +403,37 @@ actor LUTPreviewRenderer {
         from: sourceImage,
         document: document
       )
+      let requiresRec709Delivery =
+        usesSourceInputTransform || singleFeature != nil
+        || colorGradePlan?.isActive == true
+      let destinationColorSpace =
+        requiresRec709Delivery
+        ? FargVideoOutputColorSpace.rec709.coreMediaDeliveryColorSpace
+        : source.image.colorSpace
+          ?? CGColorSpace(name: CGColorSpace.sRGB)!
+      let deliveryMode: ColorGradePipelineDeliveryMode = {
+        if let colorGradePlan {
+          return colorGradePlan.deliveryMode
+        }
+        guard let singleRecipe else { return .colorManaged }
+        switch singleRecipe.renderMode {
+        case .unmanaged:
+          return .unmanagedNumeric
+        case .colorManaged:
+          return .colorManaged
+        }
+      }()
+      let deliveryOutput = try FargCIContext.prepareForMaterialization(
+        output,
+        deliveryMode: deliveryMode,
+        destinationColorSpace: destinationColorSpace
+      )
       guard
         let rendered = FargCIContext.shared.createCGImage(
-          output,
-          from: output.extent,
+          deliveryOutput,
+          from: deliveryOutput.extent,
           format: .RGBA8,
-          colorSpace:
-            usesSourceInputTransform || feature != nil
-            ? FargVideoOutputColorSpace.rec709.coreMediaDeliveryColorSpace
-            : source.image.colorSpace
-              ?? CGColorSpace(name: CGColorSpace.sRGB)!,
+          colorSpace: destinationColorSpace,
           deferred: false
         )
       else {

@@ -20,7 +20,6 @@ struct Display<Content: View, SettingsContent: View>: View {
   let settingsContent: SettingsContent
   let matrixX: MatrixBinding
   let matrixY: MatrixBinding
-  let usesEdgeGradientMask: Bool
 
   @Binding var isAdjustmentVisible: Bool
 
@@ -36,7 +35,6 @@ struct Display<Content: View, SettingsContent: View>: View {
     isAdjustmentVisible: Binding<Bool> = .constant(false),
     matrixX: MatrixBinding,
     matrixY: MatrixBinding,
-    usesEdgeGradientMask: Bool = true,
     @ViewBuilder content: () -> Content,
     @ViewBuilder settingsContent: () -> SettingsContent
   ) {
@@ -45,7 +43,6 @@ struct Display<Content: View, SettingsContent: View>: View {
     _isAdjustmentVisible = isAdjustmentVisible
     self.matrixX = matrixX
     self.matrixY = matrixY
-    self.usesEdgeGradientMask = usesEdgeGradientMask
     self.content = content()
     self.settingsContent = settingsContent()
   }
@@ -64,6 +61,8 @@ struct Display<Content: View, SettingsContent: View>: View {
           onOpenFineTune: openFineTune,
           onDone: finishAdjustment
         )
+        .allowsHitTesting(isAdjustmentVisible)
+        .accessibilityHidden(!isAdjustmentVisible)
       }
     }
     .onChange(of: isActive) { _, isActive in
@@ -103,17 +102,11 @@ struct Display<Content: View, SettingsContent: View>: View {
     }
   }
 
-  @ViewBuilder
   private var renderedLight: some View {
-    if usesEdgeGradientMask {
-      EdgeGradientMask {
-        content
-      }
-      .allowedDynamicRange(.high)
-    } else {
+    EdgeGradientMask {
       content
-        .allowedDynamicRange(.high)
     }
+    .allowedDynamicRange(.high)
   }
 
   private func openFineTune() {
@@ -159,59 +152,62 @@ private struct AdjustmentOverlay: View {
         .ignoresSafeArea()
         .allowsHitTesting(false)
 
-      MatrixControl(
-        matrixX: matrixX,
-        matrixY: matrixY,
-        isDragging: $isDragging,
-        isVisible: $isVisible
-      )
-      .frame(maxWidth: 560, maxHeight: 560)
-      .padding(36)
+      VStack(spacing: 16) {
+        AdjustmentHint(hint: scene.adjustmentHint)
+          .opacity(isVisible ? 1 : 0)
 
-      if isVisible {
-        AdjustmentChrome(
-          hint: scene.adjustmentHint,
-          onOpenFineTune: onOpenFineTune,
-          onDone: onDone
+        MatrixControl(
+          matrixX: matrixX,
+          matrixY: matrixY,
+          isDragging: $isDragging,
+          isVisible: $isVisible
         )
-        .transition(.opacity.combined(with: .scale(scale: 0.98)))
+        .frame(maxWidth: 560, maxHeight: .infinity)
+        .padding(.horizontal, 16)
+
+        AdjustmentActions(onOpenFineTune: onOpenFineTune, onDone: onDone)
+          .opacity(isVisible ? 1 : 0)
       }
+      .safeAreaPadding(.horizontal, 20)
+      .safeAreaPadding(.vertical, 18)
+      .frame(maxWidth: 720)
+      .frame(maxWidth: .infinity)
     }
     .animation(.easeInOut(duration: 0.24), value: isVisible)
   }
 }
 
-/// Labels and actions around the otherwise gesture-driven matrix control.
-private struct AdjustmentChrome: View {
+/// A wrapping gesture hint that reserves space above the adjustment pad.
+fileprivate struct AdjustmentHint: View {
 
   let hint: LocalizedStringResource
+
+  var body: some View {
+    Label(hint, systemImage: "hand.draw")
+      .font(.subheadline.weight(.medium))
+      .foregroundStyle(.white.opacity(0.84))
+      .fixedSize(horizontal: false, vertical: true)
+      .padding(.horizontal, 16)
+      .padding(.vertical, 10)
+      .background(.black.opacity(0.2), in: Capsule())
+      .glassEffect(.regular, in: .capsule)
+  }
+}
+
+/// Actions below the adjustment pad, within the scene's safe area.
+fileprivate struct AdjustmentActions: View {
+
   let onOpenFineTune: @MainActor @Sendable () -> Void
   let onDone: @MainActor @Sendable () -> Void
 
   var body: some View {
-    VStack(spacing: 20) {
-      Label(hint, systemImage: "hand.draw")
-        .font(.subheadline.weight(.medium))
-        .foregroundStyle(.white.opacity(0.84))
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(.black.opacity(0.2), in: Capsule())
-        .glassEffect(.regular, in: .capsule)
+    HStack(spacing: 10) {
+      Button("Fine Tune", systemImage: "slider.horizontal.3", action: onOpenFineTune)
+        .buttonStyle(.glass)
 
-      Spacer(minLength: 0)
-
-      HStack(spacing: 10) {
-        Button("Fine Tune", systemImage: "slider.horizontal.3", action: onOpenFineTune)
-          .buttonStyle(.glass)
-
-        Button("Done", action: onDone)
-          .buttonStyle(.glassProminent)
-      }
+      Button("Done", action: onDone)
+        .buttonStyle(.glassProminent)
     }
-    .safeAreaPadding(.horizontal, 20)
-    .safeAreaPadding(.vertical, 18)
-    .frame(maxWidth: 720)
-    .frame(maxWidth: .infinity)
   }
 }
 

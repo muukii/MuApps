@@ -9,6 +9,53 @@ import ToneCurveCore
 struct ToneCurveInteractionTests {
 
   @Test
+  func trackpadFeedbackStartsAtTouchDownThenWaitsForMovementThreshold() throws {
+    var tracker = ToneCurveTrackpadTouchTracker()
+
+    #expect(
+      tracker.touchDown(at: .zero, timestamp: 10)
+        == [.touchDown]
+    )
+    #expect(
+      tracker.move(to: CGPoint(x: 3, y: 4), timestamp: 10.05)
+        == []
+    )
+
+    let thresholdEvents = tracker.move(
+      to: CGPoint(x: 6, y: 0),
+      timestamp: 10.1
+    )
+    #expect(thresholdEvents.first == .began)
+    guard case .moved(let speed) = try #require(thresholdEvents.last) else {
+      Issue.record("Expected movement speed after the threshold event")
+      return
+    }
+    #expect(abs(speed - 100) < 0.000_001)
+    #expect(tracker.end() == [.ended])
+  }
+
+  @Test
+  func stationaryTrackpadTouchEndsWithoutBeginningMovement() {
+    var tracker = ToneCurveTrackpadTouchTracker()
+
+    #expect(
+      tracker.touchDown(at: CGPoint(x: 20, y: 40), timestamp: 2)
+        == [.touchDown]
+    )
+    #expect(tracker.end() == [.ended])
+    #expect(tracker.end() == [])
+  }
+
+  @Test
+  func cancelledTrackpadTouchHasNoNormalEnd() {
+    var tracker = ToneCurveTrackpadTouchTracker()
+
+    _ = tracker.touchDown(at: .zero, timestamp: 0)
+    #expect(tracker.cancel() == [.cancelled])
+    #expect(tracker.end() == [])
+  }
+
+  @Test
   func relativeDragUsesEightyPercentPostRecognitionMovement() throws {
     var curve = ToneCurve()
     let insertedPointID = curve.insertPoint(input: 0.4, output: 0.6)

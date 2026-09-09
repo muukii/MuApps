@@ -36,7 +36,7 @@ struct PrivacyPolicyView: View {
 /// Static policy copy shared by the section views on this screen.
 private enum PrivacyPolicyContent {
 
-  static let lastUpdated: LocalizedStringResource = "Last updated: August 18, 2026"
+  static let lastUpdated: LocalizedStringResource = "Last updated: September 6, 2026"
 
   static let introduction: LocalizedStringResource =
     "Tinycurve is a personal journaling app. It is designed so the developer does not run a server for your journal content and does not sell, track, or advertise with your data."
@@ -58,9 +58,9 @@ private enum PrivacyPolicyContent {
           requiresProfileFeature: true
         ),
         PrivacyPolicyParagraph(
-          id: "suggestions",
+          id: "saved-suggestions",
           body:
-            "If you choose a Journaling Suggestion, Apple presents the system picker. Tinycurve receives only the suggestion content you select, such as a title, date, selected photo or video files, artwork/icon files, media metadata, workout summary, place, motion summary, contact name, or reflection prompt."
+            "Suggestion entries saved in earlier versions remain in your journal until you delete them. Tinycurve no longer requests new Journaling Suggestions."
         ),
       ]
     ),
@@ -114,11 +114,6 @@ private enum PrivacyPolicyContent {
           id: "location",
           body:
             "Location access is optional. When Attach Location is enabled in Settings and iOS grants permission, new entries can store the current latitude and longitude."
-        ),
-        PrivacyPolicyParagraph(
-          id: "journaling-suggestions",
-          body:
-            "Journaling Suggestions access is used only when you open the system picker. The raw signals used by iOS to prepare suggestions stay with the system unless you select a suggestion."
         ),
       ]
     ),

@@ -1,0 +1,15 @@
+Candle color data
+
+Derived from: CIE 2019, Colour-matching functions of CIE 1931 standard
+colorimetric observer, International Commission on Illumination (CIE), Vienna.
+DOI: https://doi.org/10.25039/CIE.DS.xvudnb9b
+Source: https://files.cie.co.at/CIE_xyz_1931_2deg.csv
+
+The source data and derived color table are licensed under Creative Commons
+Attribution-ShareAlike 4.0 International (CC BY-SA 4.0):
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Adaptation: integrated Planck spectra at 1400–3000 K against the 1 nm observer
+data, converted XYZ to extended-linear sRGB and normalized each color by its
+largest component. The table is sampled every 25 K and interpolated in linear
+light. No endorsement by CIE is implied.

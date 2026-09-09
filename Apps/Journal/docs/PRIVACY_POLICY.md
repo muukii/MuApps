@@ -1,6 +1,6 @@
 # Tinycurve Privacy Policy
 
-Last updated: August 18, 2026
+Last updated: September 6, 2026
 
 Tinycurve is a personal journaling app. It is designed so the developer does not
 run a server for your journal content and does not sell, track, or advertise
@@ -13,10 +13,8 @@ or choose from Photos, audio recordings, doodles, Bauhaus artwork, timestamps,
 relationships between entries, attachment metadata, and optional location
 coordinates.
 
-If you choose a Journaling Suggestion, Apple presents the system picker.
-Tinycurve receives only the suggestion content you select, such as a title,
-date, selected photo or video files, artwork/icon files, media metadata, workout
-summary, place, motion summary, contact name, or reflection prompt.
+Suggestion entries saved in earlier versions remain in your journal until you
+delete them. Tinycurve no longer requests new Journaling Suggestions.
 
 ## Storage and iCloud sync
 
@@ -40,10 +38,6 @@ Microphone access is used only when you record ambient audio content.
 
 Location access is optional. When Attach Location is enabled in Settings and iOS
 grants permission, new entries can store the current latitude and longitude.
-
-Journaling Suggestions access is used only when you open the system picker. The
-raw signals used by iOS to prepare suggestions stay with the system unless you
-select a suggestion.
 
 ## Sharing and widgets
 

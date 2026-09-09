@@ -242,8 +242,7 @@ private struct OnboardingPage<Content: View>: View {
 
 /// One capture modality as plain display data.
 ///
-/// The list is generated from app feature flags so onboarding only describes
-/// capture entry points that are visible in the current build.
+/// Onboarding describes the capture entry points offered by the app.
 private struct CaptureMethod: Identifiable {
 
   let id: String
@@ -252,7 +251,7 @@ private struct CaptureMethod: Identifiable {
   let summary: LocalizedStringResource
 
   static var all: [CaptureMethod] {
-    var methods: [CaptureMethod] = [
+    [
       .init(
         id: "text", icon: "text.alignleft", name: "Text", summary: "Jot down what's on your mind."),
       .init(
@@ -266,19 +265,6 @@ private struct CaptureMethod: Identifiable {
         id: "audio", icon: "waveform", name: "Ambient Sound",
         summary: "Record the sound around you."),
     ]
-
-    if JournalFeatureFlags.isJournalingSuggestionsCaptureEnabled {
-      methods.append(
-        .init(
-          id: "suggestion",
-          icon: "sparkles",
-          name: "Suggestions",
-          summary: "Start from a Journaling Suggestion."
-        )
-      )
-    }
-
-    return methods
   }
 }
 

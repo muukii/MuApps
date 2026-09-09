@@ -5,7 +5,7 @@
 import BrightroomParametric
 import Foundation
 
-/// A relative correction authored before Exposure, Tone Curve, and the LUT.
+/// A relative correction authored before Exposure, Tone Curve, and the grade.
 ///
 /// Temperature and Tint are creative offsets centered at zero rather than
 /// absolute capture metadata. Färg owns the ranges exposed by its editor while

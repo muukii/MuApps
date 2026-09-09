@@ -1,10 +1,11 @@
 import SwiftUI
 
+/// A diffuse candle light with calculated warmth and coherent, irregular flicker.
 struct PatternAmbientFog: View {
 
   private let isActive: Bool
   @Binding private var isAdjustmentVisible: Bool
-  @State private var parameters = ShaderParameters()
+  @State private var parameters = CandleLightParameters()
 
   init(
     isActive: Bool = true,
@@ -15,101 +16,112 @@ struct PatternAmbientFog: View {
   }
 
   var body: some View {
-
     Display(
       scene: .ambientFog,
       isActive: isActive,
       isAdjustmentVisible: $isAdjustmentVisible,
-      matrixX: MatrixBinding($parameters.speed, range: 0.1...2.0),
-      matrixY: MatrixBinding($parameters.dimFactor, range: 0.0...1.0)
+      matrixX: MatrixBinding($parameters.flickerAmount, range: 0...1),
+      matrixY: MatrixBinding($parameters.brightness, range: 0...1)
     ) {
-      _BodyView(parameters: parameters, isActive: isActive)
+      CandleLightSurface(parameters: parameters, isActive: isActive)
     } settingsContent: {
+      CandleLightSettings(parameters: $parameters)
+    }
+  }
+}
 
-      Text("Speed: \(parameters.speed, specifier: "%.2f")")
-      Slider(value: $parameters.speed, in: 0.1...2.0)
+/// Scene-local base temperature, relative brightness, and correlated flicker strength.
+fileprivate struct CandleLightParameters {
+  static let temperatureRange: ClosedRange<Float> = 1_600...2_800
 
-      VStack(alignment: .leading) {
-        Text("Dim Factor: \(parameters.dimFactor, specifier: "%.2f")")
-        Slider(value: $parameters.dimFactor, in: 0.0...1.0)
+  var temperatureKelvin: Float = 1_900
+  var flickerAmount: Float = 0.5
+  var brightness: Float = 0.75
+}
+
+/// Three controls for the physical color and the character of the light.
+fileprivate struct CandleLightSettings: View {
+  @Binding var parameters: CandleLightParameters
+
+  var body: some View {
+    Group {
+      VStack(alignment: .leading, spacing: 12) {
+        LabeledContent("Color Temperature") {
+          Text("\(parameters.temperatureKelvin, format: .number.precision(.fractionLength(0)).grouping(.never)) K")
+            .monospacedDigit()
+        }
+        Slider(
+          value: $parameters.temperatureKelvin,
+          in: CandleLightParameters.temperatureRange,
+          step: 25
+        )
+        .accessibilityLabel("Color Temperature")
+        .accessibilityValue(Text("\(parameters.temperatureKelvin, format: .number.precision(.fractionLength(0)).grouping(.never)) K"))
+        .accessibilityIdentifier("candle.temperature")
       }
 
-      ColorPicker("Base Color", selection: $parameters.baseColor)
+      VStack(alignment: .leading, spacing: 12) {
+        LabeledContent("Flicker") {
+          Text(parameters.flickerAmount, format: .percent.precision(.fractionLength(0)))
+            .monospacedDigit()
+        }
+        Slider(value: $parameters.flickerAmount, in: 0...1)
+          .accessibilityLabel("Flicker")
+          .accessibilityIdentifier("candle.flicker")
+      }
 
-      VStack(alignment: .leading) {
-        Text("Peak Brightness: \(parameters.peakBrightness, specifier: "%.1f")x")
-        Slider(value: $parameters.peakBrightness, in: 1.0...8.0)
+      VStack(alignment: .leading, spacing: 12) {
+        LabeledContent("Brightness") {
+          Text(parameters.brightness, format: .percent.precision(.fractionLength(0)))
+            .monospacedDigit()
+        }
+        Slider(value: $parameters.brightness, in: 0...1)
+          .accessibilityLabel("Brightness")
+          .accessibilityIdentifier("candle.brightness")
       }
     }
-
-  }
-
-}
-
-private struct ShaderParameters: Codable {
-  var speed: Float = 0.5
-  var dimFactor: Float = 0  // 最も暗い時の輝度（0.0〜1.0）
-
-  // グリッドサイズ
-  var gridCols: Float = 1
-  var gridRows: Float = 6
-
-  // ベースカラー（ColorPicker用、0〜1の標準範囲）
-  var _baseColor: CodableColor = .init(hex: 0xed6a18)
-
-  var baseColor: Color {
-    get { _baseColor.color }
-    set { _baseColor = CodableColor(newValue) }
-  }
-
-  // ピーク輝度（ノイズが最大の時の明るさ倍率、1.0〜8.0）
-  // 1.0 = HDRカラーそのまま、8.0 = HDRカラーの8倍の明るさ
-  var peakBrightness: Float = 3
-
-  // HDR カラー（シェーダーに渡す用）
-  func hdrColor(headroom: Float) -> Color {
-    let resolved = baseColor.resolve(in: EnvironmentValues())
-    return Color(Color.ResolvedHDR(resolved, headroom: headroom))
-  }
-
-  enum CodingKeys: String, CodingKey {
-    case speed, dimFactor, gridCols, gridRows
-    case _baseColor = "baseColor"
-    case peakBrightness
   }
 }
 
-/// Metal Shaderを使った1/f揺らぎアンビエントライト
-/// GPUで直接ノイズ計算を行うため、CPUの負荷が低い
-private struct _BodyView: View {
-  let parameters: ShaderParameters
-  var isActive = true
+/// Renders in extended-linear sRGB so temperature and intensity stay colorimetric.
+///
+/// Warm blackbody colors can have a negative blue component in this working
+/// space while remaining inside Display P3. Preserve that component until the
+/// compositor converts to the display's color space. No gamma-space gain or
+/// per-channel clipping is applied here.
+fileprivate struct CandleLightSurface: View {
+  let parameters: CandleLightParameters
+  let isActive: Bool
+
   @Environment(\.deviceHeadroom) private var deviceHeadroom
 
   var body: some View {
-    PhaseTimelineView(speed: parameters.speed, isActive: isActive) { phase, size in
+    PhaseTimelineView(
+      speed: 1,
+      isActive: isActive && parameters.flickerAmount > 0 && parameters.brightness > 0,
+      minimumInterval: 1.0 / 60.0
+    ) { phase, size in
       Rectangle()
         .fill(.black)
-        .colorEffect(
-          ShaderLibrary.ambientFog(
-            .float2(size),
-            .float(phase),
-            .float(parameters.gridCols),
-            .float(parameters.gridRows),
-            .float(1.0),  // speed is already integrated into phase
-            .float(parameters.dimFactor),
-            .float(parameters.peakBrightness),
-            .float(deviceHeadroom),
-            .color(parameters.hdrColor(headroom: deviceHeadroom))
-          )
-        )
+        .colorEffect(makeShader(phase: phase, size: size))
+        .drawingGroup(opaque: true, colorMode: .extendedLinear)
     }
-    .blur(radius: 100)
+  }
+
+  private func makeShader(phase: Double, size: CGSize) -> Shader {
+    var shader = ShaderLibrary.ambientFog(
+      .float2(size),
+      .float(phase),
+      .float(parameters.temperatureKelvin),
+      .float(parameters.flickerAmount),
+      .float(parameters.brightness),
+      .float(deviceHeadroom)
+    )
+    shader.dithersColor = true
+    return shader
   }
 }
 
-// MARK: - Preview
-
-#Preview("Metal Ambient Light") {
-  _BodyView(parameters: ShaderParameters())
+#Preview("Candlelight") {
+  PatternAmbientFog()
 }

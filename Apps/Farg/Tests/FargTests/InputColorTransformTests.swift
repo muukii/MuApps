@@ -660,9 +660,11 @@ struct LUTInputRecipeTests {
   }
 
   @Test
-  func asRecordedOrdersAdjustmentsDirectLUTAndGrain() throws {
-    let library = LUTLibrary()
-    let lut = try #require(library.luts.first)
+  func asRecordedOrdersAdjustmentsFixedGradeAndGrain() throws {
+    let fixture = LUTLibraryTestFixture()
+    defer { fixture.removeFiles() }
+    let library = fixture.library
+    let lut = try fixture.importIdentity()
     try library.setColorSpaceContract(
       for: lut.id,
       inputColorSpaceID: ColorSpaceDescriptor.Standard.rec709Gamma24.id,
@@ -679,27 +681,36 @@ struct LUTInputRecipeTests {
     let model = Self.makeModel(
       library: library,
       clips: [clip],
-      selectedLUTID: lut.id
+      inputConversionMode: .baseLUT,
+      selectedBaseLUTID: lut.id
     )
     model.toneCurve = try Self.makeToneCurveValue()
 
     let recipe = try model.makeRenderRecipe(for: clip)
     let features = recipe.document.mainTree.features
 
-    #expect(features.count == 5)
+    #expect(features.count == 6)
     #expect(effect(at: 0, in: features) is TemperatureFeature)
     #expect(effect(at: 1, in: features) is ExposureFeature)
     let toneCurve = effect(at: 2, in: features) as? FargToneCurveFeature
     #expect(toneCurve?.isEnabled == true)
-    let managedLUT = effect(at: 3, in: features) as? ColorManagedLUTFeature
-    #expect(managedLUT?.inputColorSpace == .Standard.rec709Gamma24)
-    #expect(effect(at: 4, in: features) is FilmGrainFeature)
+    #expect(effect(at: 3, in: features) is FargColorMixerFeature)
+    let colorGrade = effect(at: 4, in: features) as? ColorGradePipelineFeature
+    #expect(colorGrade?.baseLUT?.identifier == lut.id)
+    #expect(colorGrade?.lookLUT == nil)
+    #expect(
+      colorGrade?.plan.operations == [
+        .applyLUT(.base),
+        .decode(.Standard.rec709Gamma24),
+      ]
+    )
+    #expect(effect(at: 5, in: features) is FilmGrainFeature)
     #expect(recipe.usesInputColorTransform == false)
-    #expect(recipe.sourceColorManagement == .automatic)
+    #expect(recipe.sourceColorManagement == .unmanaged)
   }
 
   @Test
-  func asRecordedUnknownContractUsesTheUnmanagedCompatibilityPath() throws {
+  func asRecordedUnmanagedBaseUsesNumericDirectHandoffs() throws {
     let library = LUTLibrary()
     let importedLUT = try Self.importIdentityLUT(into: library)
     defer { try? library.delete(importedLUT) }
@@ -707,33 +718,35 @@ struct LUTInputRecipeTests {
     let model = Self.makeModel(
       library: library,
       clips: [clip],
-      selectedLUTID: importedLUT.id
+      inputConversionMode: .baseLUT,
+      selectedBaseLUTID: importedLUT.id
     )
-    model.amount = 0.75
     model.toneCurve = try Self.makeToneCurveValue()
 
     let previewRecipe = try library.previewRecipe(for: importedLUT)
     let recipe = try model.makeRenderRecipe(for: clip)
     let features = recipe.document.mainTree.features
 
-    #expect(previewRecipe.renderMode == .unknown(.editorCompatibility))
-    #expect(model.selectedLUTID == importedLUT.id)
-    #expect(features.count == 5)
+    #expect(previewRecipe.renderMode == .unmanaged(.editorCompatibility))
+    #expect(model.selectedBaseLUTID == importedLUT.id)
+    #expect(features.count == 6)
     #expect(effect(at: 0, in: features) is TemperatureFeature)
     #expect(effect(at: 1, in: features) is ExposureFeature)
     #expect(effect(at: 2, in: features) is FargToneCurveFeature)
-    let unmanagedLUT = effect(at: 3, in: features) as? ColorCubeFeature
-    #expect(unmanagedLUT?.identifier == importedLUT.id)
-    #expect(unmanagedLUT?.amount == 0.75)
-    #expect(effect(at: 4, in: features) is FilmGrainFeature)
+    #expect(effect(at: 3, in: features) is FargColorMixerFeature)
+    let colorGrade = effect(at: 4, in: features) as? ColorGradePipelineFeature
+    #expect(colorGrade?.baseLUT?.identifier == importedLUT.id)
+    #expect(colorGrade?.baseLUT?.amount == 1)
+    #expect(colorGrade?.plan.operations == [.applyLUT(.base)])
+    #expect(effect(at: 5, in: features) is FilmGrainFeature)
     #expect(recipe.usesInputColorTransform == false)
-    #expect(recipe.sourceColorManagement == .automatic)
+    #expect(recipe.sourceColorManagement == .unmanaged)
     #expect(recipe.outputColorSpace == .rec709)
-    #expect(recipe.lutExpectedInputColorSpace == nil)
+    #expect(recipe.colorGradePipeline.inputConversionMode == .baseLUT)
   }
 
   @Test
-  func settingsUnknownPreviewAppliesDirectPixelsAndIgnoresSampleInput() async throws {
+  func settingsUnmanagedPreviewAppliesDirectPixelsAndIgnoresSampleInput() async throws {
     let library = LUTLibrary()
     let importedLUT = try Self.importIdentityLUT(into: library)
     defer { try? library.delete(importedLUT) }
@@ -745,15 +758,15 @@ struct LUTInputRecipeTests {
     let compatibilityRecipe = try library.previewRecipe(for: importedLUT)
     let directRecipe = try library.previewRecipe(
       for: importedLUT,
-      unknownContractRendering: .directPixelValues
+      unmanagedContractRendering: .directPixelValues
     )
     let inputColorSpace = ColorSpaceDescriptor.Apple.appleLog2WideGamut
     let renderer = LUTPreviewRenderer()
 
     #expect(
-      compatibilityRecipe.renderMode == .unknown(.editorCompatibility)
+      compatibilityRecipe.renderMode == .unmanaged(.editorCompatibility)
     )
-    #expect(directRecipe.renderMode == .unknown(.directPixelValues))
+    #expect(directRecipe.renderMode == .unmanaged(.directPixelValues))
 
     let compatibilityResult = try await renderer.render(
       source: source,
@@ -782,7 +795,122 @@ struct LUTInputRecipeTests {
   }
 
   @Test
-  func analyticSourceUnknownContractUsesTheLegacyDaVinciBoundary() throws {
+  func baseCandidateIgnoresTheStoredVideoInput() async throws {
+    let library = LUTLibrary()
+    let base = try Self.importIdentityLUT(into: library)
+    defer { try? library.delete(base) }
+    let plan = try ColorGradePipelinePlan(
+      inputConversionMode: .baseLUT,
+      baseLUT: base,
+      lookLUT: nil
+    )
+    let recipe = try library.previewColorGradeRecipe(for: plan)
+    let source = LUTPreviewSourceImage(
+      id: "base-source-values",
+      image: try #require(Self.makeSourceImage())
+    )
+    let renderer = LUTPreviewRenderer()
+
+    let asRecorded = try await renderer.render(
+      source: source,
+      recipe: nil,
+      colorGradeRecipe: recipe,
+      lutInputColorSpace: nil,
+      libraryRevision: library.revision
+    )
+    let storedAppleLog = try await renderer.render(
+      source: source,
+      recipe: nil,
+      colorGradeRecipe: recipe,
+      lutInputColorSpace: .Apple.appleLog2WideGamut,
+      libraryRevision: library.revision
+    )
+
+    #expect(
+      Self.unmanagedRGBA8CenterPixel(in: asRecorded)
+        == Self.unmanagedRGBA8CenterPixel(in: storedAppleLog)
+    )
+  }
+
+  @Test
+  func unmanagedLookOutputReachesRec709DeliveryWithoutColorMatching() async throws {
+    let library = LUTLibrary()
+    let look = try Self.importConstantLUT(
+      value: SIMD3(0.2, 0.4, 0.7),
+      into: library
+    )
+    defer { try? library.delete(look) }
+    let plan = try ColorGradePipelinePlan(
+      inputConversionMode: .daVinciWideGamutIntermediate,
+      baseLUT: nil,
+      lookLUT: look
+    )
+    let recipe = try library.previewColorGradeRecipe(for: plan)
+    let source = LUTPreviewSourceImage(
+      id: "unmanaged-look-delivery",
+      image: try #require(Self.makeSourceImage())
+    )
+
+    let result = try await LUTPreviewRenderer().render(
+      source: source,
+      recipe: nil,
+      colorGradeRecipe: recipe,
+      libraryRevision: library.revision
+    )
+    let pixel = Self.unmanagedRGBA8CenterPixel(in: result)
+
+    #expect((50...52).contains(Int(pixel.red)))
+    #expect((101...103).contains(Int(pixel.green)))
+    #expect((178...180).contains(Int(pixel.blue)))
+    #expect(pixel.alpha == 255)
+  }
+
+  @Test
+  func lutCandidateRendererEvaluatesMixerBeforeTheFixedGrade() async throws {
+    let library = LUTLibrary()
+    let base = try Self.importConstantLUT(
+      value: SIMD3(0.2, 0.4, 0.7),
+      into: library
+    )
+    defer { try? library.delete(base) }
+    let plan = try ColorGradePipelinePlan(
+      inputConversionMode: .baseLUT,
+      baseLUT: base,
+      lookLUT: nil
+    )
+    let recipe = try library.previewColorGradeRecipe(for: plan)
+    let source = LUTPreviewSourceImage(
+      id: "pre-grade-mixer-order",
+      image: try #require(Self.makeSourceImage())
+    )
+    var mixer = ColorMixerAdjustment.neutral
+    for band in ColorMixerBand.allCases {
+      mixer[band] = ColorMixerBandAdjustment(luminance: 100)
+    }
+    let renderer = LUTPreviewRenderer()
+
+    let neutralResult = try await renderer.render(
+      source: source,
+      recipe: nil,
+      colorGradeRecipe: recipe,
+      libraryRevision: library.revision
+    )
+    let adjustedResult = try await renderer.render(
+      source: source,
+      recipe: nil,
+      colorGradeRecipe: recipe,
+      colorMixer: mixer,
+      libraryRevision: library.revision
+    )
+
+    #expect(
+      Self.unmanagedRGBA8CenterPixel(in: neutralResult)
+        == Self.unmanagedRGBA8CenterPixel(in: adjustedResult)
+    )
+  }
+
+  @Test
+  func analyticSourceDoesNotInferABoundaryForAnUnmanagedBase() throws {
     let library = LUTLibrary()
     let importedLUT = try Self.importIdentityLUT(into: library)
     defer { try? library.delete(importedLUT) }
@@ -790,40 +918,33 @@ struct LUTInputRecipeTests {
     let model = Self.makeModel(
       library: library,
       clips: [clip],
-      selectedLUTID: importedLUT.id
+      inputConversionMode: .baseLUT,
+      selectedBaseLUTID: importedLUT.id
     )
-    model.amount = 0.75
     model.toneCurve = try Self.makeToneCurveValue()
 
     let recipe = try model.makeRenderRecipe(for: clip)
     let features = recipe.document.mainTree.features
 
     #expect(features.count == 6)
-    let decode = effect(at: 0, in: features) as? CameraLogDecodeFeature
-    #expect(decode?.inputColorSpace == .Apple.appleLog2WideGamut)
-    #expect(effect(at: 1, in: features) is TemperatureFeature)
-    #expect(effect(at: 2, in: features) is ExposureFeature)
-    #expect(effect(at: 3, in: features) is FargToneCurveFeature)
-    let compatibilityLUT =
-      effect(at: 4, in: features) as? DaVinciIntermediateLUTFeature
-    #expect(compatibilityLUT?.lut.identifier == importedLUT.id)
-    #expect(compatibilityLUT?.amount == 0.75)
-    #expect(
-      compatibilityLUT?.inputColorSpace
-        == .DaVinci.wideGamutIntermediate
-    )
-    #expect(
-      compatibilityLUT?.outputColorSpace == .Standard.rec709Gamma24
-    )
+    #expect(effect(at: 0, in: features) is TemperatureFeature)
+    #expect(effect(at: 1, in: features) is ExposureFeature)
+    #expect(effect(at: 2, in: features) is FargToneCurveFeature)
+    #expect(effect(at: 3, in: features) is FargColorMixerFeature)
+    let colorGrade = effect(at: 4, in: features) as? ColorGradePipelineFeature
+    #expect(colorGrade?.baseLUT?.identifier == importedLUT.id)
+    #expect(colorGrade?.baseLUT?.amount == 1)
+    #expect(colorGrade?.plan.operations == [.applyLUT(.base)])
     #expect(effect(at: 5, in: features) is FilmGrainFeature)
-    #expect(recipe.usesInputColorTransform)
+    #expect(recipe.usesInputColorTransform == false)
+    #expect(recipe.lutInputColorSpace == nil)
+    #expect(clip.lutInputColorSpace == .Apple.appleLog2WideGamut)
     #expect(recipe.sourceColorManagement == .unmanaged)
     #expect(recipe.outputColorSpace == .rec709)
-    #expect(recipe.lutExpectedInputColorSpace == nil)
   }
 
   @Test
-  func analyticSourceOrdersDecodeAdjustCurveDeclaredInputLUTAndGrain() throws {
+  func analyticSourceOrdersDecodeAdjustCurveManagedGradeAndGrain() throws {
     let library = LUTLibrary()
     let importedLUT = try Self.importIdentityLUT(into: library)
     defer { try? library.delete(importedLUT) }
@@ -838,37 +959,39 @@ struct LUTInputRecipeTests {
     let model = Self.makeModel(
       library: library,
       clips: [clip],
-      selectedLUTID: importedLUT.id
+      inputConversionMode: .baseLUT,
+      selectedBaseLUTID: importedLUT.id
     )
-    model.amount = 0.75
     model.toneCurve = try Self.makeToneCurveValue()
 
     let recipe = try model.makeRenderRecipe(for: clip)
     let features = recipe.document.mainTree.features
 
     #expect(features.count == 6)
-    let decode = effect(at: 0, in: features) as? CameraLogDecodeFeature
-    #expect(decode?.inputColorSpace == .Apple.appleLog2WideGamut)
-    #expect(effect(at: 1, in: features) is TemperatureFeature)
-    #expect(effect(at: 2, in: features) is ExposureFeature)
-    let toneCurve = effect(at: 3, in: features) as? FargToneCurveFeature
+    #expect(effect(at: 0, in: features) is TemperatureFeature)
+    #expect(effect(at: 1, in: features) is ExposureFeature)
+    let toneCurve = effect(at: 2, in: features) as? FargToneCurveFeature
     #expect(toneCurve?.isEnabled == true)
-    let transformedLUT = effect(at: 4, in: features) as? ColorManagedLUTFeature
-    #expect(transformedLUT?.amount == 0.75)
-    #expect(transformedLUT?.lut.amount == 1)
-    #expect(transformedLUT?.inputColorSpace == .Sony.sLog3SGamut3Cine)
-    #expect(transformedLUT?.outputColorSpace == .Standard.rec709Gamma24)
+    #expect(effect(at: 3, in: features) is FargColorMixerFeature)
+    let colorGrade = effect(at: 4, in: features) as? ColorGradePipelineFeature
+    #expect(colorGrade?.baseLUT?.identifier == importedLUT.id)
+    #expect(colorGrade?.baseLUT?.amount == 1)
+    #expect(
+      colorGrade?.plan.operations == [
+        .applyLUT(.base),
+        .decode(.Standard.rec709Gamma24),
+      ]
+    )
     #expect(effect(at: 5, in: features) is FilmGrainFeature)
-    #expect(recipe.usesInputColorTransform)
+    #expect(recipe.usesInputColorTransform == false)
+    #expect(recipe.lutInputColorSpace == nil)
+    #expect(clip.lutInputColorSpace == .Apple.appleLog2WideGamut)
     #expect(recipe.sourceColorManagement == .unmanaged)
     #expect(recipe.outputColorSpace == .rec709)
-    #expect(
-      recipe.lutExpectedInputColorSpace == .Sony.sLog3SGamut3Cine
-    )
   }
 
   @Test(arguments: ColorSpaceDescriptor.lutInputOptions)
-  func analyticColorSpaceProducesRec709WithoutAnActiveLUT(
+  func daVinciStrategyProducesRec709WithoutAnActiveLUT(
     inputColorSpace: ColorSpaceDescriptor
   ) throws {
     let library = LUTLibrary()
@@ -879,19 +1002,22 @@ struct LUTInputRecipeTests {
     let recipe = try model.makeRenderRecipe(for: clip)
     let features = recipe.document.mainTree.features
 
-    #expect(features.count == 5)
+    #expect(features.count == 7)
     let decode = effect(at: 0, in: features) as? CameraLogDecodeFeature
     #expect(decode?.inputColorSpace == inputColorSpace)
     #expect(effect(at: 1, in: features) is TemperatureFeature)
     #expect(effect(at: 2, in: features) is ExposureFeature)
     let toneCurve = effect(at: 3, in: features) as? FargToneCurveFeature
     #expect(toneCurve?.isEnabled == true)
-    #expect(effect(at: 4, in: features) is FilmGrainFeature)
+    #expect(effect(at: 4, in: features) is FargColorMixerFeature)
+    let colorGrade = effect(at: 5, in: features) as? ColorGradePipelineFeature
     #expect(
-      features.allSatisfy { feature in
-        guard case .effect(let effect) = feature else { return false }
-        return effect is DaVinciIntermediateLUTFeature == false
-      })
+      colorGrade?.plan.operations == [
+        .encode(.DaVinci.wideGamutIntermediate),
+        .decode(.DaVinci.wideGamutIntermediate),
+      ]
+    )
+    #expect(effect(at: 6, in: features) is FilmGrainFeature)
     #expect(recipe.usesInputColorTransform)
     #expect(recipe.sourceColorManagement == .unmanaged)
     #expect(recipe.outputColorSpace == .rec709)
@@ -913,11 +1039,11 @@ struct LUTInputRecipeTests {
   }
 
   @Test
-  func configuredStarterRemainsSelectedForEverySourceInputColorSpace() throws {
-    let library = LUTLibrary()
-    let starter = try #require(
-      library.luts.first { $0.name == "AppleLog1 Example" }
-    )
+  func configuredImportRemainsSelectedForEverySourceInputColorSpace() throws {
+    let fixture = LUTLibraryTestFixture()
+    defer { fixture.removeFiles() }
+    let library = fixture.library
+    let starter = try fixture.importIdentity()
     try library.setColorSpaceContract(
       for: starter.id,
       inputColorSpaceID:
@@ -938,7 +1064,8 @@ struct LUTInputRecipeTests {
     let model = Self.makeModel(
       library: library,
       clips: [clip, otherClip],
-      selectedLUTID: starter.id
+      inputConversionMode: .baseLUT,
+      selectedBaseLUTID: starter.id
     )
 
     let inputColorSpaces: [ColorSpaceDescriptor?] =
@@ -946,22 +1073,19 @@ struct LUTInputRecipeTests {
       + ColorSpaceDescriptor.lutInputOptions.map { Optional($0) }
     for inputColorSpace in inputColorSpaces {
       clip.lutInputColorSpace = inputColorSpace
-      model.reconcileSelectedLUT()
+      model.reconcileSelectedLUTs()
 
       let recipe = try model.makeRenderRecipe(for: clip)
       let features = recipe.document.mainTree.features
 
-      #expect(model.selectedLUTID == starter.id)
-      #expect(recipe.usesInputColorTransform == (inputColorSpace != nil))
-      if inputColorSpace != nil {
-        let transformedLUT =
-          effect(at: 4, in: features) as? ColorManagedLUTFeature
-        #expect(transformedLUT?.lut.identifier == starter.id)
-      } else {
-        let transformedLUT =
-          effect(at: 3, in: features) as? ColorManagedLUTFeature
-        #expect(transformedLUT?.lut.identifier == starter.id)
-      }
+      #expect(model.selectedBaseLUTID == starter.id)
+      #expect(recipe.usesInputColorTransform == false)
+      #expect(recipe.lutInputColorSpace == nil)
+      #expect(clip.lutInputColorSpace == inputColorSpace)
+      #expect(recipe.sourceColorManagement == .unmanaged)
+      let colorGrade =
+        effect(at: 4, in: features) as? ColorGradePipelineFeature
+      #expect(colorGrade?.baseLUT?.identifier == starter.id)
     }
   }
 
@@ -1045,16 +1169,16 @@ struct LUTInputRecipeTests {
       exposureEV: 0,
       lutInputColorSpace: .Apple.appleLogBT2020
     )
-    let directUnknownRequest = LUTPreviewRequestID(
+    let directUnmanagedRequest = LUTPreviewRequestID(
       sourceID: "source",
       itemID: .lut("look"),
       libraryRevision: 1,
       exposureEV: 0,
       lutInputColorSpace: .Apple.appleLogBT2020,
-      unknownContractRendering: .directPixelValues
+      unmanagedContractRendering: .directPixelValues
     )
     #expect(recordedRequest != logRequest)
-    #expect(logRequest != directUnknownRequest)
+    #expect(logRequest != directUnmanagedRequest)
 
     let recordedContext = LUTPreviewContextID(
       sourceID: "source",
@@ -1102,14 +1226,19 @@ struct LUTInputRecipeTests {
   private static func makeModel(
     library: LUTLibrary,
     clips: [VideoClip],
-    selectedLUTID: LUT.ID? = nil
+    inputConversionMode: ColorGradeInputConversionMode =
+      .daVinciWideGamutIntermediate,
+    selectedBaseLUTID: LUT.ID? = nil,
+    selectedLookLUTID: LUT.ID? = nil
   ) -> EditorViewModel {
     EditorViewModel(
       library: library,
       defaultVideoFolder: DefaultVideoFolderStore(),
       previewSamples: LUTPreviewSampleLibrary(),
       initialClips: clips,
-      initialSelectedLUTID: selectedLUTID
+      initialInputConversionMode: inputConversionMode,
+      initialSelectedBaseLUTID: selectedBaseLUTID,
+      initialSelectedLookLUTID: selectedLookLUTID
     )
   }
 
@@ -1150,7 +1279,27 @@ struct LUTInputRecipeTests {
       """
     try contents.write(to: url, atomically: true, encoding: .utf8)
     defer { try? FileManager.default.removeItem(at: url) }
-    return try library.importLUT(from: url)
+    return try library.importLUT(from: url, into: .look)
+  }
+
+  private static func importConstantLUT(
+    value: SIMD3<Double>,
+    into library: LUTLibrary
+  ) throws -> LUT {
+    let url = FileManager.default.temporaryDirectory
+      .appendingPathComponent(UUID().uuidString)
+      .appendingPathExtension("cube")
+    let row = "\(value.x) \(value.y) \(value.z)"
+    let contents = """
+      TITLE "Unmanaged Delivery Probe"
+      LUT_3D_SIZE 2
+      DOMAIN_MIN 0 0 0
+      DOMAIN_MAX 1 1 1
+      \(Array(repeating: row, count: 8).joined(separator: "\n"))
+      """
+    try contents.write(to: url, atomically: true, encoding: .utf8)
+    defer { try? FileManager.default.removeItem(at: url) }
+    return try library.importLUT(from: url, into: .look)
   }
 
   private static func makeToneCurveValue() throws -> ToneCurveEditorValue {
@@ -1208,6 +1357,27 @@ struct LUTInputRecipeTests {
         bounds: CGRect(x: 1, y: 1, width: 1, height: 1),
         format: .RGBA8,
         colorSpace: CGColorSpace(name: CGColorSpace.sRGB)
+      )
+    }
+    return RGBA8Pixel(
+      red: bytes[0],
+      green: bytes[1],
+      blue: bytes[2],
+      alpha: bytes[3]
+    )
+  }
+
+  /// Samples stored channel values without interpreting the image's tag.
+  private static func unmanagedRGBA8CenterPixel(in image: CGImage) -> RGBA8Pixel {
+    var bytes = [UInt8](repeating: 0, count: 4)
+    bytes.withUnsafeMutableBytes { buffer in
+      CIContext(options: [.workingColorSpace: NSNull()]).render(
+        CIImage(cgImage: image, options: [.colorSpace: NSNull()]),
+        toBitmap: buffer.baseAddress!,
+        rowBytes: 4,
+        bounds: CGRect(x: 1, y: 1, width: 1, height: 1),
+        format: .RGBA8,
+        colorSpace: nil
       )
     }
     return RGBA8Pixel(

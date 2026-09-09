@@ -9,8 +9,7 @@ functional change lands (see [Documentation Policy](#documentation-policy)).
 
 `Journal` is a journaling app for iPhone, iPad, and native macOS. Each thing a
 user records — text, a Todo, a shared file, a photo, a doodle, Bauhaus grid
-artwork, ambient sound, or (on supported iPhone/iPad hardware) a Journaling
-Suggestion — keeps a presentation suited to that content instead of being
+artwork, or ambient sound — keeps a presentation suited to that content instead of being
 forced into one shared card shape. `Card` remains the internal persisted
 content-row name.
 iCloud sync and vault collaboration are hard product requirements. The app uses
@@ -26,7 +25,7 @@ exists today is:
 - A working **JournalVault persistence foundation**: a catalog store, per-vault
   content stores, `CardEdge` / `Card` / `Attachment` rows, outbox mutations, and
   an explicit CloudKit sync boundary.
-- Six **capture components**, each built as an isolated framework so it can be
+- Five **capture components**, each built as an isolated framework so it can be
   developed and exercised on its own, independent of the undecided UI.
 - A **Creation-first app shell** that automatically activates the restored or
   first available vault, presents `VaultSelectionView` as a management sheet,
@@ -97,8 +96,7 @@ Tinycurve (app, app.muukii.journal)
 ├── ImageCropper       — iOS-only development profile-photo crop and square JPEG export
 ├── CaptureDoodle      — SwiftUI vector ink canvas (depends on CoreHaptics)
 ├── CaptureBauhaus     — 5 x 5 Bauhaus-style grid composer
-├── CaptureAudio       — ambient sound recording (depends on AVFoundation)
-└── CaptureSuggestions — Apple Journaling Suggestions picker demo
+└── CaptureAudio       — ambient sound recording (depends on AVFoundation)
 ```
 
 `JournalVault` is the app shell's active persistence framework and the widget's
@@ -221,8 +219,8 @@ selected vault store directly.
 
 `JournalWidget` also contributes a configurable **Quick Capture** Control. It is
 available to Control Center, Lock Screen controls, and the iPhone Action Button;
-each placement can select a writable Vault and Text, Photo, Voice, Doodle, or
-Journaling Suggestions mode. The action uses `UISceneAppIntent` and
+each placement can select a writable Vault and Text, Photo, Voice, or Doodle
+mode. The action uses `UISceneAppIntent` and
 `AppIntentSceneDelegate` to activate Journal and present the corresponding
 in-app capture surface. It requires device authentication and does not capture a
 camera image while the phone remains locked.
@@ -284,11 +282,6 @@ Declared in `Project.swift` on the app target:
   on the app, Widget, App Intents, and Share bundles so every host process scopes
   local App Group storage and launch-routing cache keys to the same CloudKit
   server environment as the app's signed entitlement.
-- `com.apple.developer.journal.allow` = `["suggestions"]` — lets
-  `CaptureSuggestions` present the system Journaling Suggestions picker. Note the
-  value is a **string array**, not a boolean; it must match what the App ID's
-  Journaling Suggestions capability writes into the provisioning profile or
-  signing fails.
 
 The `JournalWidget` target carries the same App Group, iCloud container,
 CloudKit environment, CloudKit service, and `aps-environment` entitlements as the
@@ -755,35 +748,20 @@ exposing live duration and normalized input levels for a scrolling waveform.
   `onFinish` — audio captured before the interruption is kept instead of the
   surface staying stuck in a dead recording state.
 
-### CaptureSuggestions → `CapturedSuggestion`
+### Previously saved Suggestions
 
-`SuggestionCaptureView` — demos Apple's `JournalingSuggestionsPicker`. The picked
-`JournalingSuggestion` is resolved (`CapturedSuggestion.resolve(from:)`) into a
-flattened, `Sendable` value model.
+Journaling Suggestions capture has been removed. Tinycurve has no system picker,
+Suggestions capture action, capture module, or Journaling Suggestions entitlement.
+The composer, onboarding, and Quick Capture mode picker expose no new Suggestions
+entry point. A Quick Capture configuration whose removed capture mode cannot be resolved is
+rejected as unavailable instead of opening another capture mode; new controls
+continue to default to Text.
 
-- `CapturedSuggestion`: `Sendable, Equatable` — `title`, `dateInterval?`,
-  `elements: [SuggestionElement]`.
-- `SuggestionElement`: an enum whose cases carry genuinely different shapes
-  (photo, song, podcast, media, workout, location, motion, contact, reflection),
-  so rendering UI `switch`es over them.
-
-**Platform constraints (important):**
-
-- `JournalingSuggestions` and `HealthKit` ship only in the **device SDK**, absent
-  from the Simulator SDK. All framework-touching code sits behind
-  `#if canImport(JournalingSuggestions)`; the Simulator gets a placeholder. No
-  explicit Tuist `.sdk` link (it would break Simulator builds) — Swift
-  autolinking handles it.
-- The native macOS build cannot import Journaling Suggestions, so it compiles a
-  fallback and excludes the compose entry point. The framework is also absent
-  from the Designed-for-iPad runtime, which keeps `@_weakLinked` imports (a plain
-  `import` re-strengthens
-  the autolink and causes a dyld launch failure), plus the
-  `ProcessInfo.isiOSAppOnMac` runtime guard and `AnyView` type erasure.
-- Suggestions only appear on a **real device** with the Settings opt-in enabled,
-  and the App ID needs the Journaling Suggestions capability so the managed
-  profile carries the entitlement key. Min deployment iOS 26.1 (no `@available`
-  gating needed).
+Existing Suggestion entries and unpublished drafts remain readable and editable.
+Their `SuggestionCardPayload` JSON, Card/Attachment kinds, media resource roles,
+CloudKit schema, and draft archive format stay compatible. Their saved content
+continues to render and sync; removing the capture feature does not delete it.
+The retained payload and presentation code has no dependency on Apple's framework.
 
 ---
 
@@ -1021,8 +999,7 @@ the gallery's **Lab** section).
      leading to trailing, resolving blur and a small downward offset into the
      authored layout. Reduce Motion presents the completed statement immediately.
   2. **Capture methods** — Text, Link, Photo, Doodle, and Ambient Sound as icon
-     + name + one-line summary. iPhone and iPad builds also show Suggestions;
-     native macOS omits it because the system framework is unavailable.
+     + name + one-line summary.
   3. **Permissions** — optional priming for Camera, Photos, Microphone, and
      Location. Each row shows the live authorization status and an **Allow**
      button that triggers the system prompt on demand
@@ -1177,14 +1154,14 @@ the gallery's **Lab** section).
 
   The leading `+` always remains a standard SwiftUI `Menu`, regardless of whether
   the active draft already contains content. It contains Link, Camera, Photos,
-  Bauhaus, Doodle, Voice, and feature-flagged Suggestions. Text and Todo are not
+  Bauhaus, Doodle, and Voice. Text and Todo are not
   menu items: Text is the direct input state, and the fixed Todo button is the
   sole Text/Todo mode switch. The system owns menu placement, interaction,
   accessibility, and dismissal. Opening the menu is side-effect free. When a
   selected action would replace the existing payload, Tinycurve confirms that
   concrete destination after selection and before the replacement flow begins.
   Choosing Link from Text or Todo keeps the same body and does not require
-  replacement confirmation. Camera, Photos, Voice, and Suggestions express a
+  replacement confirmation. Camera, Photos, and Voice express a
   new capture even when their kind matches; Doodle and Bauhaus reopen their
   existing editor when selected again. Picker cancellation, capture cancellation,
   or capture failure leaves the previous payload in place; the draft changes
@@ -1220,13 +1197,13 @@ the gallery's **Lab** section).
   Quick Capture requests always return to Home and create a root card. They use
   the same draft-preservation rule. With every root and Reply draft empty,
   they open the focused text editor, camera, voice recorder, doodle
-  canvas, or system Suggestions picker directly. If unpublished input exists at
+  canvas directly. If unpublished input exists at
   the current Vault's root or Reply drafts, Journal asks before discarding them;
   cancelling consumes the system request and leaves every draft unchanged.
   An explicit system Text request switches an empty Todo placeholder to Text
   before opening its editor, so the requested capture kind remains authoritative.
 
-  Link, Camera, Photos, Bauhaus, Doodle, Voice, and Suggestions reuse that same
+  Link, Camera, Photos, Bauhaus, Doodle, and Voice reuse that same
   single entry rather than appending another draft. Link capture uses URL-keyboard
   input and normalizes values such as `example.com` to HTTPS. Camera writes a
   `CapturedPhoto`; Photos uses the system picker and imports still images,
@@ -1256,19 +1233,10 @@ the gallery's **Lab** section).
   destination from `+`; both Creation/Reply and saved-entry Edit use this same
   presentation contract.
 
-  The Suggestions action presents Apple's Journaling Suggestions picker. One
-  picker selection becomes one aggregate Suggestion entry containing the returned
-  title, date interval, and all resolved top-level elements; it does not fan the
-  elements out into a creation-time chain. The authored payload is stored as JSON
-  rather than in the persisted body field. When source files are locally available, photos,
-  videos, Live Photo components, posters, artwork, and icons are copied into
-  additional suggestion media resources and referenced from that payload.
-  Previews use the first element as the primary subject and summarize remaining
-  elements. The resolver supports Contacts, Event Posters, Generic Media, Live
-  Photos, Locations, Location Groups, Motion Activity, Photos, Podcasts,
-  Reflections, Songs, State of Mind, Videos, Workouts, Workout Details, and
-  Workout Groups; transient SwiftUI decoration values such as suggestion
-  gradients/colors are not persisted.
+  Previously saved Suggestion entries keep their authored JSON and media resources.
+  Their previews use the first element as the primary subject and summarize
+  remaining elements. Existing saved-entry edits and restored drafts continue to
+  preserve that payload; the system picker and new Suggestions capture are removed.
 
   When the Settings **Attach Location** preference is enabled, the composer asks
   for a one-shot coordinate only after the entry becomes persistable and attaches
@@ -1310,8 +1278,8 @@ the gallery's **Lab** section).
   target for another direct child. A target or draft selected while the write was
   in flight remains untouched. Failure retains the Reply target and its draft.
   Photo, Video, and Live Photo write only their original attachment resources;
-  Doodle, Bauhaus, and Suggestion retain authored payloads, with Suggestion
-  media copied alongside its JSON when available.
+  Doodle and Bauhaus retain authored payloads. Previously saved Suggestion edits
+  and restored drafts preserve their JSON and associated media when saved.
 
   Successful posting shows a transient **Posted to Journal** notification with
   success haptics. If posting fails, the unpublished entry stays in the input bar
@@ -1324,7 +1292,7 @@ the gallery's **Lab** section).
   Capture demos remain in the dev gallery rather than Settings.
 - **`CaptureGalleryView`** (dev scaffolding, not currently wired into the app
   root) — a `List` with:
-  - **Capture**: Text, Photo, Doodle, Bauhaus Grid, Ambient Sound, Suggestions.
+  - **Capture**: Text, Photo, Doodle, Bauhaus Grid, Ambient Sound.
   - **Lab**: Haptics, Haptic Doodle in Debug builds only.
   - **Storage**: Entries (vault store) → `SavedListView`.
   - Toolbar → **Settings**.
@@ -1406,8 +1374,29 @@ the gallery's **Lab** section).
   Home; their tap surface does not push another saved-entry destination.
   Reply reveal uses that same Home scroll surface and only the owning root can
   consume its two-stage request.
-  Pull-to-refresh asks the vault runtime to import fresh CloudKit changes;
-  the old toolbar reload icon is not shown in the normal list surface. Link
+  Pulling Home down reveals a compact sync status using the `PullingControl`
+  product from `FluidGroup/swiftui-list-support`. It sits before the map and day
+  sections in the same scroll view, including when entries are empty or filtered
+  out. At rest it occupies no height. Pulling through the 80-point threshold
+  (scaled with caption text size) runs the existing catalog/author refresh once
+  per pull and keeps the status area open until that action finishes. Returning
+  to rest rearms the next refresh. The control replaces the native refresh
+  spinner; no status accessory is added to the Vault button.
+  The label distinguishes connecting, receiving, sending, simultaneous sync,
+  unavailable/disabled iCloud, a sync error, selected-Vault changes waiting to
+  upload, unknown outbox state, and no pending uploads in the selected Vault.
+  Active iCloud communication has a small spinner; other states use a cloud
+  symbol. Transport activity is process-wide, while upload waiting state is
+  scoped to the selected Vault. No state asserts server or cross-device
+  convergence. A later success clears the displayed historical error only for
+  the same operation and database scope. The label is combined for accessibility
+  and hidden from accessibility when collapsed.
+  The refresh action reloads local catalog/outbox state and, on iOS, author
+  identity and shared-Vault collaboration facts. It does not add an outgoing
+  retry or a general CloudKit fetch. The earlier specification's broad claim
+  that this action imports fresh CloudKit changes did not match that existing
+  implementation; general manual sync remains an unresolved product decision.
+  The old toolbar reload icon is not shown in the normal list surface. Link
   content uses iOS's LinkPresentation preview in Home groups, fetching
   metadata at display time and caching it in a dedicated device-local SwiftData
   store under the app's Caches directory for up to seven days. The cache is not
@@ -1623,7 +1612,7 @@ xcodebuild -workspace MuApps.xcworkspace -scheme Tinycurve \
 ```
 
 Each capture component also has its own scheme (`CaptureText`, `CapturePhoto`,
-`CaptureDoodle`, `CaptureBauhaus`, `CaptureAudio`, `CaptureSuggestions`,
+`CaptureDoodle`, `CaptureBauhaus`, `CaptureAudio`,
 `MediaProcessing`, `MuColor`, `MuHaptics`) for building/running it in isolation.
 `JournalIntents`, `JournalIntentsTests`, `JournalAppIntentsExtension`, and
 `JournalShareExtension` are generated as separate schemes for system-capture

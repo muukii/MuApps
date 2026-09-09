@@ -18,6 +18,8 @@ struct LUTFolderLink: Identifiable, Hashable, Codable, Sendable {
   var bookmarkData: Data
   /// The most recent successful directory scan.
   var lastScannedAt: Date?
+  /// The destination for all LUTs synchronized through this link.
+  var collection: LUTCollection = .look
 }
 
 /// A linked folder organized exactly like the supported LUT paths below it.
@@ -37,6 +39,8 @@ struct LUTFolderCollection: Identifiable, Hashable, Sendable {
   var luts: [LUT]
   /// Nested directories that contain supported LUTs.
   var folders: [LUTFolderNode]
+  /// The collection that owns this linked root.
+  var collection: LUTCollection = .look
 
   /// Reconstructs a linked directory hierarchy from persisted relative paths.
   static func make(folder: LUTFolderLink, luts: [LUT]) -> Self {
@@ -59,7 +63,8 @@ struct LUTFolderCollection: Identifiable, Hashable, Sendable {
       name: folder.displayName,
       lastSyncedAt: folder.lastScannedAt,
       luts: root.luts,
-      folders: root.folders
+      folders: root.folders,
+      collection: folder.collection
     )
   }
 }
@@ -567,5 +572,21 @@ enum LUTFolderScanner {
       $0.relativePath.localizedStandardCompare($1.relativePath) == .orderedAscending
     }
     return files
+  }
+}
+
+/// Keeps bookmarks from the original shared library in the Look collection.
+extension LUTFolderLink {
+  private enum CodingKeys: String, CodingKey {
+    case id, displayName, bookmarkData, lastScannedAt, collection
+  }
+
+  nonisolated init(from decoder: any Decoder) throws {
+    let values = try decoder.container(keyedBy: CodingKeys.self)
+    id = try values.decode(String.self, forKey: .id)
+    displayName = try values.decode(String.self, forKey: .displayName)
+    bookmarkData = try values.decode(Data.self, forKey: .bookmarkData)
+    lastScannedAt = try values.decodeIfPresent(Date.self, forKey: .lastScannedAt)
+    collection = try values.decodeIfPresent(LUTCollection.self, forKey: .collection) ?? .look
   }
 }

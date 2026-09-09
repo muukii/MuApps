@@ -15,13 +15,18 @@ import UIKit
 public struct ToneCurveEditor: View {
 
   @Binding private var value: ToneCurveEditorValue
+  private let onTrackpadEvent: @MainActor @Sendable (ToneCurveTrackpadEvent) -> Void
   @State private var selectedChannel: ToneCurveChannel = .y
   @State private var selectedPointID: ToneCurve.Point.ID? = .blackEndpoint
   @State private var isGanged = true
 
-  /// Creates an editor for a bound YRGB value.
-  public init(value: Binding<ToneCurveEditorValue>) {
+  /// Creates an editor for a bound YRGB value and optional trackpad feedback.
+  public init(
+    value: Binding<ToneCurveEditorValue>,
+    onTrackpadEvent: @escaping @MainActor @Sendable (ToneCurveTrackpadEvent) -> Void = { _ in }
+  ) {
     _value = value
+    self.onTrackpadEvent = onTrackpadEvent
   }
 
   public var body: some View {
@@ -39,7 +44,8 @@ public struct ToneCurveEditor: View {
             channel: selectedChannel,
             value: $value,
             selectedPointID: $selectedPointID,
-            isGanged: isGanged
+            isGanged: isGanged,
+            onTrackpadEvent: onTrackpadEvent
           )
           .id(selectedChannel)
 
@@ -244,6 +250,7 @@ private struct ToneCurveChannelEditor: View {
   @Binding var value: ToneCurveEditorValue
   @Binding var selectedPointID: ToneCurve.Point.ID?
   let isGanged: Bool
+  let onTrackpadEvent: @MainActor @Sendable (ToneCurveTrackpadEvent) -> Void
 
   private var curve: ToneCurve {
     value[channel]
@@ -258,6 +265,7 @@ private struct ToneCurveChannelEditor: View {
           selectedPointID: $selectedPointID,
           tint: channel.tint,
           isGanged: isGanged,
+          onTrackpadEvent: onTrackpadEvent,
           onDeletePoint: deletePoint
         )
       }
@@ -314,6 +322,7 @@ private struct ToneCurvePlot: View {
   @Binding var selectedPointID: ToneCurve.Point.ID?
   let tint: Color
   let isGanged: Bool
+  let onTrackpadEvent: @MainActor @Sendable (ToneCurveTrackpadEvent) -> Void
   let onDeletePoint: @MainActor @Sendable (ToneCurve.Point.ID) -> Void
 
   @State private var gangDrag: ToneCurveGangDrag?
@@ -376,7 +385,7 @@ private struct ToneCurvePlot: View {
       // A minimum distance preserves point taps. Once the drag wins, its high
       // priority intentionally keeps the enclosing controls ScrollView still.
       .highPriorityGesture(
-        DragGesture(minimumDistance: 6)
+        DragGesture(minimumDistance: ToneCurveTrackpadTouchTracker.movementThreshold)
           .onChanged { gesture in
             moveSelectedPoint(
               translation: gesture.translation,
@@ -386,6 +395,9 @@ private struct ToneCurvePlot: View {
           .onEnded { _ in
             gangDrag = nil
           }
+      )
+      .gesture(
+        ToneCurveTrackpadGesture(onEvent: onTrackpadEvent)
       )
       .overlay {
         RoundedRectangle(cornerRadius: 18, style: .continuous)

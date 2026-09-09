@@ -98,7 +98,8 @@ final class JournalVaultRuntime {
   @ObservationIgnored private let instanceRegistry: VaultInstanceRegistry
   @ObservationIgnored private let syncEngine: any VaultSyncEngine
 
-  /// Process-local CKSyncEngine activity shown by the Vault Runtime debug UI.
+  /// Process-local CKSyncEngine activity shown by Home's pull control and the
+  /// Vault Runtime debug UI.
   ///
   /// This stays separate from `VaultSyncEngine` because activity is a
   /// diagnostic read model, not a transport command or convergence guarantee.

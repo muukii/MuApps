@@ -14,12 +14,16 @@ public struct JournalCaptureRequest: Identifiable, Hashable, Sendable {
   public let vaultID: VaultID?
 
   /// Capture surface to present after destination validation.
-  public let mode: JournalCaptureMode
+  ///
+  /// A missing mode represents an unresolved system configuration, including
+  /// a previously selected mode that the app no longer supports. The app must
+  /// report it as unavailable instead of opening a different capture surface.
+  public let mode: JournalCaptureMode?
 
   public init(
     id: UUID = UUID(),
     vaultID: VaultID?,
-    mode: JournalCaptureMode
+    mode: JournalCaptureMode?
   ) {
     self.id = id
     self.vaultID = vaultID

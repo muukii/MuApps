@@ -14,8 +14,6 @@ struct FargSettingsView: View {
   let previewSamples: LUTPreviewSampleLibrary
   @Environment(\.dismiss) private var dismiss
 
-  @State private var isFileImporterPresented = false
-  @State private var fileImporterMode = LUTFileImporterMode.files
   @State private var pickedPreviewItem: PhotosPickerItem?
   @State private var pendingPreviewImage: PickedLUTPreviewImage?
   @State private var sampleLabel = ""
@@ -26,8 +24,6 @@ struct FargSettingsView: View {
   @State private var isShowingSampleDeleteConfirmation = false
   @State private var previewSources: [LUTPreviewSample.ID: LUTPreviewSourceImage]
   @State private var lutPreviewModels = LUTPreviewModelStore()
-  @State private var folderToUnlink: LUTFolderLink?
-  @State private var isShowingUnlinkConfirmation = false
   @State private var errorMessage = ""
   @State private var isShowingError = false
 
@@ -61,43 +57,22 @@ struct FargSettingsView: View {
       onEditSample: beginEditing,
       onDeleteSample: beginDeleting,
       onSetDefaultVideoFolder: setDefaultVideoFolder,
-      onClearDefaultVideoFolder: clearDefaultVideoFolder,
-      onUnlinkFolder: beginUnlinking,
-      onDeleteLUT: delete
+      onClearDefaultVideoFolder: clearDefaultVideoFolder
     )
 
     let navigation = NavigationStack {
       content
-        .refreshable {
-          await library.refreshLinkedFolders()
-        }
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-          FargSettingsToolbar(
-            onDone: { dismiss() },
-            onImportLUTs: {
-              fileImporterMode = .files
-              isFileImporterPresented = true
-            },
-            onLinkFolder: {
-              fileImporterMode = .folder
-              isFileImporterPresented = true
-            }
-          )
+          ToolbarItem(placement: .topBarLeading) {
+            Button("Done") { dismiss() }
+          }
         }
     }
 
-    let fileImportPresentation = navigation
-      .fileImporter(
-        isPresented: $isFileImporterPresented,
-        allowedContentTypes: fileImporterMode.allowedContentTypes,
-        allowsMultipleSelection: fileImporterMode.allowsMultipleSelection
-      ) { result in
-        handleFileImport(result, mode: fileImporterMode)
-      }
-
-    let samplePresentation = fileImportPresentation
+    let samplePresentation =
+      navigation
       .onChange(of: pickedPreviewItem) { _, item in
         loadPickedPreviewImage(item)
       }
@@ -114,7 +89,8 @@ struct FargSettingsView: View {
         )
       }
 
-    let destructivePresentation = samplePresentation
+    let destructivePresentation =
+      samplePresentation
       .confirmationDialog(
         "Delete Preview Sample?",
         isPresented: $isShowingSampleDeleteConfirmation,
@@ -127,22 +103,9 @@ struct FargSettingsView: View {
       } message: { sample in
         Text("The app-owned copy of \(sample.label) will be removed.")
       }
-      .confirmationDialog(
-        "Unlink LUT Folder?",
-        isPresented: $isShowingUnlinkConfirmation,
-        presenting: folderToUnlink
-      ) { folder in
-        Button("Unlink and Keep LUTs") {
-          unlink(folder)
-        }
-        Button("Cancel", role: .cancel) {}
-      } message: { folder in
-        Text(
-          "Färg will stop checking \(folder.displayName). Its current LUT copies will remain in the library."
-        )
-      }
 
-    return destructivePresentation
+    return
+      destructivePresentation
       .environment(lutPreviewModels)
       .alert("Settings Error", isPresented: $isShowingError) {
         Button("OK", role: .cancel) {}
@@ -331,45 +294,6 @@ struct FargSettingsView: View {
     }
   }
 
-  private func handleFileImport(
-    _ result: Result<[URL], any Error>,
-    mode: LUTFileImporterMode
-  ) {
-    switch result {
-    case .success(let urls):
-      switch mode {
-      case .files:
-        for url in urls {
-          do {
-            try library.importLUT(from: url)
-          } catch {
-            present(error)
-          }
-        }
-      case .folder:
-        if let url = urls.first {
-          Task {
-            do {
-              try await library.linkFolder(from: url)
-            } catch {
-              present(error)
-            }
-          }
-        }
-      }
-    case .failure(let error):
-      present(error)
-    }
-  }
-
-  private func delete(_ lut: LUT) {
-    do {
-      try library.delete(lut)
-    } catch {
-      present(error)
-    }
-  }
-
   private func setDefaultVideoFolder(_ url: URL) {
     do {
       try defaultVideoFolder.setFolder(from: url)
@@ -386,51 +310,9 @@ struct FargSettingsView: View {
     }
   }
 
-  private func beginUnlinking(folderID: String) {
-    guard let folder = library.linkedFolders.first(
-      where: { $0.id == folderID }
-    ) else {
-      return
-    }
-    folderToUnlink = folder
-    isShowingUnlinkConfirmation = true
-  }
-
-  private func unlink(_ folder: LUTFolderLink) {
-    do {
-      try library.unlinkFolder(folder)
-      folderToUnlink = nil
-    } catch {
-      present(error)
-    }
-  }
-
   private func present(_ error: any Error) {
     errorMessage = error.localizedDescription
     isShowingError = true
-  }
-}
-
-private enum LUTFileImporterMode {
-  case files
-  case folder
-
-  var allowedContentTypes: [UTType] {
-    switch self {
-    case .files:
-      LUTLibrary.importableContentTypes
-    case .folder:
-      [.folder]
-    }
-  }
-
-  var allowsMultipleSelection: Bool {
-    switch self {
-    case .files:
-      true
-    case .folder:
-      false
-    }
   }
 }
 
@@ -505,33 +387,6 @@ private struct PreviewSampleEditorSheet: View {
   }
 }
 
-/// Navigation actions for dismissing Settings and adding LUT sources.
-private struct FargSettingsToolbar: ToolbarContent {
-
-  let onDone: @MainActor @Sendable () -> Void
-  let onImportLUTs: @MainActor @Sendable () -> Void
-  let onLinkFolder: @MainActor @Sendable () -> Void
-
-  var body: some ToolbarContent {
-    ToolbarItem(placement: .topBarLeading) {
-      Button("Done", action: onDone)
-    }
-    ToolbarItem(placement: .topBarTrailing) {
-      Menu {
-        Button(action: onImportLUTs) {
-          Label("Import LUT Files", systemImage: "doc.badge.plus")
-        }
-        Button(action: onLinkFolder) {
-          Label("Link LUT Folder", systemImage: "folder.badge.plus")
-        }
-      } label: {
-        Image(systemName: "plus")
-      }
-      .accessibilityLabel("Add LUTs")
-    }
-  }
-}
-
 /// Orders the independently invalidating sections of the Settings list.
 private struct FargSettingsList: View {
 
@@ -545,8 +400,6 @@ private struct FargSettingsList: View {
   let onDeleteSample: @MainActor @Sendable (LUTPreviewSample) -> Void
   let onSetDefaultVideoFolder: @MainActor @Sendable (URL) -> Void
   let onClearDefaultVideoFolder: @MainActor @Sendable () -> Void
-  let onUnlinkFolder: @MainActor @Sendable (String) -> Void
-  let onDeleteLUT: @MainActor @Sendable (LUT) -> Void
 
   var body: some View {
     let previewSource = previewSources[previewSamples.selectedSampleID]
@@ -568,22 +421,25 @@ private struct FargSettingsList: View {
         onDelete: onDeleteSample
       )
 
-      ImportedLUTCollectionSection(
-        luts: library.importedLUTs,
-        previewSource: previewSource,
-        library: library,
-        onDelete: onDeleteLUT
-      )
-
-      LinkedLUTFoldersSection(
-        collections: library.linkedFolderCollections,
-        errors: library.linkedFolderErrors,
-        syncProgress: library.linkedFolderSyncProgress,
-        isRefreshing: library.isRefreshingLinkedFolders,
-        previewSource: previewSource,
-        library: library,
-        onUnlink: onUnlinkFolder
-      )
+      Section("LUT Library") {
+        ForEach(LUTCollection.allCases, id: \.self) { collection in
+          NavigationLink {
+            LUTCollectionSettingsView(
+              collection: collection,
+              library: library,
+              previewSource: previewSource
+            )
+          } label: {
+            LabeledContent {
+              Text(library.luts(in: collection).count, format: .number)
+                .foregroundStyle(.secondary)
+            } label: {
+              Text(collection.title)
+            }
+          }
+          .accessibilityIdentifier("lut-library-\(collection.rawValue)")
+        }
+      }
 
       Section("Help") {
         NavigationLink {
@@ -724,7 +580,7 @@ private struct PreviewSamplesSection: View {
       Text("LUT Preview Source")
     } footer: {
       Text(
-        "Tap a sample to apply it to every LUT below. Its Camera Log input state is shown under the name. Touch and hold a custom sample to edit or delete it."
+        "Tap a sample to use it in both LUT libraries. Its Camera Log input state is shown under the name. Touch and hold a custom sample to edit or delete it."
       )
     }
   }
@@ -967,404 +823,6 @@ private struct PreviewSampleAddItem: View {
     }
     .buttonStyle(.plain)
     .accessibilityLabel("Add Sample Image")
-  }
-}
-
-/// The linked directories and their current synchronization state.
-fileprivate struct LinkedLUTFoldersSection: View {
-
-  let collections: [LUTFolderCollection]
-  let errors: [String: String]
-  let syncProgress: [String: LUTFolderSyncProgress]
-  let isRefreshing: Bool
-  let previewSource: LUTPreviewSourceImage?
-  let library: LUTLibrary
-  let onUnlink: @MainActor @Sendable (String) -> Void
-
-  var body: some View {
-    Section {
-      if collections.isEmpty {
-        ContentUnavailableView(
-          "No Linked Folders",
-          systemImage: "folder",
-          description: Text(
-            "Link a Files folder to import and keep its LUTs synchronized automatically."
-          )
-        )
-      } else {
-        ForEach(collections) { collection in
-          LinkedLUTFolderDisclosure(
-            folderName: collection.name,
-            lastSyncedAt: collection.lastSyncedAt,
-            luts: collection.luts,
-            folders: collection.folders,
-            syncProgress: syncProgress[collection.id],
-            errorMessage: errors[collection.id],
-            previewSource: previewSource,
-            library: library
-          )
-          .swipeActions {
-            Button {
-              onUnlink(collection.id)
-            } label: {
-              Label("Unlink", systemImage: "link.badge.minus")
-            }
-            .tint(.orange)
-          }
-        }
-      }
-    } header: {
-      HStack {
-        Text("Linked Folders")
-        Spacer()
-        if isRefreshing {
-          ProgressView()
-            .controlSize(.small)
-            .accessibilityLabel("Scanning linked LUT folders")
-        }
-      }
-    } footer: {
-      Text(
-        "Linked folders are synchronized automatically while the app is active. Pull to refresh at any time."
-      )
-    }
-  }
-}
-
-/// One linked root directory with its synchronized Files hierarchy.
-fileprivate struct LinkedLUTFolderDisclosure: View {
-
-  let folderName: String
-  let lastSyncedAt: Date?
-  let luts: [LUT]
-  let folders: [LUTFolderNode]
-  let syncProgress: LUTFolderSyncProgress?
-  let errorMessage: String?
-  let previewSource: LUTPreviewSourceImage?
-  let library: LUTLibrary
-
-  var body: some View {
-    DisclosureGroup {
-      if luts.isEmpty, folders.isEmpty {
-        Text("No supported LUTs")
-          .foregroundStyle(.secondary)
-      } else {
-        LUTFolderContents(
-          luts: luts,
-          folders: folders,
-          previewSource: previewSource,
-          library: library
-        )
-      }
-    } label: {
-      HStack(spacing: 12) {
-        Image(systemName: "folder")
-          .foregroundStyle(.tint)
-
-        VStack(alignment: .leading, spacing: 3) {
-          Text(folderName)
-            .font(.body)
-
-          if let syncProgress {
-            Text(syncProgress.description)
-              .font(.caption)
-              .foregroundStyle(.secondary)
-          } else if let errorMessage {
-            Text(errorMessage)
-              .font(.caption)
-              .foregroundStyle(.red)
-              .lineLimit(2)
-          } else if let lastSyncedAt {
-            Text(
-              "Synced \(lastSyncedAt, format: .relative(presentation: .named))",
-              comment: "Status showing when a linked LUT folder was most recently synchronized."
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
-          } else {
-            Text("Waiting to sync")
-              .font(.caption)
-              .foregroundStyle(.secondary)
-          }
-        }
-      }
-    }
-  }
-}
-
-private extension LUTFolderSyncProgress {
-
-  var description: String {
-    switch phase {
-    case .scanning:
-      return "Scanning folder…"
-    case .copying:
-      return countedDescription(verb: "Copying")
-    case .validating:
-      return countedDescription(verb: "Validating")
-    case .installing:
-      return countedDescription(verb: "Installing")
-    }
-  }
-
-  func countedDescription(verb: String) -> String {
-    guard let totalCount else {
-      return "\(verb)…"
-    }
-    return "\(verb) \(completedCount) of \(totalCount)…"
-  }
-}
-
-/// The direct LUT files and nested directories below one linked directory.
-fileprivate struct LUTFolderContents: View {
-
-  let luts: [LUT]
-  let folders: [LUTFolderNode]
-  let previewSource: LUTPreviewSourceImage?
-  let library: LUTLibrary
-
-  var body: some View {
-    ForEach(luts) { lut in
-      LUTLibraryRow(
-        lut: lut,
-        previewSource: previewSource,
-        library: library
-      )
-    }
-
-    ForEach(folders) { folder in
-      LUTSubfolderDisclosure(
-        folderName: folder.name,
-        luts: folder.luts,
-        folders: folder.folders,
-        previewSource: previewSource,
-        library: library
-      )
-    }
-  }
-}
-
-/// One nested linked directory that preserves its Files path position.
-fileprivate struct LUTSubfolderDisclosure: View {
-
-  let folderName: String
-  let luts: [LUT]
-  let folders: [LUTFolderNode]
-  let previewSource: LUTPreviewSourceImage?
-  let library: LUTLibrary
-
-  var body: some View {
-    DisclosureGroup {
-      LUTFolderContents(
-        luts: luts,
-        folders: folders,
-        previewSource: previewSource,
-        library: library
-      )
-    } label: {
-      Label(folderName, systemImage: "folder")
-    }
-  }
-}
-
-/// LUT files imported independently from linked directories.
-fileprivate struct ImportedLUTCollectionSection: View {
-
-  let luts: [LUT]
-  let previewSource: LUTPreviewSourceImage?
-  let library: LUTLibrary
-  let onDelete: @MainActor @Sendable (LUT) -> Void
-
-  var body: some View {
-    Section {
-      if luts.isEmpty {
-        Text("No imported LUTs")
-          .foregroundStyle(.secondary)
-      } else {
-        ForEach(luts) { lut in
-          LUTLibraryRow(
-            lut: lut,
-            previewSource: previewSource,
-            library: library
-          )
-          .swipeActions {
-            if lut.canDeleteManually {
-              Button(role: .destructive) {
-                onDelete(lut)
-              } label: {
-                Label("Delete", systemImage: "trash")
-              }
-            }
-          }
-        }
-      }
-    } header: {
-      Text("Imported LUTs")
-    } footer: {
-      Text(
-        "Import LUT files or link a LUT folder from Files with the Add LUTs button. Linked LUTs remain organized by folder."
-      )
-    }
-  }
-}
-
-/// A stable, single-root list row for one app-owned LUT copy.
-private struct LUTLibraryRow: View {
-
-  let lut: LUT
-  let previewSource: LUTPreviewSourceImage?
-  let library: LUTLibrary
-
-  var body: some View {
-    NavigationLink {
-      LUTColorSpaceContractEditorView(lut: lut, library: library)
-    } label: {
-      HStack(spacing: 12) {
-        LUTPreviewImageView(
-          source: previewSource,
-          lut: canRenderLUTPreview ? lut : nil,
-          library: library,
-          unknownContractRendering: .directPixelValues
-        )
-        .frame(width: 112, height: 70)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay {
-          if canRenderLUTPreview == false {
-            ZStack {
-              Color.black.opacity(0.32)
-              Image(systemName: contractStatus.symbolName)
-                .font(.callout.weight(.semibold))
-                .foregroundStyle(.white)
-            }
-          }
-        }
-        .accessibilityHidden(true)
-
-        VStack(alignment: .leading, spacing: 4) {
-          HStack(spacing: 6) {
-            Image(systemName: symbolName)
-              .foregroundStyle(.secondary)
-              .accessibilityHidden(true)
-            Text(lut.name)
-              .lineLimit(2)
-          }
-
-          Text("\(formatTitle) • \(lut.dimension)³")
-            .font(.caption)
-            .foregroundStyle(.secondary)
-
-          switch lut.colorSpaceContractStatus {
-          case .unknown:
-            HStack(spacing: 4) {
-              LUTUnknownContractBadge()
-              Text("Input/Output Unknown")
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-
-          case .needsReview, .unsupportedInput, .unsupportedOutput, .ready:
-            Label(contractStatus.title, systemImage: contractStatus.symbolName)
-              .font(.caption)
-              .foregroundStyle(contractStatus.color)
-              .labelStyle(.titleAndIcon)
-          }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-      }
-      .padding(.vertical, 4)
-      .accessibilityElement(children: .contain)
-      .accessibilityLabel("\(lut.name), \(contractStatus.title)")
-    }
-    .buttonStyle(.plain)
-  }
-
-  private var contractStatus: LUTContractPresentation {
-    LUTContractPresentation(lut.colorSpaceContractStatus)
-  }
-
-  /// Allows direct Unknown inspection without rendering stale or unsupported LUTs.
-  private var canRenderLUTPreview: Bool {
-    switch lut.colorSpaceContractStatus {
-    case .unknown, .ready:
-      return true
-    case .needsReview, .unsupportedInput, .unsupportedOutput:
-      return false
-    }
-  }
-
-  private var symbolName: String {
-    switch lut.format {
-    case .cube:
-      return "cube"
-    case .image:
-      return "photo"
-    }
-  }
-
-  private var formatTitle: LocalizedStringResource {
-    switch lut.format {
-    case .cube:
-      return "Cube"
-    case .image:
-      return "Image"
-    }
-  }
-}
-
-/// Compact Settings presentation for one effective LUT contract state.
-private struct LUTContractPresentation {
-
-  var title: String
-  var symbolName: String
-  var color: Color
-
-  init(_ status: LUTColorSpaceContractStatus) {
-    switch status {
-    case .unknown:
-      self.init(
-        title: "Input/Output Unknown",
-        symbolName: "exclamationmark.triangle.fill",
-        color: .secondary
-      )
-    case .needsReview:
-      self.init(
-        title: "Needs Review",
-        symbolName: "exclamationmark.triangle",
-        color: .orange
-      )
-    case .unsupportedInput:
-      self.init(
-        title: "Unsupported Input",
-        symbolName: "exclamationmark.triangle",
-        color: .orange
-      )
-    case .unsupportedOutput:
-      self.init(
-        title: "Output Transform",
-        symbolName: "exclamationmark.triangle",
-        color: .orange
-      )
-    case .ready(let contract):
-      if contract.requiresFinalRec709Transform {
-        self.init(
-          title: "Final Transform",
-          symbolName: "exclamationmark.triangle",
-          color: .orange
-        )
-      } else {
-        self.init(
-          title: "Ready",
-          symbolName: "checkmark.circle",
-          color: .green
-        )
-      }
-    }
-  }
-
-  private init(title: String, symbolName: String, color: Color) {
-    self.title = title
-    self.symbolName = symbolName
-    self.color = color
   }
 }
 

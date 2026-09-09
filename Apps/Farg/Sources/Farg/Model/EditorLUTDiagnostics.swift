@@ -4,62 +4,75 @@
 
 import Foundation
 
-/// All non-blocking color diagnostics for one LUT against one source video.
-///
-/// The video's Input describes the encoding of the recorded pixels, while the
-/// LUT's Input describes the numeric values accepted by the cube. They are
-/// deliberately evaluated as independent contracts because Farg bridges a
-/// declared source through linear light into the LUT's declared input space.
-nonisolated struct EditorLUTDiagnostics: Hashable, Sendable {
+/// Ordered, non-blocking diagnostics for the active video and color pipeline.
+nonisolated struct EditorColorPipelineDiagnostics: Hashable, Sendable {
 
   /// A warning about how Farg currently interprets the selected source video.
   let sourceInput: EditorLUTSourceInputDiagnostic?
 
-  /// A warning owned by the LUT's digest-bound Input/Output contract.
-  let lutContract: LUTEditorDiagnostic?
+  /// Boundary disclosures emitted in exact render order.
+  let pipeline: [ColorGradePipelineDiagnostic]
 
-  /// Classifies the warnings exposed by one LUT for the current video state.
-  ///
-  /// - Returns: `nil` when neither the source interpretation nor the LUT
-  ///   contract needs a non-blocking Editor diagnostic.
+  /// Creates diagnostics only when the current path has something to disclose.
   init?(
-    lut: LUT,
+    pipelinePlan: ColorGradePipelinePlan,
     selectedSourceInput: ColorSpaceDescriptor?,
     inferredSourceInput: ColorSpaceDescriptor?
   ) {
+    let expectedInput = pipelinePlan.firstManagedInputBeforeLUT
     let sourceInput = EditorLUTSourceInputDiagnostic.classify(
-      lut: lut,
       selectedSourceInput: selectedSourceInput,
-      inferredSourceInput: inferredSourceInput
+      inferredSourceInput: inferredSourceInput,
+      firstManagedPipelineInput: expectedInput
     )
-    let lutContract = lut.editorDiagnostic
-    guard sourceInput != nil || lutContract != nil else {
+    guard sourceInput != nil || pipelinePlan.diagnostics.isEmpty == false else {
       return nil
     }
     self.sourceInput = sourceInput
-    self.lutContract = lutContract
+    self.pipeline = pipelinePlan.diagnostics
   }
 }
 
-/// A source-video interpretation that may not satisfy the active LUT recipe.
+extension ColorGradePipelinePlan {
+
+  /// Returns the managed boundary reached directly from the adjusted source.
+  ///
+  /// An encode after a cube describes a LUT-to-LUT bridge, not a requirement
+  /// on the recorded video, so source diagnostics stop at the first LUT.
+  nonisolated fileprivate var firstManagedInputBeforeLUT: ColorSpaceDescriptor? {
+    for operation in operations {
+      switch operation {
+      case .encode(let colorSpace):
+        return colorSpace
+      case .applyLUT:
+        return nil
+      case .decode:
+        continue
+      }
+    }
+    return nil
+  }
+}
+
+/// A source-video interpretation that may not satisfy the active grade recipe.
 nonisolated enum EditorLUTSourceInputDiagnostic: Hashable, Sendable {
 
   /// Trustworthy metadata identifies a Log source that is still As Recorded.
   case inferredSourceIsAsRecorded(
     inferredSourceInput: ColorSpaceDescriptor,
-    lutExpectedInput: ColorSpaceDescriptor
+    pipelineExpectedInput: ColorSpaceDescriptor
   )
 
   /// Trustworthy metadata conflicts with the explicitly authored source Input.
   case selectedSourceDoesNotMatchInference(
     selectedSourceInput: ColorSpaceDescriptor,
     inferredSourceInput: ColorSpaceDescriptor,
-    lutExpectedInput: ColorSpaceDescriptor
+    pipelineExpectedInput: ColorSpaceDescriptor
   )
 
-  /// Farg cannot prove the source encoding while a technical LUT Input is active.
+  /// Farg cannot prove the source encoding while a managed grade input is active.
   case unverifiedAsRecorded(
-    lutExpectedInput: ColorSpaceDescriptor
+    pipelineExpectedInput: ColorSpaceDescriptor
   )
 
   /// The exact source Input that can resolve this warning without guessing.
@@ -73,21 +86,19 @@ nonisolated enum EditorLUTSourceInputDiagnostic: Hashable, Sendable {
     }
   }
 
-  /// Determines whether one ready LUT has an unsafe or unverified source path.
+  /// Determines whether the active managed path has an unsafe source boundary.
   fileprivate static func classify(
-    lut: LUT,
     selectedSourceInput: ColorSpaceDescriptor?,
-    inferredSourceInput: ColorSpaceDescriptor?
+    inferredSourceInput: ColorSpaceDescriptor?,
+    firstManagedPipelineInput: ColorSpaceDescriptor?
   ) -> Self? {
-    guard case .ready(let contract) = lut.colorSpaceContractStatus else {
-      return nil
-    }
+    guard let firstManagedPipelineInput else { return nil }
 
     if let inferredSourceInput {
       guard let selectedSourceInput else {
         return .inferredSourceIsAsRecorded(
           inferredSourceInput: inferredSourceInput,
-          lutExpectedInput: contract.inputColorSpace
+          pipelineExpectedInput: firstManagedPipelineInput
         )
       }
       guard selectedSourceInput != inferredSourceInput else {
@@ -96,18 +107,18 @@ nonisolated enum EditorLUTSourceInputDiagnostic: Hashable, Sendable {
       return .selectedSourceDoesNotMatchInference(
         selectedSourceInput: selectedSourceInput,
         inferredSourceInput: inferredSourceInput,
-        lutExpectedInput: contract.inputColorSpace
+        pipelineExpectedInput: firstManagedPipelineInput
       )
     }
 
     guard
       selectedSourceInput == nil,
-      contract.inputColorSpace != .Standard.rec709Gamma24
+      firstManagedPipelineInput != .Standard.rec709Gamma24
     else {
       return nil
     }
     return .unverifiedAsRecorded(
-      lutExpectedInput: contract.inputColorSpace
+      pipelineExpectedInput: firstManagedPipelineInput
     )
   }
 }

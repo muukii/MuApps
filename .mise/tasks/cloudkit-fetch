@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+#MISE description="Fetch Tinycurve private CloudKit record metadata using this Mac's iCloud account"
+#MISE raw_args=true
+
+set -euo pipefail
+
+task_directory="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+exec python3 "$task_directory/../tools/cloudkit-fetch/fetch.py" "$@"

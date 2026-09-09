@@ -19,8 +19,10 @@ public struct OpenJournalCaptureIntent: UISceneAppIntent {
   public static let supportedModes: IntentModes = .foreground(.immediate)
   public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
+  /// Preserves an unresolved system selection for the app's routing error UI.
+  /// New actions still initialize to Text; an explicit `nil` has no fallback.
   @Parameter(title: "Capture Mode")
-  public var mode: JournalCaptureMode
+  public var mode: JournalCaptureMode?
 
   @Parameter(title: "Vault")
   public var vault: JournalWritableVaultEntity?
@@ -31,7 +33,7 @@ public struct OpenJournalCaptureIntent: UISceneAppIntent {
   }
 
   public init(
-    mode: JournalCaptureMode,
+    mode: JournalCaptureMode?,
     vault: JournalWritableVaultEntity? = nil
   ) {
     self.mode = mode

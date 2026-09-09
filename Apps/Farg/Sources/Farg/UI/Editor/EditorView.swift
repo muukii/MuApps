@@ -12,7 +12,7 @@ import SwiftUI
 import ToneCurveUI
 import UniformTypeIdentifiers
 
-/// Authors one shared LUT recipe over an ordered collection of videos.
+/// Authors one shared color-grade recipe over an ordered collection of videos.
 struct EditorView: View {
 
   @Environment(EditorViewModel.self) private var viewModel
@@ -24,7 +24,7 @@ struct EditorView: View {
   @State private var defaultVideoFolderAccess: DefaultVideoFolderAccess?
   @State private var isSettingsPresented = false
   @State private var videoInformationPresentation: VideoInformationPresentation?
-  @State private var selectedEffect: EditorEffectTab = .lut
+  @State private var selectedEffect: EditorEffectTab = .look
   @State private var exportSession: VideoExportSessionModel?
   @State private var isLUTDiagnosticsPresented = false
   @State private var errorMessage: String?
@@ -41,20 +41,6 @@ struct EditorView: View {
   private var preview: VideoPreviewModel { viewModel.preview }
   private var lutPreviewModels: LUTPreviewModelStore {
     viewModel.lutPreviewModels
-  }
-
-  private var lutDiagnostic: LUTDiagnosticPresentation? {
-    guard
-      let selectedLUTID = viewModel.selectedLUTID,
-      let lut = library.lut(id: selectedLUTID),
-      let diagnostics = viewModel.selectedLUTDiagnostics
-    else {
-      return nil
-    }
-    return LUTDiagnosticPresentation(
-      lutName: lut.name,
-      diagnostics: diagnostics
-    )
   }
 
   private var isErrorPresented: Binding<Bool> {
@@ -153,7 +139,7 @@ struct EditorView: View {
             // from its own tracking callback would suppress re-registration.
             if oldPlan?.libraryRevision != plan.libraryRevision {
               Task { @MainActor in
-                viewModel.reconcileSelectedLUT()
+                viewModel.reconcileSelectedLUTs()
               }
             }
 
@@ -185,6 +171,22 @@ struct EditorView: View {
       ) { session in
         ExportProgressView(session: session)
       }
+      .sheet(isPresented: $isLUTDiagnosticsPresented) {
+        if let diagnostics = viewModel.colorPipelineDiagnostics {
+          ColorPipelineDiagnosticsSheet(
+            diagnostics: diagnostics,
+            onUseVideoInput: { colorSpace in
+              viewModel.selectedClip?.lutInputColorSpace = colorSpace
+              isLUTDiagnosticsPresented = false
+            },
+            onReviewVideoInput: {
+              isLUTDiagnosticsPresented = false
+              viewModel.inputConversionMode = .daVinciWideGamutIntermediate
+              selectedEffect = .input
+            }
+          )
+        }
+      }
       .photosPicker(
         isPresented: $isPhotosPickerPresented,
         selection: $pickerItems,
@@ -200,27 +202,6 @@ struct EditorView: View {
         handleVideoFileImport(result)
       }
       .fileDialogDefaultDirectory(defaultVideoFolderAccess?.url)
-      .alert(
-        "LUT Diagnostics",
-        isPresented: $isLUTDiagnosticsPresented,
-        presenting: lutDiagnostic
-      ) { diagnostic in
-        if let recommendedSourceInput =
-          diagnostic.diagnostics.sourceInput?.recommendedSourceInput
-        {
-          Button("Use \(recommendedSourceInput.name) for Video Input") {
-            viewModel.selectedClip?.lutInputColorSpace = recommendedSourceInput
-          }
-        }
-        if diagnostic.diagnostics.sourceInput != nil {
-          Button("Review Video Input") {
-            selectedEffect = .lutInput
-          }
-        }
-        Button("OK", role: .cancel) {}
-      } message: { diagnostic in
-        Text(diagnostic.message)
-      }
       .alert(
         "Something went wrong",
         isPresented: isErrorPresented,
@@ -250,6 +231,7 @@ struct EditorView: View {
       whiteBalance: viewModel.$whiteBalance,
       exposure: viewModel.$exposure,
       toneCurve: viewModel.$toneCurve,
+      colorMixer: viewModel.$colorMixer,
       motionBlur: viewModel.$motionBlur,
       grain: viewModel.$grain,
       selectedEffect: $selectedEffect,
@@ -505,7 +487,7 @@ private struct EditorToolbarModifier: ViewModifier {
   }
 
   private var showsLUTDiagnostics: Bool {
-    viewModel.selectedLUTDiagnostics != nil
+    viewModel.colorPipelineDiagnostics != nil
   }
 
   func body(content: Content) -> some View {
@@ -530,88 +512,358 @@ private struct VideoInformationPresentation: Identifiable {
   let content: VideoClip.Content
 }
 
-/// Freezes the selected LUT's warning copy when its toolbar button is pressed.
-private struct LUTDiagnosticPresentation {
+/// Presents ordered source, Base, Look, and delivery boundary disclosures.
+private struct ColorPipelineDiagnosticsSheet: View {
 
-  let lutName: String
-  let diagnostics: EditorLUTDiagnostics
+  let diagnostics: EditorColorPipelineDiagnostics
+  let onUseVideoInput: @MainActor @Sendable (ColorSpaceDescriptor) -> Void
+  let onReviewVideoInput: @MainActor @Sendable () -> Void
 
-  /// Localized diagnostic paragraphs shown by the native alert.
-  var message: String {
-    [sourceInputMessage, lutContractMessage]
-      .compactMap { $0 }
-      .joined(separator: "\n\n")
+  @Environment(\.dismiss) private var dismiss
+
+  var body: some View {
+    NavigationStack {
+      List {
+        if let sourceInput = diagnostics.sourceInput {
+          Section("Video Input") {
+            diagnosticCell(
+              title: sourceTitle(sourceInput),
+              detail: sourceDetail(sourceInput),
+              symbol: "camera.aperture"
+            )
+            if let recommended = sourceInput.recommendedSourceInput {
+              Button("Use \(recommended.name) for Video Input") {
+                onUseVideoInput(recommended)
+              }
+            }
+            Button("Review Video Input", action: onReviewVideoInput)
+          }
+        }
+
+        if diagnostics.pipeline.isEmpty == false {
+          Section("Pipeline Order") {
+            ForEach(Array(diagnostics.pipeline.enumerated()), id: \.offset) {
+              _, diagnostic in
+              diagnosticCell(
+                title: pipelineTitle(diagnostic),
+                detail: pipelineDetail(diagnostic),
+                symbol: pipelineSymbol(diagnostic)
+              )
+            }
+          }
+        }
+      }
+      .navigationTitle("Color Pipeline")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .confirmationAction) {
+          Button("Done") { dismiss() }
+        }
+      }
+    }
+    .presentationDetents([.medium, .large])
+    .presentationDragIndicator(.visible)
   }
 
-  private var sourceInputMessage: String? {
-    guard let sourceInput = diagnostics.sourceInput else { return nil }
-    switch sourceInput {
-    case .inferredSourceIsAsRecorded(
-      let inferredSourceInput,
-      let lutExpectedInput
-    ):
-      return String(
-        localized:
-          "Video metadata identifies \(inferredSourceInput.name), but Video Input is As Recorded. Select \(inferredSourceInput.name) so Färg decodes the recorded pixels before encoding \(lutExpectedInput.name) for \(lutName). The video and LUT inputs do not have to match."
-      )
-    case .selectedSourceDoesNotMatchInference(
-      let selectedSourceInput,
-      let inferredSourceInput,
-      let lutExpectedInput
-    ):
-      return String(
-        localized:
-          "Video metadata identifies \(inferredSourceInput.name), but Video Input is \(selectedSourceInput.name). Select \(inferredSourceInput.name) for the recorded pixels. \(lutName) expects \(lutExpectedInput.name); Färg bridges the source through linear light, so the video and LUT inputs do not have to match."
-      )
-    case .unverifiedAsRecorded(let lutExpectedInput):
-      return String(
-        localized:
-          "\(lutName) expects \(lutExpectedInput.name), but Video Input is As Recorded. Färg cannot verify or decode an untagged camera Log in this state. If this video was recorded in Log, select its exact recording space under Input; Färg will bridge it through linear light to the LUT's expected input."
-      )
+  private func diagnosticCell(
+    title: String,
+    detail: String,
+    symbol: String
+  ) -> some View {
+    Label {
+      VStack(alignment: .leading, spacing: 4) {
+        Text(title)
+          .font(.callout.weight(.semibold))
+        Text(detail)
+          .font(.caption)
+          .foregroundStyle(.secondary)
+      }
+    } icon: {
+      Image(systemName: symbol)
+        .foregroundStyle(.orange)
     }
   }
 
-  private var lutContractMessage: String? {
-    guard let lutContract = diagnostics.lutContract else { return nil }
-    switch lutContract {
-    case .unknown:
-      return String(
-        localized:
-          "\(lutName) has an Unknown Input or Output. With As Recorded, Färg applies the LUT directly. With a camera Log Input, it uses the legacy DaVinci Intermediate compatibility path. Preview and Export remain available, but the result may differ from the LUT author's intent. Set both values in Settings for color-managed rendering."
-      )
-    case .finalRec709Transform(let outputColorSpace):
-      return String(
-        localized:
-          "\(lutName) declares \(outputColorSpace.name) output. Färg decodes that space and converts it to Rec.709 for Preview and Export. This technical conversion adds no manufacturer display look or tone mapping."
-      )
+  private func sourceTitle(_ diagnostic: EditorLUTSourceInputDiagnostic)
+    -> String
+  {
+    switch diagnostic {
+    case .inferredSourceIsAsRecorded:
+      return "Detected Log source is As Recorded"
+    case .selectedSourceDoesNotMatchInference:
+      return "Video Input differs from metadata"
+    case .unverifiedAsRecorded:
+      return "Video Input is unverified"
+    }
+  }
+
+  private func sourceDetail(_ diagnostic: EditorLUTSourceInputDiagnostic)
+    -> String
+  {
+    switch diagnostic {
+    case .inferredSourceIsAsRecorded(
+      let inferredSourceInput,
+      let pipelineExpectedInput
+    ):
+      return
+        "Metadata identifies \(inferredSourceInput.name). Select it so Farg decodes the source before encoding \(pipelineExpectedInput.name) for the managed grade boundary."
+    case .selectedSourceDoesNotMatchInference(
+      let selectedSourceInput,
+      let inferredSourceInput,
+      let pipelineExpectedInput
+    ):
+      return
+        "Metadata identifies \(inferredSourceInput.name), not \(selectedSourceInput.name). The grade separately expects \(pipelineExpectedInput.name)."
+    case .unverifiedAsRecorded(let pipelineExpectedInput):
+      return
+        "As Recorded cannot verify an untagged camera Log before the managed \(pipelineExpectedInput.name) grade boundary."
+    }
+  }
+
+  private func pipelineTitle(_ diagnostic: ColorGradePipelineDiagnostic)
+    -> String
+  {
+    switch diagnostic {
+    case .unmanagedHandoff:
+      return "Unmanaged handoff"
+    case .managedBridge:
+      return "Managed color-space bridge"
+    case .managedOutputToDelivery:
+      return "Managed output to delivery"
+    case .unmanagedOutputToDelivery:
+      return "Unmanaged delivery handoff"
+    }
+  }
+
+  private func pipelineDetail(_ diagnostic: ColorGradePipelineDiagnostic)
+    -> String
+  {
+    switch diagnostic {
+    case .unmanagedHandoff(let from, let to):
+      return
+        "\(from.title) → \(to.title) passes numeric RGB values directly. Farg does not infer the unmanaged color space."
+    case .managedBridge(
+      let from,
+      let to,
+      let fromEndpoint,
+      let toEndpoint
+    ):
+      return
+        "\(fromEndpoint.title) (\(from.name)) → \(toEndpoint.title) (\(to.name)) decodes to linear Display P3, then encodes the next managed input."
+    case .managedOutputToDelivery(let colorSpace, let from):
+      return
+        "\(from.title) is decoded from \(colorSpace.name) before Farg's SDR Rec.709 delivery transform."
+    case .unmanagedOutputToDelivery(let from):
+      return
+        "\(from.title) writes numeric RGB values directly. Farg adds SDR Rec.709 delivery metadata without inferring or color-matching an output space."
+    }
+  }
+
+  private func pipelineSymbol(_ diagnostic: ColorGradePipelineDiagnostic)
+    -> String
+  {
+    switch diagnostic {
+    case .unmanagedHandoff, .unmanagedOutputToDelivery:
+      return "exclamationmark.triangle.fill"
+    case .managedBridge:
+      return "arrow.triangle.2.circlepath"
+    case .managedOutputToDelivery:
+      return "display"
     }
   }
 }
 
-/// Binds the LUT control to session graph state at the edge of the display tree.
-private struct EditorLUTStripBindingView: View {
+/// One of the two processing strategies authored inside the Input panel.
+enum EditorInputStrategy: Equatable, Sendable {
+
+  /// The analytic CST path with DaVinci Wide Gamut / Intermediate output.
+  case daVinciIntermediate
+
+  /// The technical or foundational LUT path that bypasses the Video Input CST.
+  case baseLUT
+
+  /// The concise label displayed by the Input panel's segmented selector.
+  var title: LocalizedStringResource {
+    switch self {
+    case .daVinciIntermediate:
+      return "DaVinci Intermediate"
+    case .baseLUT:
+      return "Base LUT"
+    }
+  }
+
+  /// The pipeline strategy authored by selecting this visible option.
+  var inputConversionMode: ColorGradeInputConversionMode {
+    switch self {
+    case .daVinciIntermediate:
+      return .daVinciWideGamutIntermediate
+    case .baseLUT:
+      return .baseLUT
+    }
+  }
+
+  /// Resolves the Editor-visible option for a stored pipeline mode.
+  ///
+  /// `No Conversion` is retained only for App Intent compatibility, so the
+  /// Input panel presents the Editor's default CST strategy for that value.
+  init(inputConversionMode: ColorGradeInputConversionMode) {
+    switch inputConversionMode {
+    case .noConversion, .daVinciWideGamutIntermediate:
+      self = .daVinciIntermediate
+    case .baseLUT:
+      self = .baseLUT
+    }
+  }
+}
+
+/// Shows the strategy selector and controls owned by the selected Input path.
+private struct EditorInputBindingView: View {
 
   @Environment(EditorViewModel.self) private var viewModel
 
+  let contentPadding: CGFloat
   let source: LUTPreviewSourceImage?
   let whiteBalance: WhiteBalanceAdjustment
   let exposure: ExposureAdjustment
   let toneCurve: ToneCurveEditorValue
-  let onReviewVideoInput: @MainActor @Sendable () -> Void
+  let colorMixer: ColorMixerAdjustment
 
   var body: some View {
-    LUTStripView(
-      library: viewModel.library,
-      source: source,
-      whiteBalance: whiteBalance,
-      exposure: exposure,
-      toneCurve: toneCurve,
-      videoInputNode: viewModel.selectedClip?.lutInputColorSpaceNode,
-      inferredSourceColorSpace:
-        viewModel.selectedClip?.content?.inferredSourceColorSpace,
-      _selectedLUTID: viewModel.$selectedLUTID,
-      onReviewVideoInput: onReviewVideoInput
-    )
+    VStack(alignment: .leading, spacing: 16) {
+      EditorInputStrategyPicker(
+        strategy: Binding(
+          get: {
+            EditorInputStrategy(
+              inputConversionMode: viewModel.inputConversionMode
+            )
+          },
+          set: { strategy in
+            viewModel.inputConversionMode = strategy.inputConversionMode
+          }
+        ),
+        contentPadding: contentPadding
+      )
+
+      switch EditorInputStrategy(
+        inputConversionMode: viewModel.inputConversionMode
+      ) {
+      case .daVinciIntermediate:
+        EditorLUTInputBindingView(contentPadding: contentPadding)
+      case .baseLUT:
+        VStack(alignment: .leading, spacing: 8) {
+          Text("Base LUT")
+            .font(.caption.weight(.semibold))
+            .tracking(0.8)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, contentPadding)
+
+          LUTStripView(
+            role: .base,
+            inputConversionMode: .baseLUT,
+            selectedBaseLUT: nil,
+            library: viewModel.library,
+            source: source,
+            whiteBalance: whiteBalance,
+            exposure: exposure,
+            toneCurve: toneCurve,
+            colorMixer: colorMixer,
+            selectedLUTID: viewModel.$selectedBaseLUTID
+          )
+
+          Text(
+            "The Video Input CST is not applied in this mode. Pre-Look values enter Base LUT without an implicit managed conversion."
+          )
+          .font(.caption)
+          .foregroundStyle(.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+          .padding(.horizontal, contentPadding)
+        }
+      }
+    }
+    .onAppear {
+      // The Editor has no third Input choice. Normalize a compatibility recipe
+      // only when its Input panel becomes visible, not from the bottom toolbar.
+      switch viewModel.inputConversionMode {
+      case .noConversion:
+        viewModel.inputConversionMode = .daVinciWideGamutIntermediate
+      case .daVinciWideGamutIntermediate, .baseLUT:
+        break
+      }
+    }
+  }
+}
+
+/// Authors the Input processing strategy without changing toolbar navigation.
+private struct EditorInputStrategyPicker: View {
+
+  @Binding var strategy: EditorInputStrategy
+  let contentPadding: CGFloat
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Text("Input Method")
+        .font(.caption.weight(.semibold))
+        .tracking(0.8)
+        .foregroundStyle(.secondary)
+
+      Picker("Input Method", selection: $strategy) {
+        Text(EditorInputStrategy.daVinciIntermediate.title)
+          .tag(EditorInputStrategy.daVinciIntermediate)
+        Text(EditorInputStrategy.baseLUT.title)
+          .tag(EditorInputStrategy.baseLUT)
+      }
+      .pickerStyle(.segmented)
+      .accessibilityIdentifier("editor-input-strategy-picker")
+    }
+    .padding(.horizontal, contentPadding)
+  }
+}
+
+/// Binds the independent Look selector to the active Input strategy.
+private struct EditorLookLUTBindingView: View {
+
+  @Environment(EditorViewModel.self) private var viewModel
+
+  let contentPadding: CGFloat
+  let source: LUTPreviewSourceImage?
+  let whiteBalance: WhiteBalanceAdjustment
+  let exposure: ExposureAdjustment
+  let toneCurve: ToneCurveEditorValue
+  let colorMixer: ColorMixerAdjustment
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Text("Look LUT")
+        .font(.caption.weight(.semibold))
+        .tracking(0.8)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, contentPadding)
+
+      LUTStripView(
+        role: .look,
+        inputConversionMode: viewModel.inputConversionMode,
+        selectedBaseLUT: viewModel.selectedBaseLUTID.flatMap {
+          viewModel.library.lut(id: $0)
+        },
+        library: viewModel.library,
+        source: source,
+        whiteBalance: whiteBalance,
+        exposure: exposure,
+        toneCurve: toneCurve,
+        colorMixer: colorMixer,
+        videoInputNode: videoInputNode,
+        selectedLUTID: viewModel.$selectedLookLUTID
+      )
+    }
+  }
+
+  private var videoInputNode: Stored<ColorSpaceDescriptor?>? {
+    switch viewModel.inputConversionMode {
+    case .daVinciWideGamutIntermediate:
+      return viewModel.selectedClip?.lutInputColorSpaceNode
+    case .noConversion, .baseLUT:
+      return nil
+    }
   }
 }
 
@@ -626,9 +878,10 @@ private struct EditorLUTInputBindingView: View {
     if let clip = viewModel.selectedClip {
       EditorLUTInputControls(
         clip: clip,
-        hasSelectedLUT: viewModel.selectedLUTID != nil,
+        hasActiveColorGrade: (try? viewModel.makeRenderPlan().colorGradePipelinePlan.isActive)
+          == true,
         sourceInputDiagnostic:
-          viewModel.selectedLUTDiagnostics?.sourceInput
+          viewModel.colorPipelineDiagnostics?.sourceInput
       )
       .padding(.horizontal, contentPadding)
     }
@@ -639,13 +892,13 @@ private struct EditorLUTInputBindingView: View {
 private struct EditorLUTInputControls: View {
 
   @Bindable var clip: VideoClip
-  let hasSelectedLUT: Bool
+  let hasActiveColorGrade: Bool
   let sourceInputDiagnostic: EditorLUTSourceInputDiagnostic?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
       VStack(alignment: .leading, spacing: 3) {
-        Text("LUT Input")
+        Text("Video Input")
           .font(.caption.weight(.semibold))
           .tracking(0.8)
           .foregroundStyle(.secondary)
@@ -656,7 +909,7 @@ private struct EditorLUTInputControls: View {
       }
 
       ColorSpaceSelectionMenu(
-        "LUT Input",
+        "Video Input",
         selection: $clip.lutInputColorSpace,
         colorSpaces: ColorSpaceDescriptor.lutInputOptions,
         noSelectionTitle: "As Recorded"
@@ -679,9 +932,9 @@ private struct EditorLUTInputControls: View {
         Text(
           clip.lutInputColorSpace?.cameraLogSpecification == nil
             ? "No input color transform"
-            : hasSelectedLUT
-              ? "Rec.709 output • Color-managed LUT"
-              : "Rec.709 output • No LUT"
+            : hasActiveColorGrade
+              ? "Rec.709 output • Color grade active"
+              : "Rec.709 output • No color grade"
         )
         .font(.caption)
         .foregroundStyle(.secondary)
@@ -689,16 +942,18 @@ private struct EditorLUTInputControls: View {
 
       if clip.lutInputColorSpace?.cameraLogSpecification != nil {
         Text(
-          "Log footage is decoded into Färg's linear working space and delivered as Rec.709. A selected LUT receives its declared Input—such as DaVinci Wide Gamut / Intermediate—at the LUT boundary."
+          "Video Input is the CST input. Färg decodes it into the linear working space, applies the pre-Look adjustments, then encodes DaVinci Wide Gamut / Intermediate before Look."
         )
         .font(.caption)
         .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
       } else {
         Text(
-          "Uses the source color metadata and preserves Färg's existing render path."
+          "As Recorded leaves source interpretation to its metadata, then prepares DaVinci Wide Gamut / Intermediate before Look."
         )
         .font(.caption)
         .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
       }
     }
   }
@@ -752,22 +1007,22 @@ private struct EditorLUTSourceInputWarning: View {
     switch diagnostic {
     case .inferredSourceIsAsRecorded(
       let inferredSourceInput,
-      let lutExpectedInput
+      let pipelineExpectedInput
     ):
       Text(
-        "Video Input is As Recorded. Select \(inferredSourceInput.name) for the recorded pixels; Färg will bridge it to \(lutExpectedInput.name) for the LUT."
+        "Video Input is As Recorded. Select \(inferredSourceInput.name) for the recorded pixels; Färg will bridge it to \(pipelineExpectedInput.name) for the managed grade boundary."
       )
     case .selectedSourceDoesNotMatchInference(
       let selectedSourceInput,
       let inferredSourceInput,
-      let lutExpectedInput
+      let pipelineExpectedInput
     ):
       Text(
-        "Metadata identifies \(inferredSourceInput.name), not \(selectedSourceInput.name). The LUT separately expects \(lutExpectedInput.name)."
+        "Metadata identifies \(inferredSourceInput.name), not \(selectedSourceInput.name). The grade separately expects \(pipelineExpectedInput.name)."
       )
-    case .unverifiedAsRecorded(let lutExpectedInput):
+    case .unverifiedAsRecorded(let pipelineExpectedInput):
       Text(
-        "This LUT expects \(lutExpectedInput.name), but As Recorded cannot verify an untagged camera Log. Select the video's exact recording space if it was recorded in Log."
+        "The grade expects \(pipelineExpectedInput.name), but As Recorded cannot verify an untagged camera Log. Select the video's exact recording space if it was recorded in Log."
       )
     }
   }
@@ -788,6 +1043,7 @@ private struct EditorLayout: View {
   let whiteBalance: Stored<WhiteBalanceAdjustment>
   let exposure: Stored<ExposureAdjustment>
   let toneCurve: Stored<ToneCurveEditorValue>
+  let colorMixer: Stored<ColorMixerAdjustment>
   let motionBlur: Stored<MotionBlurSettings>
   let grain: Stored<FilmGrainFeature>
   @Binding var selectedEffect: EditorEffectTab
@@ -822,35 +1078,36 @@ private struct EditorLayout: View {
       )
 
       GeometryReader { proxy in
-        SizingContainer(height: $lowerPanelHeight) {
-          EditorLowerPanel(
-            selectedClipID: selectedClipID,
-            lutPreviewSource: lutPreviewSource,
-            whiteBalance: whiteBalance,
-            exposure: exposure,
-            toneCurve: toneCurve,
-            motionBlur: motionBlur,
-            grain: grain,
-            selectedEffect: selectedEffect,
-            onReviewVideoInput: {
-              selectedEffect = .lutInput
-            },
-            onSelectClip: onSelectClip,
-            onRemoveClip: onRemoveClip,
-            onSelectPhotos: onSelectPhotos,
-            onSelectFiles: onSelectFiles
-          )
-          .background(
-            Rectangle()
-              .foregroundStyle(.background.secondary)
-          )
-          .clipShape(
-            ConcentricRectangle()
-          )
-          .containerShape(.rect(cornerRadius: 30))
-          .padding(4)
-          .frame(maxHeight: proxy.size.height)
-        }
+        let maximumPanelHeight = max(proxy.size.height - 8, 1)
+        let measuredPanelHeight =
+          lowerPanelHeight > 0 ? lowerPanelHeight : maximumPanelHeight
+
+        EditorLowerPanel(
+          contentHeight: $lowerPanelHeight,
+          selectedClipID: selectedClipID,
+          lutPreviewSource: lutPreviewSource,
+          whiteBalance: whiteBalance,
+          exposure: exposure,
+          toneCurve: toneCurve,
+          colorMixer: colorMixer,
+          motionBlur: motionBlur,
+          grain: grain,
+          selectedEffect: selectedEffect,
+          onSelectClip: onSelectClip,
+          onRemoveClip: onRemoveClip,
+          onSelectPhotos: onSelectPhotos,
+          onSelectFiles: onSelectFiles
+        )
+        .background(
+          Rectangle()
+            .foregroundStyle(.background.secondary)
+        )
+        .clipShape(
+          ConcentricRectangle()
+        )
+        .containerShape(.rect(cornerRadius: 30))
+        .frame(height: min(measuredPanelHeight, maximumPanelHeight))
+        .padding(4)
         .frame(maxHeight: .infinity, alignment: .bottom)
       }
 
@@ -885,15 +1142,19 @@ private struct EditorLayout: View {
 /// Separates the fixed video collection from the scrollable edit controls.
 private struct EditorLowerPanel: View {
 
+  /// The natural control height used to shrink short panels and constrain long
+  /// panels to a genuinely scrollable viewport.
+  @Binding var contentHeight: CGFloat
+
   let selectedClipID: VideoClip.ID?
   let lutPreviewSource: LUTPreviewSourceImage?
   let whiteBalance: Stored<WhiteBalanceAdjustment>
   let exposure: Stored<ExposureAdjustment>
   let toneCurve: Stored<ToneCurveEditorValue>
+  let colorMixer: Stored<ColorMixerAdjustment>
   let motionBlur: Stored<MotionBlurSettings>
   let grain: Stored<FilmGrainFeature>
   let selectedEffect: EditorEffectTab
-  let onReviewVideoInput: @MainActor @Sendable () -> Void
   let onSelectClip: @MainActor @Sendable (VideoClip.ID) -> Void
   let onRemoveClip: @MainActor @Sendable (VideoClip.ID) -> Void
   let onSelectPhotos: @MainActor @Sendable () -> Void
@@ -901,16 +1162,17 @@ private struct EditorLowerPanel: View {
 
   var body: some View {
     EditorLowerPanelContent(
+      contentHeight: $contentHeight,
       contentPadding: 16,
       selectedClipID: selectedClipID,
       lutPreviewSource: lutPreviewSource,
       whiteBalance: whiteBalance,
       exposure: exposure,
       toneCurve: toneCurve,
+      colorMixer: colorMixer,
       motionBlur: motionBlur,
       grain: grain,
       selectedEffect: selectedEffect,
-      onReviewVideoInput: onReviewVideoInput,
       onSelectClip: onSelectClip,
       onRemoveClip: onRemoveClip,
       onSelectPhotos: onSelectPhotos,
@@ -921,16 +1183,18 @@ private struct EditorLowerPanel: View {
   /// Composes Videos and EditControl as independent siblings.
   private struct EditorLowerPanelContent: View {
 
+    @Binding var contentHeight: CGFloat
+
     let contentPadding: CGFloat
     let selectedClipID: VideoClip.ID?
     let lutPreviewSource: LUTPreviewSourceImage?
     let whiteBalance: Stored<WhiteBalanceAdjustment>
     let exposure: Stored<ExposureAdjustment>
     let toneCurve: Stored<ToneCurveEditorValue>
+    let colorMixer: Stored<ColorMixerAdjustment>
     let motionBlur: Stored<MotionBlurSettings>
     let grain: Stored<FilmGrainFeature>
     let selectedEffect: EditorEffectTab
-    let onReviewVideoInput: @MainActor @Sendable () -> Void
     let onSelectClip: @MainActor @Sendable (VideoClip.ID) -> Void
     let onRemoveClip: @MainActor @Sendable (VideoClip.ID) -> Void
     let onSelectPhotos: @MainActor @Sendable () -> Void
@@ -945,11 +1209,14 @@ private struct EditorLowerPanel: View {
           whiteBalance: whiteBalance,
           exposure: exposure,
           toneCurve: toneCurve,
+          colorMixer: colorMixer,
           motionBlur: motionBlur,
-          grain: grain,
-          onReviewVideoInput: onReviewVideoInput
+          grain: grain
         )
         .padding(.vertical, 12)
+        .onGeometryChange(for: CGFloat.self, of: \.size.height) { newHeight in
+          contentHeight = newHeight
+        }
       }
       .scrollBounceBehavior(.basedOnSize)
     }
@@ -964,24 +1231,32 @@ private struct EditorLowerPanel: View {
     let whiteBalance: Stored<WhiteBalanceAdjustment>
     let exposure: Stored<ExposureAdjustment>
     let toneCurve: Stored<ToneCurveEditorValue>
+    let colorMixer: Stored<ColorMixerAdjustment>
     let motionBlur: Stored<MotionBlurSettings>
     let grain: Stored<FilmGrainFeature>
-    let onReviewVideoInput: @MainActor @Sendable () -> Void
 
     var body: some View {
       ZStack(alignment: .topLeading) {
         switch selectedEffect {
-        case .lutInput:
-          EditorLUTInputBindingView(contentPadding: contentPadding)
-            .transition(.opacity)
-
-        case .lut:
-          EditorLUTStripBindingView(
+        case .input:
+          EditorInputBindingView(
+            contentPadding: contentPadding,
             source: lutPreviewSource,
             whiteBalance: whiteBalance.wrappedValue,
             exposure: exposure.wrappedValue,
             toneCurve: toneCurve.wrappedValue,
-            onReviewVideoInput: onReviewVideoInput
+            colorMixer: colorMixer.wrappedValue
+          )
+          .transition(.opacity)
+
+        case .look:
+          EditorLookLUTBindingView(
+            contentPadding: contentPadding,
+            source: lutPreviewSource,
+            whiteBalance: whiteBalance.wrappedValue,
+            exposure: exposure.wrappedValue,
+            toneCurve: toneCurve.wrappedValue,
+            colorMixer: colorMixer.wrappedValue
           )
           .transition(.opacity)
 
@@ -996,7 +1271,12 @@ private struct EditorLowerPanel: View {
             .transition(.opacity)
 
         case .toneCurve:
-          ToneCurveEditor(value: toneCurve.binding)
+          FargToneCurveEditor(value: toneCurve.binding)
+            .padding(.horizontal, contentPadding)
+            .transition(.opacity)
+
+        case .colorMixer:
+          ColorMixerControls(adjustment: colorMixer.binding)
             .padding(.horizontal, contentPadding)
             .transition(.opacity)
 
@@ -1020,7 +1300,7 @@ private struct EditorLowerPanel: View {
     }
   }
 
-  /// Authors relative Temperature and Tint before Exposure, Curve, and LUT.
+  /// Authors relative Temperature and Tint before Exposure, Curve, and grade.
   ///
   /// One Grid shares title and Slider column widths across both axes.
   /// Current values stay centered between the endpoint labels below each track.
@@ -1059,13 +1339,14 @@ private struct EditorLowerPanel: View {
               .foregroundStyle(.secondary)
               .gridColumnAlignment(.leading)
 
-            ThumblessSlider(
+            ColorAdjustmentSlider(
               value: $whiteBalance.temperature,
               range: WhiteBalanceAdjustment.supportedTemperatureRange,
-              step: WhiteBalanceAdjustment.temperatureStep
+              step: WhiteBalanceAdjustment.temperatureStep,
+              neutralValue: 0,
+              gradient: ColorAdjustmentSliderGradients.temperature
             )
             .frame(maxWidth: .infinity)
-            .tint(.primary)
             .accessibilityLabel("Temperature")
             .accessibilityValue(
               Text(
@@ -1110,13 +1391,14 @@ private struct EditorLowerPanel: View {
               .font(.caption)
               .foregroundStyle(.secondary)
 
-            ThumblessSlider(
+            ColorAdjustmentSlider(
               value: $whiteBalance.tint,
               range: WhiteBalanceAdjustment.supportedTintRange,
-              step: WhiteBalanceAdjustment.tintStep
+              step: WhiteBalanceAdjustment.tintStep,
+              neutralValue: 0,
+              gradient: ColorAdjustmentSliderGradients.tint
             )
             .frame(maxWidth: .infinity)
-            .tint(.primary)
             .accessibilityLabel("Tint")
             .accessibilityValue(
               Text(
@@ -1158,7 +1440,7 @@ private struct EditorLowerPanel: View {
         }
 
         Text(
-          "Corrects the source white point before Exposure and the LUT."
+          "Corrects the source white point before Exposure and the color grade."
         )
         .font(.caption)
         .foregroundStyle(.secondary)
@@ -1166,7 +1448,7 @@ private struct EditorLowerPanel: View {
     }
   }
 
-  /// Authors a photographic exposure offset before Curve and the selected LUT.
+  /// Authors a photographic exposure offset before Curve and the fixed grade.
   fileprivate struct EditorExposureControls: View {
 
     @Binding var exposure: ExposureAdjustment
@@ -1214,12 +1496,13 @@ private struct EditorLowerPanel: View {
           .foregroundStyle(.primary)
         }
 
-        ThumblessSlider(
+        ColorAdjustmentSlider(
           value: $exposure.ev,
           range: ExposureAdjustment.supportedEVRange,
-          step: ExposureAdjustment.evStep
+          step: ExposureAdjustment.evStep,
+          neutralValue: 0,
+          gradient: ColorAdjustmentSliderGradients.exposure
         )
-        .tint(.primary)
         .accessibilityLabel("Exposure")
         .accessibilityValue(
           Text(
@@ -1229,7 +1512,7 @@ private struct EditorLowerPanel: View {
         .accessibilityIdentifier("exposure-slider")
 
         Text(
-          "Adjusts light before the LUT changes the image's color response."
+          "Adjusts light before the selected Input strategy and Look change the image's color response."
         )
         .font(.caption)
         .foregroundStyle(.secondary)

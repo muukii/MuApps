@@ -7,7 +7,7 @@ import SwiftUI
 /// Edits the color-space contract for one app-owned LUT copy.
 ///
 /// Selections are stored only when Save succeeds. A synchronized content
-/// replacement reopens this view with both fields at Unknown, forcing the user
+/// replacement reopens this view with both fields Unmanaged, forcing the user
 /// to confirm the new bytes rather than silently inheriting stale semantics.
 struct LUTColorSpaceContractEditorView: View {
 
@@ -46,20 +46,20 @@ struct LUTColorSpaceContractEditorView: View {
           "Input",
           selectionID: $inputColorSpaceID,
           colorSpaces: ColorSpaceDescriptor.lutContractInputOptions,
-          noSelectionTitle: "Unknown"
+          noSelectionTitle: "Unmanaged"
         )
 
         ColorSpaceSelectionMenu(
           "Output",
           selectionID: $outputColorSpaceID,
           colorSpaces: ColorSpaceDescriptor.lutContractOutputOptions,
-          noSelectionTitle: "Unknown"
+          noSelectionTitle: "Unmanaged"
         )
       } header: {
         Text("Color Space Contract")
       } footer: {
         Text(
-          "A complete current contract enables color-managed rendering. Unknown remains usable in the Editor with a diagnostic warning; changed or unsupported contracts remain unavailable."
+          "Input and Output are independent. Unmanaged passes numeric values without inferring a color space; each Managed boundary is honored by Preview and Export."
         )
       }
 
@@ -118,21 +118,27 @@ struct LUTColorSpaceContractEditorView: View {
     {
       return .needsReview
     }
-    guard
-      let inputColorSpaceID,
-      let outputColorSpaceID,
-      let input = ColorSpaceDescriptor.registered(id: inputColorSpaceID),
-      let output = ColorSpaceDescriptor.registered(id: outputColorSpaceID)
-    else {
-      return .unknown
+    let input = inputColorSpaceID.flatMap(ColorSpaceDescriptor.registered(id:))
+    let output = outputColorSpaceID.flatMap(ColorSpaceDescriptor.registered(id:))
+    guard inputColorSpaceID == nil || input != nil else {
+      return .needsReview
     }
-    guard input.supportsLUTInputEncoding else {
+    guard outputColorSpaceID == nil || output != nil else {
+      return .needsReview
+    }
+    if let input, input.supportsLUTInputEncoding == false {
       return .unsupportedInput(input.name)
     }
-    guard output.supportsLUTOutputDecoding else {
+    if let output, output.supportsLUTOutputDecoding == false {
       return .unsupportedOutput(output.name)
     }
-    if output != .Standard.rec709Gamma24 {
+    if input == nil && output == nil {
+      return .unmanaged
+    }
+    if input == nil || output == nil {
+      return .partiallyManaged
+    }
+    if let output, output != .Standard.rec709Gamma24 {
       return .readyWithFinalTransform(output.name)
     }
     return .ready
@@ -154,7 +160,8 @@ struct LUTColorSpaceContractEditorView: View {
 }
 
 private enum SelectionStatus {
-  case unknown
+  case unmanaged
+  case partiallyManaged
   case needsReview
   case unsupportedInput(String)
   case unsupportedOutput(String)
@@ -163,7 +170,8 @@ private enum SelectionStatus {
 
   var title: String {
     switch self {
-    case .unknown: "Unknown"
+    case .unmanaged: "Unmanaged"
+    case .partiallyManaged: "Ready with Unmanaged Handoff"
     case .needsReview: "Needs Review"
     case .unsupportedInput: "Input Transform Required"
     case .unsupportedOutput: "Output Transform Required"
@@ -174,7 +182,8 @@ private enum SelectionStatus {
 
   var symbolName: String {
     switch self {
-    case .unknown: "questionmark.circle"
+    case .unmanaged: "arrow.left.arrow.right.circle"
+    case .partiallyManaged: "exclamationmark.triangle"
     case .needsReview, .unsupportedInput, .unsupportedOutput,
       .readyWithFinalTransform:
       "exclamationmark.triangle"
@@ -184,7 +193,8 @@ private enum SelectionStatus {
 
   var color: Color {
     switch self {
-    case .unknown: .secondary
+    case .unmanaged: .secondary
+    case .partiallyManaged: .orange
     case .needsReview, .unsupportedInput, .unsupportedOutput,
       .readyWithFinalTransform:
       .orange
@@ -194,8 +204,10 @@ private enum SelectionStatus {
 
   var detail: String? {
     switch self {
-    case .unknown:
-      "The Editor can use this LUT through its warned compatibility path. Choose both Input and Output for deterministic color-managed rendering."
+    case .unmanaged:
+      "Input and Output pass numeric values directly. This is immediately renderable and makes no byte-specific color-space claim."
+    case .partiallyManaged:
+      "Farg honors the Managed boundary and passes the Unmanaged handoff without inferring its missing color space."
     case .needsReview:
       "The LUT file changed. Confirm Input and Output again for the new content."
     case .unsupportedInput(let name):

@@ -96,14 +96,16 @@ struct ExposureAdjustmentTests {
   }
 }
 
-@Suite("Pre-LUT adjustment document order", .serialized)
+@Suite("Pre-grade adjustment document order", .serialized)
 @MainActor
 struct ExposureDocumentOrderTests {
 
   @Test
-  func editorViewModelPlacesToneCurveAfterExposureAndBeforeLUTAndGrain() throws {
-    let library = LUTLibrary()
-    let lut = try #require(library.luts.first)
+  func editorPlacesCurveAndMixerBeforeTheFixedColorGrade() throws {
+    let fixture = LUTLibraryTestFixture()
+    defer { fixture.removeFiles() }
+    let library = fixture.library
+    let lut = try fixture.importIdentity()
     try library.setColorSpaceContract(
       for: lut.id,
       inputColorSpaceID: ColorSpaceDescriptor.Standard.rec709Gamma24.id,
@@ -121,7 +123,8 @@ struct ExposureDocumentOrderTests {
       defaultVideoFolder: DefaultVideoFolderStore(),
       previewSamples: LUTPreviewSampleLibrary(),
       initialClips: [],
-      initialSelectedLUTID: lut.id
+      initialInputConversionMode: .baseLUT,
+      initialSelectedBaseLUTID: lut.id
     )
     model.whiteBalance = WhiteBalanceAdjustment(temperature: 500, tint: 8)
     model.exposure = ExposureAdjustment(ev: 0.7)
@@ -129,10 +132,17 @@ struct ExposureDocumentOrderTests {
     let pointID = redCurve.insertPoint(input: 0.5, output: 0.65)
     _ = try #require(pointID)
     model.toneCurve = ToneCurveEditorValue(red: redCurve)
+    var colorMixer = ColorMixerAdjustment.neutral
+    colorMixer[.orange] = ColorMixerBandAdjustment(
+      hue: 12,
+      saturation: 24,
+      luminance: -8
+    )
+    model.colorMixer = colorMixer
     model.grain.isEnabled = true
 
     let features = try model.makeRenderRecipe().document.mainTree.features
-    #expect(features.count == 5)
+    #expect(features.count == 6)
 
     guard case .effect(let firstEffect) = features[0] else {
       Issue.record("Expected White Balance as the first image effect.")
@@ -158,15 +168,29 @@ struct ExposureDocumentOrderTests {
     #expect(toneCurve.value == model.toneCurve)
 
     guard case .effect(let fourthEffect) = features[3] else {
-      Issue.record("Expected LUT as the fourth image effect.")
+      Issue.record("Expected Color Mixer as the fourth image effect.")
       return
     }
-    #expect(fourthEffect is ColorManagedLUTFeature)
+    let renderedColorMixer = try #require(
+      fourthEffect as? FargColorMixerFeature
+    )
+    #expect(renderedColorMixer.isEnabled)
+    #expect(renderedColorMixer.adjustment == colorMixer)
 
     guard case .effect(let fifthEffect) = features[4] else {
-      Issue.record("Expected Grain as the fifth image effect.")
+      Issue.record("Expected Color Grade as the fifth image effect.")
       return
     }
-    #expect(fifthEffect is FilmGrainFeature)
+    let colorGrade = try #require(
+      fifthEffect as? ColorGradePipelineFeature
+    )
+    #expect(colorGrade.baseLUT?.identifier == lut.id)
+    #expect(colorGrade.lookLUT == nil)
+
+    guard case .effect(let sixthEffect) = features[5] else {
+      Issue.record("Expected Grain as the sixth image effect.")
+      return
+    }
+    #expect(sixthEffect is FilmGrainFeature)
   }
 }

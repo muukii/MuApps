@@ -6,14 +6,14 @@ import Foundation
 import MuComponents
 import SwiftUI
 
-/// The selectable effect modes displayed in the editor's persistent tab bar.
+/// Every selectable control destination reachable from the editor's toolbar.
 enum EditorEffectTab: Equatable {
 
-  /// Per-video source interpretation used before a creative LUT.
-  case lutInput
+  /// Source preparation, including its in-panel CST or Base LUT strategy.
+  case input
 
-  /// The LUT library and No LUT result.
-  case lut
+  /// The optional creative Look LUT evaluated after the selected Input strategy.
+  case look
 
   /// Relative color-temperature and tint correction.
   case whiteBalance
@@ -23,6 +23,9 @@ enum EditorEffectTab: Equatable {
 
   /// YRGB Tone Curve authoring controls.
   case toneCurve
+
+  /// Perceptual post-grade corrections for eight fixed color bands.
+  case colorMixer
 
   /// Per-video camera-path stabilization.
   case stabilization
@@ -82,19 +85,19 @@ struct EditorEffectTabBar: View {
       EditorEffectTabBar.EditorEffectTabButton(
         title: "Input",
         systemImage: "camera.aperture",
-        accessibilityIdentifier: "editor-effect-tab-lut-input",
-        isSelected: selection == .lutInput
+        accessibilityIdentifier: "editor-effect-tab-input",
+        isSelected: isInputSelected
       ) { _ in
-        selection = .lutInput
+        selection = .input
       }
 
       EditorEffectTabBar.EditorEffectTabButton(
         title: "Look",
         systemImage: "circlebadge.2",
-        accessibilityIdentifier: "editor-effect-tab-lut",
-        isSelected: selection == .lut
+        accessibilityIdentifier: "editor-effect-tab-look",
+        isSelected: selection == .look
       ) { _ in
-        selection = .lut
+        selection = .look
       }
 
       EditorEffectTabBar.EditorEffectTabButton(
@@ -206,15 +209,34 @@ struct EditorEffectTabBar: View {
         ) { _ in
           selection = .toneCurve
         }
+
+        EditorEffectTabBar.EditorEffectTabButton(
+          title: "Mixer",
+          systemImage: "paintpalette",
+          accessibilityIdentifier: "editor-effect-tab-color-mixer",
+          isSelected: selection == .colorMixer
+        ) { _ in
+          selection = .colorMixer
+        }
       }
     }
   }
 
   private var isAdjustSelected: Bool {
     switch selection {
-    case .whiteBalance, .exposure, .toneCurve:
+    case .whiteBalance, .exposure, .toneCurve, .colorMixer:
       return true
-    case .lutInput, .lut, .stabilization, .motionBlur, .grain:
+    case .input, .look, .stabilization, .motionBlur, .grain:
+      return false
+    }
+  }
+
+  private var isInputSelected: Bool {
+    switch selection {
+    case .input:
+      return true
+    case .look, .whiteBalance, .exposure, .toneCurve, .colorMixer,
+      .stabilization, .motionBlur, .grain:
       return false
     }
   }
@@ -223,12 +245,12 @@ struct EditorEffectTabBar: View {
     switch selection {
     case .stabilization, .motionBlur, .grain:
       return true
-    case .lutInput, .lut, .whiteBalance, .exposure, .toneCurve:
+    case .input, .look, .whiteBalance, .exposure, .toneCurve, .colorMixer:
       return false
     }
   }
 
-  /// Represents one accessible effect mode in the editor's persistent tab bar.
+  /// Represents one accessible destination in the editor's persistent toolbar.
   struct EditorEffectTabButton: View {
 
     @Environment(\.stackedView) var stackedView
@@ -279,7 +301,7 @@ struct EditorEffectTabBar: View {
 }
 
 #Preview {
-  @Previewable @State var selection: EditorEffectTab = .motionBlur
+  @Previewable @State var selection: EditorEffectTab = .look
   EditorEffectTabBar(selection: $selection)
     .padding()
 }

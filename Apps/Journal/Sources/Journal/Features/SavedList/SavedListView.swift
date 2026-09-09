@@ -220,7 +220,11 @@ private struct VaultSavedListContentView: View {
       onToggleTodoCompletion: toggleTodoCompletion,
       onReplyTargetAvailabilityChange: onReplyTargetAvailabilityChange,
       editTargetCardID: editTargetCardID,
-      onEditTargetAvailabilityChange: onEditTargetAvailabilityChange
+      onEditTargetAvailabilityChange: onEditTargetAvailabilityChange,
+      onRefresh: {
+        await vaultRuntime.refresh()
+        await refreshAuthorContext()
+      }
     )
     .environment(
       \.savedListMutationDisabled,
@@ -230,10 +234,6 @@ private struct VaultSavedListContentView: View {
     .frameAdaptive()
     .scrollContentBackground(.hidden)
     .background(.background)
-    .refreshable {
-      await vaultRuntime.refresh()
-      await refreshAuthorContext()
-    }
     .task(id: vault.vaultID) {
       await refreshAuthorContext()
 
@@ -523,6 +523,7 @@ private struct VaultSavedListTreeSurface: View {
   let onReplyTargetAvailabilityChange: @MainActor (Bool) -> Void
   let editTargetCardID: JournalVault.Card.TypedID?
   let onEditTargetAvailabilityChange: @MainActor (Bool) -> Void
+  let onRefresh: @MainActor @Sendable () async -> Void
 
   @Environment(\.calendar) private var calendar
   @Environment(\.composerOverlayHeight) private var composerOverlayHeight
@@ -568,11 +569,25 @@ private struct VaultSavedListTreeSurface: View {
 
     ScrollViewReader { proxy in
       ScrollView {
-        savedListContent(
-          sections: visibleSections,
-          locationPins: locationPins,
-          replyTargetEdgeID: replyTargetResolution.edgeID
-        )
+        VStack(spacing: 0) {
+          SavedListSyncPullControl(vault: vault, onRefresh: onRefresh)
+          if visibleSections.isEmpty {
+            // Keep the empty/filter message inside the scroll surface so a
+            // pull over its content also reveals sync status.
+            VaultSavedListEmptyState(
+              hasAnyRootEntries: rootEdges.isEmpty == false,
+              selectedContentKind: selectedContentKind,
+              onShowAllEntries: { selectedContentKind = nil }
+            )
+            .containerRelativeFrame(.vertical)
+          } else {
+            savedListContent(
+              sections: visibleSections,
+              locationPins: locationPins,
+              replyTargetEdgeID: replyTargetResolution.edgeID
+            )
+          }
+        }
       }
       .contentMargins(
         .bottom,
@@ -592,17 +607,6 @@ private struct VaultSavedListTreeSurface: View {
           selectedContentKind: selectedContentKind,
           renderedEdgeIDs: renderedEdgeIDs,
           proxy: proxy
-        )
-      }
-    }
-    .overlay {
-      if visibleSections.isEmpty {
-        VaultSavedListEmptyState(
-          hasAnyRootEntries: rootEdges.isEmpty == false,
-          selectedContentKind: selectedContentKind,
-          onShowAllEntries: {
-            selectedContentKind = nil
-          }
         )
       }
     }

@@ -10,10 +10,9 @@
 
 ## Feature Idea: Light Painting Scenes
 
-- 最初の `Light Painting` Sceneとして、完全な黒の背景に赤→橙→黄の円形光、HDR rim、有限距離で黒へ戻る外側bloomを描く `Solar Field` を実装した。
-- `Solar Field` は既存の全面型animated patternとは分け、外形を静止させたまま内部の対流、coreのdrift、円周を巡る局所flareが呼吸する光の作品として扱う。
+- 2026-09-06: ユーザーの指示で先頭の `Solar Field` を削除した。現在は Amber Fog、Aurora、Color Tide、Firelight、Moon Smoke の5種類で、初期表示は Amber Fog とする。以下の Light Painting の構想は後続候補として扱う。
+- Amber Fog は、1900 K を基準とするローソクの暖かな照明として調整する。色温度から算出した色に、光量・暖かさ・広がりが連動する不規則で小さな揺らぎを重ねる。色温度、揺らぎ、明るさを個別に調整でき、揺らぎをゼロにすると静かな光になる。
 - Scene ごとに独自の色、形、光の重なり、境界の柔らかさを持たせる。
-- `Solar Field` は既存のMatrix Controlで光の位置を直接動かせる。スケールと角度の直接操作は後続候補とする。
 - HDR peakは任意倍率ではなく、その時点でdisplayが利用できるEDR headroomへ自動追従する。必要であれば境界の柔らかさと動きの量を後から調整可能にする。
 - 現在の長押しによる Scene switcher と、操作後に UI が消える表示体験は維持する。
 - Light Dockから15分・30分・1時間を選べるsleep timerを用意し、終了時は光を消して端末の自動sleepを再び許可する。

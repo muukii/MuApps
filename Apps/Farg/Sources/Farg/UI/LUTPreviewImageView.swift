@@ -14,8 +14,11 @@ struct LUTPreviewImageView: View {
   let whiteBalance: WhiteBalanceAdjustment
   let exposure: ExposureAdjustment
   let toneCurve: ToneCurveEditorValue
+  let colorMixer: ColorMixerAdjustment
   let lutInputColorSpace: ColorSpaceDescriptor?
-  let unknownContractRendering: LUTPreviewUnknownContractRendering
+  let unmanagedContractRendering: LUTPreviewUnmanagedContractRendering
+  let colorGradePlan: ColorGradePipelinePlan?
+  let colorGradeRole: ColorGradeLUTRole?
   @Environment(LUTPreviewModelStore.self) private var previewModels
 
   init(
@@ -25,9 +28,12 @@ struct LUTPreviewImageView: View {
     whiteBalance: WhiteBalanceAdjustment = .neutral,
     exposure: ExposureAdjustment = .neutral,
     toneCurve: ToneCurveEditorValue = .neutral,
+    colorMixer: ColorMixerAdjustment = .neutral,
     lutInputColorSpace: ColorSpaceDescriptor? = nil,
-    unknownContractRendering: LUTPreviewUnknownContractRendering =
-      .editorCompatibility
+    unmanagedContractRendering: LUTPreviewUnmanagedContractRendering =
+      .editorCompatibility,
+    colorGradePlan: ColorGradePipelinePlan? = nil,
+    colorGradeRole: ColorGradeLUTRole? = nil
   ) {
     self.source = source
     self.lut = lut
@@ -35,8 +41,11 @@ struct LUTPreviewImageView: View {
     self.whiteBalance = whiteBalance
     self.exposure = exposure
     self.toneCurve = toneCurve
+    self.colorMixer = colorMixer
     self.lutInputColorSpace = lutInputColorSpace
-    self.unknownContractRendering = unknownContractRendering
+    self.unmanagedContractRendering = unmanagedContractRendering
+    self.colorGradePlan = colorGradePlan
+    self.colorGradeRole = colorGradeRole
   }
 
   var body: some View {
@@ -50,9 +59,11 @@ struct LUTPreviewImageView: View {
             .aspectRatio(contentMode: .fill)
         } else if let source,
           lut == nil,
+          colorGradePlan?.isActive != true,
           whiteBalance.isNeutral,
           exposure.isNeutral,
-          toneCurveIdentity == nil
+          toneCurveIdentity == nil,
+          colorMixer.isNeutral
         {
           Image(decorative: source.image, scale: 1)
             .resizable()
@@ -93,8 +104,10 @@ struct LUTPreviewImageView: View {
       whiteBalanceTemperature: whiteBalance.temperature,
       whiteBalanceTint: whiteBalance.tint,
       toneCurveIdentity: toneCurveIdentity,
+      colorMixerIdentity: colorMixerIdentity,
       lutInputColorSpace: effectiveLUTInputColorSpace,
-      unknownContractRendering: unknownContractRendering
+      unmanagedContractRendering: unmanagedContractRendering,
+      colorGradePlan: colorGradePlan
     )
   }
 
@@ -102,9 +115,17 @@ struct LUTPreviewImageView: View {
   ///
   /// Editor video frames continue to provide their interpretation explicitly;
   /// imported Settings samples may carry a Camera Log override. A sample without
-  /// one remains Unknown while normal image metadata stays decoder-owned.
+  /// one remains unverified while normal image metadata stays decoder-owned.
   private var effectiveLUTInputColorSpace: ColorSpaceDescriptor? {
-    lutInputColorSpace ?? source?.inputColorSpace
+    if let colorGradePlan {
+      switch colorGradePlan.inputConversionMode {
+      case .baseLUT:
+        return nil
+      case .noConversion, .daVinciWideGamutIntermediate:
+        break
+      }
+    }
+    return lutInputColorSpace ?? source?.inputColorSpace
   }
 
   private var taskID: LUTPreviewViewTaskID {
@@ -115,12 +136,20 @@ struct LUTPreviewImageView: View {
   }
 
   private var itemID: LUTPreviewItemID {
-    lut.map { .lut($0.id) } ?? .original
+    if let colorGradeRole {
+      return .colorGrade(role: colorGradeRole, lutID: lut?.id)
+    }
+    return lut.map { .lut($0.id) } ?? .original
   }
 
   /// The cheap coordinate-only identity used by lifecycle and cache decisions.
   private var toneCurveIdentity: ToneCurveRenderIdentity? {
     ToneCurveRenderIdentity(activeValue: toneCurve)
+  }
+
+  /// The normalized values consumed by both the cache and Metal renderer.
+  private var colorMixerIdentity: ColorMixerRenderIdentity? {
+    ColorMixerRenderIdentity(activeAdjustment: colorMixer)
   }
 
   private var previewModel: LUTPreviewModel {
@@ -131,9 +160,11 @@ struct LUTPreviewImageView: View {
     guard let source else { return }
     guard
       lut != nil
+        || colorGradePlan?.isActive == true
         || whiteBalance.isNeutral == false
         || exposure.isNeutral == false
         || toneCurveIdentity != nil
+        || colorMixer.isNeutral == false
         || effectiveLUTInputColorSpace?.cameraLogSpecification != nil
     else {
       return
@@ -150,21 +181,28 @@ struct LUTPreviewImageView: View {
 
     do {
       let recipe: LUTPreviewRecipe?
-      if let lut {
+      if colorGradePlan != nil {
+        recipe = nil
+      } else if let lut {
         recipe = try library.previewRecipe(
           for: lut,
-          unknownContractRendering: unknownContractRendering
+          unmanagedContractRendering: unmanagedContractRendering
         )
       } else {
         recipe = nil
+      }
+      let colorGradeRecipe = try colorGradePlan.map {
+        try library.previewColorGradeRecipe(for: $0)
       }
       previewModel.appear(
         requestID: requestID,
         source: source,
         recipe: recipe,
+        colorGradeRecipe: colorGradeRecipe,
         whiteBalance: whiteBalance,
         exposure: exposure,
         toneCurve: toneCurve,
+        colorMixer: colorMixer,
         lutInputColorSpace: effectiveLUTInputColorSpace
       )
     } catch {

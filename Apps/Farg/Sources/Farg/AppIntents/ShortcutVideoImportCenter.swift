@@ -8,8 +8,8 @@ import Observation
 /// A one-shot editor request produced by an App Intent.
 ///
 /// The video URL already points into the app's caches. Keeping the copied file
-/// and the selected LUT identity together prevents SwiftUI launch timing from
-/// separating the two inputs.
+/// and the complete grade configuration together prevents SwiftUI launch
+/// timing from separating the inputs.
 nonisolated struct ShortcutVideoImportRequest: Identifiable, Equatable, Sendable {
 
   /// Identifies one delivery so a superseded SwiftUI task can be cancelled.
@@ -18,8 +18,17 @@ nonisolated struct ShortcutVideoImportRequest: Identifiable, Equatable, Sendable
   /// A movie file owned by Färg.
   let videoURL: URL
 
-  /// The stable identity of the LUT selected in Shortcuts.
-  let lutID: String
+  /// The selected source interpretation, or `nil` for As Recorded.
+  let videoInputColorSpaceID: ColorSpaceDescriptor.ID?
+
+  /// The input-preparation strategy selected before Look.
+  let inputConversionMode: ColorGradeInputConversionMode
+
+  /// The optional Base LUT selected in Shortcuts.
+  let baseLUTID: LUT.ID?
+
+  /// The optional Look LUT selected in Shortcuts.
+  let lookLUTID: LUT.ID?
 }
 
 /// Buffers the most recent Shortcuts request until `RootView` consumes it.
@@ -38,11 +47,20 @@ final class ShortcutVideoImportCenter {
   private init() {}
 
   /// Replaces any request that the editor has not consumed yet.
-  func submit(videoURL: URL, lutID: String) {
+  func submit(
+    videoURL: URL,
+    videoInputColorSpaceID: ColorSpaceDescriptor.ID?,
+    inputConversionMode: ColorGradeInputConversionMode,
+    baseLUTID: LUT.ID?,
+    lookLUTID: LUT.ID?
+  ) {
     pendingRequest = ShortcutVideoImportRequest(
       id: UUID(),
       videoURL: videoURL,
-      lutID: lutID
+      videoInputColorSpaceID: videoInputColorSpaceID,
+      inputConversionMode: inputConversionMode,
+      baseLUTID: baseLUTID,
+      lookLUTID: lookLUTID
     )
   }
 

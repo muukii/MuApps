@@ -18,13 +18,16 @@ nonisolated struct EditorPreviewRenderPlan: Equatable, Sendable {
   /// The selected clip's source, color interpretation, and stabilization state.
   let clipInput: VideoClipRenderInput?
 
-  /// The selected LUT while its authored amount makes it render-active.
-  let activeLUT: LUT?
+  /// The explicit conversion selected before the fixed LUT roles.
+  let inputConversionMode: ColorGradeInputConversionMode
 
-  /// The authored LUT intensity.
-  let amount: Double
+  /// The selected Base LUT. It participates only in Base LUT conversion mode.
+  let baseLUT: LUT?
 
-  /// Exposure evaluated before the tone curve and LUT.
+  /// The optional creative Look LUT.
+  let lookLUT: LUT?
+
+  /// Exposure evaluated before the tone curve and fixed grade.
   let exposure: ExposureAdjustment
 
   /// White balance evaluated before exposure.
@@ -32,6 +35,9 @@ nonisolated struct EditorPreviewRenderPlan: Equatable, Sendable {
 
   /// The full authored tone curve retained for document compilation.
   let toneCurve: ToneCurveEditorValue
+
+  /// Perceptual band corrections evaluated after Tone Curve and before the grade.
+  let colorMixer: ColorMixerAdjustment
 
   /// Motion blur shared by every clip in the editor session.
   let motionBlur: MotionBlurSettings
@@ -48,16 +54,29 @@ nonisolated struct EditorPreviewRenderPlan: Equatable, Sendable {
     ToneCurveRenderIdentity(activeValue: toneCurve)
   }
 
+  /// Compiles the fixed color-grade stages without touching LUT file bytes.
+  var colorGradePipelinePlan: ColorGradePipelinePlan {
+    get throws {
+      try ColorGradePipelinePlan(
+        inputConversionMode: inputConversionMode,
+        baseLUT: baseLUT,
+        lookLUT: lookLUT
+      )
+    }
+  }
+
   static func == (
     lhs: EditorPreviewRenderPlan,
     rhs: EditorPreviewRenderPlan
   ) -> Bool {
     lhs.clipInput == rhs.clipInput
-      && lhs.activeLUT == rhs.activeLUT
-      && lhs.amount == rhs.amount
+      && lhs.inputConversionMode == rhs.inputConversionMode
+      && lhs.baseLUT == rhs.baseLUT
+      && lhs.lookLUT == rhs.lookLUT
       && lhs.exposure == rhs.exposure
       && lhs.whiteBalance == rhs.whiteBalance
       && lhs.toneCurveRenderIdentity == rhs.toneCurveRenderIdentity
+      && lhs.colorMixer == rhs.colorMixer
       && lhs.motionBlur == rhs.motionBlur
       && lhs.grain == rhs.grain
       && lhs.libraryRevision == rhs.libraryRevision
@@ -69,8 +88,9 @@ nonisolated struct EditorPreviewRenderPlan: Equatable, Sendable {
   ) -> VideoPreviewRecipeChange {
     guard
       clipInput == previous.clipInput,
-      activeLUT == previous.activeLUT,
-      amount == previous.amount,
+      inputConversionMode == previous.inputConversionMode,
+      baseLUT == previous.baseLUT,
+      lookLUT == previous.lookLUT,
       libraryRevision == previous.libraryRevision
     else {
       return .complete
@@ -80,6 +100,7 @@ nonisolated struct EditorPreviewRenderPlan: Equatable, Sendable {
         exposure == previous.exposure,
         whiteBalance == previous.whiteBalance,
         toneCurveRenderIdentity == previous.toneCurveRenderIdentity,
+        colorMixer == previous.colorMixer,
         grain == previous.grain
       else {
         return .complete
@@ -103,9 +124,6 @@ nonisolated struct EditorPreviewRenderPlan: Equatable, Sendable {
 /// that combines shared authored values with one clip's input interpretation.
 @MainActor
 final class EditorViewModel: GraphObject, Identifiable {
-
-  /// Intensities at or below this value omit the LUT from the recipe.
-  private static let minimumAmount = 0.001
 
   /// Application-scoped LUT metadata and materialization cache.
   let library: LUTLibrary
@@ -135,22 +153,26 @@ final class EditorViewModel: GraphObject, Identifiable {
   /// unselected clip changes do not invalidate the selected preview plan.
   @GraphStored private var selectedClipRenderInputNode: Computed<VideoClipRenderInput>? = nil
 
-  /// Stable identifier of the batch-shared LUT. `nil` means no LUT.
-  ///
-  /// Per-clip source interpretation changes how pixels enter the linear
-  /// working space. The LUT's own contract separately defines the cube input.
-  @GraphStored var selectedLUTID: LUT.ID? = nil
+  /// The batch-shared Input strategy evaluated before Look.
+  @GraphStored var inputConversionMode: ColorGradeInputConversionMode =
+    .daVinciWideGamutIntermediate
 
-  /// LUT intensity, where zero is the original image and one is the full LUT.
-  @GraphStored var amount: Double = 1
+  /// Stable identity of the batch-shared Base LUT, or `nil` for No Base LUT.
+  @GraphStored var selectedBaseLUTID: LUT.ID? = nil
 
-  /// Exposure offset evaluated before Tone Curve and the selected LUT.
+  /// Stable identity of the batch-shared Look LUT, or `nil` for No Look.
+  @GraphStored var selectedLookLUTID: LUT.ID? = nil
+
+  /// Exposure offset evaluated before Tone Curve and the fixed grade.
   @GraphStored var exposure: ExposureAdjustment = .neutral
 
-  /// Batch-shared YRGB Tone Curve evaluated after Exposure and before the LUT.
+  /// Batch-shared YRGB Tone Curve evaluated after Exposure and before the grade.
   @GraphStored var toneCurve: ToneCurveEditorValue = .neutral
 
-  /// Relative white balance evaluated before Exposure, Tone Curve, and the LUT.
+  /// Batch-shared Color Mixer evaluated after Tone Curve and before the grade.
+  @GraphStored var colorMixer: ColorMixerAdjustment = .neutral
+
+  /// Relative white balance evaluated before Exposure, Tone Curve, and the grade.
   @GraphStored var whiteBalance: WhiteBalanceAdjustment = .neutral
 
   /// Optical Flow motion blur shared by every clip in the collection.
@@ -202,16 +224,13 @@ final class EditorViewModel: GraphObject, Identifiable {
     clips.count { $0.content?.colorInfo.isHDR == true }
   }
 
-  /// Source and contract warnings for the selected LUT against this video.
-  var selectedLUTDiagnostics: EditorLUTDiagnostics? {
-    guard
-      let selectedLUTID,
-      let lut = library.lut(id: selectedLUTID)
-    else {
+  /// Ordered source and boundary diagnostics for the current color pipeline.
+  var colorPipelineDiagnostics: EditorColorPipelineDiagnostics? {
+    guard let plan = try? makeRenderPlan().colorGradePipelinePlan else {
       return nil
     }
-    return EditorLUTDiagnostics(
-      lut: lut,
+    return EditorColorPipelineDiagnostics(
+      pipelinePlan: plan,
       selectedSourceInput: selectedClip?.lutInputColorSpace,
       inferredSourceInput: selectedClip?.content?.inferredSourceColorSpace
     )
@@ -222,14 +241,22 @@ final class EditorViewModel: GraphObject, Identifiable {
     defaultVideoFolder: DefaultVideoFolderStore,
     previewSamples: LUTPreviewSampleLibrary,
     initialClips: [VideoClip],
-    initialSelectedLUTID: LUT.ID? = nil
+    initialInputConversionMode: ColorGradeInputConversionMode =
+      .daVinciWideGamutIntermediate,
+    initialSelectedBaseLUTID: LUT.ID? = nil,
+    initialSelectedLookLUTID: LUT.ID? = nil
   ) {
     self.library = library
     self.defaultVideoFolder = defaultVideoFolder
     self.previewSamples = previewSamples
     self.clips = initialClips
     self.selectedClipID = initialClips.first?.id
-    self.selectedLUTID = initialSelectedLUTID.flatMap { id in
+    self.inputConversionMode = initialInputConversionMode
+    self.selectedBaseLUTID = initialSelectedBaseLUTID.flatMap { id in
+      guard let lut = library.lut(id: id) else { return nil }
+      return lut.editorRenderMode == nil ? nil : lut.id
+    }
+    self.selectedLookLUTID = initialSelectedLookLUTID.flatMap { id in
       guard let lut = library.lut(id: id) else { return nil }
       return lut.editorRenderMode == nil ? nil : lut.id
     }
@@ -237,35 +264,38 @@ final class EditorViewModel: GraphObject, Identifiable {
 
     let selectedClipRenderInputNode = self.$selectedClipRenderInputNode
     let libraryNodes = library.renderGraphNodes
-    let selectedLUTID = self.$selectedLUTID
-    let amount = self.$amount
+    let inputConversionMode = self.$inputConversionMode
+    let selectedBaseLUTID = self.$selectedBaseLUTID
+    let selectedLookLUTID = self.$selectedLookLUTID
     let exposure = self.$exposure
     let toneCurve = self.$toneCurve
+    let colorMixer = self.$colorMixer
     let whiteBalance = self.$whiteBalance
     let motionBlur = self.$motionBlur
     let grain = self.$grain
     let libraryRevision = libraryNodes.revision
-    let minimumAmount = Self.minimumAmount
     self.$previewRenderPlan = .init(name: "previewRenderPlan") {
       [
-        selectedClipRenderInputNode, libraryNodes, selectedLUTID, amount,
-        exposure, toneCurve, whiteBalance, motionBlur, grain, libraryRevision
+        selectedClipRenderInputNode, libraryNodes, inputConversionMode,
+        selectedBaseLUTID, selectedLookLUTID, exposure, toneCurve,
+        colorMixer, whiteBalance, motionBlur, grain, libraryRevision,
       ] _ in
       let clipInput = selectedClipRenderInputNode.wrappedValue?.wrappedValue
-      let selectedLUT = selectedLUTID.wrappedValue.flatMap { id in
+      let baseLUT = selectedBaseLUTID.wrappedValue.flatMap { id in
         libraryNodes.luts.wrappedValue.first { $0.id == id }
       }
-      let activeLUT =
-        amount.wrappedValue > minimumAmount
-        ? selectedLUT
-        : nil
+      let lookLUT = selectedLookLUTID.wrappedValue.flatMap { id in
+        libraryNodes.luts.wrappedValue.first { $0.id == id }
+      }
       return EditorPreviewRenderPlan(
         clipInput: clipInput,
-        activeLUT: activeLUT,
-        amount: amount.wrappedValue,
+        inputConversionMode: inputConversionMode.wrappedValue,
+        baseLUT: baseLUT,
+        lookLUT: lookLUT,
         exposure: exposure.wrappedValue,
         whiteBalance: whiteBalance.wrappedValue,
         toneCurve: toneCurve.wrappedValue,
+        colorMixer: colorMixer.wrappedValue,
         motionBlur: motionBlur.wrappedValue,
         grain: grain.wrappedValue,
         libraryRevision: libraryRevision.wrappedValue
@@ -288,11 +318,13 @@ final class EditorViewModel: GraphObject, Identifiable {
     return Self.makeRenderPlan(
       clipInput: resolvedClip?.renderInput,
       luts: library.luts,
-      selectedLUTID: selectedLUTID,
-      amount: amount,
+      inputConversionMode: inputConversionMode,
+      selectedBaseLUTID: selectedBaseLUTID,
+      selectedLookLUTID: selectedLookLUTID,
       exposure: exposure,
       whiteBalance: whiteBalance,
       toneCurve: toneCurve,
+      colorMixer: colorMixer,
       motionBlur: motionBlur,
       grain: grain,
       libraryRevision: library.revision
@@ -361,6 +393,9 @@ final class EditorViewModel: GraphObject, Identifiable {
         toneCurveIdentity: ToneCurveRenderIdentity(
           activeValue: plan.toneCurve
         ),
+        colorMixerIdentity: ColorMixerRenderIdentity(
+          activeAdjustment: plan.colorMixer
+        ),
         lutInputColorSpace: plan.clipInput?.lutInputColorSpace
       )
     )
@@ -426,16 +461,21 @@ final class EditorViewModel: GraphObject, Identifiable {
     }
   }
 
-  /// Clears a selection whose LUT was removed or has no Editor render mode.
-  func reconcileSelectedLUT() {
-    guard let selectedLUTID else { return }
+  /// Clears Base or Look selections removed from the renderable library.
+  func reconcileSelectedLUTs() {
+    selectedBaseLUTID = reconciledLUTID(selectedBaseLUTID)
+    selectedLookLUTID = reconciledLUTID(selectedLookLUTID)
+  }
+
+  private func reconciledLUTID(_ id: LUT.ID?) -> LUT.ID? {
     guard
-      let lut = library.lut(id: selectedLUTID),
+      let id,
+      let lut = library.lut(id: id),
       lut.editorRenderMode != nil
     else {
-      self.selectedLUTID = nil
-      return
+      return nil
     }
+    return id
   }
 
   /// Snapshots the complete render recipe for one clip.
@@ -464,34 +504,23 @@ final class EditorViewModel: GraphObject, Identifiable {
     from plan: EditorPreviewRenderPlan,
     requiresReadyStabilization: Bool
   ) throws -> FargVideoRenderRecipe {
-    let sourceInputColorSpace = plan.clipInput?.lutInputColorSpace
-    let activeLUT = plan.activeLUT
-    let lutRenderMode: LUTEditorRenderMode?
-    if let activeLUT {
-      guard let renderMode = activeLUT.editorRenderMode else {
-        throw EditorRenderRecipeError.lutColorSpaceContractNotReady(
-          activeLUT.name
-        )
+    let selectedSourceInputColorSpace = plan.clipInput?.lutInputColorSpace
+    let colorGradePipeline = try plan.colorGradePipelinePlan
+    let usesInputColorTransform: Bool = {
+      switch colorGradePipeline.inputConversionMode {
+      case .baseLUT:
+        return false
+      case .noConversion, .daVinciWideGamutIntermediate:
+        return selectedSourceInputColorSpace?.cameraLogSpecification != nil
       }
-      lutRenderMode = renderMode
-    } else {
-      lutRenderMode = nil
-    }
-    let lutExpectedInputColorSpace: ColorSpaceDescriptor?
-    switch lutRenderMode {
-    case .colorManaged(let contract):
-      lutExpectedInputColorSpace = contract.inputColorSpace
-    case .unmanaged, nil:
-      lutExpectedInputColorSpace = nil
-    }
-    let usesInputColorTransform =
-      sourceInputColorSpace?.cameraLogSpecification != nil
+    }()
+    let effectiveSourceInputColorSpace =
+      usesInputColorTransform ? selectedSourceInputColorSpace : nil
     return FargVideoRenderRecipe(
       document: try makeDocument(
         for: plan,
-        sourceInputColorSpace: sourceInputColorSpace,
-        activeLUT: activeLUT,
-        lutRenderMode: lutRenderMode
+        sourceInputColorSpace: effectiveSourceInputColorSpace,
+        colorGradePipeline: colorGradePipeline
       ),
       motionBlur: plan.motionBlur,
       stabilization: try makeStabilizationRecipe(
@@ -499,9 +528,11 @@ final class EditorViewModel: GraphObject, Identifiable {
         requiresReadyAnalysis: requiresReadyStabilization
       ),
       outputColorSpace:
-        usesInputColorTransform || activeLUT != nil ? .rec709 : nil,
-      lutInputColorSpace: sourceInputColorSpace,
-      lutExpectedInputColorSpace: lutExpectedInputColorSpace,
+        usesInputColorTransform || colorGradePipeline.isActive
+        ? .rec709
+        : nil,
+      lutInputColorSpace: effectiveSourceInputColorSpace,
+      colorGradePipeline: colorGradePipeline,
       usesInputColorTransform: usesInputColorTransform
     )
   }
@@ -531,15 +562,14 @@ final class EditorViewModel: GraphObject, Identifiable {
 
   /// Compiles the current single-frame adjustments in their evaluation order.
   ///
-  /// An analytic source interpretation decodes before the shared linear
-  /// adjustments. A resolved contract defines both cube boundaries. Unknown
-  /// uses the pre-contract compatibility path and remains visibly diagnosed in
-  /// the Editor rather than being mistaken for a confirmed color contract.
+  /// The CST strategy decodes an explicit Video Input before the shared
+  /// pre-Look adjustments. Base LUT instead keeps source values unmanaged
+  /// through those adjustments and does not insert the Video Input transform.
+  /// The selected Input strategy and Look then evaluate before Film Grain.
   private func makeDocument(
     for plan: EditorPreviewRenderPlan,
     sourceInputColorSpace: ColorSpaceDescriptor?,
-    activeLUT: LUT?,
-    lutRenderMode: LUTEditorRenderMode?
+    colorGradePipeline: ColorGradePipelinePlan
   ) throws -> EditingDocument {
     var features: [MainFeature] = []
     if let sourceInputColorSpace,
@@ -554,39 +584,37 @@ final class EditorViewModel: GraphObject, Identifiable {
     features.append(.effect(plan.whiteBalance.feature))
     features.append(.effect(plan.exposure.feature))
     features.append(.effect(FargToneCurveFeature(value: plan.toneCurve)))
+    features.append(
+      .effect(FargColorMixerFeature(adjustment: plan.colorMixer))
+    )
 
-    if let activeLUT, let lutRenderMode {
-      switch lutRenderMode {
-      case .unmanaged:
-        if sourceInputColorSpace?.cameraLogSpecification != nil {
-          let lut = try library.feature(for: activeLUT, amount: 1)
-          features.append(
-            .effect(
-              DaVinciIntermediateLUTFeature(lut: lut, amount: plan.amount)
-            )
-          )
-        } else {
-          features.append(
-            .effect(
-              try library.feature(for: activeLUT, amount: plan.amount)
-            )
-          )
-        }
-      case .colorManaged(let contract):
-        let lut = try library.feature(for: activeLUT, amount: 1)
-        features.append(
-          .effect(
-            ColorManagedLUTFeature(
-              lut: lut,
-              amount: plan.amount,
-              inputColorSpace: contract.inputColorSpace,
-              outputColorSpace: contract.outputColorSpace
-            )
+    if colorGradePipeline.isActive {
+      let baseFeature: ColorCubeFeature?
+      if colorGradePipeline.operations.contains(.applyLUT(.base)),
+        let baseLUT = colorGradePipeline.baseLUT
+      {
+        baseFeature = try library.feature(for: baseLUT, amount: 1)
+      } else {
+        baseFeature = nil
+      }
+      let lookFeature: ColorCubeFeature?
+      if colorGradePipeline.operations.contains(.applyLUT(.look)),
+        let lookLUT = colorGradePipeline.lookLUT
+      {
+        lookFeature = try library.feature(for: lookLUT, amount: 1)
+      } else {
+        lookFeature = nil
+      }
+      features.append(
+        .effect(
+          ColorGradePipelineFeature(
+            plan: colorGradePipeline,
+            baseLUT: baseFeature,
+            lookLUT: lookFeature
           )
         )
-      }
+      )
     }
-
     features.append(.effect(plan.grain))
     return EditingDocument(mainTree: MainTree(features: features))
   }
@@ -595,25 +623,32 @@ final class EditorViewModel: GraphObject, Identifiable {
   private nonisolated static func makeRenderPlan(
     clipInput: VideoClipRenderInput?,
     luts: [LUT],
-    selectedLUTID: LUT.ID?,
-    amount: Double,
+    inputConversionMode: ColorGradeInputConversionMode,
+    selectedBaseLUTID: LUT.ID?,
+    selectedLookLUTID: LUT.ID?,
     exposure: ExposureAdjustment,
     whiteBalance: WhiteBalanceAdjustment,
     toneCurve: ToneCurveEditorValue,
+    colorMixer: ColorMixerAdjustment,
     motionBlur: MotionBlurSettings,
     grain: FilmGrainFeature,
     libraryRevision: UInt
   ) -> EditorPreviewRenderPlan {
-    let selectedLUT = selectedLUTID.flatMap { id in
+    let baseLUT = selectedBaseLUTID.flatMap { id in
+      luts.first { $0.id == id }
+    }
+    let lookLUT = selectedLookLUTID.flatMap { id in
       luts.first { $0.id == id }
     }
     return EditorPreviewRenderPlan(
       clipInput: clipInput,
-      activeLUT: amount > 0.001 ? selectedLUT : nil,
-      amount: amount,
+      inputConversionMode: inputConversionMode,
+      baseLUT: baseLUT,
+      lookLUT: lookLUT,
       exposure: exposure,
       whiteBalance: whiteBalance,
       toneCurve: toneCurve,
+      colorMixer: colorMixer,
       motionBlur: motionBlur,
       grain: grain,
       libraryRevision: libraryRevision
@@ -625,15 +660,11 @@ final class EditorViewModel: GraphObject, Identifiable {
 private nonisolated enum EditorRenderRecipeError: LocalizedError, Sendable {
   /// Stabilization is enabled but has not produced source-matched analysis.
   case stabilizationAnalysisNotReady
-  /// The selected LUT has stale or unsupported color-space tags.
-  case lutColorSpaceContractNotReady(String)
 
   var errorDescription: String? {
     switch self {
     case .stabilizationAnalysisNotReady:
       return "Stabilization must finish analyzing this video before it can be rendered."
-    case .lutColorSpaceContractNotReady(let name):
-      return "Set a supported Input and Output for \(name) before rendering it."
     }
   }
 }

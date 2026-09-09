@@ -14,8 +14,8 @@ struct RootView: View {
   /// Keeps fast source resolution visible long enough to register as a state change.
   private static let minimumLoadingPresentationDuration: Duration = .seconds(1)
 
-  /// The application-scoped LUT collection, created before onboarding by the
-  /// root scene so bundled starter content is ready when the home appears.
+  /// The application-scoped Base and Look library shared with every editor
+  /// session and Settings page.
   let library: LUTLibrary
   /// The application-scoped preferred starting location for Files video import.
   let defaultVideoFolder: DefaultVideoFolderStore
@@ -210,10 +210,7 @@ struct RootView: View {
   private func consumeShortcutImport(
     id: ShortcutVideoImportRequest.ID
   ) async {
-    guard
-      let request = shortcutImports.take(id: id),
-      let lut = library.luts.first(where: { $0.id == request.lutID })
-    else {
+    guard let request = shortcutImports.take(id: id) else {
       return
     }
 
@@ -229,23 +226,36 @@ struct RootView: View {
       source: source,
       displayName: request.videoURL.deletingPathExtension().lastPathComponent,
       colorInfo: sourceInspection.0,
-      inferredSourceColorSpace: sourceInspection.1
+      inferredSourceColorSpace: sourceInspection.1,
+      lutInputColorSpace: request.videoInputColorSpaceID.flatMap {
+        ColorSpaceDescriptor.registered(id: $0)
+      }
     )
     pickerItems = []
-    presentEditor(clips: [clip], initialSelectedLUTID: lut.id)
+    presentEditor(
+      clips: [clip],
+      initialInputConversionMode: request.inputConversionMode,
+      initialSelectedBaseLUTID: request.baseLUTID,
+      initialSelectedLookLUTID: request.lookLUTID
+    )
   }
 
   /// Creates a new session owner for the next Editor presentation.
   private func presentEditor(
     clips: [VideoClip],
-    initialSelectedLUTID: LUT.ID? = nil
+    initialInputConversionMode: ColorGradeInputConversionMode =
+      .daVinciWideGamutIntermediate,
+    initialSelectedBaseLUTID: LUT.ID? = nil,
+    initialSelectedLookLUTID: LUT.ID? = nil
   ) {
     editorSession = EditorViewModel(
       library: library,
       defaultVideoFolder: defaultVideoFolder,
       previewSamples: previewSamples,
       initialClips: clips,
-      initialSelectedLUTID: initialSelectedLUTID
+      initialInputConversionMode: initialInputConversionMode,
+      initialSelectedBaseLUTID: initialSelectedBaseLUTID,
+      initialSelectedLookLUTID: initialSelectedLookLUTID
     )
   }
 }

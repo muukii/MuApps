@@ -30,6 +30,9 @@ struct FargApp: App {
   var body: some Scene {
     WindowGroup {
       FargAppRootView()
+        .task {
+          FargGestureHaptics.prepareSharedEngine()
+        }
     }
   }
 }
@@ -39,8 +42,7 @@ private struct FargAppRootView: View {
 
   @AppStorage(FargDefaults.hasCompletedOnboarding)
   private var hasCompletedOnboarding = false
-  /// The shared LUT library is constructed at launch so its bundled starter
-  /// import completes before either onboarding or the editor becomes visible.
+  /// Owns the Base and Look collections for the lifetime of the application.
   @State private var library = LUTLibrary()
   /// The app-wide Files starting location shared by Home, Editor, and Settings.
   @State private var defaultVideoFolder = DefaultVideoFolderStore()

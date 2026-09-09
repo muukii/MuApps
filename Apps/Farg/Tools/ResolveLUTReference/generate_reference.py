@@ -47,7 +47,7 @@ DEFAULT_SOURCE_PATH = (
 )
 DEFAULT_LUT_PATH = (
     REPOSITORY_ROOT
-    / "Apps/Farg/Resources/StarterLUTs/AppleLog1 Example.cube"
+    / "Apps/Farg/Tests/FargTests/Fixtures/ResolveLUTReference/AppleLog1 Example.cube"
 )
 DEFAULT_OUTPUT_PATH = (
     REPOSITORY_ROOT

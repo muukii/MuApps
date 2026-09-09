@@ -8,66 +8,74 @@ import Foundation
 ///
 /// `.cube` and image LUT formats do not carry a standardized declaration of
 /// the numeric color spaces they consume and produce. Farg therefore stores
-/// stable catalog identifiers beside the app-owned copy and binds them to its
-/// SHA-256 digest. Either identifier may be absent while the user is still
-/// classifying the LUT.
+/// stable catalog identifiers beside the app-owned copy and binds managed
+/// assignments to its SHA-256 digest. Either identifier may be absent when
+/// that boundary is intentionally Unmanaged.
 nonisolated struct LUTColorSpaceContract: Hashable, Codable, Sendable {
 
   /// SHA-256 digest of the exact bytes this contract describes.
   var contentDigest: String
 
-  /// Color-space identifier expected by the LUT, or `nil` for Unknown.
+  /// Color-space identifier expected by the LUT, or `nil` for Unmanaged.
   var inputColorSpaceID: String?
 
-  /// Color-space identifier produced by the LUT, or `nil` for Unknown.
+  /// Color-space identifier produced by the LUT, or `nil` for Unmanaged.
   var outputColorSpaceID: String?
 }
 
-/// A fully resolved contract that Farg can honor in the current renderer.
+/// A resolved pair of independently managed LUT boundaries.
 nonisolated struct ResolvedLUTColorSpaceContract: Hashable, Sendable {
 
-  /// The numeric color space encoded immediately before cube evaluation.
-  var inputColorSpace: ColorSpaceDescriptor
+  /// The numeric color space encoded immediately before cube evaluation, or
+  /// `nil` when the LUT consumes unmanaged channel values.
+  var inputColorSpace: ColorSpaceDescriptor?
 
-  /// The display-referred color space interpreted immediately after the cube.
-  var outputColorSpace: ColorSpaceDescriptor
+  /// The numeric color space interpreted immediately after the cube, or `nil`
+  /// when the LUT produces unmanaged channel values.
+  var outputColorSpace: ColorSpaceDescriptor?
+
+  /// Whether both numeric boundaries deliberately bypass color management.
+  var isEntirelyUnmanaged: Bool {
+    inputColorSpace == nil && outputColorSpace == nil
+  }
 
   /// Whether Farg must convert the declared output before Rec.709 delivery.
   var requiresFinalRec709Transform: Bool {
-    outputColorSpace != .Standard.rec709Gamma24
+    guard let outputColorSpace else { return false }
+    return outputColorSpace != .Standard.rec709Gamma24
   }
 }
 
 /// The effective state of a LUT's persisted color-space contract.
 nonisolated enum LUTColorSpaceContractStatus: Hashable, Sendable {
-  /// One or both tags have not been selected.
-  case unknown
+  /// Both numeric boundaries deliberately bypass color management.
+  case unmanaged
   /// The LUT bytes changed, or a persisted catalog identifier no longer exists.
   case needsReview
   /// The input tag is known but Farg cannot currently encode it.
   case unsupportedInput(ColorSpaceDescriptor)
   /// The output tag is known but Farg cannot decode it for final delivery.
   case unsupportedOutput(ColorSpaceDescriptor)
-  /// Both tags are current and supported by the single-LUT renderer.
+  /// Every managed boundary is current and supported by the renderer.
   case ready(ResolvedLUTColorSpaceContract)
 }
 
 /// The render boundary available to the interactive Editor for one LUT.
 ///
-/// Unknown contracts deliberately remain distinct from resolved contracts.
-/// The Editor may use the compatibility path with a visible diagnostic, while
-/// stale or unsupported contracts stay unavailable until the user reviews them.
+/// Unmanaged contracts deliberately remain distinct from managed contracts.
+/// The Editor keeps them renderable with a visible diagnostic, while stale or
+/// unsupported managed contracts stay unavailable until the user reviews them.
 nonisolated enum LUTEditorRenderMode: Hashable, Sendable {
-  /// Evaluates the LUT through Farg's pre-contract compatibility behavior.
+  /// Evaluates the LUT without assigning either numeric boundary a color space.
   case unmanaged
-  /// Honors the LUT's confirmed Input and Output boundary transforms.
+  /// Honors every independently managed Input or Output boundary.
   case colorManaged(ResolvedLUTColorSpaceContract)
 }
 
 /// A non-blocking color warning for the active LUT in the Editor.
 nonisolated enum LUTEditorDiagnostic: Hashable, Sendable {
-  /// One or both numeric cube boundaries have not been confirmed.
-  case unknown
+  /// One or both numeric cube boundaries intentionally bypass color management.
+  case unmanaged
   /// The confirmed Output requires a final technical Rec.709 conversion.
   case finalRec709Transform(outputColorSpace: ColorSpaceDescriptor)
 }
@@ -121,6 +129,8 @@ nonisolated struct LUT: Identifiable, Hashable, Codable, Sendable {
   var dimension: Int
   /// The app-owned file inside the LUT Application Support directory.
   var storedFileName: String
+  /// The management collection, independent of the LUT color-space contract.
+  var collection: LUTCollection = .look
   /// SHA-256 digest of the current app-owned bytes.
   ///
   /// Legacy records leave this `nil` until the first contract edit or file
@@ -150,7 +160,13 @@ nonisolated struct LUT: Identifiable, Hashable, Codable, Sendable {
       return .needsReview
     }
     guard let contract = colorSpaceContract else {
-      return .unknown
+      return .unmanaged
+    }
+    guard
+      contract.inputColorSpaceID != nil
+        || contract.outputColorSpaceID != nil
+    else {
+      return .unmanaged
     }
     guard
       let contentDigest,
@@ -158,22 +174,28 @@ nonisolated struct LUT: Identifiable, Hashable, Codable, Sendable {
     else {
       return .needsReview
     }
-    guard
-      let inputID = contract.inputColorSpaceID,
-      let outputID = contract.outputColorSpaceID
-    else {
-      return .unknown
+    let input: ColorSpaceDescriptor?
+    if let inputID = contract.inputColorSpaceID {
+      guard let resolved = ColorSpaceDescriptor.registered(id: inputID) else {
+        return .needsReview
+      }
+      input = resolved
+    } else {
+      input = nil
     }
-    guard
-      let input = ColorSpaceDescriptor.registered(id: inputID),
-      let output = ColorSpaceDescriptor.registered(id: outputID)
-    else {
-      return .needsReview
+    let output: ColorSpaceDescriptor?
+    if let outputID = contract.outputColorSpaceID {
+      guard let resolved = ColorSpaceDescriptor.registered(id: outputID) else {
+        return .needsReview
+      }
+      output = resolved
+    } else {
+      output = nil
     }
-    guard input.supportsLUTInputEncoding else {
+    if let input, input.supportsLUTInputEncoding == false {
       return .unsupportedInput(input)
     }
-    guard output.supportsLUTOutputDecoding else {
+    if let output, output.supportsLUTOutputDecoding == false {
       return .unsupportedOutput(output)
     }
     return .ready(
@@ -184,7 +206,8 @@ nonisolated struct LUT: Identifiable, Hashable, Codable, Sendable {
     )
   }
 
-  /// The renderable contract, or `nil` while classification or support is incomplete.
+  /// The renderable managed boundary pair, or `nil` for an entirely Unmanaged,
+  /// stale, or unsupported contract.
   var resolvedColorSpaceContract: ResolvedLUTColorSpaceContract? {
     guard case .ready(let contract) = colorSpaceContractStatus else {
       return nil
@@ -193,10 +216,10 @@ nonisolated struct LUT: Identifiable, Hashable, Codable, Sendable {
   }
 
   /// Resolves the modes that the interactive Editor can use safely enough to
-  /// present, including an explicitly warned compatibility path for Unknown.
+  /// present, including explicitly disclosed Unmanaged boundaries.
   var editorRenderMode: LUTEditorRenderMode? {
     switch colorSpaceContractStatus {
-    case .unknown:
+    case .unmanaged:
       return .unmanaged
     case .ready(let contract):
       return .colorManaged(contract)
@@ -208,12 +231,19 @@ nonisolated struct LUT: Identifiable, Hashable, Codable, Sendable {
   /// Returns the warning shown while this LUT is selectable in the Editor.
   var editorDiagnostic: LUTEditorDiagnostic? {
     switch colorSpaceContractStatus {
-    case .unknown:
-      return .unknown
+    case .unmanaged:
+      return .unmanaged
     case .ready(let contract):
-      guard contract.requiresFinalRec709Transform else { return nil }
+      guard
+        contract.inputColorSpace != nil,
+        contract.outputColorSpace != nil
+      else { return .unmanaged }
+      guard
+        let outputColorSpace = contract.outputColorSpace,
+        contract.requiresFinalRec709Transform
+      else { return nil }
       return .finalRec709Transform(
-        outputColorSpace: contract.outputColorSpace
+        outputColorSpace: outputColorSpace
       )
     case .needsReview, .unsupportedInput, .unsupportedOutput:
       return nil
@@ -229,11 +259,49 @@ nonisolated struct LUT: Identifiable, Hashable, Codable, Sendable {
       colorSpaceContract = previous.colorSpaceContract
       colorSpaceContractRequiresReview =
         previous.colorSpaceContractRequiresReview
-    } else if previous.colorSpaceContract != nil
+    } else if previous.hasManagedColorSpaceBoundary
       || previous.colorSpaceContractRequiresReview == true
     {
       colorSpaceContract = nil
       colorSpaceContractRequiresReview = true
+    } else {
+      // Unmanaged declares no byte-specific color-space claim. Replacing the
+      // payload therefore keeps the LUT immediately renderable as Unmanaged.
+      colorSpaceContract = nil
+      colorSpaceContractRequiresReview = false
     }
+  }
+
+  /// Whether the persisted contract makes any digest-bound color-space claim.
+  private var hasManagedColorSpaceBoundary: Bool {
+    guard let colorSpaceContract else { return false }
+    return colorSpaceContract.inputColorSpaceID != nil
+      || colorSpaceContract.outputColorSpaceID != nil
+  }
+}
+
+/// Decodes the pre-collection library without guessing a LUT's intended role.
+extension LUT {
+  private enum CodingKeys: String, CodingKey {
+    case id, name, format, dimension, storedFileName, collection
+    case contentDigest, colorSpaceContract, colorSpaceContractRequiresReview
+    case linkedFolderOrigin
+  }
+
+  nonisolated init(from decoder: any Decoder) throws {
+    let values = try decoder.container(keyedBy: CodingKeys.self)
+    id = try values.decode(String.self, forKey: .id)
+    name = try values.decode(String.self, forKey: .name)
+    format = try values.decode(Format.self, forKey: .format)
+    dimension = try values.decode(Int.self, forKey: .dimension)
+    storedFileName = try values.decode(String.self, forKey: .storedFileName)
+    collection = try values.decodeIfPresent(LUTCollection.self, forKey: .collection) ?? .look
+    contentDigest = try values.decodeIfPresent(String.self, forKey: .contentDigest)
+    colorSpaceContract = try values.decodeIfPresent(
+      LUTColorSpaceContract.self, forKey: .colorSpaceContract)
+    colorSpaceContractRequiresReview = try values.decodeIfPresent(
+      Bool.self, forKey: .colorSpaceContractRequiresReview)
+    linkedFolderOrigin = try values.decodeIfPresent(
+      LinkedFolderOrigin.self, forKey: .linkedFolderOrigin)
   }
 }

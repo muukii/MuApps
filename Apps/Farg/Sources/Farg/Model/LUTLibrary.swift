@@ -15,21 +15,11 @@ private struct PreparedLinkedLUT: Sendable {
   var stagedURL: URL
 }
 
-/// The user's LUT collection: installs bundled starter content, imports `.cube`
-/// / image LUTs from Files, persists a JSON index, synchronizes linked folders,
+/// The user's Base and Look collections: imports `.cube` and image LUTs from
+/// Files, persists a JSON index, synchronizes independently linked folders,
 /// and materializes features.
 @MainActor
 final class LUTLibrary: GraphObject {
-
-  /// The app-owned LUT that establishes the initial library on a new install.
-  ///
-  /// The fixed identifier lets launch recover a removed Application Support
-  /// copy without duplicating the LUT on every subsequent launch.
-  private enum BundledStarterLUT {
-    static let id = "farg.bundled.apple-log1-example"
-    static let resourceName = "AppleLog1 Example"
-    static let fileExtension = "cube"
-  }
 
   enum LibraryError: LocalizedError {
     case unsupportedType(String)
@@ -67,8 +57,7 @@ final class LUTLibrary: GraphObject {
   @GraphStored private(set) var linkedFolderErrors: [String: String] = [:]
 
   /// Active synchronization progress keyed by linked-folder id.
-  @GraphStored private(set) var linkedFolderSyncProgress:
-    [String: LUTFolderSyncProgress] = [:]
+  @GraphStored private(set) var linkedFolderSyncProgress: [String: LUTFolderSyncProgress] = [:]
 
   /// Whether a linked-folder refresh is currently reading File Providers.
   @GraphStored private(set) var isRefreshingLinkedFolders: Bool = false
@@ -81,10 +70,12 @@ final class LUTLibrary: GraphObject {
   /// Feature materialization and file-provider work remain outside these
   /// nodes. A plan can therefore observe a digest/contract revision without
   /// making a pure graph computation perform filesystem I/O.
-  var renderGraphNodes: (
-    luts: Stored<[LUT]>,
-    revision: Stored<UInt>
-  ) {
+  var renderGraphNodes:
+    (
+      luts: Stored<[LUT]>,
+      revision: Stored<UInt>
+    )
+  {
     ($luts, $revision)
   }
 
@@ -96,73 +87,20 @@ final class LUTLibrary: GraphObject {
   @ObservationIgnored private var folderPresenters: [String: LUTFolderPresenter] = [:]
   @ObservationIgnored private var presenterRefreshTask: Task<Void, Never>?
   @ObservationIgnored private var needsLinkedFolderRefresh = false
-  @ObservationIgnored private var linkedFolderRefreshWaiters:
-    [CheckedContinuation<Void, Never>] = []
+  @ObservationIgnored private var linkedFolderRefreshWaiters: [CheckedContinuation<Void, Never>] =
+    []
 
-  init() {
+  /// Uses the app container by default; an explicit root isolates library storage.
+  init(applicationSupport: URL? = nil) {
+    self.applicationSupport =
+      applicationSupport
+      ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
     load()
-    installBundledStarterLUTIfNeeded()
     migrateLinkedCubeDisplayNamesIfNeeded()
     rebuildOrganization()
   }
 
   // MARK: - Import
-
-  /// Imports the bundled starter LUT only when its record or stored copy is
-  /// absent, using the same validation and private storage boundary as Files.
-  private func installBundledStarterLUTIfNeeded() {
-    if let existingLUT = luts.first(where: { $0.id == BundledStarterLUT.id }),
-      fileManager.fileExists(atPath: resolveURL(existingLUT).path)
-    {
-      return
-    }
-
-    guard
-      let sourceURL = Bundle.main.url(
-        forResource: BundledStarterLUT.resourceName,
-        withExtension: BundledStarterLUT.fileExtension
-      )
-    else {
-      assertionFailure("Missing bundled starter LUT resource.")
-      return
-    }
-
-    let storedFileName = "\(UUID().uuidString).\(BundledStarterLUT.fileExtension)"
-    let destinationURL = storageDirectory.appendingPathComponent(storedFileName)
-
-    do {
-      try createStorageDirectoryIfNeeded()
-      try fileManager.copyItem(at: sourceURL, to: destinationURL)
-
-      let feature = try Self.makeFeature(
-        format: .cube,
-        url: destinationURL,
-        id: BundledStarterLUT.id,
-        fallbackName: BundledStarterLUT.resourceName,
-        amount: 1
-      )
-      let starterLUT = LUT(
-        id: BundledStarterLUT.id,
-        name: BundledStarterLUT.resourceName,
-        format: .cube,
-        dimension: feature.dimension,
-        storedFileName: storedFileName,
-        contentDigest: try LUTContentDigest.sha256(of: destinationURL)
-      )
-      let updatedLUTs =
-        [starterLUT]
-        + luts.filter {
-          $0.id != BundledStarterLUT.id
-        }
-
-      try persist(luts: updatedLUTs, linkedFolders: linkedFolders)
-      publishLUTUpdate(updatedLUTs)
-      featureCache[starterLUT.id] = feature
-    } catch {
-      try? fileManager.removeItem(at: destinationURL)
-      assertionFailure("Failed to install bundled starter LUT: \(error)")
-    }
-  }
 
   /// The content types accepted by the Files importer.
   static var importableContentTypes: [UTType] {
@@ -175,7 +113,7 @@ final class LUTLibrary: GraphObject {
 
   /// Imports a LUT from a (security-scoped) Files URL, copying it into storage.
   @discardableResult
-  func importLUT(from pickedURL: URL) throws -> LUT {
+  func importLUT(from pickedURL: URL, into collection: LUTCollection) throws -> LUT {
     let didScope = pickedURL.startAccessingSecurityScopedResource()
     defer {
       if didScope { pickedURL.stopAccessingSecurityScopedResource() }
@@ -187,7 +125,7 @@ final class LUTLibrary: GraphObject {
     }
 
     try createStorageDirectoryIfNeeded()
-    let storedName = "\(UUID().uuidString).\(ext)"
+    let storedName = "\(collection.rawValue)/\(UUID().uuidString).\(ext)"
     let destination = storageDirectory.appendingPathComponent(storedName)
     try fileManager.copyItem(at: pickedURL, to: destination)
 
@@ -208,6 +146,7 @@ final class LUTLibrary: GraphObject {
         format: format,
         dimension: feature.dimension,
         storedFileName: storedName,
+        collection: collection,
         contentDigest: try LUTContentDigest.sha256(of: destination)
       )
       let updatedLUTs = [lut] + luts
@@ -238,15 +177,62 @@ final class LUTLibrary: GraphObject {
     )
   }
 
+  // MARK: - Organization
+
+  func luts(in collection: LUTCollection) -> [LUT] {
+    luts.filter { $0.collection == collection }
+  }
+
+  func importedLUTs(in collection: LUTCollection) -> [LUT] {
+    importedLUTs.filter { $0.collection == collection }
+  }
+
+  func linkedFolderCollections(in collection: LUTCollection) -> [LUTFolderCollection] {
+    linkedFolderCollections.filter { $0.collection == collection }
+  }
+
+  /// Moves an independent import without rewriting its bytes, identity, or contract.
+  func move(_ lut: LUT, to collection: LUTCollection) throws {
+    guard let index = luts.firstIndex(where: { $0.id == lut.id }) else {
+      throw LibraryError.missingLUT
+    }
+    guard luts[index].canDeleteManually else { return }
+    var updatedLUTs = luts
+    updatedLUTs[index].collection = collection
+    try persist(luts: updatedLUTs, linkedFolders: linkedFolders)
+    publishLUTUpdate(updatedLUTs)
+    rebuildOrganization()
+  }
+
+  /// Moves a complete linked root and every current copy as one durable change.
+  /// Future refreshes use the link's current collection, including in-flight scans.
+  func moveFolder(id: String, to collection: LUTCollection) throws {
+    guard let index = linkedFolders.firstIndex(where: { $0.id == id }) else { return }
+    var updatedFolders = linkedFolders
+    updatedFolders[index].collection = collection
+    let updatedLUTs = luts.map { lut in
+      var updated = lut
+      if updated.linkedFolderOrigin?.folderID == id {
+        updated.collection = collection
+      }
+      return updated
+    }
+    try persist(luts: updatedLUTs, linkedFolders: updatedFolders)
+    publishLUTUpdate(updatedLUTs)
+    linkedFolders = updatedFolders
+    rebuildOrganization()
+  }
+
   // MARK: - Linked folders
 
   /// Creates a persistent link and immediately discovers its initial changes.
   @discardableResult
-  func linkFolder(from pickedURL: URL) async throws -> LUTFolderLink {
+  func linkFolder(from pickedURL: URL, into collection: LUTCollection) async throws -> LUTFolderLink
+  {
     let bookmarkData = try LUTFolderScanner.makeBookmark(for: pickedURL)
     let linkedFolder: LUTFolderLink
     if let existingIndex = linkedFolders.firstIndex(
-      where: { $0.bookmarkData == bookmarkData }
+      where: { $0.collection == collection && $0.bookmarkData == bookmarkData }
     ) {
       var updatedFolders = linkedFolders
       updatedFolders[existingIndex].displayName = pickedURL.lastPathComponent
@@ -260,7 +246,8 @@ final class LUTLibrary: GraphObject {
         id: UUID().uuidString,
         displayName: pickedURL.lastPathComponent,
         bookmarkData: bookmarkData,
-        lastScannedAt: nil
+        lastScannedAt: nil,
+        collection: collection
       )
       updatedFolders.append(newFolder)
       try persist(luts: luts, linkedFolders: updatedFolders)
@@ -338,9 +325,11 @@ final class LUTLibrary: GraphObject {
         let result = try await Task.detached(priority: .utility) {
           try LUTFolderScanner.scan(scannedFolder)
         }.value
-        guard let folder = linkedFolders.first(
-          where: { $0.id == scannedFolder.id }
-        ) else {
+        guard
+          let folder = linkedFolders.first(
+            where: { $0.id == scannedFolder.id }
+          )
+        else {
           continue
         }
         resolvedDirectories[folder.id] = result.resolvedDirectoryURL
@@ -459,8 +448,8 @@ final class LUTLibrary: GraphObject {
 
       for (index, change) in changes.enumerated() {
         guard let stagedURL = stagedFiles[change.relativePath],
-              let fingerprint = change.fingerprint,
-              let format = LUT.Format(fileExtension: stagedURL.pathExtension)
+          let fingerprint = change.fingerprint,
+          let format = LUT.Format(fileExtension: stagedURL.pathExtension)
         else {
           throw LUTFolderScanner.ScannerError.missingSourceFile(
             change.relativePath
@@ -494,7 +483,8 @@ final class LUTLibrary: GraphObject {
               name: metadata.name,
               format: format,
               dimension: metadata.dimension,
-              storedFileName: stagedURL.lastPathComponent,
+              storedFileName: "\(folder.collection.rawValue)/\(stagedURL.lastPathComponent)",
+              collection: folder.collection,
               contentDigest: contentDigest,
               linkedFolderOrigin: LUT.LinkedFolderOrigin(
                 folderID: folder.id,
@@ -550,7 +540,7 @@ final class LUTLibrary: GraphObject {
           throw CancellationError()
         }
         let destinationURL = storageDirectory.appending(
-          path: item.stagedURL.lastPathComponent,
+          path: item.lut.storedFileName,
           directoryHint: .notDirectory
         )
         try fileManager.moveItem(at: item.stagedURL, to: destinationURL)
@@ -572,6 +562,14 @@ final class LUTLibrary: GraphObject {
       throw error
     }
 
+    // A folder may be moved or unlinked while validation and copying suspend.
+    // Publish against the current owner, never the scan's earlier collection.
+    guard let currentFolder = linkedFolders.first(where: { $0.id == folder.id }) else {
+      for url in installedURLs { try? fileManager.removeItem(at: url) }
+      try? fileManager.removeItem(at: stagingDirectory)
+      return
+    }
+
     let existingByID = Dictionary(uniqueKeysWithValues: luts.map { ($0.id, $0) })
     var updatedLUTs = luts
     var obsoleteFileNames: [String] = []
@@ -579,21 +577,26 @@ final class LUTLibrary: GraphObject {
     for change in plan.changes {
       switch change.kind {
       case .added:
-        guard let item = prepared.first(
-          where: { $0.change.relativePath == change.relativePath }
-        ) else {
+        guard
+          let item = prepared.first(
+            where: { $0.change.relativePath == change.relativePath }
+          )
+        else {
           continue
         }
-        updatedLUTs.insert(item.lut, at: 0)
+        var added = item.lut
+        added.collection = currentFolder.collection
+        updatedLUTs.insert(added, at: 0)
       case .updated:
         guard let id = change.existingLUTID,
-              let index = updatedLUTs.firstIndex(where: { $0.id == id }),
-              let item = prepared.first(where: { $0.lut.id == id })
+          let index = updatedLUTs.firstIndex(where: { $0.id == id }),
+          let item = prepared.first(where: { $0.lut.id == id })
         else {
           continue
         }
         let previous = updatedLUTs[index]
         var replacement = item.lut
+        replacement.collection = currentFolder.collection
         replacement.reconcileColorSpaceContract(afterReplacing: previous)
         obsoleteFileNames.append(previous.storedFileName)
         updatedLUTs[index] = replacement
@@ -648,9 +651,11 @@ final class LUTLibrary: GraphObject {
     _ folder: LUTFolderLink,
     result: LUTFolderScanResult
   ) throws {
-    guard let index = linkedFolders.firstIndex(
-      where: { $0.id == folder.id }
-    ) else {
+    guard
+      let index = linkedFolders.firstIndex(
+        where: { $0.id == folder.id }
+      )
+    else {
       return
     }
     var updatedFolders = linkedFolders
@@ -667,11 +672,11 @@ final class LUTLibrary: GraphObject {
     luts.first { $0.id == id }
   }
 
-  /// Persists a LUT's Input and Output tags against its current app-owned bytes.
+  /// Persists a LUT's independently managed Input and Output boundaries.
   ///
-  /// Legacy records acquire their digest lazily here. A later linked-folder
-  /// replacement can therefore distinguish a metadata-only provider update
-  /// from a genuine content change without trusting path or modification date.
+  /// Legacy records acquire their digest lazily only when either boundary is
+  /// managed. An entirely Unmanaged LUT makes no byte-specific color-space
+  /// claim and therefore does not need a digest-bound contract.
   func setColorSpaceContract(
     for lutID: LUT.ID,
     inputColorSpaceID: ColorSpaceDescriptor.ID?,
@@ -708,6 +713,15 @@ final class LUTLibrary: GraphObject {
     }
 
     var updatedLUTs = luts
+    guard inputColorSpaceID != nil || outputColorSpaceID != nil else {
+      updatedLUTs[index].colorSpaceContract = nil
+      updatedLUTs[index].colorSpaceContractRequiresReview = false
+      try persist(luts: updatedLUTs, linkedFolders: linkedFolders)
+      publishLUTUpdate(updatedLUTs)
+      rebuildOrganization()
+      return
+    }
+
     let digest: String
     if let existingDigest = updatedLUTs[index].contentDigest {
       digest = existingDigest
@@ -733,28 +747,52 @@ final class LUTLibrary: GraphObject {
   ///
   /// Unlike `feature(for:)`, this path does not retain every decoded cube in the
   /// live editing cache. The preview renderer owns a separate cost-limited cache.
-  /// Callers must choose whether an Unknown LUT follows Editor compatibility or
-  /// inspects the source's direct pixel values.
+  /// Callers must choose whether an Unmanaged LUT follows Editor compatibility
+  /// or inspects the source's direct pixel values.
   func previewRecipe(
     for lut: LUT,
-    unknownContractRendering: LUTPreviewUnknownContractRendering =
+    unmanagedContractRendering: LUTPreviewUnmanagedContractRendering =
       .editorCompatibility
   ) throws -> LUTPreviewRecipe {
     let renderMode: LUTPreviewRenderMode
     switch lut.colorSpaceContractStatus {
-    case .unknown:
-      renderMode = .unknown(unknownContractRendering)
+    case .unmanaged:
+      renderMode = .unmanaged(unmanagedContractRendering)
     case .ready(let contract):
       renderMode = .colorManaged(contract)
     case .needsReview, .unsupportedInput, .unsupportedOutput:
       throw LibraryError.colorSpaceContractNotReady(lut.name)
     }
     return LUTPreviewRecipe(
+      lut: lut,
       lutID: lut.id,
       name: lut.name,
       format: lut.format,
       fileURL: resolveURL(lut),
       renderMode: renderMode
+    )
+  }
+
+  /// Resolves the file-backed payloads required by a fixed color-grade plan.
+  func previewColorGradeRecipe(
+    for plan: ColorGradePipelinePlan
+  ) throws -> LUTPreviewColorGradeRecipe {
+    let baseRecipe: LUTPreviewRecipe?
+    if plan.operations.contains(.applyLUT(.base)), let baseLUT = plan.baseLUT {
+      baseRecipe = try previewRecipe(for: baseLUT)
+    } else {
+      baseRecipe = nil
+    }
+    let lookRecipe: LUTPreviewRecipe?
+    if plan.operations.contains(.applyLUT(.look)), let lookLUT = plan.lookLUT {
+      lookRecipe = try previewRecipe(for: lookLUT)
+    } else {
+      lookRecipe = nil
+    }
+    return LUTPreviewColorGradeRecipe(
+      plan: plan,
+      baseRecipe: baseRecipe,
+      lookRecipe: lookRecipe
     )
   }
 
@@ -862,15 +900,17 @@ final class LUTLibrary: GraphObject {
     removeAllFolderPresenters()
 
     for (folderID, directoryURL) in resolvedDirectories {
-      guard let presenter = LUTFolderPresenter(
-        folderID: folderID,
-        directoryURL: directoryURL,
-        onChange: { [weak self] in
-          Task { @MainActor in
-            self?.schedulePresenterRefresh()
+      guard
+        let presenter = LUTFolderPresenter(
+          folderID: folderID,
+          directoryURL: directoryURL,
+          onChange: { [weak self] in
+            Task { @MainActor in
+              self?.schedulePresenterRefresh()
+            }
           }
-        }
-      ) else {
+        )
+      else {
         continue
       }
       folderPresenters[folderID] = presenter
@@ -988,27 +1028,32 @@ final class LUTLibrary: GraphObject {
     applicationSupport.appendingPathComponent("luts.json")
   }
 
-  private var applicationSupport: URL {
-    fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-  }
+  private let applicationSupport: URL
 
   private func createStorageDirectoryIfNeeded() throws {
-    try fileManager.createDirectory(at: storageDirectory, withIntermediateDirectories: true)
+    for collection in LUTCollection.allCases {
+      try fileManager.createDirectory(
+        at: storageDirectory.appendingPathComponent(collection.rawValue, isDirectory: true),
+        withIntermediateDirectories: true
+      )
+    }
   }
 
   private func load() {
     if let data = try? Data(contentsOf: indexURL),
-       let decoded = try? JSONDecoder().decode(PersistedLibrary.self, from: data) {
+      let decoded = try? JSONDecoder().decode(PersistedLibrary.self, from: data)
+    {
       luts = decoded.luts
       linkedFolders = decoded.linkedFolders
       return
     }
 
     if let data = try? Data(contentsOf: indexURL),
-       let decoded = try? JSONDecoder().decode(
-         LegacyPersistedLibrary.self,
-         from: data
-       ) {
+      let decoded = try? JSONDecoder().decode(
+        LegacyPersistedLibrary.self,
+        from: data
+      )
+    {
       luts = decoded.luts.compactMap(\.migratedValue)
       linkedFolders = decoded.linkedFolders
       persistMigratedLibrary()
@@ -1017,7 +1062,8 @@ final class LUTLibrary: GraphObject {
 
     // Migrate the original LUT-only index on the first subsequent write.
     if let data = try? Data(contentsOf: legacyIndexURL),
-       let decoded = try? JSONDecoder().decode([LegacyLUT].self, from: data) {
+      let decoded = try? JSONDecoder().decode([LegacyLUT].self, from: data)
+    {
       luts = decoded.compactMap(\.migratedValue)
       persistMigratedLibrary()
     }

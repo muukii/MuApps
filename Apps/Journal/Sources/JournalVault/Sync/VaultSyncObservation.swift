@@ -11,6 +11,28 @@ import Observation
 @Observable
 public final class VaultSyncObservation {
 
+  /// Current transport readiness, independent of local Vault availability.
+  public enum Availability: Equatable, Sendable {
+    case offline
+    case starting
+    case available
+    case unavailable
+  }
+
+  /// Live readiness rather than the potentially stale initial launch result.
+  public var availability: Availability {
+    switch cloudDataObservation.transportAvailability {
+    case .offline:
+      .offline
+    case .starting:
+      .starting
+    case .available, .degraded:
+      .available
+    case .accountUnavailable, .accountChangeRequiresResolution:
+      .unavailable
+    }
+  }
+
   /// CloudKit database boundary whose activity is being observed.
   public enum DatabaseScope: String, CaseIterable, Sendable {
     case privateDatabase
@@ -43,6 +65,20 @@ public final class VaultSyncObservation {
 
     public var isSynchronizing: Bool {
       isFetchingChanges || isSendingChanges
+    }
+
+    /// A later success only resolves a failure in the same operation and scope.
+    public var hasUnresolvedFailure: Bool {
+      guard let latestFailure else { return false }
+      let lastSuccess: Date?
+      switch latestFailure.operation {
+      case .fetchingChanges:
+        lastSuccess = lastFetchCompletedAt
+      case .sendingChanges:
+        lastSuccess = lastSendCompletedAt
+      }
+      guard let lastSuccess else { return true }
+      return lastSuccess <= latestFailure.occurredAt
     }
   }
 

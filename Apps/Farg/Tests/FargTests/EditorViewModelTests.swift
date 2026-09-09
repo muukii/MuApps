@@ -6,12 +6,21 @@ import ToneCurveCore
 
 @testable import Farg
 
-@Suite("Editor LUT session state")
+@Suite("Editor color-grade session state")
 @MainActor
 struct EditorViewModelTests {
 
   @Test
-  func selectingAnotherLUTUpdatesTheGraphSelection() {
+  func newEditorSessionDefaultsToDaVinciIntermediate() {
+    let model = makeModel()
+
+    #expect(
+      model.inputConversionMode == .daVinciWideGamutIntermediate
+    )
+  }
+
+  @Test
+  func baseAndLookSelectionsUpdateIndependently() {
     let model = EditorViewModel(
       library: LUTLibrary(),
       defaultVideoFolder: DefaultVideoFolderStore(),
@@ -19,10 +28,12 @@ struct EditorViewModelTests {
       initialClips: []
     )
 
-    model.selectedLUTID = "lut-a"
-    model.selectedLUTID = "lut-b"
+    model.selectedBaseLUTID = "base-a"
+    model.selectedBaseLUTID = "base-b"
+    model.selectedLookLUTID = "look-a"
 
-    #expect(model.selectedLUTID == "lut-b")
+    #expect(model.selectedBaseLUTID == "base-b")
+    #expect(model.selectedLookLUTID == "look-a")
   }
 
   @Test
@@ -33,17 +44,21 @@ struct EditorViewModelTests {
       previewSamples: LUTPreviewSampleLibrary(),
       initialClips: []
     )
-    model.selectedLUTID = "removed-lut"
+    model.selectedBaseLUTID = "removed-base"
+    model.selectedLookLUTID = "removed-look"
 
-    model.reconcileSelectedLUT()
+    model.reconcileSelectedLUTs()
 
-    #expect(model.selectedLUTID == nil)
+    #expect(model.selectedBaseLUTID == nil)
+    #expect(model.selectedLookLUTID == nil)
   }
 
   @Test
-  func reconciliationKeepsAnUnknownExistingLUT() throws {
-    let library = LUTLibrary()
-    let lut = try #require(library.luts.first)
+  func reconciliationKeepsAnUnmanagedExistingLUTInBothRoles() throws {
+    let fixture = LUTLibraryTestFixture()
+    defer { fixture.removeFiles() }
+    let library = fixture.library
+    let lut = try fixture.importIdentity()
     try library.setColorSpaceContract(
       for: lut.id,
       inputColorSpaceID: nil,
@@ -55,17 +70,21 @@ struct EditorViewModelTests {
       previewSamples: LUTPreviewSampleLibrary(),
       initialClips: []
     )
-    model.selectedLUTID = lut.id
+    model.selectedBaseLUTID = lut.id
+    model.selectedLookLUTID = lut.id
 
-    model.reconcileSelectedLUT()
+    model.reconcileSelectedLUTs()
 
-    #expect(model.selectedLUTID == lut.id)
+    #expect(model.selectedBaseLUTID == lut.id)
+    #expect(model.selectedLookLUTID == lut.id)
   }
 
   @Test
   func reconciliationKeepsANonRec709OutputWithSupportedFinalTransform() throws {
-    let library = LUTLibrary()
-    let lut = try #require(library.luts.first)
+    let fixture = LUTLibraryTestFixture()
+    defer { fixture.removeFiles() }
+    let library = fixture.library
+    let lut = try fixture.importIdentity()
     try library.setColorSpaceContract(
       for: lut.id,
       inputColorSpaceID: ColorSpaceDescriptor.Standard.rec709Gamma24.id,
@@ -85,11 +104,11 @@ struct EditorViewModelTests {
       previewSamples: LUTPreviewSampleLibrary(),
       initialClips: []
     )
-    model.selectedLUTID = lut.id
+    model.selectedLookLUTID = lut.id
 
-    model.reconcileSelectedLUT()
+    model.reconcileSelectedLUTs()
 
-    #expect(model.selectedLUTID == lut.id)
+    #expect(model.selectedLookLUTID == lut.id)
   }
 
   @Test
@@ -115,6 +134,13 @@ struct EditorViewModelTests {
     var firstToneCurve = first.toneCurve
     _ = firstToneCurve.red.insertPoint(input: 0.5, output: 0.65)
     first.toneCurve = firstToneCurve
+    var firstColorMixer = first.colorMixer
+    firstColorMixer[.blue] = ColorMixerBandAdjustment(
+      hue: -12,
+      saturation: 24,
+      luminance: 8
+    )
+    first.colorMixer = firstColorMixer
 
     #expect(first !== second)
     #expect(first.id == ObjectIdentifier(first))
@@ -128,6 +154,8 @@ struct EditorViewModelTests {
     #expect(first.toneCurve.red.isNeutral == false)
     #expect(first.toneCurve.y.isNeutral)
     #expect(second.toneCurve.isNeutral)
+    #expect(first.colorMixer.blue.saturation == 24)
+    #expect(second.colorMixer.isNeutral)
     #expect(first.preview !== second.preview)
   }
 
@@ -174,6 +202,12 @@ struct EditorViewModelTests {
     await waitUntil { observedPlans.last?.exposure.ev == 0.5 }
     #expect(observedPlans.last?.exposure.ev == 0.5)
 
+    var colorMixer = model.colorMixer
+    colorMixer[.orange] = ColorMixerBandAdjustment(hue: 18)
+    model.colorMixer = colorMixer
+    await waitUntil { observedPlans.last?.colorMixer.orange.hue == 18 }
+    #expect(observedPlans.last?.colorMixer.orange.hue == 18)
+
     let lutInput = ColorSpaceDescriptor.Sony.sLog3SGamut3Cine
     firstClip.lutInputColorSpace = lutInput
     await waitUntil {
@@ -188,9 +222,24 @@ struct EditorViewModelTests {
   }
 
   @Test
+  func colorMixerChangeRequiresOnlyAParametricDocumentUpdate() {
+    let model = makeModel()
+    let previous = model.makeRenderPlan()
+    var colorMixer = model.colorMixer
+    colorMixer[.green] = ColorMixerBandAdjustment(saturation: 20)
+    model.colorMixer = colorMixer
+
+    let updated = model.makeRenderPlan()
+
+    #expect(updated.recipeChange(comparedTo: previous) == .parametricDocument)
+  }
+
+  @Test
   func previewRenderPlanTracksLUTLibraryRevision() async throws {
-    let library = LUTLibrary()
-    let lut = try #require(library.luts.first)
+    let fixture = LUTLibraryTestFixture()
+    defer { fixture.removeFiles() }
+    let library = fixture.library
+    let lut = try fixture.importIdentity()
     let model = makeModel(library: library)
     var observedPlans: [EditorPreviewRenderPlan] = []
 

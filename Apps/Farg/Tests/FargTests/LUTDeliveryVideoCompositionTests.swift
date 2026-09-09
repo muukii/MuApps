@@ -625,6 +625,46 @@ struct LUTDeliveryVideoCompositionTests {
     )
   }
 
+  @Test
+  func previewAndExportPreserveUnmanagedGradeOutputValues() async throws {
+    let fixtureURL = try await NeutralRec709VideoFixture.make()
+    defer { try? FileManager.default.removeItem(at: fixtureURL) }
+
+    let asset = AVURLAsset(url: fixtureURL)
+    let recipe = FargVideoRenderRecipe(
+      document: UnmanagedConstantColorGradeFixture.document,
+      motionBlur: .disabled,
+      outputColorSpace: .rec709,
+      colorGradePipeline: UnmanagedConstantColorGradeFixture.plan
+    )
+    let pipeline = FargVideoRenderPipeline()
+    let previewSource = try await pipeline.prepareTemporalPreviewSource(
+      asset: asset
+    )
+    let preview = try pipeline.makeCombinedPreviewRender(
+      source: previewSource,
+      recipe: recipe,
+      colorInfo: .sdrRec709,
+      strengthSource: MotionBlurStrengthSource(strength: 0),
+      documentSource: ParametricDocumentSource(document: recipe.document)
+    )
+    let export = try await pipeline.prepare(
+      asset: asset,
+      recipe: recipe,
+      colorInfo: .sdrRec709,
+      purpose: .export
+    )
+
+    let previewLuma = try await EncoderFacingLuma.read(from: preview)
+    let exportLuma = try await EncoderFacingLuma.read(from: export)
+
+    #expect(abs(previewLuma - exportLuma) <= 1)
+    #expect(
+      (69.0...72.0).contains(previewLuma),
+      "Unmanaged 0.25 output was color-matched before delivery: \(previewLuma)"
+    )
+  }
+
   /// Builds the same current-frame graph with its Rec.709 mastering destination
   /// so the delivery assertion has an independent, pre-compensation baseline.
   private func makeMasteringReference(
@@ -852,6 +892,54 @@ private enum ConstantRec709ColorCubeFixture {
 
   private static func makeCubeData() -> Data {
     var values = [Float](repeating: 0.5, count: 2 * 2 * 2 * 4)
+    for alphaIndex in stride(from: 3, to: values.count, by: 4) {
+      values[alphaIndex] = 1
+    }
+    return values.withUnsafeBufferPointer(Data.init)
+  }
+}
+
+/// A final Unmanaged Look whose constant value exposes hidden output matching.
+private enum UnmanagedConstantColorGradeFixture {
+
+  static let lut = LUT(
+    id: "delivery-integration.unmanaged-lut",
+    name: "Unmanaged Delivery",
+    format: .cube,
+    dimension: 2,
+    storedFileName: "unmanaged-delivery.cube",
+    contentDigest: "unmanaged-delivery",
+    colorSpaceContract: nil
+  )
+
+  static let plan = try! ColorGradePipelinePlan(
+    inputConversionMode: .daVinciWideGamutIntermediate,
+    baseLUT: nil,
+    lookLUT: lut
+  )
+
+  static let document = EditingDocument(
+    mainTree: MainTree(
+      features: [
+        .effect(
+          ColorGradePipelineFeature(
+            plan: plan,
+            baseLUT: nil,
+            lookLUT: ColorCubeFeature(
+              id: FeatureID(rawValue: lut.id),
+              name: lut.name,
+              identifier: lut.id,
+              dimension: 2,
+              cubeData: makeCubeData()
+            )
+          )
+        )
+      ]
+    )
+  )
+
+  private static func makeCubeData() -> Data {
+    var values = [Float](repeating: 0.25, count: 2 * 2 * 2 * 4)
     for alphaIndex in stride(from: 3, to: values.count, by: 4) {
       values[alphaIndex] = 1
     }

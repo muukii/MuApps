@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
-#MISE description="Archive and upload one MuApps app to App Store Connect"
+#MISE description="Archive and upload one MuApps app's platforms to App Store Connect"
 #MISE raw_args=true
 
 set -euo pipefail
 
 print_usage() {
   cat <<'EOF'
-Usage: mise deploy <app> [--dry-run] [--allow-dirty] [--yes]
+Usage: mise deploy <app> [--platform <iOS|macOS>] [--dry-run] [--allow-dirty] [--yes]
 
-Uploads one explicitly selected app to App Store Connect. Valid app names and
-schemes come from .mise/appstore-apps.json. There is intentionally no default
-app and no implicit "all" deployment.
+Uploads every configured platform for one explicitly selected app to App Store
+Connect. Valid app names, schemes, and platforms come from
+.mise/appstore-apps.json. There is intentionally no default app and no implicit
+"all" deployment.
 
 Options:
+  --platform     Upload only one configured platform (iOS or macOS)
   --dry-run      Validate configuration without archiving or uploading
   --allow-dirty  Permit a real deploy from a dirty Git worktree
   --yes          Skip the interactive upload confirmation
@@ -24,6 +26,7 @@ Examples:
   mise deploy Verse --dry-run
   mise deploy Farg
   mise deploy Journal --allow-dirty
+  mise deploy Tinycurve --platform macOS
 EOF
 }
 
@@ -47,6 +50,7 @@ validate_credential_values() {
 }
 
 requested_app=""
+requested_platform=""
 is_dry_run=false
 is_dirty_allowed=false
 is_confirmation_skipped=false
@@ -55,6 +59,17 @@ while (($# > 0)); do
   case "$1" in
     --dry-run)
       is_dry_run=true
+      ;;
+    --platform)
+      shift
+      (($# > 0)) || fail "--platform requires iOS or macOS."
+      [[ -z "$requested_platform" ]] || fail "Specify --platform at most once."
+      requested_platform="$1"
+      ;;
+    --platform=*)
+      [[ -z "$requested_platform" ]] || fail "Specify --platform at most once."
+      requested_platform="${1#*=}"
+      [[ -n "$requested_platform" ]] || fail "--platform requires iOS or macOS."
       ;;
     --allow-dirty)
       is_dirty_allowed=true
@@ -117,28 +132,69 @@ provided_entitlements_path="${MUAPPS_DEPLOY_ENTITLEMENTS_PATH:-}"
 [[ -f "$project_manifest" ]] || fail "Project manifest not found: $project_manifest"
 [[ -n "$team_id" && "$team_id" != "null" ]] || fail "Apple Developer Team ID is missing from the app catalog."
 
+if ! deployment_platforms_json="$(jq -ce '
+  .platforms
+  | select(type == "array" and length > 0)
+  | select(all(.[]; type == "string" and (. == "iOS" or . == "macOS")))
+  | select(length == (unique | length))
+' <<<"$app_config")"; then
+  fail "${distribution_name} must configure a non-empty, duplicate-free platforms list containing only iOS or macOS."
+fi
+
+if [[ -n "$requested_platform" ]]; then
+  if ! jq -e --arg requested "$requested_platform" \
+    'index($requested) != null' <<<"$deployment_platforms_json" >/dev/null; then
+    configured_platforms="$(jq -r 'join(", ")' <<<"$deployment_platforms_json")"
+    fail "${distribution_name} does not configure platform '${requested_platform}'. Configured: ${configured_platforms}"
+  fi
+  deployment_platforms_json="$(jq -cn --arg platform "$requested_platform" '[$platform]')"
+fi
+
+deployment_platforms=()
+while IFS= read -r platform; do
+  deployment_platforms+=("$platform")
+done < <(jq -r '.[]' <<<"$deployment_platforms_json")
+platform_summary="$(jq -r 'join(", ")' <<<"$deployment_platforms_json")"
+
 require_command op
 for reference_name in MUAPPS_ASC_KEY_ID_OP_REF MUAPPS_ASC_ISSUER_ID_OP_REF MUAPPS_ASC_PRIVATE_KEY_OP_REF; do
   [[ -n "${!reference_name:-}" ]] || fail "Missing ${reference_name}. Copy .mise.local.toml.example to .mise.local.toml and configure it."
 done
 
-op_arguments=()
-if [[ -n "${MUAPPS_OP_ACCOUNT:-}" ]]; then
-  op_arguments+=(--account "$MUAPPS_OP_ACCOUNT")
-fi
+read_op_secret() {
+  local reference="$1"
+
+  if [[ -n "${MUAPPS_OP_ACCOUNT:-}" ]]; then
+    op read "$reference" --account "$MUAPPS_OP_ACCOUNT"
+  else
+    op read "$reference"
+  fi
+}
+
+write_op_secret() {
+  local reference="$1"
+  local output_path="$2"
+
+  if [[ -n "${MUAPPS_OP_ACCOUNT:-}" ]]; then
+    op read "$reference" --account "$MUAPPS_OP_ACCOUNT" --out-file "$output_path" >/dev/null
+  else
+    op read "$reference" --out-file "$output_path" >/dev/null
+  fi
+}
 
 current_xcode_version="$(xcodebuild -version | awk 'NR == 1 { print $2 }')"
 printf 'App: %s\n' "$distribution_name"
 printf 'Scheme: %s\n' "$scheme"
 printf 'Project: %s\n' "$project_manifest"
+printf 'Platforms: %s\n' "$platform_summary"
 printf 'Configuration: %s\n' "$configuration"
 printf 'Xcode: %s\n' "$current_xcode_version"
 printf 'Credential source: 1Password\n'
 
 if $is_dry_run; then
-  dry_run_key_id="$(op read "$MUAPPS_ASC_KEY_ID_OP_REF" "${op_arguments[@]}")"
-  dry_run_issuer_id="$(op read "$MUAPPS_ASC_ISSUER_ID_OP_REF" "${op_arguments[@]}")"
-  dry_run_private_key="$(op read "$MUAPPS_ASC_PRIVATE_KEY_OP_REF" "${op_arguments[@]}")"
+  dry_run_key_id="$(read_op_secret "$MUAPPS_ASC_KEY_ID_OP_REF")"
+  dry_run_issuer_id="$(read_op_secret "$MUAPPS_ASC_ISSUER_ID_OP_REF")"
+  dry_run_private_key="$(read_op_secret "$MUAPPS_ASC_PRIVATE_KEY_OP_REF")"
 
   validate_credential_values "$dry_run_key_id" "$dry_run_issuer_id" "$dry_run_private_key"
   unset dry_run_private_key
@@ -158,7 +214,8 @@ fi
 
 if ! $is_confirmation_skipped; then
   [[ -t 0 ]] || fail "A real deploy requires an interactive terminal or --yes."
-  printf 'Upload %s from commit %s to App Store Connect? [y/N] ' "$distribution_name" "$(git rev-parse --short HEAD)"
+  printf 'Upload %s (%s) from commit %s to App Store Connect? [y/N] ' \
+    "$distribution_name" "$platform_summary" "$(git rev-parse --short HEAD)"
   read -r confirmation
   [[ "$confirmation" == "y" || "$confirmation" == "Y" ]] || fail "Deployment cancelled."
 fi
@@ -166,39 +223,30 @@ fi
 deploy_timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
 deploy_output_root="${MUAPPS_DEPLOY_OUTPUT_ROOT:-$repository_root/build/appstoreconnect}"
 deploy_output_path="$deploy_output_root/${scheme}-${deploy_timestamp}-$$"
-archive_path="$deploy_output_path/${scheme}.xcarchive"
-export_path="$deploy_output_path/export"
 export_options_path="$deploy_output_path/ExportOptions.plist"
 
-mkdir -p "$export_path"
+mkdir -p "$deploy_output_path"
 
 printf 'Deploy output: %s\n' "$deploy_output_path"
 tuist install
 TUIST_TINYCURVE_INCLUDE_REVEAL=false tuist generate --no-open
 
-set -o pipefail
-xcodebuild archive \
-  -workspace MuApps.xcworkspace \
-  -scheme "$scheme" \
-  -configuration "$configuration" \
-  -destination "generic/platform=iOS" \
-  -archivePath "$archive_path" \
-  -skipMacroValidation \
-  CODE_SIGN_STYLE=Manual \
-  CODE_SIGN_IDENTITY="" \
-  CODE_SIGNING_REQUIRED=NO \
-  CODE_SIGNING_ALLOWED=NO \
-  | xcbeautify
-
 project_root="$(dirname "$project_manifest")"
 
-# Tuist app targets can own entitlements in either generated or source paths.
-# Keep the same discovery contract for the app and each embedded extension.
+# Tuist app targets can own generated, source, or platform-specific entitlements.
+# Prefer Support/<target>-<platform>.entitlements so a native Mac archive never
+# inherits the iOS entitlement dictionary generated from the shared target.
 find_entitlements() {
   local target_name="$1"
+  local platform="$2"
 
   if [[ -n "$provided_entitlements_path" && "$target_name" == "$scheme" ]]; then
     printf '%s\n' "$provided_entitlements_path"
+    return
+  fi
+
+  if [[ -f "${project_root}/Support/${target_name}-${platform}.entitlements" ]]; then
+    printf '%s\n' "${project_root}/Support/${target_name}-${platform}.entitlements"
     return
   fi
 
@@ -237,38 +285,98 @@ sign_product() {
 
 sign_nested_code() {
   local container_path="$1"
+  local frameworks_path
 
-  if [[ -d "${container_path}/Frameworks" ]]; then
+  # iOS keeps nested code at the bundle root; macOS keeps it under Contents.
+  for frameworks_path in \
+    "${container_path}/Frameworks" \
+    "${container_path}/Contents/Frameworks"; do
+    [[ -d "$frameworks_path" ]] || continue
+
     local framework_path
-    for framework_path in "${container_path}"/Frameworks/*.framework; do
+    for framework_path in "${frameworks_path}"/*.framework; do
       [[ -d "$framework_path" ]] || continue
       sign_product "$framework_path" ""
     done
 
     local dylib_path
-    for dylib_path in "${container_path}"/Frameworks/*.dylib; do
+    for dylib_path in "${frameworks_path}"/*.dylib; do
       [[ -f "$dylib_path" ]] || continue
       sign_product "$dylib_path" ""
     done
-  fi
+  done
 }
 
-app_path="$archive_path/Products/Applications/${scheme}.app"
-[[ -d "$app_path" ]] || fail "App not found in archive: $app_path"
+archive_destination() {
+  case "$1" in
+    iOS)
+      printf 'generic/platform=iOS\n'
+      ;;
+    macOS)
+      printf 'generic/platform=macOS\n'
+      ;;
+    *)
+      fail "Unsupported deployment platform: $1"
+      ;;
+  esac
+}
 
-if [[ -d "${app_path}/PlugIns" ]]; then
-  for extension_path in "${app_path}"/PlugIns/*.appex; do
-    [[ -d "$extension_path" ]] || continue
-    extension_name="$(basename "$extension_path" .appex)"
-    extension_entitlements="$(find_entitlements "$extension_name" || true)"
-    sign_nested_code "$extension_path"
-    sign_product "$extension_path" "$extension_entitlements"
-  done
-fi
+sign_archive() {
+  local platform="$1"
+  local archive_path="$2"
+  local app_path="$archive_path/Products/Applications/${scheme}.app"
+  local plugins_path="${app_path}/PlugIns"
 
-app_entitlements="$(find_entitlements "$scheme" || true)"
-sign_nested_code "$app_path"
-sign_product "$app_path" "$app_entitlements"
+  [[ -d "$app_path" ]] || fail "App not found in ${platform} archive: $app_path"
+
+  if [[ "$platform" == "macOS" ]]; then
+    plugins_path="${app_path}/Contents/PlugIns"
+  fi
+
+  if [[ -d "$plugins_path" ]]; then
+    local extension_path
+    for extension_path in "${plugins_path}"/*.appex; do
+      [[ -d "$extension_path" ]] || continue
+      local extension_name
+      local extension_entitlements
+      extension_name="$(basename "$extension_path" .appex)"
+      extension_entitlements="$(find_entitlements "$extension_name" "$platform" || true)"
+      sign_nested_code "$extension_path"
+      sign_product "$extension_path" "$extension_entitlements"
+    done
+  fi
+
+  local app_entitlements
+  app_entitlements="$(find_entitlements "$scheme" "$platform" || true)"
+  sign_nested_code "$app_path"
+  sign_product "$app_path" "$app_entitlements"
+}
+
+set -o pipefail
+for platform in "${deployment_platforms[@]}"; do
+  platform_output_path="$deploy_output_path/$platform"
+  archive_path="$platform_output_path/${scheme}.xcarchive"
+  destination="$(archive_destination "$platform")"
+
+  mkdir -p "$platform_output_path"
+  printf 'Archiving %s for %s\n' "$distribution_name" "$platform"
+  xcodebuild archive \
+    -workspace MuApps.xcworkspace \
+    -scheme "$scheme" \
+    -configuration "$configuration" \
+    -destination "$destination" \
+    -archivePath "$archive_path" \
+    -skipMacroValidation \
+    CODE_SIGN_STYLE=Manual \
+    CODE_SIGN_IDENTITY="" \
+    CODE_SIGNING_REQUIRED=NO \
+    CODE_SIGNING_ALLOWED=NO \
+    | xcbeautify
+
+  sign_archive "$platform" "$archive_path"
+done
+
+printf 'All configured archives are ready; starting App Store Connect uploads.\n'
 
 private_key_directory="$(mktemp -d /private/tmp/MuApps-AppStoreKey.XXXXXX)"
 [[ "$private_key_directory" == /private/tmp/MuApps-AppStoreKey.* ]] || fail "Unexpected private-key temporary path."
@@ -280,11 +388,11 @@ cleanup_private_key() {
 }
 trap cleanup_private_key EXIT INT TERM
 
-resolved_key_id="$(op read "$MUAPPS_ASC_KEY_ID_OP_REF" "${op_arguments[@]}")"
-resolved_issuer_id="$(op read "$MUAPPS_ASC_ISSUER_ID_OP_REF" "${op_arguments[@]}")"
+resolved_key_id="$(read_op_secret "$MUAPPS_ASC_KEY_ID_OP_REF")"
+resolved_issuer_id="$(read_op_secret "$MUAPPS_ASC_ISSUER_ID_OP_REF")"
 
 authentication_key_path="$private_key_directory/AuthKey_${resolved_key_id}.p8"
-op read "$MUAPPS_ASC_PRIVATE_KEY_OP_REF" "${op_arguments[@]}" --out-file "$authentication_key_path" >/dev/null
+write_op_secret "$MUAPPS_ASC_PRIVATE_KEY_OP_REF" "$authentication_key_path"
 chmod 600 "$authentication_key_path"
 validate_credential_values "$resolved_key_id" "$resolved_issuer_id" "$(<"$authentication_key_path")"
 
@@ -293,18 +401,28 @@ plutil -create xml1 "$export_options_path"
 /usr/libexec/PlistBuddy -c "Add :destination string upload" "$export_options_path"
 /usr/libexec/PlistBuddy -c "Add :signingStyle string automatic" "$export_options_path"
 /usr/libexec/PlistBuddy -c "Add :teamID string $team_id" "$export_options_path"
+/usr/libexec/PlistBuddy -c "Add :iCloudContainerEnvironment string Production" "$export_options_path"
 /usr/libexec/PlistBuddy -c "Add :uploadSymbols bool true" "$export_options_path"
 /usr/libexec/PlistBuddy -c "Add :uploadBitcode bool false" "$export_options_path"
 /usr/libexec/PlistBuddy -c "Add :manageAppVersionAndBuildNumber bool true" "$export_options_path"
 
-xcodebuild -exportArchive \
-  -archivePath "$archive_path" \
-  -exportPath "$export_path" \
-  -exportOptionsPlist "$export_options_path" \
-  -allowProvisioningUpdates \
-  -authenticationKeyPath "$authentication_key_path" \
-  -authenticationKeyID "$resolved_key_id" \
-  -authenticationKeyIssuerID "$resolved_issuer_id" \
-  | xcbeautify
+for platform in "${deployment_platforms[@]}"; do
+  platform_output_path="$deploy_output_path/$platform"
+  archive_path="$platform_output_path/${scheme}.xcarchive"
+  export_path="$platform_output_path/export"
 
-printf 'Uploaded %s to App Store Connect. Build output: %s\n' "$distribution_name" "$deploy_output_path"
+  mkdir -p "$export_path"
+  printf 'Uploading %s for %s\n' "$distribution_name" "$platform"
+  xcodebuild -exportArchive \
+    -archivePath "$archive_path" \
+    -exportPath "$export_path" \
+    -exportOptionsPlist "$export_options_path" \
+    -allowProvisioningUpdates \
+    -authenticationKeyPath "$authentication_key_path" \
+    -authenticationKeyID "$resolved_key_id" \
+    -authenticationKeyIssuerID "$resolved_issuer_id" \
+    | xcbeautify
+done
+
+printf 'Uploaded %s (%s) to App Store Connect. Build output: %s\n' \
+  "$distribution_name" "$platform_summary" "$deploy_output_path"

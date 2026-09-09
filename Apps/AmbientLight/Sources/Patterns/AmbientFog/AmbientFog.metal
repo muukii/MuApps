@@ -1,97 +1,68 @@
 #include <metal_stdlib>
-#include "../Shaders/ColorSpace.h"
+#include "CandleColorTable.h"
 using namespace metal;
 
-// 疑似乱数生成（hash関数）
-float hash(float n) {
-  return fract(sin(n) * 43758.5453123);
+/// Deterministic samples, without a shared random state or repeating sine wave.
+static inline float candleHash(uint index) {
+  index ^= index >> 16;
+  index *= 0x7feb352du;
+  index ^= index >> 15;
+  index *= 0x846ca68bu;
+  index ^= index >> 16;
+  return float(index >> 8) / 16777215.0f;
 }
 
-// 1Dノイズ（補間付き）
-float noise1D(float x) {
-  float i = floor(x);
-  float f = fract(x);
-  // スムーズ補間
-  float u = f * f * (3.0 - 2.0 * f);
-  return mix(hash(i), hash(i + 1.0), u);
+/// Quintic interpolation keeps value, velocity and acceleration continuous.
+static inline float candleNoise(float time, uint seed) {
+  float cell = floor(time);
+  float fraction = time - cell;
+  float blend = fraction * fraction * fraction
+    * (fraction * (fraction * 6.0f - 15.0f) + 10.0f);
+  return mix(candleHash(uint(cell) + seed), candleHash(uint(cell) + seed + 1u), blend);
 }
 
-// 1/fノイズ（fBm: Fractional Brownian Motion）
-// 複数のオクターブのノイズを1/fの重みで合成
-float pinkNoise(float time, int octaves) {
-  float value = 0.0;
-  float amplitude = 1.0;
-  float frequency = 1.0;
-  float maxValue = 0.0;
-
-  for (int i = 0; i < octaves; i++) {
-    value += amplitude * noise1D(time * frequency);
-    maxValue += amplitude;
-    amplitude *= 0.5;   // 振幅を半減（1/f特性）
-    frequency *= 2.0;   // 周波数を倍増
-  }
-
-  return value / maxValue;  // 0〜1に正規化
-}
-
-// コントラストカーブ：ノイズ値を極端な方向（0と1）に押しやる
-// exponent < 1.0 で中央から離れやすくなる
-float applyContrast(float value, float exponent) {
-  float centered = (value - 0.5) * 2.0;  // -1〜1に変換
-  float sign = centered >= 0.0 ? 1.0 : -1.0;
-  float curved = sign * pow(abs(centered), exponent);
-  return curved * 0.5 + 0.5;  // 0〜1に戻す
-}
-
-// SwiftUI用のカラーエフェクトシェーダー（EDR対応）
-// allowedDynamicRange(.high)と組み合わせることで、
-// 1.0を超える値がHDRディスプレイで実際に明るく表示される
+/// A single candle source drives exposure, warmth and a small movement of its glow.
+/// The timing is an authored stochastic model of candle illumination, not a
+/// combustion simulation. All temporal variation vanishes at zero flicker.
 [[ stitchable ]] half4 ambientFog(
   float2 position,
   half4 currentColor,
   float2 size,
   float time,
-  float gridCols,       // グリッドの列数
-  float gridRows,       // グリッドの行数
-  float speed,          // ノイズの速度（0.1〜2.0）
-  float dimFactor,      // 最も暗い時の輝度（0.0〜1.0、1.0で変化なし）
-  float peakBrightness, // ピーク輝度（1.0〜2.0、HDRの眩しさを強調）
-  float headroom,       // HDR headroom（最大輝度制限、1.0〜8.0）
-  half4 baseColor       // ベースカラー（最も明るい時の色、HDR値可）
+  float temperatureKelvin,
+  float flickerAmount,
+  float brightness,
+  float headroom
 ) {
-  // ピクセル位置からグリッドセルを計算
-  float cellWidth = size.x / gridCols;
-  float cellHeight = size.y / gridRows;
-  int col = int(position.x / cellWidth);
-  int row = int(position.y / cellHeight);
+  float amount = saturate(flickerAmount);
+  float slow = candleNoise(time * 0.37f, 17u) * 2.0f - 1.0f;
+  float body = candleNoise(time * 1.7f, 193u) * 2.0f - 1.0f;
+  float flutter = candleNoise(time * 7.3f, 811u) * 2.0f - 1.0f;
+  float air = candleNoise(time * 0.46f, 3251u);
+  float dip = smoothstep(0.68f, 0.96f, air)
+    * (0.6f + 0.4f * candleNoise(time * 2.4f, 5821u));
 
-  // セルインデックスをシードとして使用
-  float seed = float(row * int(gridCols) + col);
+  // Slow changes carry most of the motion; brief irregular dips remain shallow.
+  float intensity = 1.0f + amount
+    * (0.13f * slow + 0.08f * body + 0.035f * flutter - 0.14f * dip);
+  float warmthVariation = amount * 80.0f
+    * (0.6f * slow + 0.35f * body + 0.05f * flutter - 0.5f * dip);
 
-  // 1/fノイズを計算（6オクターブ）
-  float noise = pinkNoise(time * speed + seed * 100.0, 6);
+  float2 drift = amount * float2(
+    0.025f * slow + 0.012f * body,
+    0.016f * (candleNoise(time * 0.23f, 7331u) * 2.0f - 1.0f)
+  );
+  float spread = 1.0f + amount * (0.04f * slow + 0.025f * body);
+  float2 point = (position / max(size, float2(1.0f)) - 0.5f) * 2.0f - drift;
+  point /= float2(0.8f, 0.94f) * spread;
+  float radiusSquared = dot(point, point);
+  float lightField = 0.72f * exp(-2.4f * radiusSquared)
+    + 0.28f * exp(-0.65f * radiusSquared);
 
-  // コントラストを適用して暗い方向にも振れやすくする
-  noise = applyContrast(noise, 0.6);
-
-  // 輝度: dimFactor（最暗）〜 peakBrightness（最明＝HDRピーク）
-  // peakBrightness > 1.0 の場合、baseColor以上の明るさになりHDRが活きる
-  float brightness = dimFactor + noise * (peakBrightness - dimFactor);
-
-  // baseColorに輝度を適用
-  // brightness > 1.0 の場合、HDRカラーがさらに増幅される
-  half3 result = baseColor.rgb * brightness;
-
-  // ソフトクリッピング: headroomに近づくとなめらかに圧縮
-  float maxComponent = max(max(result.r, result.g), result.b);
-  if (maxComponent > headroom * 0.8) {
-    float compressionStart = headroom * 0.8;
-    float compressionRange = headroom - compressionStart;
-
-    result.r = result.r <= compressionStart ? result.r : compressionStart + compressionRange * (result.r - compressionStart) / (result.r - compressionStart + compressionRange);
-    result.g = result.g <= compressionStart ? result.g : compressionStart + compressionRange * (result.g - compressionStart) / (result.g - compressionStart + compressionRange);
-    result.b = result.b <= compressionStart ? result.b : compressionStart + compressionRange * (result.b - compressionStart) / (result.b - compressionStart + compressionRange);
-  }
-
-  return half4(result, 1.0);
+  float3 color = candleColor(temperatureKelvin + warmthVariation);
+  // The source cannot exceed 1.245. Reserve that headroom uniformly instead of
+  // clipping channels, which would turn a bright warm light yellow or white.
+  float radiance = saturate(brightness) * max(headroom, 1.0f) / 1.245f
+    * intensity * lightField;
+  return half4(half3(color * radiance), 1.0h);
 }

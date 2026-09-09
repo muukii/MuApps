@@ -19,7 +19,9 @@ struct QuickCaptureControl: ControlWidget {
     ) { configuration in
       ControlWidgetButton(
         action: OpenJournalCaptureIntent(
-          mode: configuration.mode ?? .text,
+          // Preserve an unresolved stored selection so the app can report it.
+          // New controls receive the explicit Text default from configuration.
+          mode: configuration.mode,
           vault: configuration.vault
         )
       ) {

@@ -167,6 +167,7 @@ final class VideoPreviewRenderer {
     let documentSource: ParametricDocumentSource
     let sourceColorManagement: MotionBlurSourceColorManagement
     let outputColorSpace: CGColorSpace?
+    let deliveryMode: ColorGradePipelineDeliveryMode
     let revision: UInt
   }
 
@@ -242,6 +243,7 @@ final class VideoPreviewRenderer {
         recipe: recipe,
         sourceColorInfo: sourceColorInfo
       ),
+      deliveryMode: recipe.colorGradePipeline.deliveryMode,
       revision: revision
     )
     didReportRenderingFailure = false
@@ -348,9 +350,19 @@ final class VideoPreviewRenderer {
       renderExtent: featureExtent,
       presentationTime: latestPresentationTime
     )
+    let deliveryImage: CIImage
+    if let outputColorSpace = configuration.outputColorSpace {
+      deliveryImage = try FargCIContext.prepareForMaterialization(
+        featureImage,
+        deliveryMode: configuration.deliveryMode,
+        destinationColorSpace: outputColorSpace
+      )
+    } else {
+      deliveryImage = featureImage
+    }
     let renderExtent = CGRect(origin: .zero, size: drawableSize)
     let renderedImage =
-      featureImage
+      deliveryImage
       .transformed(
         by: CGAffineTransform(
           scaleX: drawableSize.width / featureExtent.width,

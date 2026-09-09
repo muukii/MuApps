@@ -4,22 +4,26 @@
     {
       "name": "Verse",
       "scheme": "Verse",
-      "project_path": "Apps/Verse/Project.swift"
+      "project_path": "Apps/Verse/Project.swift",
+      "platforms": ["iOS"]
     },
     {
       "name": "Journal",
       "scheme": "Tinycurve",
-      "project_path": "Apps/Journal/Project.swift"
+      "project_path": "Apps/Journal/Project.swift",
+      "platforms": ["iOS", "macOS"]
     },
     {
       "name": "AmbientLight",
       "scheme": "AmbientLight",
-      "project_path": "Apps/AmbientLight/Project.swift"
+      "project_path": "Apps/AmbientLight/Project.swift",
+      "platforms": ["iOS"]
     },
     {
       "name": "Färg",
       "scheme": "Farg",
-      "project_path": "Apps/Farg/Project.swift"
+      "project_path": "Apps/Farg/Project.swift",
+      "platforms": ["iOS"]
     }
   ]
 }

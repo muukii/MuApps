@@ -9,14 +9,14 @@ import FargMotionBlur
 import FargStabilization
 import Foundation
 
-/// The display-referred delivery space produced after Färg's optional LUT stage.
+/// The tagged destination used when Färg materializes its final pixels.
 ///
 /// A `.cube` file does not carry a standardized input/output color-space
 /// declaration. Färg therefore owns this contract separately from Brightroom's
-/// color-cube data. Each declared LUT Output is decoded inside the document;
-/// this type owns the separate final mastering and encoder contract. An
-/// analytic source interpretation uses the same final contract without
-/// requiring a LUT.
+/// color-cube data. Each declared managed LUT Output is decoded inside the
+/// document; this type owns the separate final mastering and encoder contract.
+/// A final Unmanaged boundary can instead preserve numeric RGB while still
+/// using this type's metadata at the delivery edge.
 nonisolated enum FargVideoOutputColorSpace: Equatable, Sendable {
   case rec709
 
@@ -55,8 +55,9 @@ nonisolated enum FargVideoOutputColorSpace: Equatable, Sendable {
 /// One immutable video-render recipe shared by preview and export.
 ///
 /// The Brightroom document owns every ordered single-frame effect, including
-/// film grain. Temporal settings live beside it because they require decoded
-/// frame neighbors rather than another `ImageEffectFeatureType`.
+/// Color Mixer and film grain. Temporal settings live beside it because they
+/// require decoded frame neighbors rather than another
+/// `ImageEffectFeatureType`.
 nonisolated struct FargVideoRenderRecipe: Sendable {
   let document: EditingDocument
   let motionBlur: MotionBlurSettings
@@ -68,26 +69,24 @@ nonisolated struct FargVideoRenderRecipe: Sendable {
   /// safely snapshot and share the exact same source-derived observations.
   let stabilization: FargVideoStabilizationRecipe?
 
-  /// Final delivery selected after source interpretation and the optional LUT.
+  /// Final destination and metadata selected after the fixed grade.
   ///
   /// This is `nil` only for pass-through SDR recipes. Rec.709 is selected for
-  /// every analytic Video Input and every current LUT recipe, including LUTs
-  /// whose own Output requires a final technical transform.
+  /// every analytic Video Input and every current LUT recipe. The compiled
+  /// grade's delivery mode separately decides whether pixels are color-matched
+  /// to this destination or an Unmanaged result is written numerically.
   let outputColorSpace: FargVideoOutputColorSpace?
 
-  /// Clip-specific source interpretation selected before linear adjustments.
+  /// Active clip-specific CST input selected before pre-Look adjustments.
   ///
-  /// `nil` preserves the recorded source path. Non-`nil` values identify the
-  /// exact transfer-and-gamut pairing decoded before shared linear adjustments
-  /// and the optional LUT boundary.
+  /// `nil` preserves the recorded source path or indicates that Base LUT owns
+  /// input preparation. Non-`nil` values identify the exact transfer-and-gamut
+  /// pairing decoded for the DaVinci Intermediate strategy.
   let lutInputColorSpace: ColorSpaceDescriptor?
 
-  /// The selected LUT's declared numeric Input, after contract resolution.
-  ///
-  /// This intentionally differs from `lutInputColorSpace`: source pixels are
-  /// decoded from the clip's space, adjusted in linear Display-P3, and then
-  /// encoded into this LUT-specific space at the cube boundary.
-  let lutExpectedInputColorSpace: ColorSpaceDescriptor?
+  /// The selected Input strategy and Look LUT plan evaluated after source
+  /// handling and shared pre-Look adjustments.
+  let colorGradePipeline: ColorGradePipelinePlan
 
   /// Whether this recipe actually evaluates the analytic input transform.
   ///
@@ -97,7 +96,13 @@ nonisolated struct FargVideoRenderRecipe: Sendable {
 
   /// Source wrapping policy required before the first document feature runs.
   var sourceColorManagement: MotionBlurSourceColorManagement {
-    usesInputColorTransform ? .unmanaged : .automatic
+    switch colorGradePipeline.inputConversionMode {
+    case .baseLUT:
+      // An active Base/Look path intentionally owns the source's code values.
+      return colorGradePipeline.isActive ? .unmanaged : .automatic
+    case .noConversion, .daVinciWideGamutIntermediate:
+      return usesInputColorTransform ? .unmanaged : .automatic
+    }
   }
 
   init(
@@ -106,7 +111,7 @@ nonisolated struct FargVideoRenderRecipe: Sendable {
     stabilization: FargVideoStabilizationRecipe? = nil,
     outputColorSpace: FargVideoOutputColorSpace? = nil,
     lutInputColorSpace: ColorSpaceDescriptor? = nil,
-    lutExpectedInputColorSpace: ColorSpaceDescriptor? = nil,
+    colorGradePipeline: ColorGradePipelinePlan = .inactive,
     usesInputColorTransform: Bool = false
   ) {
     self.document = document
@@ -114,7 +119,7 @@ nonisolated struct FargVideoRenderRecipe: Sendable {
     self.stabilization = stabilization
     self.outputColorSpace = outputColorSpace
     self.lutInputColorSpace = lutInputColorSpace
-    self.lutExpectedInputColorSpace = lutExpectedInputColorSpace
+    self.colorGradePipeline = colorGradePipeline
     self.usesInputColorTransform = usesInputColorTransform
   }
 
@@ -361,7 +366,9 @@ nonisolated struct FargVideoRenderPipeline: Sendable {
         recipe.outputColorSpace?.coreMediaDeliveryColorSpace,
       preProcessor: stabilization?.preProcessor,
       postProcessor: Self.makePostProcessor(
-        documentSource: documentSource
+        documentSource: documentSource,
+        outputColorSpace: recipe.outputColorSpace,
+        deliveryMode: recipe.colorGradePipeline.deliveryMode
       )
     )
     return PreparedFargVideoRender(
@@ -414,7 +421,9 @@ nonisolated struct FargVideoRenderPipeline: Sendable {
         recipe.outputColorSpace?.coreMediaDeliveryColorSpace,
       preProcessor: stabilization?.preProcessor,
       postProcessor: Self.makePostProcessor(
-        documentSource: ParametricDocumentSource(document: recipe.document)
+        documentSource: ParametricDocumentSource(document: recipe.document),
+        outputColorSpace: recipe.outputColorSpace,
+        deliveryMode: recipe.colorGradePipeline.deliveryMode
       )
     )
     return PreparedFargVideoRender(
@@ -559,18 +568,28 @@ nonisolated struct FargVideoRenderPipeline: Sendable {
   /// Builds the shared frame post-processor for the complete parametric document.
   ///
   /// Motion blur has already run before this closure. The document then
-  /// evaluates its ordered single-frame features, including LUT followed by
-  /// film grain, using the composition time supplied for this frame.
+  /// evaluates its ordered single-frame features, including the fixed grade,
+  /// Color Mixer, and film grain, using the composition time supplied for this
+  /// frame. Unmanaged delivery is prepared only after those authored effects,
+  /// so none of them receives an inferred LUT-output color space.
   private static func makePostProcessor(
-    documentSource: ParametricDocumentSource
+    documentSource: ParametricDocumentSource,
+    outputColorSpace: FargVideoOutputColorSpace?,
+    deliveryMode: ColorGradePipelineDeliveryMode
   ) -> MotionBlurVideoCompositionBuilder.PostProcessor {
     let parametricRenderer = ParametricVideoRenderer()
     return { image, renderExtent, compositionTime in
-      try parametricRenderer.makeFrameImage(
+      let output = try parametricRenderer.makeFrameImage(
         from: image,
         document: documentSource.snapshot(),
         renderExtent: renderExtent,
         presentationTime: compositionTime
+      )
+      guard let outputColorSpace else { return output }
+      return try FargCIContext.prepareForMaterialization(
+        output,
+        deliveryMode: deliveryMode,
+        destinationColorSpace: outputColorSpace.coreMediaDeliveryColorSpace
       )
     }
   }

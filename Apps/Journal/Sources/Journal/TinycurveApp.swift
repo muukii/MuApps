@@ -462,6 +462,15 @@ private struct RootView: View {
   /// cold launch cannot reject a destination that CloudKit is still restoring.
   private func acceptSystemCaptureRequests() async {
     for await request in JournalCaptureRequestCenter.shared.requests() {
+      guard request.mode != nil else {
+        presentSystemCaptureFailure(
+          String(
+            localized:
+              "This capture mode is unavailable. Choose another mode for this action."
+          )
+        )
+        continue
+      }
       systemCaptureRequest = request
       validateSystemCaptureRequestIfPossible()
     }

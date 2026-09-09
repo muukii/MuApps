@@ -32,17 +32,4 @@ enum JournalFeatureFlags {
       false
     #endif
   }
-
-  /// Shows Apple Journaling Suggestions capture entry points.
-  ///
-  /// Suggestion capture is available in iPhone and iPad builds so in-app menus
-  /// and system Quick Capture expose the same set of actions. Native macOS never
-  /// exposes it because the framework is only available to iOS-family builds.
-  static var isJournalingSuggestionsCaptureEnabled: Bool {
-    #if os(iOS)
-      true
-    #else
-      false
-    #endif
-  }
 }

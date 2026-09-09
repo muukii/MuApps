@@ -54,7 +54,7 @@ public struct Carousel<Selection: Hashable, Content: View>: View {
   ///
   /// - Parameters:
   ///   - selection: A binding to the optional identifier of the currently aligned
-  ///     item. Setting this to a value will smoothly scroll the carousel to the
+  ///     item. Setting this to a value scrolls the carousel to the
   ///     corresponding child view. Setting it to `nil` clears the programmatic
   ///     target; after user interaction, the binding will update to the nearest
   ///     aligned item's ID.
@@ -133,28 +133,22 @@ public struct Carousel<Selection: Hashable, Content: View>: View {
       // https://eure.slack.com/archives/C30BXT536/p1759974573328599?thread_ts=1759732150.679789&cid=C30BXT536
       // We will continue to find a single solution that works with iOS 17+.
       LazyHStack(spacing: spacing) {
+        // Bound both axes to the viewport so shader geometry and scene controls
+        // share the same page size when the device rotates or browsing begins.
         content
-          .containerRelativeFrame(.horizontal)
+          .containerRelativeFrame([.horizontal, .vertical])
       }
       .scrollTargetLayout()
     }
-    .scrollTargetBehavior(.viewAligned)
+    .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
     .scrollDisabled(!isScrollEnabled)
     .modifier(AnimatableContentMargins(margin: margin))
 
     if let scrollPosition {
-      ScrollViewReader { proxy in
-        view
-          .animation(
-            .smooth,
-            body: {
-              $0.scrollPosition(id: scrollPosition)
-            }
-          )
-          .onAppear {
-            proxy.scrollTo(scrollPosition.wrappedValue)
-          }
-      }
+      // Use one centered binding for restoration and browsing so the saved
+      // identifier and displayed page resolve through the same scroll target.
+      view
+        .scrollPosition(id: scrollPosition, anchor: .center)
     } else {
       view
     }

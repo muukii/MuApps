@@ -199,11 +199,10 @@ final class CardEditDraft: Hashable, Sendable, Identifiable {
   /// save. The recording file is moved into the Journal media directory later.
   var audio: AudioRecording?
 
-  /// Selected Journaling Suggestion snapshot kept as value data until save.
+  /// Suggestion payload retained when restoring an existing card or draft.
   ///
-  /// The device-only `CaptureSuggestions` framework stays at the picker
-  /// boundary. Drafts store the vault-owned payload type so saved previews and
-  /// widgets can decode suggestion cards without linking that system framework.
+  /// The vault-owned value type keeps existing content editable after suggestion
+  /// capture is removed, without depending on the original system picker.
   var suggestion: SuggestionCardPayload?
 
   /// Local source files for media already copied into a saved suggestion card.

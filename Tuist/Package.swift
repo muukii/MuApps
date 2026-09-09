@@ -71,11 +71,9 @@ let package = Package(
     ),
     .package(url: "https://github.com/FluidGroup/swiftui-persistent-control.git", revision: "093554c7a02642acb306b8e8482fd3b8322314f3"),
     .package(url: "https://github.com/nikstar/VariableBlur", from: "1.3.0"),
-    // Bumped to the iOS 26 support revision (#64): the prior revision capped
-    // SwiftUIIntrospect at `from: 1.3.0` (< 2.0.0), and 1.3.0 has no `.v26`, so an
-    // introspect closure never fires on iOS 26+. This revision relaxes it to
-    // `from: 26.0.0`, letting introspect resolve to 26.x workspace-wide.
-    .package(url: "https://github.com/FluidGroup/swift-dynamic-list", revision: "ca86e8c834b31e27710cb5acd4433c29b4ba6d93"),
+    // Canonical URL of swift-dynamic-list. This revision adds PullingControl
+    // while retaining the workspace's SwiftUIIntrospect 26 compatibility.
+    .package(url: "https://github.com/FluidGroup/swiftui-list-support", revision: "d04acc376a71407bbf9ef73ed8358027e9546c84"),
     .package(url: "https://github.com/siteline/swiftui-introspect", "1.3.0"..<"27.0.0"),
     .package(url: "https://github.com/dmrschmidt/DSWaveformImage", from: "14.2.2"),
     .package(url: "https://github.com/muukii/swift-macro-hex-color", from: "0.1.1"),

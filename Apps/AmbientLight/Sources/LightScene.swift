@@ -6,7 +6,6 @@ import SwiftUI
 /// releases so a person's last-selected light continues to restore correctly.
 enum LightScene: Int, CaseIterable, Identifiable {
 
-  case solarField = 7
   case ambientFog = 0
   case aurora = 1
   case plasma = 2
@@ -17,8 +16,6 @@ enum LightScene: Int, CaseIterable, Identifiable {
 
   var title: LocalizedStringResource {
     switch self {
-    case .solarField:
-      "Solar Field"
     case .ambientFog:
       "Amber Fog"
     case .aurora:
@@ -34,10 +31,8 @@ enum LightScene: Int, CaseIterable, Identifiable {
 
   var summary: LocalizedStringResource {
     switch self {
-    case .solarField:
-      "A living red-to-gold halo"
     case .ambientFog:
-      "Slow currents of warm light"
+      "A warm glow with candlelight flicker"
     case .aurora:
       "Cool ribbons moving upward"
     case .plasma:
@@ -51,10 +46,8 @@ enum LightScene: Int, CaseIterable, Identifiable {
 
   var adjustmentHint: LocalizedStringResource {
     switch self {
-    case .solarField:
-      "Drag to place the glow"
     case .ambientFog:
-      "Drag across for motion and upward for depth"
+      "Drag across for flicker and upward for brightness"
     case .aurora:
       "Drag across for motion and upward for height"
     case .plasma:

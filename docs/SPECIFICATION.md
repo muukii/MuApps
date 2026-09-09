@@ -4,11 +4,18 @@
 - Cross-app distribution supports App Store Connect only.
 - The repository does not publish device-installable IPA or manifest assets through GitHub Releases or GitHub Pages.
 
+## Tinycurve Home Sync Status
+- Home reveals sync status in `FluidGroup/swiftui-list-support`'s `PullingControl` area when pulled down. It shows process-wide iCloud activity separately from selected-Vault upload waiting state, without asserting cross-device convergence. The detailed interaction and refresh boundary are recorded in `Apps/Journal/docs/SPECIFICATION.md`.
+
+## Tinycurve Capture Availability
+
+- Journaling Suggestions capture is removed from the composer, onboarding, Quick Capture modes, and app dependencies/entitlements. Existing saved Suggestion entries and drafts retain their payload, media, display, and sync compatibility. See `Apps/Journal/docs/SPECIFICATION.md` for the current capture contract.
+
 ## App Store Connect Deployment
-- `mise deploy <app>` is the canonical archive and App Store Connect upload command. It requires one explicit app, validates the catalog and Git state before archiving, blocks dirty-worktree uploads by default, and supports `--dry-run` for a mutation-free configuration check.
-- Verse, Journal/Tinycurve, AmbientLight, and Färg are listed in `.mise/appstore-apps.json` with the Apple Developer Team ID, scheme, and project path.
+- `mise deploy <app>` is the canonical archive and App Store Connect upload command. It requires one explicit app, validates the catalog and Git state before archiving, blocks dirty-worktree uploads by default, and supports `--dry-run` for a mutation-free configuration check. It deploys every platform configured for that app; `--platform iOS|macOS` narrows an invocation to one configured platform for a partial retry.
+- Verse, Journal/Tinycurve, AmbientLight, and Färg are listed in `.mise/appstore-apps.json` with the Apple Developer Team ID, scheme, project path, and non-empty platform list. Tinycurve deploys iOS and native macOS builds; the other listed apps deploy iOS only.
 - Local deploys resolve the App Store Connect Key ID, Issuer ID, and private key document from 1Password references in the gitignored `.mise.local.toml`. The private key exists only in a restricted temporary directory during export and is removed when the command exits.
-- The deploy task installs Tuist dependencies, generates the workspace, archives the selected scheme, signs the archived app and nested extensions with discovered entitlements, then exports and uploads through Xcode's App Store Connect authentication options.
+- The deploy task installs Tuist dependencies, generates the workspace, and finishes every requested platform archive before beginning uploads. It signs each archived app and nested extension with its discovered platform entitlements, then exports and uploads each platform sequentially through Xcode's App Store Connect authentication options. The uploads are not atomic; after a partial failure, rerun only the failed platform with `--platform`.
 
 ## Local Build Coverage
 - `mise test` is the canonical local verification command. It installs Tuist dependencies, generates the workspace, builds the generated `MuApps-Workspace` scheme for testing, and runs every workspace unit-test bundle on an iOS Simulator.
@@ -502,56 +509,79 @@ VoiceRecorder is a simple SwiftUI utility app for continuously streaming the sel
 
 ## Overview
 
-AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light, that turns the device screen into a full-screen HDR ambient light with animated organic color patterns and bounded light-painting scenes.
+AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light, that turns the device screen into a full-screen HDR ambient light with animated organic color patterns.
 
 ## Core Features
 
 ### Ambient Display
-- Shows each ambient scene edge-to-edge, with bounded light-painting scenes returning to a pure-black canvas outside their emitted light.
+- Shows each ambient scene edge-to-edge.
 - Uses SwiftUI stitchable Metal shaders for GPU-rendered effects.
 - Enables high dynamic range rendering where supported by the display.
 - Hides the status bar and forces dark appearance for an uninterrupted light surface.
 - Disables the device idle timer while the app is active so the light remains on; idle timer behavior is restored when the app becomes inactive or enters the background.
 
 ### Scenes
-- Includes selectable ambient scenes:
-  - Solar Field
+- Includes five selectable ambient scenes, in this order:
   - Amber Fog
   - Aurora
   - Color Tide
   - Firelight
   - Moon Smoke
-- Solar Field renders a red-to-gold circular light field over a fixed pure-black background. Its exterior bloom has a finite falloff and returns fully to black away from the light.
-- Solar Field keeps its outer silhouette stable while its red core wanders slightly, broad internal convection reshapes the red-to-gold layers, and a localized golden flare slowly travels around the rim.
-- The orbiting flare grows and recedes over independent slow periods, locally widening the rim and brightening its finite bloom without disturbing the pure-black background.
-- Solar Field keeps the saturated red center primarily within SDR and lets the rim reach the display's currently available EDR headroom at the crest of its pulse. The animation pauses while the scene is not selected, the app is inactive, or the Light Timer has turned the light off.
-- Solar Field remains a true circle across portrait and landscape layouts, using the shorter screen dimension as its scale.
-- New installations open on Solar Field by default.
-- The last selected scene is stored locally and restored on next launch.
+- New installations open on Amber Fog by default. A saved selection of a removed or unavailable scene also resets to Amber Fog.
+- The last selected scene is stored locally and restored on next launch, including its matching artwork and adjustment controls.
+
+### Amber Fog Candlelight
+- Amber Fog casts a continuous, soft pool of warm light with irregular candlelike
+  fluctuations in brightness, warmth and spread.
+- **Fine Tune** provides **Color Temperature** from 1600 K to 2800 K in 25 K
+  steps (default 1900 K), **Flicker** from 0% to 100% (default 50%), and
+  **Brightness** from 0% to 100% (default 75%). These are scene-local controls.
+- The adjustment gesture changes flicker horizontally and brightness vertically.
+- Color temperature follows Planckian chromaticity calculated with the CIE 1931
+  standard observer. Brightness scales the light uniformly to preserve its color.
+- Slow, smooth variation combines with smaller, quicker flutter and occasional
+  gentle dips. The same source drives the whole light surface and small changes
+  in warmth; it does not cycle through separate colored bands.
+- At zero flicker, the light is steady. At zero brightness, the surface is black.
+  Animation pauses in either state and while the scene is inactive.
+- Temperature describes the rendered light model; screen brightness is relative
+  and does not represent calibrated room illumination or display luminance.
 
 ### Interaction
+- Light artwork extends to the screen edges, while scene labels, controls and
+  adjustment actions respect the current window's safe area in portrait and
+  landscape, including the camera cutout and home indicator.
 - A fresh installation opens with a single live-scene introduction explaining
   that people can choose a scene, shape its light, and set a timer. Completing
   the introduction reveals the production controls over the same scene rather
   than navigating through a separate tutorial carousel.
+- The introduction scrolls when its content does not fit the available height,
+  keeping **Begin** reachable at larger text sizes and in shorter windows.
 - During normal viewing, the interface disappears completely. Tapping the
   display reveals the current scene's ordered position, user-facing name and
   description, plus a bottom **Scenes / Adjust / Timer** Light Dock. The dock
   hides again after a short inactive period or when the display is tapped.
+- At accessibility text sizes, the Light Dock stacks its actions vertically.
+  Scene information and the dock can scroll in shorter windows, with the
+  actions initially in view.
 - **Scenes** enters the full-size scene switcher. Long-pressing anywhere remains
   a shortcut to the same mode instead of being its only discoverable entrance.
 - In switcher mode, horizontal scrolling is enabled and each pattern is shown with side margins for browsing. The centered scene is the active selection, and one gesture advances at most one scene even on iPad. Opening or closing the switcher transforms the same live scene without changing its scroll position.
 - Select **Done** to return from switcher mode to the full-screen selected scene.
+- The switcher's gesture hint wraps at larger text sizes.
 - **Adjust** reveals a temporary matrix control overlay for pattern-specific
   two-axis adjustment. The overlay states what each scene's gesture changes and
   exposes **Fine Tune** and **Done** actions.
-- For Solar Field, the matrix control moves the center of the projected light horizontally and vertically.
+- The adjustment hint, matrix and **Fine Tune / Done** actions occupy separate
+  layout regions so the matrix fits between the surrounding controls.
 - The matrix control hides automatically after a short delay, remains visible
   while the user is dragging it, and can open a native sheet containing the
   scene's complete slider and color controls.
 
 ### Light Timer
 - **Timer** presents 15-minute, 30-minute, and one-hour session choices.
+- Timer content scrolls when needed; duration choices stack vertically at
+  accessibility text sizes to keep their labels readable.
 - A running timer can be replaced or stopped from the same sheet.
 - When the timer reaches zero, the rendered scene is covered by a black resting
   screen and Calm Light releases its idle-timer override so the device can sleep.

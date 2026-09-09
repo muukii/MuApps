@@ -221,6 +221,114 @@ struct CreationComposerDraftPersistenceTests {
     }
   }
 
+  @Test("Legacy Suggestion drafts retain their payload and owned media after capture removal")
+  func restoresLegacySuggestionWithReferencedMedia() async throws {
+    let fixture = try TemporaryArchiveFixture()
+    defer { fixture.cleanUp() }
+
+    let sourceURL = fixture.rootDirectoryURL
+      .appending(path: "saved-suggestion-photo.jpg", directoryHint: .notDirectory)
+    let expectedData = Data([0xFF, 0xD8, 0xFF, 0xD9])
+    try expectedData.write(to: sourceURL)
+
+    let photoElementID = UUID()
+    let resourceID = UUID()
+    let capturedAt = Date(timeIntervalSince1970: 1_700_000_000)
+    let payload = SuggestionCardPayload(
+      title: "A quiet morning",
+      dateInterval: DateInterval(start: capturedAt, duration: 60),
+      elements: [
+        .photo(
+          id: photoElementID,
+          imageURL: fixture.rootDirectoryURL.appending(path: "expired-picker-photo.jpg"),
+          date: capturedAt
+        ),
+        .reflection(id: UUID(), prompt: "What felt meaningful today?"),
+      ],
+      mediaResources: [
+        .init(
+          elementID: photoElementID,
+          kind: .photoImage,
+          resourceID: resourceID,
+          contentType: "public.jpeg"
+        )
+      ]
+    )
+    let vaultID = VaultID()
+    let session = CreationComposerSession()
+    session.activeDraft.setSuggestion(payload)
+    // Existing cards resolve media from their stored resource IDs after the
+    // original picker URL expires.
+    session.activeDraft.suggestionMediaFileURLsByResourceID = [resourceID: sourceURL]
+
+    let store = CreationComposerDraftStore(rootDirectoryURL: fixture.rootDirectoryURL)
+    try await store.save(
+      session.draftPersistenceSnapshot(for: vaultID),
+      for: vaultID
+    )
+    try FileManager.default.removeItem(at: sourceURL)
+
+    let reopenedStore = CreationComposerDraftStore(rootDirectoryURL: fixture.rootDirectoryURL)
+    let recoveredSession = CreationComposerSession()
+    recoveredSession.restoreDraftPersistenceSnapshot(
+      try await reopenedStore.load(for: vaultID)
+    )
+    let recoveredDraft = recoveredSession.activeDraft.savingSnapshot()
+    let recoveredPayload = try #require(recoveredDraft.suggestion)
+    let recoveredMediaURL = try #require(
+      recoveredDraft.suggestionMediaFileURLsByResourceID[resourceID]
+    )
+    let resourcesDirectoryURL = await reopenedStore.resourceDirectoryURL(for: vaultID)
+
+    #expect(recoveredDraft.id == session.activeDraft.displayID)
+    #expect(recoveredDraft.kind == .suggestion)
+    #expect(recoveredPayload.title == payload.title)
+    #expect(recoveredPayload.dateInterval == payload.dateInterval)
+    #expect(recoveredPayload.elements.count == payload.elements.count)
+    #expect(recoveredPayload.elements.last == payload.elements.last)
+    #expect(recoveredPayload.mediaResources == payload.mediaResources)
+    let recoveredPhoto = try #require(recoveredPayload.elements.first)
+    guard
+      case .photo(let recoveredElementID, let recoveredPickerURL, let recoveredDate) =
+        recoveredPhoto
+    else {
+      Issue.record("The restored suggestion must retain its photo element.")
+      return
+    }
+    #expect(recoveredElementID == photoElementID)
+    #expect(recoveredDate == capturedAt)
+    #expect(recoveredPickerURL.isFileURL == false)
+    #expect(
+      recoveredMediaURL.standardizedFileURL.deletingLastPathComponent()
+        == resourcesDirectoryURL.standardizedFileURL
+    )
+    #expect(try Data(contentsOf: recoveredMediaURL) == expectedData)
+
+    let vaultDraft = try recoveredDraft.vaultDraft()
+    #expect(vaultDraft.kind == .suggestion)
+    #expect(vaultDraft.mediaResources.count == 2)
+    let imageResource = try #require(
+      vaultDraft.mediaResources.first(where: { $0.role == .suggestionImage })
+    )
+    let imageResourceID = try #require(imageResource.id)
+    let authoredResource = try #require(
+      vaultDraft.mediaResources.first(where: { $0.role == .authoredJSON })
+    )
+    let authoredData = try #require(authoredResource.data)
+    let authoredPayload = try #require(SuggestionCardPayload.decode(from: authoredData))
+    #expect(authoredPayload.title == payload.title)
+    #expect(authoredPayload.elements == recoveredPayload.elements)
+    #expect(authoredPayload.mediaResources.first?.resourceID == imageResourceID)
+    #expect(imageResource.fileURL == recoveredMediaURL)
+    #expect(imageResource.contentType == "public.jpeg")
+    switch imageResource.fileTransferMode {
+    case .copy:
+      break
+    case .move:
+      Issue.record("Saving a restored suggestion must preserve its archived media for retries.")
+    }
+  }
+
   @Test("Missing archive media drops only the affected recovered draft")
   func ignoresDraftWhoseOwnedResourceIsMissing() async throws {
     let fixture = try TemporaryArchiveFixture()

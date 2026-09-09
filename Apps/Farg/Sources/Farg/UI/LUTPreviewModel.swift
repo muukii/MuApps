@@ -11,6 +11,7 @@ import ToneCurveCore
 nonisolated enum LUTPreviewItemID: Hashable, Sendable {
   case original
   case lut(String)
+  case colorGrade(role: ColorGradeLUTRole, lutID: String?)
 
   var logValue: String {
     switch self {
@@ -18,6 +19,8 @@ nonisolated enum LUTPreviewItemID: Hashable, Sendable {
       return "original"
     case .lut(let id):
       return id
+    case .colorGrade(let role, let lutID):
+      return "\(role.rawValue):\(lutID ?? "none")"
     }
   }
 }
@@ -31,19 +34,23 @@ nonisolated struct LUTPreviewRequestID: Hashable, Sendable {
   var itemID: LUTPreviewItemID
   /// Invalidates a result when the LUT bytes change without changing its id.
   var libraryRevision: UInt
-  /// Invalidates every look when its shared pre-LUT exposure changes.
+  /// Invalidates every candidate when its shared pre-grade exposure changes.
   var exposureEV: Double
-  /// Invalidates every look when its shared white-balance temperature changes.
+  /// Invalidates every candidate when shared white-balance temperature changes.
   var whiteBalanceTemperature: Double = 0
-  /// Invalidates every look when its shared white-balance tint changes.
+  /// Invalidates every candidate when its shared white-balance tint changes.
   var whiteBalanceTint: Double = 0
-  /// Invalidates every look when its shared pre-LUT Tone Curve changes.
+  /// Invalidates every candidate when its shared pre-grade Tone Curve changes.
   var toneCurveIdentity: ToneCurveRenderIdentity? = nil
+  /// Invalidates every LUT candidate when its shared pre-grade Mixer changes.
+  var colorMixerIdentity: ColorMixerRenderIdentity? = nil
   /// Invalidates LUT results when this clip's source interpretation changes.
   var lutInputColorSpace: ColorSpaceDescriptor? = nil
-  /// Invalidates an Unknown LUT when its unmanaged preview boundary changes.
-  var unknownContractRendering: LUTPreviewUnknownContractRendering =
+  /// Invalidates an Unmanaged LUT when its preview boundary changes.
+  var unmanagedContractRendering: LUTPreviewUnmanagedContractRendering =
     .editorCompatibility
+  /// Invalidates Base or Look candidates when their upstream grade changes.
+  var colorGradePlan: ColorGradePipelinePlan? = nil
 }
 
 /// The source and library state shared by every LUT model on one screen.
@@ -55,6 +62,7 @@ nonisolated struct LUTPreviewContextID: Hashable, Sendable {
   var whiteBalanceTemperature: Double = 0
   var whiteBalanceTint: Double = 0
   var toneCurveIdentity: ToneCurveRenderIdentity? = nil
+  var colorMixerIdentity: ColorMixerRenderIdentity? = nil
   var lutInputColorSpace: ColorSpaceDescriptor? = nil
 }
 
@@ -114,9 +122,11 @@ final class LUTPreviewModel: Identifiable {
     requestID: LUTPreviewRequestID,
     source: LUTPreviewSourceImage,
     recipe: LUTPreviewRecipe?,
+    colorGradeRecipe: LUTPreviewColorGradeRecipe?,
     whiteBalance: WhiteBalanceAdjustment,
     exposure: ExposureAdjustment,
     toneCurve: ToneCurveEditorValue = .neutral,
+    colorMixer: ColorMixerAdjustment = .neutral,
     lutInputColorSpace: ColorSpaceDescriptor?
   ) {
     isVisible = true
@@ -146,9 +156,11 @@ final class LUTPreviewModel: Identifiable {
         let image = try await LUTPreviewRenderer.shared.render(
           source: source,
           recipe: recipe,
+          colorGradeRecipe: colorGradeRecipe,
           whiteBalance: whiteBalance,
           exposure: exposure,
           toneCurve: toneCurve,
+          colorMixer: colorMixer,
           lutInputColorSpace: lutInputColorSpace,
           libraryRevision: requestID.libraryRevision
         )
@@ -236,6 +248,7 @@ final class LUTPreviewModel: Identifiable {
         == activeRequestID.whiteBalanceTemperature,
       contextID.whiteBalanceTint == activeRequestID.whiteBalanceTint,
       contextID.toneCurveIdentity == activeRequestID.toneCurveIdentity,
+      contextID.colorMixerIdentity == activeRequestID.colorMixerIdentity,
       contextID.lutInputColorSpace
         == activeRequestID.lutInputColorSpace
     else {
@@ -294,7 +307,12 @@ final class LUTPreviewModelStore {
 
   /// Adds and removes models only when the LUT catalog itself changes.
   func synchronize(lutIDs: [String]) {
-    let requestedIDs = Set(lutIDs.map(LUTPreviewItemID.lut)).union([.original])
+    let settingsIDs = lutIDs.map(LUTPreviewItemID.lut)
+    let gradeIDs = ColorGradeLUTRole.allCases.flatMap { role in
+      [LUTPreviewItemID.colorGrade(role: role, lutID: nil)]
+        + lutIDs.map { .colorGrade(role: role, lutID: $0) }
+    }
+    let requestedIDs = Set(settingsIDs + gradeIDs).union([.original])
     let existingIDs = Set(modelsByID.keys)
     guard requestedIDs != existingIDs else { return }
 

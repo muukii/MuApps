@@ -7,7 +7,7 @@ import Testing
 struct LUTColorSpaceContractTests {
 
   @Test
-  func legacyLUTMetadataDecodesWithAnUnknownContract() throws {
+  func legacyLUTMetadataDecodesAsUnmanaged() throws {
     let data = Data(
       """
       {
@@ -24,9 +24,9 @@ struct LUTColorSpaceContractTests {
 
     #expect(lut.contentDigest == nil)
     #expect(lut.colorSpaceContract == nil)
-    #expect(lut.colorSpaceContractStatus == .unknown)
+    #expect(lut.colorSpaceContractStatus == .unmanaged)
     #expect(lut.editorRenderMode == .unmanaged)
-    #expect(lut.editorDiagnostic == .unknown)
+    #expect(lut.editorDiagnostic == .unmanaged)
   }
 
   @Test
@@ -88,6 +88,37 @@ struct LUTColorSpaceContractTests {
   }
 
   @Test
+  func oneManagedBoundaryResolvesWithoutInventingTheOther() {
+    let inputManaged = makeLUT(
+      digest: "same",
+      contractDigest: "same",
+      input: .Sony.sLog3SGamut3Cine
+    )
+    let outputManaged = makeLUT(
+      digest: "same",
+      contractDigest: "same",
+      output: .Standard.rec709Gamma24
+    )
+
+    #expect(
+      inputManaged.resolvedColorSpaceContract
+        == ResolvedLUTColorSpaceContract(
+          inputColorSpace: .Sony.sLog3SGamut3Cine,
+          outputColorSpace: nil
+        )
+    )
+    #expect(
+      outputManaged.resolvedColorSpaceContract
+        == ResolvedLUTColorSpaceContract(
+          inputColorSpace: nil,
+          outputColorSpace: .Standard.rec709Gamma24
+        )
+    )
+    #expect(inputManaged.editorDiagnostic == .unmanaged)
+    #expect(outputManaged.editorDiagnostic == .unmanaged)
+  }
+
+  @Test
   func identicalReplacementPreservesTheContract() {
     let previous = makeLUT(
       digest: "same",
@@ -120,6 +151,19 @@ struct LUTColorSpaceContractTests {
     #expect(replacement.colorSpaceContractStatus == .needsReview)
     #expect(replacement.editorRenderMode == nil)
     #expect(replacement.editorDiagnostic == nil)
+  }
+
+  @Test
+  func changedReplacementRemainsUnmanagedWithoutAManagedAssignment() {
+    let previous = makeLUT(digest: "old")
+    var replacement = makeLUT(digest: "new")
+
+    replacement.reconcileColorSpaceContract(afterReplacing: previous)
+
+    #expect(replacement.colorSpaceContract == nil)
+    #expect(replacement.colorSpaceContractRequiresReview == false)
+    #expect(replacement.colorSpaceContractStatus == .unmanaged)
+    #expect(replacement.editorRenderMode == .unmanaged)
   }
 
   @Test

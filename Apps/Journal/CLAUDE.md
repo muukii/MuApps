@@ -68,8 +68,7 @@ behavior).
   without reviewing transitive static package ownership and Preview JIT
   behavior.
 - `Sources/Capture*/` — capture frameworks (one isolated static framework each):
-  `CapturePhoto`, `CaptureDoodle`, `CaptureBauhaus`, `CaptureAudio`,
-  `CaptureSuggestions`.
+  `CapturePhoto`, `CaptureDoodle`, `CaptureBauhaus`, and `CaptureAudio`.
 - `Sources/MuColor/`, `Sources/MuHaptics/` — support frameworks for themes/palette
   and Core Haptics labs.
 - `Tests/JournalUITests/` — UI tests.
@@ -79,8 +78,8 @@ behavior).
 
 - **Capture components stay persistence-agnostic.** Each emits a plain `Sendable`
   value type through a `@MainActor @Sendable` callback (`CapturedText`,
-  `CapturedPhoto`, `DoodleDrawing`, `BauhausGridDocument`, `AudioRecording`,
-  `CapturedSuggestion`) and must know nothing about `Card`, SwiftData, or
+  `CapturedPhoto`, `DoodleDrawing`, `BauhausGridDocument`, `AudioRecording`)
+  and must know nothing about `Card`, SwiftData, or
   iCloud. Don't couple them to the app shell. Original attachment resources are
   the only persisted media source; bounded display decoding belongs at the
   presentation boundary and does not create a synced derivative.
@@ -98,14 +97,10 @@ behavior).
 - **Theming goes through `MuColor`.** Use the palette/app shape styles
   (`.appPrimaryContainer`, etc.) and `PrimaryContainer`/`SecondaryContainer`
   rather than hard-coded colors. Five seed colors only — no new hues.
-- **`CaptureSuggestions` is device-only and fragile to link.** `JournalingSuggestions`
-  is absent from the Simulator SDK and the Mac Designed-for-iPad runtime; Apple
-  does not ship the framework for native macOS.
-  Keep all framework-touching code behind `#if canImport(JournalingSuggestions)`,
-  keep `@_weakLinked import JournalingSuggestions` in every file that imports it
-  (a plain `import` re-strengthens the autolink and crashes on Mac at launch),
-  compile the fallback for native macOS, and keep the
-  `ProcessInfo.isiOSAppOnMac` runtime guard + `AnyView` erasure for Designed-for-iPad.
+- **Journaling Suggestions capture is removed.** Do not reintroduce the system
+  picker, capture module, or entitlement. Retain the framework-independent saved
+  suggestion payload, media roles, rendering, and draft archive support so existing
+  user content remains readable, editable, and sync-compatible.
 
 ## Build & run
 

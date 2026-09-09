@@ -134,7 +134,7 @@ private enum JournalHelpContent {
             id: "permissions",
             title: "Optional permissions",
             body:
-              "Camera, microphone, Photos, location, and Journaling Suggestions are used only for the content you choose to create."
+              "Camera, microphone, Photos, and location are used only for the content you choose to create."
           ),
           JournalHelpPoint(
             id: "policy",

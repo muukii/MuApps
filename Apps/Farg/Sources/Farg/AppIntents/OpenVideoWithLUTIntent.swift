@@ -6,19 +6,19 @@ import AppIntents
 import Foundation
 import UniformTypeIdentifiers
 
-/// Opens a Shortcuts-supplied movie in the editor with a selected LUT.
+/// Opens a Shortcuts-supplied movie with a complete color-grade configuration.
 ///
 /// The intent runs in the containing app because the requested outcome is an
-/// interactive edit, not a headless export. The temporary `IntentFile` is
-/// copied before `perform()` returns.
-struct OpenVideoWithLUTIntent: AppIntent {
+/// interactive edit. The temporary IntentFile is copied before perform returns.
+struct OpenVideoWithColorGradeIntent: AppIntent {
 
-  static let title: LocalizedStringResource = "Open Video with LUT"
+  static let title: LocalizedStringResource = "Open Video with Color Grade"
   static let description = IntentDescription(
-    "Open a video in Färg with a LUT already selected."
+    "Open a video in Farg with Video Input, Input strategy, Base LUT, and Look LUT already selected."
   )
   static let supportedModes: IntentModes = .foreground(.immediate)
-  static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+  static let authenticationPolicy: IntentAuthenticationPolicy =
+    .requiresAuthentication
 
   @Parameter(
     title: "Video",
@@ -29,62 +29,84 @@ struct OpenVideoWithLUTIntent: AppIntent {
   var video: IntentFile
 
   @Parameter(
-    title: "LUT",
-    description: "A LUT from the Färg library.",
-    optionsProvider: LUTIntentOptionsProvider()
+    title: "Video Input",
+    description:
+      "The CST input for DaVinci Intermediate and No Conversion. Base LUT preserves this selection without applying it.",
+    // App Intents metadata extraction requires a literal default here.
+    default: "farg.video-input.as-recorded",
+    optionsProvider: VideoInputIntentOptionsProvider()
   )
-  var lutID: String
+  var videoInputID: String
+
+  @Parameter(
+    title: "Input Conversion",
+    description:
+      "Choose a compatibility bypass, DaVinci Intermediate CST, or Base LUT source-value path.",
+    default: .noConversion
+  )
+  var inputConversion: ColorGradeInputConversionIntentValue
+
+  @Parameter(
+    title: "Base LUT",
+    description: "An optional LUT used when Input Conversion is Base LUT.",
+    optionsProvider: LUTIntentOptionsProvider(collection: .base)
+  )
+  var baseLUTID: String?
+
+  @Parameter(
+    title: "Look LUT",
+    description: "An optional creative LUT evaluated after Input Conversion.",
+    optionsProvider: LUTIntentOptionsProvider(collection: .look)
+  )
+  var lookLUTID: String?
 
   static var parameterSummary: some ParameterSummary {
-    Summary("Open \(\.$video) with \(\.$lutID)")
+    Summary(
+      "Open \(\.$video) from \(\.$videoInputID) using \(\.$inputConversion), \(\.$baseLUTID), and \(\.$lookLUTID)"
+    )
   }
 
   init() {}
 
   @MainActor
   func perform() async throws -> some IntentResult {
-    guard let lut = LUTLibrary().lut(id: lutID) else {
-      throw OpenVideoWithLUTError.lutUnavailable
-    }
-    guard lut.resolvedColorSpaceContract != nil else {
-      throw OpenVideoWithLUTError.lutColorSpaceContractNotReady(lut.name)
-    }
+    let library = LUTLibrary()
+    let sourceInput = try ShortcutVideoInputValue.resolve(videoInputID)
+    let baseLUT = try ColorGradeIntentConfiguration.lut(
+      id: baseLUTID,
+      in: library
+    )
+    let lookLUT = try ColorGradeIntentConfiguration.lut(
+      id: lookLUTID,
+      in: library
+    )
+    _ = try ColorGradePipelinePlan(
+      inputConversionMode: inputConversion.pipelineValue,
+      baseLUT: baseLUT,
+      lookLUT: lookLUT
+    )
 
     let videoURL: URL
     do {
       videoURL = try await ShortcutVideoFileImporter.copyToAppCache(video)
     } catch {
-      throw OpenVideoWithLUTError.videoImportFailed(error.localizedDescription)
+      throw ColorGradeIntentConfigurationError.videoImportFailed(
+        error.localizedDescription
+      )
     }
 
     ShortcutVideoImportCenter.shared.submit(
       videoURL: videoURL,
-      lutID: lutID
+      videoInputColorSpaceID: sourceInput?.id,
+      inputConversionMode: inputConversion.pipelineValue,
+      baseLUTID: baseLUT?.id,
+      lookLUTID: lookLUT?.id
     )
     return .result()
   }
 }
 
-/// User-facing failures reported by the Shortcuts action.
-private nonisolated enum OpenVideoWithLUTError: LocalizedError {
-  case lutUnavailable
-  case lutColorSpaceContractNotReady(String)
-  case videoImportFailed(String)
-
-  var errorDescription: String? {
-    switch self {
-    case .lutUnavailable:
-      return "That LUT is no longer available. Choose another LUT."
-    case .lutColorSpaceContractNotReady(let name):
-      return
-        "Set a supported Input and Output for \(name) in Farg before using it in Shortcuts."
-    case .videoImportFailed(let reason):
-      return "Färg couldn't import that video. \(reason)"
-    }
-  }
-}
-
-/// Moves an ephemeral `IntentFile` representation into app-owned storage.
+/// Moves an ephemeral IntentFile representation into app-owned storage.
 nonisolated enum ShortcutVideoFileImporter {
 
   static func copyToAppCache(_ file: IntentFile) async throws -> URL {

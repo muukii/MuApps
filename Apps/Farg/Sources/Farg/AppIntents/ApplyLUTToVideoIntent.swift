@@ -9,21 +9,20 @@ import FargMotionBlur
 import Foundation
 import UniformTypeIdentifiers
 
-/// Renders a Shortcuts-supplied movie with a selected LUT and returns the result.
+/// Renders a Shortcuts-supplied movie through Farg's fixed color-grade path.
 ///
-/// This iOS 26 implementation runs as a regular background App Intent, so the
-/// system may cancel a long render when its background runtime expires. The
-/// rendering boundary is intentionally independent of App Intents lifecycle.
-/// Builds made with the iOS 27 SDK automatically adopt `LongRunningIntent` and
-/// request its extended GPU-capable runtime on iOS 27 or later.
-struct ApplyLUTToVideoIntent: ProgressReportingIntent {
+/// The action runs in the background and reports boundary warnings only after
+/// the render. iOS 27 builds automatically adopt the extended GPU-capable
+/// runtime; iOS 26 remains subject to the regular background runtime limit.
+struct ApplyColorGradeToVideoIntent: ProgressReportingIntent {
 
-  static let title: LocalizedStringResource = "Apply LUT to Video"
+  static let title: LocalizedStringResource = "Apply Color Grade to Video"
   static let description = IntentDescription(
-    "Render a video with a Färg LUT and return the finished movie."
+    "Render a video with Farg's Video Input, Input strategy, Base LUT, and Look LUT pipeline."
   )
   static let supportedModes: IntentModes = .background
-  static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+  static let authenticationPolicy: IntentAuthenticationPolicy =
+    .requiresAuthentication
 
   @Parameter(
     title: "Video",
@@ -34,53 +33,133 @@ struct ApplyLUTToVideoIntent: ProgressReportingIntent {
   var video: IntentFile
 
   @Parameter(
-    title: "LUT",
-    description: "A LUT from the Färg library.",
-    optionsProvider: LUTIntentOptionsProvider()
+    title: "Video Input",
+    description:
+      "The CST input for DaVinci Intermediate and No Conversion. Base LUT preserves this selection without applying it.",
+    // App Intents metadata extraction requires a literal default here.
+    default: "farg.video-input.as-recorded",
+    optionsProvider: VideoInputIntentOptionsProvider()
   )
-  var lutID: String
+  var videoInputID: String
+
+  @Parameter(
+    title: "Input Conversion",
+    description:
+      "Choose a compatibility bypass, DaVinci Intermediate CST, or Base LUT source-value path.",
+    default: .noConversion
+  )
+  var inputConversion: ColorGradeInputConversionIntentValue
+
+  @Parameter(
+    title: "Base LUT",
+    description: "An optional LUT used when Input Conversion is Base LUT.",
+    optionsProvider: LUTIntentOptionsProvider(collection: .base)
+  )
+  var baseLUTID: String?
+
+  @Parameter(
+    title: "Look LUT",
+    description: "An optional creative LUT evaluated after Input Conversion.",
+    optionsProvider: LUTIntentOptionsProvider(collection: .look)
+  )
+  var lookLUTID: String?
 
   static var parameterSummary: some ParameterSummary {
-    Summary("Apply \(\.$lutID) to \(\.$video)")
+    Summary(
+      "Apply color grade to \(\.$video) from \(\.$videoInputID) using \(\.$inputConversion), \(\.$baseLUTID), and \(\.$lookLUTID)"
+    )
   }
 
   init() {}
 
   @MainActor
-  func perform() async throws -> some IntentResult & ReturnsValue<IntentFile> {
+  func perform() async throws
+    -> some IntentResult & ReturnsValue<IntentFile> & ProvidesDialog
+  {
     let library = LUTLibrary()
-    guard let lut = library.lut(id: lutID) else {
-      throw ApplyLUTToVideoError.lutUnavailable
-    }
-    guard let lutContract = lut.resolvedColorSpaceContract else {
-      throw ApplyLUTToVideoError.lutColorSpaceContractNotReady(lut.name)
-    }
+    let sourceInput = try ShortcutVideoInputValue.resolve(videoInputID)
+    let baseLUT = try ColorGradeIntentConfiguration.lut(
+      id: baseLUTID,
+      in: library
+    )
+    let lookLUT = try ColorGradeIntentConfiguration.lut(
+      id: lookLUTID,
+      in: library
+    )
+    let colorGradePlan = try ColorGradePipelinePlan(
+      inputConversionMode: inputConversion.pipelineValue,
+      baseLUT: baseLUT,
+      lookLUT: lookLUT
+    )
 
     let inputURL: URL
     do {
       inputURL = try await ShortcutVideoFileImporter.copyToAppCache(video)
     } catch {
-      throw ApplyLUTToVideoError.videoImportFailed(error.localizedDescription)
+      throw ColorGradeIntentConfigurationError.videoImportFailed(
+        error.localizedDescription
+      )
+    }
+
+    if sourceInput == nil && colorGradePlan.isActive == false {
+      progress.totalUnitCount = 100
+      progress.completedUnitCount = 100
+      var output = IntentFile(
+        fileURL: inputURL,
+        filename: inputURL.lastPathComponent,
+        type: .movie
+      )
+      output.removedOnCompletion = true
+      return .result(
+        value: output,
+        dialog:
+          "No color grade was active, so Farg returned the original video without recompressing it."
+      )
     }
     defer { try? FileManager.default.removeItem(at: inputURL) }
 
-    let feature = try library.feature(for: lut, amount: 1)
-    let colorManagedLUT = ColorManagedLUTFeature(
-      lut: feature,
-      amount: 1,
-      inputColorSpace: lutContract.inputColorSpace,
-      outputColorSpace: lutContract.outputColorSpace
-    )
-    let document = EditingDocument(
-      mainTree: MainTree(features: [.effect(colorManagedLUT)])
-    )
+    var features: [MainFeature] = []
+    let usesInputColorTransform: Bool = {
+      switch colorGradePlan.inputConversionMode {
+      case .baseLUT:
+        return false
+      case .noConversion, .daVinciWideGamutIntermediate:
+        return sourceInput?.cameraLogSpecification != nil
+      }
+    }()
+    let effectiveSourceInput = usesInputColorTransform ? sourceInput : nil
+    if let effectiveSourceInput {
+      features.append(
+        .effect(CameraLogDecodeFeature(inputColorSpace: effectiveSourceInput))
+      )
+    }
+    if colorGradePlan.isActive {
+      let baseFeature = try materializedFeature(
+        role: .base,
+        plan: colorGradePlan,
+        library: library
+      )
+      let lookFeature = try materializedFeature(
+        role: .look,
+        plan: colorGradePlan,
+        library: library
+      )
+      features.append(
+        .effect(
+          ColorGradePipelineFeature(
+            plan: colorGradePlan,
+            baseLUT: baseFeature,
+            lookLUT: lookFeature
+          )
+        )
+      )
+    }
+    let document = EditingDocument(mainTree: MainTree(features: features))
     let asset = AVURLAsset(url: inputURL)
     let colorInfo = await VideoColorInfo.resolve(from: asset)
     let outputURL = try ShortcutVideoRenderOutput.makeURL()
     let progressHandle = IntentProgressHandle(progress)
     let render: @Sendable () async throws -> Void = {
-      // The intent and in-app export share one process-local resource policy.
-      // A future extension process will need an IPC-backed admission boundary.
       try await VideoRenderResourceGate.shared.withPermit {
         try await ParametricVideoExporter().export(
           asset: asset,
@@ -88,7 +167,9 @@ struct ApplyLUTToVideoIntent: ProgressReportingIntent {
             document: document,
             motionBlur: .disabled,
             outputColorSpace: .rec709,
-            lutExpectedInputColorSpace: lutContract.inputColorSpace
+            lutInputColorSpace: effectiveSourceInput,
+            colorGradePipeline: colorGradePlan,
+            usesInputColorTransform: usesInputColorTransform
           ),
           colorInfo: colorInfo,
           to: outputURL,
@@ -120,37 +201,75 @@ struct ApplyLUTToVideoIntent: ProgressReportingIntent {
     progressHandle.update(1)
     var output = IntentFile(
       fileURL: outputURL,
-      filename: "Färg.mov",
+      filename: "Farg.mov",
       type: .quickTimeMovie
     )
     output.removedOnCompletion = true
-    return .result(value: output)
+    return .result(
+      value: output,
+      dialog: completionDialog(for: colorGradePlan)
+    )
+  }
+
+  @MainActor
+  private func materializedFeature(
+    role: ColorGradeLUTRole,
+    plan: ColorGradePipelinePlan,
+    library: LUTLibrary
+  ) throws -> ColorCubeFeature? {
+    guard plan.operations.contains(.applyLUT(role)) else { return nil }
+    let lut: LUT?
+    switch role {
+    case .base:
+      lut = plan.baseLUT
+    case .look:
+      lut = plan.lookLUT
+    }
+    guard let lut else {
+      throw ColorGradeIntentConfigurationError.lutUnavailable
+    }
+    return try library.feature(for: lut, amount: 1)
+  }
+
+  private nonisolated func completionDialog(
+    for plan: ColorGradePipelinePlan
+  ) -> IntentDialog {
+    let unmanagedCount = plan.diagnostics.count { diagnostic in
+      switch diagnostic {
+      case .unmanagedHandoff, .unmanagedOutputToDelivery:
+        return true
+      case .managedBridge, .managedOutputToDelivery:
+        return false
+      }
+    }
+    let managedConversionCount = plan.diagnostics.count { diagnostic in
+      switch diagnostic {
+      case .managedBridge, .managedOutputToDelivery:
+        return true
+      case .unmanagedHandoff, .unmanagedOutputToDelivery:
+        return false
+      }
+    }
+    switch (unmanagedCount, managedConversionCount) {
+    case (0, 0):
+      return "Color grade applied."
+    case (let unmanaged, 0):
+      return
+        "Color grade applied with \(unmanaged) Unmanaged handoff(s). Farg passed numeric RGB values without inferring a color space."
+    case (0, let conversions):
+      return
+        "Color grade applied with \(conversions) managed conversion(s) through linear Display P3 before Rec.709 delivery."
+    case (let unmanaged, let conversions):
+      return
+        "Color grade applied with \(unmanaged) Unmanaged handoff(s) and \(conversions) managed conversion(s)."
+    }
   }
 }
 
 #if compiler(>=6.4)
   @available(iOS 27.0, *)
-  extension ApplyLUTToVideoIntent: LongRunningIntent, CancellableIntent {}
+  extension ApplyColorGradeToVideoIntent: LongRunningIntent, CancellableIntent {}
 #endif
-
-/// User-facing failures reported by the background rendering action.
-private nonisolated enum ApplyLUTToVideoError: LocalizedError {
-  case lutUnavailable
-  case lutColorSpaceContractNotReady(String)
-  case videoImportFailed(String)
-
-  var errorDescription: String? {
-    switch self {
-    case .lutUnavailable:
-      return "That LUT is no longer available. Choose another LUT."
-    case .lutColorSpaceContractNotReady(let name):
-      return
-        "Set a supported Input and Output for \(name) in Farg before using it in Shortcuts."
-    case .videoImportFailed(let reason):
-      return "Färg couldn't import that video. \(reason)"
-    }
-  }
-}
 
 /// Creates unique result files whose lifetime is handed to Shortcuts.
 private nonisolated enum ShortcutVideoRenderOutput {
@@ -164,9 +283,7 @@ private nonisolated enum ShortcutVideoRenderOutput {
       at: directory,
       withIntermediateDirectories: true
     )
-    return directory.appendingPathComponent(
-      "Färg-\(UUID().uuidString).mov"
-    )
+    return directory.appendingPathComponent("Farg-\(UUID().uuidString).mov")
   }
 }
 
@@ -180,14 +297,13 @@ private nonisolated final class IntentProgressHandle: @unchecked Sendable {
   init(_ progress: Progress) {
     self.progress = progress
     progress.totalUnitCount = 100
-    progress.localizedDescription = "Applying LUT"
+    progress.localizedDescription = "Applying Color Grade"
   }
 
   func update(_ fraction: Double) {
     let completedUnitCount = Int64(
       (min(max(fraction, 0), 1) * 100).rounded(.down)
     )
-
     lock.lock()
     defer { lock.unlock() }
     guard completedUnitCount >= lastCompletedUnitCount else { return }

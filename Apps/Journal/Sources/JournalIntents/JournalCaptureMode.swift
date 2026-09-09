@@ -19,9 +19,6 @@ public enum JournalCaptureMode: String, AppEnum, CaseIterable, Sendable {
   /// Opens the doodle canvas.
   case doodle
 
-  /// Opens Apple's Journaling Suggestions picker.
-  case suggestion
-
   public static let typeDisplayRepresentation: TypeDisplayRepresentation = "Capture Mode"
 
   public static let caseDisplayRepresentations: [JournalCaptureMode: DisplayRepresentation] = [
@@ -31,7 +28,6 @@ public enum JournalCaptureMode: String, AppEnum, CaseIterable, Sendable {
     .photo: "Photo",
     .voice: "Voice",
     .doodle: "Doodle",
-    .suggestion: "Suggestion",
   ]
 
   /// Localized title shared by App Intents metadata and WidgetKit controls.
@@ -45,8 +41,6 @@ public enum JournalCaptureMode: String, AppEnum, CaseIterable, Sendable {
       "Voice"
     case .doodle:
       "Doodle"
-    case .suggestion:
-      "Suggestion"
     }
   }
 
@@ -61,8 +55,6 @@ public enum JournalCaptureMode: String, AppEnum, CaseIterable, Sendable {
       "waveform"
     case .doodle:
       "scribble.variable"
-    case .suggestion:
-      "sparkles"
     }
   }
 }

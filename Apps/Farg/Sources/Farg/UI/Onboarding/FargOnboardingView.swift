@@ -175,7 +175,7 @@ private struct FargOnboardingWelcomeScreen: View {
           systemImage: "command",
           title: "From capture to share, with Shortcuts",
           description:
-            "Apply a selected LUT to one video, then pass the result to your next action."
+            "Apply your Video Input, Base, and Look color grade to one video, then pass the result to your next action."
         )
       }
 

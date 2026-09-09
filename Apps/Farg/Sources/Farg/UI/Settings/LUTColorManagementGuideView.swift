@@ -26,13 +26,18 @@ private struct LUTOutputContractSection: View {
 
   var body: some View {
     Section {
-      LabeledContent("Final Delivery") {
+      LabeledContent("Delivery Metadata") {
         Text(verbatim: "Rec.709 / Gamma 2.4")
           .foregroundStyle(.secondary)
       }
 
-      LabeledContent("Non-Rec.709 LUT Output") {
-        Text("Converted with Warning")
+      LabeledContent("Managed LUT Output") {
+        Text("Converted to Rec.709")
+          .foregroundStyle(.secondary)
+      }
+
+      LabeledContent("Unmanaged LUT Output") {
+        Text("Numeric Pass-Through")
           .foregroundStyle(.secondary)
       }
 
@@ -46,16 +51,16 @@ private struct LUTOutputContractSection: View {
     } footer: {
       VStack(alignment: .leading, spacing: 8) {
         Text(
-          "LUT files do not reliably declare their Input or Output. Set both values on each LUT in Settings; new and changed files begin as Unknown."
+          "LUT files do not reliably declare their Input or Output. Each boundary can be managed independently; new LUTs begin with both values Unmanaged."
         )
         Text(
-          "An Unknown LUT remains selectable in the Editor. Färg shows LUT Diagnostics because the compatibility result may differ from the LUT author's intended color pipeline."
+          "An Unmanaged LUT remains selectable. Färg passes numeric values directly at every Unmanaged handoff and discloses that the result may differ from the LUT author's intended color pipeline."
         )
         Text(
-          "Färg decodes the declared LUT Output into its linear working space, then converts it to Rec.709 for Preview and Export. LUT Diagnostics also identifies an active LUT that needs this final transform."
+          "Input chooses either DaVinci Intermediate CST or Base LUT preparation before the optional Look LUT. Differing managed boundaries after that first preparation bridge through Färg's linear working space before Rec.709 delivery; an Unmanaged final output is not color-matched."
         )
         Text(
-          "The final transform is a technical transfer-and-gamut conversion. It adds no manufacturer display look, OOTF, or tone mapping, so highlights or appearance can differ from the LUT maker's intended pipeline."
+          "For a managed final output, the delivery transform is a technical transfer-and-gamut conversion. It adds no manufacturer display look, OOTF, or tone mapping, so highlights or appearance can differ from the LUT maker's intended pipeline."
         )
       }
     }
@@ -69,7 +74,7 @@ private struct CameraLogInputSection: View {
     Section {
       Label {
         Text(
-          "A selected camera profile decodes its exact transfer and gamut into Färg's linear working space before adjustments."
+          "DaVinci Intermediate uses the selected Video Input as its CST input, decodes that transfer and gamut before adjustments, then prepares DaVinci Wide Gamut / Intermediate for Look."
         )
       } icon: {
         Image(systemName: "camera.aperture")
@@ -77,7 +82,7 @@ private struct CameraLogInputSection: View {
 
       Label {
         Text(
-          "With No LUT, Färg skips cube processing and converts the adjusted linear result to display-referred Rec.709 for Preview and Export."
+          "Base LUT is the alternative input strategy. It preserves but does not apply Video Input, and sends source numeric values to Base without an implicit managed conversion."
         )
       } icon: {
         Image(systemName: "display")
@@ -85,7 +90,7 @@ private struct CameraLogInputSection: View {
 
       Label {
         Text(
-          "With a LUT, Färg first encodes pixels into that LUT's own Input, such as S-Log3 / S-Gamut3.Cine or DaVinci Wide Gamut / Intermediate."
+          "A Base LUT's managed Input documents what it expects but does not trigger an initial encode. Managed boundaries after Base are bridged explicitly; Unmanaged boundaries never trigger an inferred transform."
         )
       } icon: {
         Image(systemName: "circle.lefthalf.filled")
@@ -102,7 +107,7 @@ private struct CameraLogInputSection: View {
       Text("Camera Log Input")
     } footer: {
       Text(
-        "The source decode and optional LUT Input encode are scene-referred. The final Rec.709 transform is technical and adds no manufacturer display look, OOTF, or tone mapping."
+        "The source decode and managed grade transforms are scene-referred. A managed final Rec.709 transform is technical and adds no manufacturer display look, OOTF, or tone mapping; an Unmanaged final boundary preserves numeric values instead."
       )
     }
   }

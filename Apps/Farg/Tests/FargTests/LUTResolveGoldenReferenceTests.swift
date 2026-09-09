@@ -170,16 +170,12 @@ private struct ResolveLUTReferenceFixture {
       fileName: manifestFileName,
       in: bundle
     )
-    guard
-      let productionLUTURL = Bundle.main.url(
-        forResource: "AppleLog1 Example",
-        withExtension: "cube"
-      )
-    else {
-      throw ResolveLUTReferenceError.missingProductionLUT(
-        productionLUTFileName
-      )
-    }
+    // The oracle's exact LUT is an externally supplied test fixture. Farg
+    // does not redistribute a starter LUT in the production application.
+    let productionLUTURL = try requiredFixtureURL(
+      fileName: productionLUTFileName,
+      in: bundle
+    )
 
     let manifestData = try Data(contentsOf: manifestURL)
     let manifest = try JSONDecoder().decode(
@@ -607,7 +603,6 @@ private struct PatchComparison {
 private enum ResolveLUTReferenceError: Error, LocalizedError {
 
   case missingFixture(fileName: String, bundlePath: String)
-  case missingProductionLUT(String)
   case unsupportedManifestVersion(Int)
   case cannotDecodeImage(String)
   case invalidImageDimensions(
@@ -641,9 +636,6 @@ private enum ResolveLUTReferenceError: Error, LocalizedError {
         + "Tests/FargTests/Fixtures/ResolveLUTReference, then ensure it is "
         + "included in FargTests resources. This conformance test does not skip "
         + "when its external oracle is absent."
-
-    case .missingProductionLUT(let fileName):
-      return "The hosted Färg app is missing its production LUT '\(fileName)'."
 
     case .unsupportedManifestVersion(let version):
       return "Unsupported Resolve reference manifest schema version \(version)."

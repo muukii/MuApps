@@ -110,29 +110,11 @@ nonisolated struct ColorManagedLUTFeature: ImageEffectFeatureType {
       try InputColorTransformRenderer
       .encodeLUTInput(image, colorSpace: inputColorSpace)
 
-    // Brightroom's established color-cube feature evaluates both its input and
-    // output in Device RGB. Pre-matching from that same space preserves the raw
-    // DWG/Intermediate lookup coordinates at the cube boundary.
-    let cubeColorSpace = CGColorSpaceCreateDeviceRGB()
-    guard
-      let cubeInput = encoded.matchedToWorkingSpace(
-        from: cubeColorSpace
-      )
-    else {
-      throw InputColorTransformError.cannotApplyKernel
-    }
-    let deviceRGBResult = try lut.apply(to: cubeInput, context: context)
-
-    // Recover the untouched cube numbers from Brightroom's assumed Device RGB,
-    // then decode the LUT's declared Output into Färg's linear working space.
-    // This is a real transform rather than relabeling non-Rec.709 values.
-    guard
-      let numericLUTResult = deviceRGBResult.matchedFromWorkingSpace(
-        to: cubeColorSpace
-      )
-    else {
-      throw InputColorTransformError.cannotApplyKernel
-    }
+    let numericLUTResult = try LUTNumericEvaluator.apply(
+      lut,
+      to: encoded,
+      context: context
+    )
     let graded = try InputColorTransformRenderer.decodeLUTOutput(
       numericLUTResult,
       colorSpace: outputColorSpace
@@ -171,6 +153,155 @@ nonisolated struct ColorManagedLUTFeature: ImageEffectFeatureType {
       throw InputColorTransformError.cannotBlendLUT
     }
     return output.cropped(to: background.extent)
+  }
+}
+
+/// Evaluates Farg's selected Input strategy and fixed Look LUT role.
+///
+/// Every cube runs at full strength. The pure ``ColorGradePipelinePlan`` owns
+/// boundary decisions, while this feature only executes its ordered transforms
+/// over the matching materialized LUT payloads.
+nonisolated struct ColorGradePipelineFeature: ImageEffectFeatureType {
+
+  /// Stable feature identity derived from the selected fixed pipeline.
+  let id: FeatureID
+
+  /// A compiled plan always participates when it contains an operation.
+  let isEnabled: Bool
+
+  /// The boundary and evaluation operations shared with diagnostics.
+  let plan: ColorGradePipelinePlan
+
+  /// The full-strength materialized Base LUT, when selected and active.
+  let baseLUT: ColorCubeFeature?
+
+  /// The full-strength materialized Look LUT, when selected.
+  let lookLUT: ColorCubeFeature?
+
+  var childFeatures: [any Feature] {
+    [baseLUT, lookLUT].compactMap { $0 }
+  }
+
+  init(
+    plan: ColorGradePipelinePlan,
+    baseLUT: ColorCubeFeature?,
+    lookLUT: ColorCubeFeature?
+  ) {
+    precondition(
+      plan.operations.contains(.applyLUT(.base)) == (baseLUT != nil),
+      "The Base LUT feature must match the compiled pipeline."
+    )
+    precondition(
+      plan.operations.contains(.applyLUT(.look)) == (lookLUT != nil),
+      "The Look LUT feature must match the compiled pipeline."
+    )
+    self.id = FeatureID(
+      rawValue: [
+        "farg.color-grade-pipeline",
+        plan.inputConversionMode.rawValue,
+        baseLUT?.identifier ?? "no-base",
+        lookLUT?.identifier ?? "no-look",
+      ].joined(separator: ".")
+    )
+    self.isEnabled = plan.isActive
+    self.plan = plan
+    self.baseLUT = baseLUT.map {
+      Self.roleScopedFeature($0, role: .base)
+    }
+    self.lookLUT = lookLUT.map {
+      Self.roleScopedFeature($0, role: .look)
+    }
+  }
+
+  /// Gives each fixed role an independent tree identity without changing the
+  /// LUT's stable library identifier or decoded cube payload.
+  ///
+  /// Brightroom rejects duplicate child feature IDs. Role scoping is therefore
+  /// required when the same library LUT intentionally occupies Base and Look.
+  private static func roleScopedFeature(
+    _ lut: ColorCubeFeature,
+    role: ColorGradeLUTRole
+  ) -> ColorCubeFeature {
+    ColorCubeFeature(
+      id: FeatureID(
+        rawValue: "farg.color-grade.\(role.rawValue).\(lut.identifier)"
+      ),
+      isEnabled: lut.isEnabled,
+      name: lut.name,
+      identifier: lut.identifier,
+      amount: 1,
+      dimension: lut.dimension,
+      cubeData: lut.cubeData
+    )
+  }
+
+  func validate() throws {
+    try baseLUT?.validate()
+    try lookLUT?.validate()
+  }
+
+  func apply(
+    to image: CIImage,
+    context: FeatureEvaluationContext
+  ) throws -> CIImage {
+    var result = image
+    for operation in plan.operations {
+      switch operation {
+      case .encode(let colorSpace):
+        result = try InputColorTransformRenderer.encodeLUTInput(
+          result,
+          colorSpace: colorSpace
+        )
+      case .decode(let colorSpace):
+        result = try InputColorTransformRenderer.decodeLUTOutput(
+          result,
+          colorSpace: colorSpace
+        )
+      case .applyLUT(let role):
+        let lut: ColorCubeFeature?
+        switch role {
+        case .base:
+          lut = baseLUT
+        case .look:
+          lut = lookLUT
+        }
+        guard let lut else {
+          throw InputColorTransformError.cannotApplyKernel
+        }
+        result = try LUTNumericEvaluator.apply(
+          lut,
+          to: result,
+          context: context
+        )
+      }
+    }
+    return result
+  }
+}
+
+/// Preserves raw RGB lookup coordinates across Brightroom's Device-RGB cube.
+private nonisolated enum LUTNumericEvaluator {
+
+  static func apply(
+    _ lut: ColorCubeFeature,
+    to image: CIImage,
+    context: FeatureEvaluationContext
+  ) throws -> CIImage {
+    let cubeColorSpace = CGColorSpaceCreateDeviceRGB()
+    guard
+      let cubeInput = image.matchedToWorkingSpace(from: cubeColorSpace)
+    else {
+      throw InputColorTransformError.cannotApplyKernel
+    }
+    let deviceRGBResult = try lut.apply(to: cubeInput, context: context)
+    guard
+      let numericResult = deviceRGBResult.matchedFromWorkingSpace(
+        to: cubeColorSpace
+      )
+    else {
+      throw InputColorTransformError.cannotApplyKernel
+    }
+    return numericResult.cropped(to: image.extent)
   }
 }
 

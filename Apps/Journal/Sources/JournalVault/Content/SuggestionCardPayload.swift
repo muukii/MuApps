@@ -1,10 +1,11 @@
 import Foundation
 
-/// A durable snapshot of one Apple Journaling Suggestion selected by the user.
+/// A durable snapshot of a Journaling Suggestion saved before capture was removed.
 ///
 /// The app never stores the private signals iOS used to prepare suggestions.
 /// This value contains only the suggestion content returned by the system picker
-/// after the user chose it. It is intentionally framework-free so the vault
+/// after the user chose it. Capture has been removed; this value remains to keep
+/// existing cards and drafts compatible. It is framework-free so the vault
 /// store, widgets, and shared preview UI can render saved suggestion cards
 /// without linking the device-only `JournalingSuggestions` framework.
 public struct SuggestionCardPayload: Codable, Sendable, Equatable {

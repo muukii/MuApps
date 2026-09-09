@@ -4,6 +4,9 @@
     "" : {
 
     },
+    "%@ K" : {
+
+    },
     "%@%%" : {
 
     },
@@ -28,16 +31,10 @@
     "Begin" : {
 
     },
-    "Bloom: %.2f" : {
-
-    },
     "CALM LIGHT" : {
 
     },
     "Choose a scene, shape its light, and let a timer end the glow quietly." : {
-
-    },
-    "Circle Size: %.2f" : {
 
     },
     "Color 1" : {
@@ -59,9 +56,6 @@
 
     },
     "Density: %.2f" : {
-
-    },
-    "Dim Factor: %.2f" : {
 
     },
     "Drift: %.2f" : {
@@ -119,9 +113,6 @@
 
     },
     "Red" : {
-
-    },
-    "Rim Width: %.3f" : {
 
     },
     "Same HDR color with different headroom values" : {

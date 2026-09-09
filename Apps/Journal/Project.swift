@@ -38,6 +38,7 @@ let journalAppSourceDependencies: [TargetDependency] = [
   .sdk(name: "SharedWithYou", type: .framework),
   .sdk(name: "UserNotifications", type: .framework),
   .external(name: "ScrollEdgeEffect"),
+  .external(name: "PullingControl"),
   // The package's gesture bridge is UIKit-only. Native macOS uses the
   // local AppKit/SwiftUI compatibility modifier in the Tinycurve target.
   .external(
@@ -59,7 +60,6 @@ let journalAppSourceDependencies: [TargetDependency] = [
   .target(name: "CaptureDoodle"),
   .target(name: "CaptureBauhaus"),
   .target(name: "CaptureAudio"),
-  .target(name: "CaptureSuggestions"),
 ]
 
 /// Extension products embedded only by Tinycurve's distributable app target.
@@ -287,11 +287,6 @@ let project = Project(
       // the CloudKit value for runtime storage scoping, so development and
       // production keep separate local catalogs, vault stores, media files, and
       // CKSyncEngine state.
-      // `com.apple.developer.journal.allow` lets `CaptureSuggestions` present the
-      // system Journaling Suggestions picker (inert without it; device-only). Its
-      // value is the string array `["suggestions"]`, NOT a boolean — it must match
-      // exactly what the App ID's Journaling Suggestions capability writes into the
-      // provisioning profile, or signing fails with an entitlement-mismatch error.
       // `com.apple.security.application-groups` is shared with `JournalWidget`
       // and the vault store layout. The app writes vault stores here; the widget
       // reads configured vault stores from the same App Group.
@@ -309,7 +304,6 @@ let project = Project(
         "com.apple.developer.shared-with-you": true,
         "com.apple.security.application-groups": ["group.app.muukii.journal"],
         "aps-environment": "$(APS_ENVIRONMENT)",
-        "com.apple.developer.journal.allow": ["suggestions"],
       ]),
       dependencies: journalAppSourceDependencies
         + journalEmbeddedProductDependencies
@@ -443,7 +437,12 @@ let project = Project(
         .target(name: "Tinycurve"),
       ],
       settings: .settings(
-        base: [:],
+        base: [
+          // The app host already owns the static modules' runtime types.
+          // Inheriting -all_load embeds them again in the test bundle, giving
+          // SwiftData two incompatible copies of Card and its relationships.
+          "OTHER_LDFLAGS": ""
+        ],
         configurations: journalTinycurveTestConfigurations
       )
     ),
@@ -785,13 +784,6 @@ let project = Project(
         configurations: journalConfigurations
       )
     ),
-    // `JournalingSuggestions` (and `HealthKit`, used to read workout quantities)
-    // ship only in the device SDK — they are absent from the Simulator SDK, so an
-    // explicit `.sdk` link would break Simulator builds. The framework instead
-    // `import`s them behind `#if canImport(...)` and relies on Swift autolinking,
-    // keeping the target buildable for both device and Simulator.
-    journalFramework(name: "CaptureSuggestions"),
-
     // MARK: - UI Tests (temporary, for Settings UI verification)
     .target(
       name: "TinycurveUITests",

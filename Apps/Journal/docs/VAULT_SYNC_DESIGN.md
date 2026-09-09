@@ -66,6 +66,14 @@ flowchart LR
   Share --> SharedWithYou
 ```
 
+## 削除したキャプチャ機能と保存済みデータ
+
+Journaling Suggestions の新規取り込みを削除しても、保存済みデータの同期形式は変更しない。
+Card / Attachment の `.suggestion`、`SuggestionCardPayload` の authored JSON、
+`.suggestionImage` / `.suggestionVideo` の resource role は保持する。
+既存のカードと下書きは表示・編集・保存でき、通常の CloudKit 同期を継続する。
+この機能削除による schema migration、engine state reset、ローカル／リモートデータ削除は行わない。
+
 ## 実装方針
 
 この作り替えはUI rewriteではなくpersistence／sync ownerの置換として完了した。既存の
@@ -421,7 +429,7 @@ sequenceDiagram
 ### Sync activity observation
 
 `CKSyncEngine`のdelegate phaseを、process-localな`VaultSyncObservation`へ投影する。
-これはtransportの「いまこのprocessでfetch / send callbackが進行中か」をDebug UIから
+これはtransportの「いまこのprocessでfetch / send callbackが進行中か」をDebug UIとHomeのPullingControlから
 観測するためのread modelであり、`CKSyncEngine`のscheduling、retry、state persistenceを
 置き換えない。
 
@@ -437,6 +445,14 @@ sequenceDiagram
 - Package-owned pending mutationはvault-scopedなdurable upload workのsource of truthである。
   activityが`Idle`かつselected vaultのoutboxが0でも、serverや他deviceを含むglobal
   convergenceは保証しない。
+
+HomeではPullingControlを引いた領域にactivityを表示する。transport availabilityは
+初回起動時の結果ではなくpackageの現在の状態から投影する。受信・送信activityは
+process全体、未送信の有無は選択中Vaultのcached outbox countとして区別する。
+activity snapshotの変化時にそのcountを読み直し、ack後に送信待ち表示が残らないようにする。
+errorは同じdatabase scope・operationの後続successが記録された場合だけ表示上解消する。
+pull thresholdを超えたときのactionは既存のcatalog/author refreshを引き継ぎ、
+CloudKit scheduler、送信retry、永続化モデルは変更しない。
 
 ### Sync diagnostics probe
 

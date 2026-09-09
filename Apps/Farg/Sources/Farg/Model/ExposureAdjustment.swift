@@ -7,7 +7,7 @@ import Foundation
 
 /// An exposure adjustment authored in photographic exposure-value units.
 ///
-/// Färg applies this value before Tone Curve and the selected LUT, so changing
+/// Färg applies this value before Tone Curve and the fixed grade, so changing
 /// Exposure changes both downstream responses. The type owns the editor's
 /// supported range while Brightroom evaluates the image effect.
 nonisolated struct ExposureAdjustment: Equatable, Sendable {

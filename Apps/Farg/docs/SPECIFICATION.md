@@ -2,9 +2,12 @@
 
 ## Overview
 
-Färg is an iPhone video editor for applying one color lookup table (LUT) recipe
-to one or more videos. Preview and export evaluate the same shared adjustments
-and temporal recipe, combined with each clip's LUT Input interpretation.
+Färg is an iPhone video editor for applying shared color adjustments and a fixed
+optional Base LUT and Look LUT recipe to one or more videos. Preview and export
+evaluate the same White Balance, Exposure, Tone Curve, Color Mixer, Input
+strategy, Base, Look, and temporal recipe. Each clip's Video Input interpretation
+participates only in the DaVinci Intermediate strategy and the Shortcuts-only No
+Conversion compatibility path.
 Preview evaluates that complete recipe at a fixed orientation-aware 1080p
 target, while export preserves each source's display resolution. The app uses
 its dedicated Färg icon and supports portrait orientation only.
@@ -32,7 +35,7 @@ when a person searches for **Farg** without the diacritic.
   continued-processing background export when system scheduling is available;
   Optical Flow motion blur on supported devices for adding smoother motion
   trails to footage captured without an ND filter; and a single-video Shortcuts
-  action that applies a selected LUT and passes its rendered movie to the next
+  action that applies a fixed color grade and passes its rendered movie to the next
   workflow action.
 - The second screen prepares the person for Photos access and explains its
   copy-free video selection and export benefits. **Continue** then
@@ -104,9 +107,9 @@ when a person searches for **Farg** without the diacritic.
 - The selected video plays in the editor preview. Switching clips preserves the
   current transport intent: a paused preview remains paused, while an actively
   playing preview continues playback after the new item is ready. White Balance,
-  Exposure, Tone Curve, LUT, motion-blur, and grain settings remain shared across
-  the collection.
-  Stabilization and LUT Input remain specific to each clip, so a batch may mix
+  Exposure, Tone Curve, Color Mixer, Input strategy, Base LUT, Look LUT,
+  motion-blur, and grain settings remain shared across the collection.
+  Stabilization and Video Input remain specific to each clip, so a batch may mix
   independent camera motion and camera/Log encodings.
 - The preview uses Färg-owned playback controls instead of the system video
   player interface. Preview audio starts muted. The controls provide play/pause,
@@ -126,7 +129,8 @@ when a person searches for **Farg** without the diacritic.
 - Simulator and physical-device Live Preview both pull player frames through
   `AVPlayerItemVideoOutput` and present them through one Färg-owned Core Image /
   Metal surface. The renderer retains the latest player frame independently of
-  playback. White Balance, Exposure, Tone Curve, LUT, and Grain changes
+  playback. White Balance, Exposure, Tone Curve, Color Mixer, Input strategy,
+  Base LUT, Look LUT, and Grain changes
   immediately reevaluate that cached frame while paused, without replacing the
   item or composition, seeking, or moving the playhead.
 - On physical devices, Preview prepares one temporal source topology per selected
@@ -141,8 +145,9 @@ when a person searches for **Farg** without the diacritic.
   preserving the same temporal-then-color order as Export.
 - Simulator Live Preview keeps `AVPlayerItem.videoComposition` unset and pulls
   raw decoded frames into that same Metal surface. This compatibility path
-  preserves orientation, the fixed 1080p feature extent, LUT Input, White
-  Balance, Exposure, Tone Curve, LUT, Grain, audio, and transport without relying
+  preserves orientation, the fixed 1080p feature extent, Video Input, White
+  Balance, Exposure, Tone Curve, Color Mixer, Input strategy, Base LUT, Look
+  LUT, Grain, audio, and transport without relying
   on the iOS 27 Simulator's failing video-composition playback graph. Simulator
   does not synthesize unavailable Stabilization analysis or Optical Flow.
 - Preview audio mixes with music, podcasts, or other audio already playing
@@ -166,13 +171,30 @@ when a person searches for **Farg** without the diacritic.
 - The editor orders its regions as video player, **Videos** filmstrip, then
   editing controls. **Videos** stays outside the editing controls' vertical
   scroll view while its own filmstrip remains horizontally scrollable.
-- Below **Videos**, a fixed bottom tab bar switches the editing controls among
-  **Input**, **Look**, **Adjust**, and **Effect**. **Input** authors LUT Input
-  for the selected video only. **Adjust** opens a nested toolbar containing
-  **White Balance**, **Exposure**, and **Curve** while preserving the active
-  adjustment selection. **Effect** opens a nested toolbar containing
+- Below **Videos**, a fixed bottom tab bar switches the visible editing workflow
+  among **Input**, **Look**, **Adjust**, and **Effect**. The bar treats **Input**
+  as one editing destination and never represents its active processing
+  strategy. The Input panel contains a segmented **DaVinci Intermediate / Base
+  LUT** selector; choosing either option changes the mutually exclusive strategy
+  while the bottom bar remains on Input. There is no separate activation switch
+  and no Editor-visible **No Conversion** state. **DaVinci Intermediate** owns
+  the selected video's **Video Input** CST control. **Base LUT** owns the Base
+  selector, hides but preserves that per-clip Video Input value, and does not
+  evaluate its CST. Its active Base or Look path receives the source numeric
+  values through the pre-Look adjustments without an implicit managed input
+  conversion.
+  **Look** directly presents the independent optional Look LUT selector.
+  **Adjust** opens a nested toolbar containing **White Balance**, **Exposure**,
+  **Curve**, and **Mixer** while preserving the active adjustment selection.
+  **Effect** opens a nested toolbar containing
   **Stabilization**, **Motion Blur**, and **Grain** while preserving the active
   effect selection. Switching controls does not change the current video.
+  This visible workflow order does not reorder rendering: Stabilization and
+  Motion Blur remain before color processing; the DaVinci strategy optionally
+  decodes Video Input while the Base strategy preserves unmanaged source values;
+  White Balance, Exposure, Tone Curve, and Color Mixer then precede the selected
+  DaVinci encoding or Base LUT and the Look role. Grain remains after Look and
+  before final Rec.709 delivery.
   The editor reserves the bar's measured height in both the viewport and the
   scroll content's trailing space. Final controls can therefore move entirely
   above the bar, whose complete footprint prevents touches from reaching
@@ -180,32 +202,42 @@ when a person searches for **Farg** without the diacritic.
 
 ## Shortcuts
 
-- The **Open Video with LUT** action accepts a movie from a previous Shortcuts
-  action and a LUT from the current Färg library.
-- Running the action opens Färg and displays the movie in the
-  editor with the selected LUT at 100% intensity.
+- The **Open Video with Color Grade** action accepts **Video**, **Video Input**,
+  **Input Conversion**, optional **Base LUT**, and optional **Look LUT** in that
+  order. Video Input defaults to **As Recorded** and Input Conversion defaults
+  to **No Conversion**.
+- Running the action opens Färg and displays the movie in the editor with that
+  complete fixed color-grade configuration. Both selected LUTs run at full
+  strength.
 - The action copies the supplied movie into app-owned cache storage before the
   temporary Shortcuts representation expires.
 - A shortcut configured to receive movies in the share sheet can provide a
   Photos-to-Färg entry point.
-- The **Apply LUT to Video** action runs without presenting the app UI, renders
-  the supplied movie with the selected LUT at 100% intensity, and returns a
-  QuickTime movie to the next Shortcuts action.
-- Both Shortcuts actions remain LUT-specific and explicitly start with neutral
-  White Balance, Exposure, and Tone Curve plus disabled motion blur and grain.
-  An earlier interactive edit cannot leak its authored settings into a Shortcut
-  request.
-- Shortcuts lists only LUTs whose current file digest has a complete, supported
-  color-space contract. A previously saved Shortcut also revalidates that
-  contract when it runs; Unknown, Needs Review, and unsupported Input or Output
-  LUTs fail closed because this noninteractive path cannot present the Editor's
-  diagnostic warning before rendering. A supported non-Rec.709 Output remains
-  available and is labeled as converting to Rec.709.
+- The **Apply Color Grade to Video** action runs without presenting the app UI,
+  renders the same five-parameter recipe, and returns a QuickTime movie plus a
+  post-run dialog describing any Unmanaged handoffs or managed conversions.
+- Both Shortcuts actions explicitly start with neutral White Balance, Exposure,
+  Tone Curve, and Color Mixer plus disabled motion blur and grain. Color Mixer
+  is not exposed as 24 separate Shortcut parameters. An earlier interactive edit
+  cannot leak its authored settings into a Shortcut request.
+- Shortcuts retains **No Conversion** as a compatibility option. When **Base
+  LUT** is selected, the Video Input parameter is retained by the foreground
+  editor request but is not evaluated by either action until the user switches
+  to **DaVinci Intermediate**; the Base path receives source numeric values
+  without that CST.
+- An effective no-op—As Recorded, No Conversion, no Base, and no Look—returns
+  the cached input movie without recompressing it. Any explicit Video Input is
+  an active transform and therefore is not a no-op.
+- Shortcuts lists every currently renderable LUT, including LUTs with entirely
+  or partially **Unmanaged** boundaries. A previously saved Shortcut revalidates
+  its selections when it runs. **Needs Review** and unsupported managed Input or
+  Output boundaries fail closed; supported non-Rec.709 Output remains available
+  and is converted before Rec.709 delivery.
 - On iOS 26, background App Intent runtime is system-bounded, so sufficiently
   long renders may be cancelled. The action's rendering boundary is prepared
   to adopt iOS 27 long-running intent execution when that SDK is used.
 
-## LUT Input color
+## Video Input color
 
 - Every clip starts with **As Recorded**, subtitled **No input color transform**.
   This preserves the existing Core Image source-metadata path and inserts no
@@ -262,53 +294,68 @@ when a person searches for **Farg** without the diacritic.
   - **Sony**
     - **Sony S-Log3 / S-Gamut3**
     - **Sony S-Log3 / S-Gamut3.Cine**
-- An analytic source profile is active whenever it is selected, including with
-  **No LUT**. Färg converts camera Log code values to scene-linear source RGB,
-  converts source primaries to the extended-linear Display-P3 working space,
-  and evaluates White Balance, Exposure, and Tone Curve. If a LUT is selected,
-  Färg then encodes the adjusted result into that LUT's declared **Input** color
-  space before cube evaluation. Film Grain follows the optional LUT boundary.
+- In the Editor, an analytic source profile is active only for the **DaVinci
+  Intermediate** strategy. Färg uses the selected **Video Input** as the CST
+  input, converts camera Log code values to scene-linear source RGB, converts
+  source primaries to the extended-linear Display-P3 working space, evaluates
+  White Balance, Exposure, Tone Curve, and Color Mixer, then encodes DaVinci
+  Wide Gamut / Intermediate before Look. The Shortcuts-only **No Conversion**
+  compatibility mode still evaluates an explicitly selected Video Input but
+  omits the DaVinci encoding.
+- The **Base LUT** strategy preserves the clip's selected Video Input as dormant
+  state but does not evaluate it. The temporal source is treated as unmanaged,
+  the pre-Look adjustments operate on those numeric values, and the selected
+  Base LUT receives them without an implicit CST or encode to its declared
+  managed Input. The Base Output contract still defines how a following Look or
+  final Rec.709 delivery is bridged.
 - The input conversion is scene-referred and includes no OOTF, tone mapping, or
   manufacturer display look. Färg's existing final Rec.709 / Gamma 2.4
   mastering and Core Media 1-1-1 delivery transform materializes the adjusted
-  linear result for display. **No LUT** therefore restores an explicitly
+  linear result for display. An empty grade therefore restores an explicitly
   interpreted camera Log source to technical display-referred Rec.709 without
   adding a creative Look.
 - The profile's published code-value normalization and the media file's actual
   **Video/Full Data Levels metadata** are separate contracts. AVFoundation must
   first expand the stored nominal range correctly; the analytic profile then
-  evaluates normalized RGB code values. LUT Input does not override, infer, or
+  evaluates normalized RGB code values. Video Input does not override, infer, or
   repair incorrect or missing range metadata. A range mismatch can therefore
   change black level and contrast even when the transfer/gamut profile is
   correct.
-- All bundled, individually imported, and linked LUTs remain visible with **As
+- All individually imported and linked LUTs in the relevant collection remain visible with **As
   Recorded** and every analytic source profile, including in a mixed-camera
-  batch. An Unknown LUT remains selectable through the warned compatibility
-  path. Needs Review and unsupported Input or Output states remain unavailable.
-- The clip's source profile and the LUT's Input are independent contracts. For
-  example, a Sony S-Log3 source can be decoded to linear Display-P3, adjusted,
-  and re-encoded to S-Log3 / S-Gamut3.Cine for a Sony Base LUT; a
-  DWG/Intermediate-authored LUT instead receives DWG/Intermediate values.
+  batch. An Unmanaged LUT remains selectable through disclosed numeric
+  handoffs. Needs Review and unsupported managed Input or Output states remain
+  unavailable.
+- The clip's Video Input and each LUT Input are independent contracts. The
+  DaVinci strategy uses Video Input as its CST input and always prepares
+  DWG/Intermediate for Look. The alternative Base strategy bypasses Video Input
+  and sends the current unmanaged source values directly to Base, even when the
+  Base contract documents a managed Input such as Sony S-Log3. It does not
+  synthesize an encode to that documented Input.
 - The Editor diagnoses the selected video's source interpretation separately
-  from the LUT contract. A recognized Log transfer identifier left **As
+  from the active grade pipeline. A recognized Log transfer identifier left **As
   Recorded**, or an explicit video Input that conflicts with that identifier,
   produces a non-blocking warning. When metadata does not identify an exact
-  source space, **As Recorded** also produces a conservative warning for LUTs
-  whose declared Input is not Rec.709, including DaVinci Wide Gamut /
-  Intermediate, because Färg cannot verify or decode an untagged camera Log.
-  The warning does not require the video Input and LUT Input to have the same
-  identifier; a correctly selected camera Log source feeding a different LUT
-  Input is valid through the linear-light bridge.
-- The **Input** control presents the same source warning beside its picker. It
-  names detected or conflicting spaces, distinguishes the LUT's expected Input,
-  and offers a one-tap exact source selection only when metadata proves one.
+  source space, **As Recorded** also produces a conservative warning when the
+  DaVinci strategy or Shortcuts compatibility path first prepares a managed
+  input other than Rec.709, including DaVinci Wide Gamut / Intermediate, because
+  Färg cannot verify or decode an untagged camera Log. Base strategy does not
+  produce this Video Input warning because it deliberately bypasses the CST.
+  The warning does not require Video Input and the grade's first managed Input
+  to have the same identifier; a correctly selected camera Log source feeding
+  a different managed input is valid through the linear-light bridge.
+- The **Video Input** control presents the same source warning beside its picker.
+  It names detected or conflicting spaces, distinguishes the pipeline's first
+  managed Input, and offers a one-tap exact source selection only when metadata
+  proves one.
 - Exact source evidence is currently limited to recognized Apple Log and Apple
   Log 2 movie-track identifiers. Färg does not guess a source profile from the
   camera model, filename, codec, or generic BT.2020 metadata. Choosing a source
   Input remains an authored edit rather than an automatic import mutation.
-- Core Image source color management is disabled only for active analytic input
-  recipes, allowing the inverse-Log kernel to receive the recorded RGB code
-  values. **As Recorded** retains automatic source color management.
+- Core Image source color management is disabled for active analytic Video Input
+  recipes and active Base-strategy grades. This lets either the inverse-Log
+  kernel or Base path receive the source RGB code values. **As Recorded** retains
+  automatic source color management in DaVinci and No Conversion recipes.
 - Profiles held outside the picker are explicit non-claims, not aliases:
   - generic **ARRI LogC3** is not offered because its published curve is
     EI-specific; only the listed EI 160–1600 parameter sets are included.
@@ -353,18 +400,19 @@ when a person searches for **Farg** without the diacritic.
   - RED's [REDWideGamutRGB / Log3G10 white paper](https://docs.red.com/955-0187/PDF/915-0187%20Rev-C%20%20%20RED%20OPS,%20White%20Paper%20on%20REDWideGamutRGB%20and%20Log3G10.pdf)
   - Sony's [S-Log3 / S-Gamut3 technical summary](https://pro.sony/s3/cms-static-content/uploadfile/06/1237494271406.pdf)
 - **AppleLog1 Example** consumes Apple Log code values directly and is not a
-  DWG/Intermediate LUT. Like every new LUT, its initial contract is Unknown; it
-  can be selected immediately through the warned compatibility path and becomes
-  deterministically color-managed after the user assigns its exact Apple Log
-  Input and Rec.709 / Gamma 2.4 Output.
-- Live Preview, Editor LUT stills, and Export share the same analytic feature
-  order: camera Log decode → White Balance → Exposure → Tone Curve → optional
-  declared LUT Input encode → optional LUT → optional declared LUT Output decode
-  → final Rec.709 delivery transform. **No LUT** omits only the three LUT-boundary
-  steps.
-  LUT still capture requests
-  source-matched dynamic range and includes the clip's LUT Input and Tone Curve
-  coordinates in its cache identity. Exact code-value preservation by
+  DWG/Intermediate LUT. Like every new LUT, both boundaries initially are
+  **Unmanaged**; it can be selected immediately and becomes deterministically
+  color-managed after the user assigns its exact Apple Log Input and Rec.709 /
+  Gamma 2.4 Output.
+- Live Preview and Export share the same feature order: strategy-specific source
+  handling → White Balance → Exposure → Tone Curve → Color Mixer →
+  DaVinci Intermediate encoding or optional Base LUT → optional Look LUT →
+  Grain → final Rec.709 delivery boundary. Editor LUT stills stop at the
+  candidate Base or Look stage so they
+  remain role-specific comparisons rather than completed output previews.
+  LUT still capture requests source-matched dynamic range and includes the
+  active strategy inputs and Tone Curve coordinates in its cache identity;
+  Base candidates omit the dormant Video Input. Exact code-value preservation by
   `AVAssetImageGenerator` remains an Apple Log / Apple Log 2 real-file device
   verification gate because a `CGImage` cannot retain Log-transfer metadata.
   Leica's internal ProRes video-level mapping likewise remains a real-file
@@ -373,45 +421,76 @@ when a person searches for **Farg** without the diacritic.
 
 ## LUT editing
 
-- **No LUT** disables LUT processing without disabling an explicitly selected
-  analytic Video Input or its final Rec.709 delivery transform.
-- Every LUT stores an independent **Input** and **Output** color-space contract.
-  New, bundled, and legacy-migrated LUTs begin with both values **Unknown**;
-  Färg does not infer them from a filename, directory, or `.cube` title.
-- Every color-space selector uses the same hierarchy. **As Recorded** or
-  **Unknown** remains at the menu root, while every concrete color space is
-  nested under its **Standard**, camera-manufacturer, or **DaVinci** vendor
-  submenu in stable catalog order.
-- Settings shows each LUT's **Unknown**, **Needs Review**, **Ready**, unsupported
-  Input, or required Output-transform state. Opening a LUT row presents separate
-  Input and Output pickers and saves stable `ColorSpaceDescriptor` identifiers.
-- An **Unknown** LUT remains selectable in the Editor and available to Preview,
-  LUT stills, and Editor-initiated Export. Färg does not infer a contract: with
-  **As Recorded** it applies the LUT directly after adjustments; with an
-  explicit analytic camera Log Input it preserves the pre-contract DaVinci
-  Intermediate-to-Rec.709 compatibility boundary. This best-effort result may
-  differ from the LUT author's intent until both tags are confirmed.
+- New Editor sessions start with **As Recorded**, **DaVinci Intermediate**, **No
+  Base LUT**, and **No Look**. These grade choices are session state and are not
+  remembered for the next edit. The default DaVinci strategy prepares DaVinci
+  Wide Gamut / Intermediate even when Look is empty.
+- **Input** offers exactly two mutually exclusive strategies: **DaVinci
+  Intermediate** uses **Video Input** as the CST input and fixes the CST output
+  to DaVinci Wide Gamut / Intermediate; **Base LUT** bypasses that CST and uses
+  the selected Base LUT to prepare the source numeric values for Look. Base is
+  evaluated only in Base LUT mode, and its hidden selection remains dormant in
+  DaVinci mode. Base LUT mode with neither Base nor Look is a bypass. Look
+  remains independently optional after either strategy.
+- **No Conversion** remains only in Shortcuts and stored App Intent recipes for
+  compatibility. It is not a third Editor strategy and has no activation switch
+  in the Input panel. Opening that panel from a compatibility recipe normalizes
+  the Editor-visible choice to DaVinci Intermediate.
+- Base and Look have separate management collections and candidate lists, backed
+  by the same LUT model, validation, color-space contract editor, and renderer.
+  Collection membership does not impose a color-space contract. The same source
+  file may be imported or linked independently into both collections. Existing
+  grades and saved Shortcuts continue resolving their stable LUT IDs after a
+  collection move; an active selection outside its current candidate collection
+  stays visible in the editor until replaced or cleared. The pipeline retains
+  exactly two fixed roles without arbitrary ordering, extra slots, automatic
+  suggestions, or intensity controls.
+- Every LUT stores independent **Input** and **Output** boundaries. Each boundary
+  is either one managed color space or **Unmanaged**. New, legacy, and
+  newly linked LUTs begin Unmanaged on both sides; there is no separate Unknown
+  or Unclassified LUT state, and Färg does not infer either side from a filename,
+  directory, or `.cube` title.
+- Every LUT boundary selector keeps **Unmanaged** at the menu root, while every
+  managed color space is nested under its **Standard**, camera-manufacturer, or
+  **DaVinci** vendor submenu in stable catalog order. Settings presents Input
+  and Output independently and saves stable `ColorSpaceDescriptor` identifiers.
+- An entirely or partially Unmanaged LUT remains selectable in the Editor and
+  available to Preview, LUT stills, Editor Export, and Shortcuts. At every
+  handoff where either adjacent side is Unmanaged, Färg passes normalized numeric
+  channel values directly, performs no inferred encode or decode, and emits an
+  ordered Unmanaged disclosure. This result may differ from the LUT author's
+  intended pipeline until the relevant boundary is managed.
+- When the final effective LUT Output is Unmanaged, its numeric channels pass
+  through Grain, when enabled, to materialization without a final color match.
+  Tone Curve and Color Mixer have already been evaluated upstream of Input
+  Conversion, Base, and Look. Färg still tags the rendered image or movie as
+  Rec.709 for its current SDR delivery container, but does not reinterpret those
+  Unmanaged values as linear Display-P3 first. A LUT authored for Apple Log can
+  therefore produce a visibly incorrect, denser result when it is placed after
+  DaVinci Intermediate; Färg does not silently repair that incompatible
+  Unmanaged pairing.
+- Adjacent managed boundaries with different color spaces bridge explicitly:
+  Färg decodes the previous output to extended-linear Display-P3 and encodes that
+  linear result into the next input. Equal managed boundaries pass directly.
 - A supported non-Rec.709 Output remains selectable in Editor Preview and
   Export. Färg analytically decodes its numeric values into the linear
   Display-P3 working space, then performs the existing final Rec.709 delivery
   transform; it never merely relabels those pixels as Rec.709.
-- The Editor shows an orange **LUT Diagnostics** button in the top-right toolbar
-  only while the selected LUT or its source-video interpretation has a warning.
-  A source warning names the inferred, selected, and LUT-expected spaces that
-  are known, explains that video and LUT inputs are independent, and offers the
-  exact inferred video Input when available plus a **Review Video Input**
-  action. For Unknown it explains the compatibility path and unverified color
-  result. For a supported non-Rec.709 Output it names the declared Output and
-  explains the technical conversion to Rec.709. Source and Output warnings can
-  be presented together. That conversion adds no manufacturer display look,
-  OOTF, or tone mapping. Direct non-Rec.709 file delivery is not currently
-  offered.
-- Färg treats the authored or technically normalized Rec.709 result as a Gamma
-  2.4 mastering intent, then
-  materializes Preview, LUT thumbnails, and Export through Core Media's Rec.709
-  delivery color space. This compensates the final pixel values for standard
-  Apple 1-1-1 playback without adding an Apple Log-specific processing branch
-  or changing the LUT's source-input contract.
+- The Editor shows an orange color-pipeline diagnostics button in the top-right
+  toolbar only while the active path has something to disclose. Its sheet lists
+  the source warning and then every managed bridge, Unmanaged handoff, and
+  non-Rec.709 final delivery conversion in render order. A source warning names
+  the inferred, selected, and pipeline-expected spaces that are known and offers
+  the exact inferred Video Input when available. The final conversion adds no
+  manufacturer display look, OOTF, or tone mapping. Direct non-Rec.709 file
+  delivery is not currently offered.
+- Färg treats a managed, authored, or technically normalized Rec.709 result as a
+  Gamma 2.4 mastering intent, then materializes Preview, LUT thumbnails, and
+  Export through Core Media's Rec.709 delivery color space. This compensates a
+  managed final result for standard Apple 1-1-1 playback. A final Unmanaged LUT
+  Output instead preserves its numeric channels through that materialization;
+  the Rec.709 tag describes the output container without inventing a LUT Output
+  encoding.
 - Settings exposes **Help > LUT Color Management**. The page explains per-LUT
   Input/Output contracts, non-Rec.709 Output conversion, the final Rec.709
   boundary, and NCLC 1-1-1 export metadata. Its Resolve comparison checklist
@@ -420,13 +499,25 @@ when a person searches for **Farg** without the diacritic.
   different delivery contract. The page also separates metadata from pixel
   transforms and directs comparison toward video playback because Photos
   thumbnails can differ from playback.
-- Färg installs **AppleLog1 Example** from its app bundle into the private LUT
-  library on launch when that initial LUT record or stored copy is absent.
-  The starter LUT uses the same validation and Application Support storage as
-  Files-imported LUTs, so preview and export never render directly from the
-  app bundle.
-- Users can add further LUTs by importing individual files or linking a folder
-  from Files.
+- Färg bundles no starter LUT and does not automatically install or replenish
+  any Base LUT. Fresh libraries start empty. Private copies retained from an
+  earlier app version remain usable and are never removed by this change.
+- Settings exposes separate **LUT Library > Base LUTs** and **Look LUTs** pages,
+  each with **Import LUT Files**, **Link LUT Folder**, **Imported LUTs**, and
+  **Linked Folders**. Operations apply to the page's collection. Preview samples
+  and color-management help remain shared Settings options.
+- Imports without stored collection metadata, including existing starter copies
+  and linked roots, appear in Look LUTs. No role is guessed from a filename,
+  folder, title, or color-space contract. Touching and holding an imported file
+  or linked root offers **Move to Base LUTs** or **Move to Look LUTs**. Moving a
+  root moves its whole synchronized hierarchy and changes the destination of
+  future additions. IDs, private bytes, and color-space contracts are preserved.
+- New copies use separate Base and Look subdirectories in Application Support.
+  Existing file references remain valid; organizational moves do not rewrite
+  payloads. The metadata and all folder memberships persist in one atomic index.
+- Each editor selector and each Shortcuts LUT options provider offers its own
+  collection. Both continue using the same renderability checks and shared
+  full-strength LUT processing.
 - The LUT library imports `.cube`, `.png`, `.jpg`, and `.jpeg` LUT files from
   Files and stores private copies in Application Support.
 - Each app-owned LUT copy has a SHA-256 content identity. A saved color-space
@@ -442,58 +533,60 @@ when a person searches for **Farg** without the diacritic.
   preview and export; removing a source LUT removes only its synchronized copy.
 - Folder scans continue to use file size and modification date as a lightweight
   diff. Färg hashes only copied change candidates: identical bytes preserve the
-  existing contract, while changed bytes clear Input and Output to Unknown and
-  mark the LUT Needs Review. Rename or move remains remove plus add, so the new
-  path begins Unknown.
+  existing contract. Changed bytes clear a LUT that had any managed boundary and
+  mark it **Needs Review**. An entirely Unmanaged LUT makes no digest-bound color
+  claim, so changed bytes remain immediately renderable as Unmanaged. Rename or
+  move remains remove plus add, so the new path begins Unmanaged.
 - While a large folder is synchronizing, its row reports the active phase and
   completed file count instead of remaining at an indeterminate waiting state.
 - Linked LUTs preserve their Files directory hierarchy in the LUT library and
   identify their linked folder path in the editor's preview-backed selector.
   Directories without supported LUTs are not shown in Settings.
-- In the editor's LUT selector, linked folders appear as navigable folder items
-  alongside **No LUT** and individually imported LUTs. Opening a folder shows
+- In each editor LUT selector, linked folders appear as navigable folder items
+  alongside **No Base** or **No Look** and individually imported LUTs. Opening a folder shows
   its direct LUTs and child folders, rebuilding the open level from the latest
   synchronized hierarchy when its contents change. The selector's Back control
   returns to the parent directory without flattening the Files hierarchy.
-- The editor keeps the currently selected LUT visible when the selection
-  changes, including selections supplied by Shortcuts or linked folders.
-- Unknown LUTs stay visible and selectable in the editor's hierarchy, carry an
-  **Input/Output Unknown** subtitle and orange warning badge, and render through
-  the warned compatibility path. Needs Review and unsupported-input/output LUTs
-  remain disabled. A supported non-Rec.709 Output is enabled and carries a
-  **Final Rec.709 Transform** subtitle. If sync invalidates the currently
-  selected LUT, the selection is cleared; recipe creation also revalidates the
-  contract and fails closed against a stale selection.
-- A Ready LUT tile also carries the orange warning badge and a **Video Input: As
-  Recorded** or **Video Input Mismatch** subtitle when its source-video
-  diagnostic is active for the selected clip. The state is evaluated per LUT,
-  so changing LUTs can change which tiles need source review without changing
-  the video's authored Input.
+- The editor keeps each currently selected Base or Look visible when the
+  selection changes, including selections supplied by Shortcuts or linked
+  folders.
+- Unmanaged LUTs stay visible and selectable in each hierarchy, carry an
+  **Unmanaged** or **Unmanaged Handoff** subtitle and orange warning badge, and
+  render without inferred transforms. Needs Review and unsupported managed
+  Input or Output LUTs remain disabled. A supported non-Rec.709 Output is enabled
+  and carries a **Final Rec.709 Transform** subtitle. If sync invalidates a
+  selected Base or Look, only that selection is cleared; recipe creation also
+  revalidates every active LUT contract and fails closed against a stale active
+  selection. A hidden Base selection does not enter the recipe outside Base LUT
+  conversion mode.
 - Touching and holding any LUT tile in the editor opens a context menu for that
-  exact LUT. Its action sets an Unknown contract, reviews changed bytes, changes
-  an unsupported boundary, or edits a Ready contract by presenting the existing
-  Input/Output editor without leaving Editor. Needs Review and unsupported LUTs
-  remain unavailable for selection while this context action stays available.
-  A source-video warning adds **Review Video Input** to the same context menu;
-  when recognized metadata proves an exact source space, it also adds a direct
-  **Use [color space] for Video Input** repair. Unverified sources never receive
-  a guessed one-tap profile.
+  exact LUT. Its action manages an Unmanaged contract, reviews changed bytes,
+  changes an unsupported boundary, or edits a Ready contract by presenting the
+  existing Input/Output editor without leaving Editor. Needs Review and
+  unsupported LUTs remain unavailable for selection while this context action
+  stays available.
   Saving refreshes the tile from the library's current digest-bound contract;
-  cancelling leaves it unchanged. **No LUT** has no contract action.
+  cancelling leaves it unchanged. **No Base** and **No Look** have no contract
+  action.
 - Unlinking a folder stops future synchronization but preserves its current LUT
-  copies as regular imported LUTs.
+  copies as regular imported LUTs in the same collection. A folder linked into
+  both collections has independent links and private copies; unlinking or
+  moving one does not modify the other.
 - LUTs imported individually from Files can be deleted from the LUT library.
   Linked LUTs are managed by changing their source folder.
-- The editor applies the selected LUT at full intensity. It does not currently
-  expose an intensity control.
-- The **Look** control contains the **No LUT** choice and the preview-backed LUT
-  selector.
+- The editor applies both selected LUTs at full intensity and exposes no
+  per-role intensity control.
 - Every LUT choice in the editor includes a still preview. Färg captures the
   source video's first frame on load and refreshes that still when playback
   stops or a paused scrub settles. It does not evaluate every LUT continuously
   while the video is playing. Editor stills evaluate the current White Balance,
-  Exposure, and Tone Curve before the configured color-managed or warned
-  compatibility LUT boundary so each available choice matches the live recipe.
+  Exposure, Tone Curve, and Color Mixer before the fixed grade. A Base candidate
+  then stops after that candidate Base and excludes the selected Look. A Look
+  candidate retains the active Input strategy and selected Base, then evaluates
+  that candidate Look. Base candidates ignore the stored Video Input and use the
+  same unmanaged source-value path as live Preview and Export. The two strips
+  therefore preview the exact semantic role being chosen and intentionally omit
+  downstream Grain.
 - Settings includes a built-in **Technical Color Chart** and lets the user add
   multiple sample images from Photos. The built-in sample is ordinary
   display-referred sRGB imagery made from Farg-owned SwiftUI rectangles,
@@ -518,8 +611,8 @@ when a person searches for **Farg** without the diacritic.
 - The active Settings sample is applied to every LUT under identical input
   conditions. Each LUT row uses a compact 112 x 70-point preview beside its
   name, format, dimension, and contract status. A Ready LUT uses its managed
-  Input and Output boundary. An Unknown LUT uses the same orange warning badge
-  and **Input/Output Unknown** wording as its Editor tile, but applies its cube
+  Input and Output boundary. An Unmanaged LUT uses the same orange warning badge
+  and **Input/Output Unmanaged** wording as its Editor tile, but applies its cube
   directly to the sample's stored pixel values, ignoring both the sample Camera
   Log interpretation and LUT color-space transforms for this Settings thumbnail
   only. Needs Review and unsupported rows remain unavailable and show the source
@@ -540,18 +633,27 @@ when a person searches for **Farg** without the diacritic.
   are cooler and positive values are warmer. Tint covers -100 through +100 in
   increments of 1; negative values move toward green and positive values move
   toward magenta.
+- Both axes use Färg's custom color-adjustment slider. Temperature renders a
+  fixed cool-blue to neutral-gray to warm-amber track, while Tint renders green
+  through neutral gray to magenta. The control shows separate neutral and
+  current markers, retains quantized relative dragging and endpoint rubber-band
+  behavior, and uses the shared accepted-pan, speed-texture, and normal-release
+  haptic lifecycle. A vertical gesture rejected for Editor scrolling produces
+  no slider feedback.
 - New sessions start with both axes at zero. The White Balance **Reset** returns
   Temperature and Tint to zero without changing Exposure.
 - Brightroom evaluates both axes as one `CITemperatureAndTint` white-point
   transformation. White Balance is applied after optional Optical Flow motion
-  blur and before Exposure, Tone Curve, and the optional LUT boundary.
+  blur and before Exposure, Tone Curve, Color Mixer, the selected Input
+  strategy's DaVinci encoding or Base LUT, and Look.
 - White Balance changes update the live Brightroom parametric document without
   replacing the Preview composition, player item, or playhead.
-- Editor LUT stills include both White Balance axes and the clip's Video Input
-  in their request identity and cache key. The **No LUT** still applies analytic
-  source decode, White Balance, Exposure, and Tone Curve plus final Rec.709
-  delivery when an explicit Video Input is selected, without adding a LUT;
-  obsolete results are discarded after any of those inputs changes.
+- Editor LUT stills include both White Balance axes in their request identity
+  and cache key. DaVinci candidates also include the clip's Video Input; Base
+  candidates deliberately ignore it. An empty-grade DaVinci still applies
+  analytic source decode, White Balance, Exposure, Tone Curve, and Color Mixer
+  plus DaVinci preparation and final Rec.709 delivery, without adding either
+  LUT; obsolete results are discarded after any active input changes.
 - Preview and export evaluate the same White Balance node in the same feature
   order. Existing Brightroom Temperature documents decode with neutral Tint.
 
@@ -561,17 +663,22 @@ when a person searches for **Farg** without the diacritic.
   control appears under **Adjust > Exposure** and is authored in EV.
 - The slider covers -2.0 through +2.0 EV in 0.1 EV increments. New sessions
   start at 0.0 EV, and **Reset** returns the adjustment to 0.0 EV.
+- Exposure uses the same custom color-adjustment interaction as White Balance
+  and Color Mixer, with a fixed dark-to-middle-gray-to-near-white gradient and
+  separate neutral/current markers. Its accepted horizontal pan produces the
+  shared start, speed-following movement texture, and normal-release haptics;
+  vertical scroll intent is rejected without slider feedback.
 - Exposure is applied after optional Optical Flow motion blur and White Balance,
-  and before Tone Curve and the optional LUT boundary. It
-  therefore changes both the Tone Curve's input and the selected LUT's input and
-  color response rather than only brightening the final display-referred result.
+  and before Tone Curve and the fixed grade stages. It therefore changes the
+  Tone Curve input and both selected LUTs' input and color response rather than
+  only brightening the final display-referred result.
 - Exposure changes update the live Brightroom parametric document without
   replacing the Preview composition, player item, or playhead.
-- Editor LUT stills apply the current Exposure and Tone Curve before every LUT.
-  The **No LUT** still applies both without adding a LUT, so every visible choice
-  matches the same authored input conditions. Obsolete still results are
-  discarded, and a short debounce prevents slider ticks from starting redundant
-  work.
+- Editor LUT stills apply the current Exposure, Tone Curve, and Color Mixer
+  before every grade candidate. An empty-grade still applies all three without
+  adding a LUT, so every visible choice matches the same authored input
+  conditions. Obsolete still results are discarded, and a short debounce
+  prevents slider ticks from starting redundant work.
 - Preview and export evaluate the same Exposure node in the same feature order.
 
 ## Tone Curve
@@ -599,6 +706,13 @@ when a person searches for **Farg** without the diacritic.
   moving the point; subsequent translation is scaled to **80%** on both axes
   before it offsets the point, regardless of where the drag starts inside the
   chart.
+- The chart's tactile lifecycle follows Tinycurve Doodle independently of curve
+  authoring. A light transient fires immediately at one-finger touch-down;
+  continuous texture begins only when movement crosses the existing 6-point
+  threshold and follows local finger speed; a second transient marks normal
+  lift. A stationary touch receives only the two boundary taps and never moves
+  a point. Cancellation or view removal stops feedback without the release tap,
+  and unsupported hardware including Simulator silently no-ops.
 - The chart always draws all four shape-preserving YRGB curves. The active
   channel is fully opaque, while the other three curves remain visible at 50%
   opacity. Only the active channel displays handles and accepts editing.
@@ -616,9 +730,13 @@ when a person searches for **Farg** without the diacritic.
   explains Link state, drag, line-hold insertion, and point-hold deletion next
   to the surface. **Reset** restores all four curves while Link is enabled and
   only the selected curve while Link is disabled.
-- Färg evaluates Tone Curve on unpremultiplied extended-linear Display-P3 after
-  optional camera Log decode, White Balance, and Exposure, and before the
-  optional LUT boundary. The canonical
+- Färg evaluates Tone Curve on unpremultiplied straight RGB after White Balance
+  and Exposure. In the DaVinci and Shortcuts-only No Conversion paths, an
+  explicitly selected camera Log input is decoded to extended-linear Display-P3
+  first. In Base mode, the stored Video Input CST is dormant, so Tone Curve and
+  Color Mixer instead receive unmanaged source numeric values. Color Mixer
+  evaluates immediately after Tone Curve and before the selected Input
+  strategy's DaVinci encoding or Base LUT and before Look. The canonical
   shape-preserving cubic spline is shared by the editor and renderer.
 - Moving the lower or upper endpoint inward makes it an input clipping
   threshold. The curve remains horizontal from that endpoint to normalized
@@ -651,9 +769,61 @@ when a person searches for **Farg** without the diacritic.
   same shared Tone Curve as Preview. Tone Curve does not by itself make an
   export foreground-only; Motion Blur retains that restriction.
 - Editor LUT stills evaluate Tone Curve and include its render-significant
-  coordinates in request, stale-result, and cache identity. The **No LUT** still
-  applies the curve without adding a LUT. Settings LUT sample previews continue
-  to use a neutral Tone Curve and do not inherit the editor's value.
+  coordinates in request, stale-result, and cache identity. Their same identity
+  also includes the normalized Color Mixer parameters. Empty Base or Look
+  candidates apply both adjustments without adding that LUT role. Settings LUT
+  sample previews continue to use neutral Tone Curve and Color Mixer values and
+  do not inherit the editor's adjustments.
+
+## Color Mixer
+
+- **Adjust > Mixer** authors one shared Color Mixer for the current video
+  collection. It is evaluated immediately after Tone Curve in Färg's
+  working operations, before the selected Input strategy's DaVinci encoding or
+  Base LUT, Look, and Grain. Base mode keeps this path numerically unmanaged
+  because it does not evaluate Video Input.
+- The mixer has eight fixed cyclic bands: **Red**, **Orange**, **Yellow**,
+  **Green**, **Aqua**, **Blue**, **Purple**, and **Magenta**. Selecting a swatch
+  exposes that band's independent **Hue**, **Saturation**, and **Luminance**
+  values. Edited bands retain a compact indicator, and **Reset** returns all 24
+  values to zero without changing the grade or Grain.
+- The compact editor is arranged as `[Colors, Hue, Saturation, Luminance]`: a
+  two-column by four-row color palette followed by three aligned vertical
+  sliders. Every vertical value increases upward from -100 at the bottom to
+  +100 at the top in steps of 1. Hue shows the adjacent band colors,
+  Saturation runs from desaturated to vivid, and Luminance runs from black
+  through the selected band to white.
+- Each slider uses a one-finger UIKit pan recognizer through SwiftUI gesture
+  representation. A vertical slider gets the initial direction decision when
+  it shares the Editor's vertical scroll axis, so one drag cannot both edit and
+  scroll. The palette, spacing, and surrounding content remain available for
+  scrolling.
+- After the pan is accepted as slider intent, a light haptic marks the start,
+  continuous texture follows primary-axis finger speed during movement, and a
+  second light haptic marks normal release. Rejected scroll intent produces no
+  slider feedback, while cancellation stops the texture without a release tap.
+  Unsupported hardware, including Simulator, remains a silent no-op.
+- Direct manipulation remains under the finger without a tracking-state
+  animation. Release projects UIKit velocity for only 12 ms and caps the added
+  travel at 3.5% of the slider length. Pulling past either endpoint keeps the
+  authored value clamped while the track rubber-bands by at most 10 points,
+  then returns with a highly damped spring. Reduce Motion disables momentum and
+  animated rebound.
+- Rendering uses the extended-linear Display-P3 matrices to convert the current
+  straight RGB numbers into OKLCh, blends only the two adjacent band adjustments
+  from the pixel's original hue, and applies the three authored axes in one
+  Färg-owned Metal Core Image pass. In the DaVinci and Shortcuts-only No
+  Conversion paths, an active camera Log input has already been decoded into
+  that working space. In Base mode, the same math intentionally operates on
+  unmanaged source numeric values before Base; it does not assert that those
+  values are colorimetrically Display-P3. Achromatic pixels remain unchanged,
+  alpha is preserved, and extended values are not gamut-clipped by the mixer.
+- A fully neutral mixer is an exact image and Metal-pass bypass. An active
+  mixer updates the current parametric document, so a paused Live Preview
+  redraws its cached frame without replacing the player item, composition, or
+  playhead. One-video and batch exports snapshot the same adjustment and feature
+  order. Base and Look candidate stills include the same upstream Mixer and stop
+  after their candidate LUT role, before Grain.
 
 ## Stabilization
 
@@ -713,9 +883,9 @@ when a person searches for **Farg** without the diacritic.
   sampled on the original source timeline even though the prepared composition
   itself begins at time zero.
 - Stabilization is applied independently to each temporal input before Motion
-  Blur blends previous, current, and next frames. Optional camera Log decode,
-  White Balance, Exposure, Tone Curve, the optional LUT boundary, and Grain
-  remain after both motion effects in that order.
+  Blur blends previous, current, and next frames. Strategy-specific source
+  handling, White Balance, Exposure, Tone Curve, Color Mixer, DaVinci encoding
+  or Base LUT, Look, and Grain remain after both motion effects in that order.
 - The iOS Simulator reports Stabilization as unavailable before attempting to
   create a VideoToolbox motion-estimation session. A physical-device session or
   analysis failure is shown in the control and can be retried. Export remains
@@ -735,15 +905,16 @@ when a person searches for **Farg** without the diacritic.
   the timestamps supplied to Optical Flow truthful; the movie duration and
   copied audio timing do not change.
 - Motion blur consumes Stabilization-corrected temporal inputs when both effects
-  are enabled, then runs before optional camera Log decode, White Balance,
-  Exposure, Tone Curve, and the optional LUT boundary,
-  matching a temporal capture stage followed by color processing.
-- Decoded source color is preserved through the temporal stage. A configured
-  LUT's declared Output is decoded before the final Rec.709 delivery transform;
-  an Unknown LUT uses its warned compatibility boundary, and **No LUT** proceeds
-  directly from the adjusted linear working result to that final transform. The
+  are enabled, then runs before strategy-specific source handling, White
+  Balance, Exposure, Tone Curve, Color Mixer, DaVinci encoding or Base LUT,
+  Look, and Grain, matching a temporal capture stage followed by color
+  processing.
+- Decoded source color is preserved through the temporal stage. A final managed
+  LUT Output is decoded before the Rec.709 delivery transform; a final Unmanaged
+  Output passes numeric values directly with a disclosure, and an empty grade
+  proceeds directly from the adjusted linear working result. The
   composition must not convert an Apple Log or wide-gamut source to Rec.709
-  before the optional LUT path evaluates it.
+  before the fixed grade evaluates it.
 - Preview and export use the same temporal samples, ordering, and `Strength`
   value. Preview runs Optical Flow at its fixed orientation-aware 1080p working
   resolution; export runs at the source display resolution. `Strength` follows
@@ -797,11 +968,11 @@ when a person searches for **Farg** without the diacritic.
   and pure white clean. It is composited additively in gamma-encoded space and
   carries a subtle per-channel decorrelation so color footage shows organic
   dye-layer texture instead of purely monochrome speckle.
-- Grain is applied after Tone Curve and the optional LUT boundary, modeling a
-  post-grade film-emulation stage; Optical Flow motion blur,
+- Grain is applied after Tone Curve, Color Mixer, the selected Input strategy,
+  and Look, modeling a post-grade film-emulation stage; Optical Flow motion blur,
   when enabled, runs before all of them.
 - Grain is a Färg-owned Brightroom parametric feature. Its authored parameters
-  live in the same ordered editing document as Tone Curve and the LUT, while the
+  live in the same ordered editing document as Tone Curve and the grade, while the
   current frame's presentation time arrives separately as a render-time input.
 - **Intensity** (1–100) controls the grain contrast. **Size** (1–100) controls
   the grain pitch relative to the output height, so the fixed-1080p preview and
@@ -815,10 +986,10 @@ when a person searches for **Farg** without the diacritic.
 ## Export
 
 - The top-right **Export** action snapshots the shared parametric recipe,
-  including Tone Curve, and motion-blur recipe plus each clip's Stabilization
-  analysis and settings, then renders every video in picker order. Each input
-  becomes a separate HEVC QuickTime movie; batch export never joins videos
-  together.
+  including Tone Curve and Color Mixer, and motion-blur recipe plus each clip's
+  Stabilization analysis and settings, then renders every video in picker order.
+  Each input becomes a separate HEVC QuickTime movie; batch export never joins
+  videos together.
 - Every output uses its own source video's render resolution and average video
   bitrate as the encoder target. Audio tracks are preserved. Exports without
   Motion Blur preserve source frame timing; motion-blur exports use the nominal
@@ -833,13 +1004,15 @@ when a person searches for **Farg** without the diacritic.
   This asks players to present high-frame-rate exports at their authored sample
   timing instead of inferring slow motion; it does not replace or retime the
   actual video timestamps.
-- An export with a selected LUT or an explicit analytic Video Input carries
+- An export with an active color grade or an explicit analytic Video Input carries
   Rec.709 primaries, transfer, and matrix metadata from the video-composition
   output through the asset reader and HEVC writer as NCLC 1-1-1. The output
   contract is determined by the authored render recipe rather than copied from
-  the source movie. When the declared LUT Output is not Rec.709, Färg first
+  the source movie. When the final managed LUT Output is not Rec.709, Färg first
   decodes it to the linear working space; the following Core Media delivery
-  transform changes the materialized pixel values, not only these tags.
+  transform changes the materialized pixel values, not only these tags. When the
+  final LUT Output is Unmanaged, the same 1-1-1 metadata is written but the
+  Unmanaged numeric channels are not color-matched before encoding.
 - Before a rendered video sample reaches the HEVC writer, its format dimensions
   must exactly match the composition's source-resolution encoder dimensions.
   A portrait geometry mismatch fails at this boundary with expected and actual
@@ -925,9 +1098,11 @@ composition and the VideoToolbox Optical Flow processor. The sibling
 camera-path planning, and the plan-to-frame geometry adapter. Neither sibling
 imports the other; the app-level render pipeline supplies a generic pre-temporal
 frame hook to combine both in one Preview/Export pass. Preview and Export
-evaluate Stabilization → Motion Blur → optional Camera Log decode → White
-Balance → Exposure → Tone Curve → optional color-managed or warned compatibility
-LUT stage → Grain → Rec.709 Delivery. Tone Curve and Film Grain are Färg-owned
-host-defined parametric features. Their Metal Core Image kernels
-are compiled into the app's ordinary `default.metallib`; Tone Curve evaluates
-before the optional LUT boundary, and Film Grain evaluates after it.
+  evaluate Stabilization → Motion Blur → strategy-specific source handling →
+  White Balance → Exposure → Tone Curve → Color Mixer → DaVinci Intermediate
+  encoding or optional Base LUT → optional Look LUT → Grain → Rec.709
+  Delivery. Tone Curve, Color
+  Mixer, and Film Grain are Färg-owned host-defined parametric features. Their
+  Metal Core Image kernels are compiled into the app's ordinary
+  `default.metallib`; Tone Curve and Color Mixer form the pre-grade adjustment
+  stage, and Film Grain evaluates last.
