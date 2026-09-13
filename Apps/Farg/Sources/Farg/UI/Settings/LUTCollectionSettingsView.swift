@@ -13,11 +13,11 @@ struct LUTCollectionSettingsView: View {
   let previewSource: LUTPreviewSourceImage?
 
   @State private var isFileImporterPresented = false
+  // Files dismisses its presentation before delivering a result. Keep the
+  // request's mode available until that result has been handled.
   @State private var fileImporterMode = LUTFileImporterMode.files
   @State private var folderToUnlink: LUTFolderLink?
-  @State private var isShowingUnlinkConfirmation = false
-  @State private var errorMessage = ""
-  @State private var isShowingError = false
+  @State private var errorMessage: String?
 
   var body: some View {
     let folders = library.linkedFolderCollections(in: collection)
@@ -61,7 +61,6 @@ struct LUTCollectionSettingsView: View {
         collections: folders,
         errors: library.linkedFolderErrors,
         syncProgress: library.linkedFolderSyncProgress,
-        isRefreshing: folders.contains { library.linkedFolderSyncProgress[$0.id] != nil },
         previewSource: previewSource,
         library: library,
         onUnlink: beginUnlinking,
@@ -80,7 +79,10 @@ struct LUTCollectionSettingsView: View {
     }
     .confirmationDialog(
       "Unlink LUT Folder?",
-      isPresented: $isShowingUnlinkConfirmation,
+      isPresented: Binding(
+        get: { folderToUnlink != nil },
+        set: { if $0 == false { folderToUnlink = nil } }
+      ),
       presenting: folderToUnlink
     ) { folder in
       Button("Unlink and Keep LUTs") { unlink(folder) }
@@ -90,10 +92,17 @@ struct LUTCollectionSettingsView: View {
         "Färg will stop checking \(folder.displayName). Its current LUT copies will remain in this collection."
       )
     }
-    .alert("LUT Library Error", isPresented: $isShowingError) {
+    .alert(
+      "LUT Library Error",
+      isPresented: Binding(
+        get: { errorMessage != nil },
+        set: { if $0 == false { errorMessage = nil } }
+      ),
+      presenting: errorMessage
+    ) { _ in
       Button("OK", role: .cancel) {}
-    } message: {
-      Text(errorMessage)
+    } message: { message in
+      Text(message)
     }
   }
 
@@ -135,7 +144,6 @@ struct LUTCollectionSettingsView: View {
 
   private func beginUnlinking(_ id: String) {
     folderToUnlink = library.linkedFolders.first { $0.id == id }
-    isShowingUnlinkConfirmation = folderToUnlink != nil
   }
 
   private func unlink(_ folder: LUTFolderLink) {
@@ -147,12 +155,11 @@ struct LUTCollectionSettingsView: View {
 
   private func present(_ error: any Error) {
     errorMessage = error.localizedDescription
-    isShowingError = true
   }
 }
 
 /// The Files picker mode within a single collection.
-private enum LUTFileImporterMode {
+fileprivate enum LUTFileImporterMode {
   case files
   case folder
 
@@ -176,16 +183,19 @@ private enum LUTFileImporterMode {
 }
 
 /// The linked directories and their current synchronization state.
-private struct LinkedLUTFoldersSection: View {
+fileprivate struct LinkedLUTFoldersSection: View {
 
   let collections: [LUTFolderCollection]
   let errors: [String: String]
   let syncProgress: [String: LUTFolderSyncProgress]
-  let isRefreshing: Bool
   let previewSource: LUTPreviewSourceImage?
   let library: LUTLibrary
   let onUnlink: @MainActor @Sendable (String) -> Void
   let onMove: @MainActor @Sendable (String) -> Void
+
+  private var isRefreshing: Bool {
+    collections.contains { syncProgress[$0.id] != nil }
+  }
 
   var body: some View {
     Section {
@@ -246,7 +256,7 @@ private struct LinkedLUTFoldersSection: View {
 }
 
 /// One linked root directory with its synchronized Files hierarchy.
-private struct LinkedLUTFolderDisclosure: View {
+fileprivate struct LinkedLUTFolderDisclosure: View {
 
   let folderName: String
   let lastSyncedAt: Date?
@@ -330,7 +340,7 @@ extension LUTFolderSyncProgress {
 }
 
 /// The direct LUT files and nested directories below one linked directory.
-private struct LUTFolderContents: View {
+fileprivate struct LUTFolderContents: View {
 
   let luts: [LUT]
   let folders: [LUTFolderNode]
@@ -359,7 +369,7 @@ private struct LUTFolderContents: View {
 }
 
 /// One nested linked directory that preserves its Files path position.
-private struct LUTSubfolderDisclosure: View {
+fileprivate struct LUTSubfolderDisclosure: View {
 
   let folderName: String
   let luts: [LUT]
@@ -382,7 +392,7 @@ private struct LUTSubfolderDisclosure: View {
 }
 
 /// LUT files imported independently from linked directories.
-private struct ImportedLUTCollectionSection: View {
+fileprivate struct ImportedLUTCollectionSection: View {
 
   let luts: [LUT]
   let previewSource: LUTPreviewSourceImage?
@@ -428,8 +438,8 @@ private struct ImportedLUTCollectionSection: View {
   }
 }
 
-/// A stable, single-root list row for one app-owned LUT copy.
-private struct LUTLibraryRow: View {
+/// Connects one LUT row to live previews and its color-contract editor.
+fileprivate struct LUTLibraryRow: View {
 
   let lut: LUT
   let previewSource: LUTPreviewSourceImage?
@@ -439,17 +449,34 @@ private struct LUTLibraryRow: View {
     NavigationLink {
       LUTColorSpaceContractEditorView(lut: lut, library: library)
     } label: {
-      HStack(spacing: 12) {
-        LUTPreviewImageView(
+      LUTLibraryRowContent(
+        lut: lut,
+        preview: LUTPreviewImageView(
           source: previewSource,
-          lut: canRenderLUTPreview ? lut : nil,
+          lut: lut.editorRenderMode != nil ? lut : nil,
           library: library,
           unmanagedContractRendering: .directPixelValues
         )
+      )
+    }
+    .buttonStyle(.plain)
+  }
+
+}
+
+/// Displays LUT metadata around a caller-supplied preview without loading files.
+/// The live row supplies its renderer; previews can supply a static image or color.
+fileprivate struct LUTLibraryRowContent<Preview: View>: View {
+  let lut: LUT
+  let preview: Preview
+
+  var body: some View {
+    HStack(spacing: 12) {
+      preview
         .frame(width: 112, height: 70)
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay {
-          if canRenderLUTPreview == false {
+          if lut.editorRenderMode == nil {
             ZStack {
               Color.black.opacity(0.32)
               Image(systemName: contractStatus.symbolName)
@@ -460,56 +487,44 @@ private struct LUTLibraryRow: View {
         }
         .accessibilityHidden(true)
 
-        VStack(alignment: .leading, spacing: 4) {
-          HStack(spacing: 6) {
-            Image(systemName: symbolName)
-              .foregroundStyle(.secondary)
-              .accessibilityHidden(true)
-            Text(lut.name)
-              .lineLimit(2)
-          }
-
-          Text("\(formatTitle) • \(lut.dimension)³")
-            .font(.caption)
+      VStack(alignment: .leading, spacing: 4) {
+        HStack(spacing: 6) {
+          Image(systemName: symbolName)
             .foregroundStyle(.secondary)
-
-          switch lut.colorSpaceContractStatus {
-          case .unmanaged:
-            HStack(spacing: 4) {
-              LUTUnmanagedContractBadge()
-              Text("Input/Output Unmanaged")
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-
-          case .needsReview, .unsupportedInput, .unsupportedOutput, .ready:
-            Label(contractStatus.title, systemImage: contractStatus.symbolName)
-              .font(.caption)
-              .foregroundStyle(contractStatus.color)
-              .labelStyle(.titleAndIcon)
-          }
+            .accessibilityHidden(true)
+          Text(lut.name)
+            .lineLimit(2)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+
+        Text("\(formatTitle) • \(lut.dimension)³")
+          .font(.caption)
+          .foregroundStyle(.secondary)
+
+        switch lut.colorSpaceContractStatus {
+        case .unmanaged:
+          HStack(spacing: 4) {
+            LUTUnmanagedContractBadge()
+            Text("Input/Output Unmanaged")
+          }
+          .font(.caption)
+          .foregroundStyle(.secondary)
+
+        case .needsReview, .unsupportedInput, .unsupportedOutput, .ready:
+          Label(contractStatus.title, systemImage: contractStatus.symbolName)
+            .font(.caption)
+            .foregroundStyle(contractStatus.color)
+            .labelStyle(.titleAndIcon)
+        }
       }
-      .padding(.vertical, 4)
-      .accessibilityElement(children: .contain)
-      .accessibilityLabel("\(lut.name), \(contractStatus.title)")
+      .frame(maxWidth: .infinity, alignment: .leading)
     }
-    .buttonStyle(.plain)
+    .padding(.vertical, 4)
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel("\(lut.name), \(contractStatus.title)")
   }
 
   private var contractStatus: LUTContractPresentation {
     LUTContractPresentation(lut.colorSpaceContractStatus)
-  }
-
-  /// Allows direct Unmanaged inspection without rendering stale or unsupported LUTs.
-  private var canRenderLUTPreview: Bool {
-    switch lut.colorSpaceContractStatus {
-    case .unmanaged, .ready:
-      return true
-    case .needsReview, .unsupportedInput, .unsupportedOutput:
-      return false
-    }
   }
 
   private var symbolName: String {
@@ -531,8 +546,31 @@ private struct LUTLibraryRow: View {
   }
 }
 
+#Preview("LUT metadata") {
+  let unmanaged = LUT(
+    id: "preview-unmanaged",
+    name: "Camera Log to Rec.709",
+    format: .cube,
+    dimension: 33,
+    storedFileName: "preview.cube"
+  )
+  let needsReview = LUT(
+    id: "preview-review",
+    name: "Updated Film Look",
+    format: .cube,
+    dimension: 33,
+    storedFileName: "preview-review.cube",
+    colorSpaceContractRequiresReview: true
+  )
+
+  List {
+    LUTLibraryRowContent(lut: unmanaged, preview: Rectangle().fill(.orange.gradient))
+    LUTLibraryRowContent(lut: needsReview, preview: Rectangle().fill(.gray.gradient))
+  }
+}
+
 /// Compact Settings presentation for one effective LUT contract state.
-private struct LUTContractPresentation {
+fileprivate struct LUTContractPresentation {
 
   var title: String
   var symbolName: String

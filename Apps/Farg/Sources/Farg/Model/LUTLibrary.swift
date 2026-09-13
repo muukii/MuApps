@@ -9,7 +9,7 @@ import StateGraph
 import UniformTypeIdentifiers
 
 /// A validated staged LUT whose heavyweight cube data has been released.
-private struct PreparedLinkedLUT: Sendable {
+fileprivate struct PreparedLinkedLUT: Sendable {
   var change: LUTFolderSyncChange
   var lut: LUT
   var stagedURL: URL
@@ -62,7 +62,7 @@ final class LUTLibrary: GraphObject {
   /// Whether a linked-folder refresh is currently reading File Providers.
   @GraphStored private(set) var isRefreshingLinkedFolders: Bool = false
 
-  /// Advances when a sync changes LUT bytes without necessarily changing ids.
+  /// Advances when LUT metadata or payload references change, even with stable ids.
   @GraphStored private(set) var revision: UInt = 0
 
   /// The authoritative LUT metadata nodes used by editor render planning.
@@ -150,9 +150,7 @@ final class LUTLibrary: GraphObject {
         contentDigest: try LUTContentDigest.sha256(of: destination)
       )
       let updatedLUTs = [lut] + luts
-      try persist(luts: updatedLUTs, linkedFolders: linkedFolders)
-      publishLUTUpdate(updatedLUTs)
-      rebuildOrganization()
+      try commit(luts: updatedLUTs, linkedFolders: linkedFolders)
       featureCache[id] = feature
       return lut
     } catch {
@@ -168,10 +166,7 @@ final class LUTLibrary: GraphObject {
     guard lut.canDeleteManually else { return }
 
     let updatedLUTs = luts.filter { $0.id != lut.id }
-    try persist(luts: updatedLUTs, linkedFolders: linkedFolders)
-    publishLUTUpdate(updatedLUTs)
-    rebuildOrganization()
-    featureCache[lut.id] = nil
+    try commit(luts: updatedLUTs, linkedFolders: linkedFolders)
     try? fileManager.removeItem(
       at: storageDirectory.appendingPathComponent(lut.storedFileName)
     )
@@ -199,9 +194,7 @@ final class LUTLibrary: GraphObject {
     guard luts[index].canDeleteManually else { return }
     var updatedLUTs = luts
     updatedLUTs[index].collection = collection
-    try persist(luts: updatedLUTs, linkedFolders: linkedFolders)
-    publishLUTUpdate(updatedLUTs)
-    rebuildOrganization()
+    try commit(luts: updatedLUTs, linkedFolders: linkedFolders)
   }
 
   /// Moves a complete linked root and every current copy as one durable change.
@@ -217,10 +210,7 @@ final class LUTLibrary: GraphObject {
       }
       return updated
     }
-    try persist(luts: updatedLUTs, linkedFolders: updatedFolders)
-    publishLUTUpdate(updatedLUTs)
-    linkedFolders = updatedFolders
-    rebuildOrganization()
+    try commit(luts: updatedLUTs, linkedFolders: updatedFolders)
   }
 
   // MARK: - Linked folders
@@ -231,30 +221,23 @@ final class LUTLibrary: GraphObject {
   {
     let bookmarkData = try LUTFolderScanner.makeBookmark(for: pickedURL)
     let linkedFolder: LUTFolderLink
+    var updatedFolders = linkedFolders
     if let existingIndex = linkedFolders.firstIndex(
       where: { $0.collection == collection && $0.bookmarkData == bookmarkData }
     ) {
-      var updatedFolders = linkedFolders
       updatedFolders[existingIndex].displayName = pickedURL.lastPathComponent
-      try persist(luts: luts, linkedFolders: updatedFolders)
-      linkedFolders = updatedFolders
-      rebuildOrganization()
       linkedFolder = updatedFolders[existingIndex]
     } else {
-      var updatedFolders = linkedFolders
-      let newFolder = LUTFolderLink(
+      linkedFolder = LUTFolderLink(
         id: UUID().uuidString,
         displayName: pickedURL.lastPathComponent,
         bookmarkData: bookmarkData,
         lastScannedAt: nil,
         collection: collection
       )
-      updatedFolders.append(newFolder)
-      try persist(luts: luts, linkedFolders: updatedFolders)
-      linkedFolders = updatedFolders
-      rebuildOrganization()
-      linkedFolder = newFolder
+      updatedFolders.append(linkedFolder)
     }
+    try commit(luts: luts, linkedFolders: updatedFolders)
 
     await refreshLinkedFolders()
     return linkedFolder
@@ -271,10 +254,7 @@ final class LUTLibrary: GraphObject {
     }
     let updatedFolders = linkedFolders.filter { $0.id != folder.id }
 
-    try persist(luts: updatedLUTs, linkedFolders: updatedFolders)
-    publishLUTUpdate(updatedLUTs)
-    linkedFolders = updatedFolders
-    rebuildOrganization()
+    try commit(luts: updatedLUTs, linkedFolders: updatedFolders)
     linkedFolderErrors[folder.id] = nil
     removeFolderPresenter(folderID: folder.id)
   }
@@ -447,6 +427,15 @@ final class LUTLibrary: GraphObject {
       prepared.reserveCapacity(changes.count)
 
       for (index, change) in changes.enumerated() {
+        defer {
+          validationProgress.continuation.yield(
+            LUTFolderSyncProgress(
+              phase: .validating,
+              completedCount: index + 1,
+              totalCount: changes.count
+            )
+          )
+        }
         guard let stagedURL = stagedFiles[change.relativePath],
           let fingerprint = change.fingerprint,
           let format = LUT.Format(fileExtension: stagedURL.pathExtension)
@@ -463,15 +452,22 @@ final class LUTLibrary: GraphObject {
 
         // The feature's cube data can be several megabytes. Validate one file
         // at a time and retain only metadata so a large folder stays bounded.
-        let metadata = try autoreleasepool {
-          let feature = try Self.makeFeature(
-            format: format,
-            url: stagedURL,
-            id: id,
-            fallbackName: fallbackName,
-            amount: 1
-          )
-          return (name: feature.name, dimension: feature.dimension)
+        let metadata: (name: String, dimension: Int)
+        do {
+          metadata = try autoreleasepool {
+            let feature = try Self.makeFeature(
+              format: format,
+              url: stagedURL,
+              id: id,
+              fallbackName: fallbackName,
+              amount: 1
+            )
+            return (name: feature.name, dimension: feature.dimension)
+          }
+        } catch ColorCubeFeatureLoadingError.unsupportedLUT1DSize {
+          // A linked directory can contain both 1D and 3D LUTs. Exclude
+          // unsupported 1D files without hiding failures in supported formats.
+          continue
         }
         let contentDigest = try LUTContentDigest.sha256(of: stagedURL)
 
@@ -493,13 +489,6 @@ final class LUTLibrary: GraphObject {
               )
             ),
             stagedURL: stagedURL
-          )
-        )
-        validationProgress.continuation.yield(
-          LUTFolderSyncProgress(
-            phase: .validating,
-            completedCount: index + 1,
-            totalCount: changes.count
           )
         )
       }
@@ -589,12 +578,18 @@ final class LUTLibrary: GraphObject {
         updatedLUTs.insert(added, at: 0)
       case .updated:
         guard let id = change.existingLUTID,
-          let index = updatedLUTs.firstIndex(where: { $0.id == id }),
-          let item = prepared.first(where: { $0.lut.id == id })
+          let index = updatedLUTs.firstIndex(where: { $0.id == id })
         else {
           continue
         }
         let previous = updatedLUTs[index]
+        guard let item = prepared.first(where: { $0.lut.id == id }) else {
+          // Validation omits only 1D LUTs. If a source changed from 3D to 1D,
+          // remove its old synchronized copy instead of presenting stale data.
+          obsoleteFileNames.append(previous.storedFileName)
+          updatedLUTs.remove(at: index)
+          continue
+        }
         var replacement = item.lut
         replacement.collection = currentFolder.collection
         replacement.reconcileColorSpaceContract(afterReplacing: previous)
@@ -618,7 +613,7 @@ final class LUTLibrary: GraphObject {
     }
 
     do {
-      try persist(luts: updatedLUTs, linkedFolders: updatedFolders)
+      try commit(luts: updatedLUTs, linkedFolders: updatedFolders)
     } catch {
       for url in installedURLs {
         try? fileManager.removeItem(at: url)
@@ -627,14 +622,6 @@ final class LUTLibrary: GraphObject {
       throw error
     }
 
-    publishLUTUpdate(updatedLUTs)
-    linkedFolders = updatedFolders
-    rebuildOrganization()
-    for change in plan.changes {
-      if let id = change.existingLUTID {
-        featureCache[id] = nil
-      }
-    }
     for fileName in obsoleteFileNames {
       try? fileManager.removeItem(
         at: storageDirectory.appending(
@@ -663,9 +650,7 @@ final class LUTLibrary: GraphObject {
     if let renewedBookmarkData = result.renewedBookmarkData {
       updatedFolders[index].bookmarkData = renewedBookmarkData
     }
-    try persist(luts: luts, linkedFolders: updatedFolders)
-    linkedFolders = updatedFolders
-    rebuildOrganization()
+    try commit(luts: luts, linkedFolders: updatedFolders)
   }
 
   func lut(id: String) -> LUT? {
@@ -716,9 +701,7 @@ final class LUTLibrary: GraphObject {
     guard inputColorSpaceID != nil || outputColorSpaceID != nil else {
       updatedLUTs[index].colorSpaceContract = nil
       updatedLUTs[index].colorSpaceContractRequiresReview = false
-      try persist(luts: updatedLUTs, linkedFolders: linkedFolders)
-      publishLUTUpdate(updatedLUTs)
-      rebuildOrganization()
+      try commit(luts: updatedLUTs, linkedFolders: linkedFolders)
       return
     }
 
@@ -738,9 +721,7 @@ final class LUTLibrary: GraphObject {
     )
     updatedLUTs[index].colorSpaceContractRequiresReview = false
 
-    try persist(luts: updatedLUTs, linkedFolders: linkedFolders)
-    publishLUTUpdate(updatedLUTs)
-    rebuildOrganization()
+    try commit(luts: updatedLUTs, linkedFolders: linkedFolders)
   }
 
   /// Resolves only the file metadata needed by the thumbnail renderer.
@@ -1078,15 +1059,43 @@ final class LUTLibrary: GraphObject {
     }
   }
 
-  /// Publishes LUT metadata and its invalidation token as one graph change.
+  /// Makes a complete catalog durable before publishing it as one graph change.
   ///
-  /// The render plan reads both nodes. A transaction prevents Preview from
-  /// compiling once with new metadata and then again with the corresponding
-  /// revision when one catalog operation updates both values.
-  private func publishLUTUpdate(_ updatedLUTs: [LUT]) {
+  /// LUTs, linked roots, their cached hierarchy, and the render revision must
+  /// describe the same catalog to observers. Failed writes leave all of them
+  /// untouched. Folder-only updates and unchanged metadata keep the revision.
+  /// Startup decoding and migration run before observation and use `persist`
+  /// directly; every live catalog mutation passes through this boundary.
+  private func commit(luts updatedLUTs: [LUT], linkedFolders updatedFolders: [LUTFolderLink])
+    throws
+  {
+    try persist(luts: updatedLUTs, linkedFolders: updatedFolders)
+    let hasLUTChanges = luts != updatedLUTs
+
+    if hasLUTChanges {
+      // Moves and contract edits can reuse decoded cubes. Replacements and
+      // removals must evict them before an observer materializes the new LUT.
+      let updatedByID = Dictionary(uniqueKeysWithValues: updatedLUTs.map { ($0.id, $0) })
+      for previous in luts where featureCache[previous.id] != nil {
+        guard let updated = updatedByID[previous.id],
+          previous.storedFileName == updated.storedFileName,
+          previous.contentDigest == updated.contentDigest,
+          previous.format == updated.format,
+          previous.name == updated.name
+        else {
+          featureCache[previous.id] = nil
+          continue
+        }
+      }
+    }
+
     withGraphTransaction {
       luts = updatedLUTs
-      revision &+= 1
+      linkedFolders = updatedFolders
+      rebuildOrganization()
+      if hasLUTChanges {
+        revision &+= 1
+      }
     }
   }
 

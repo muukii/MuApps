@@ -531,6 +531,13 @@ when a person searches for **Farg** without the diacritic.
 - Linked-folder changes are synchronized automatically. Added and updated LUTs
   are validated before Färg replaces the app-owned copies used for
   preview and export; removing a source LUT removes only its synchronized copy.
+- **Link LUT Folder** and subsequent synchronization skip `.cube` files with
+  a 1D LUT declaration, so supported LUTs in the same folder continue to sync
+  in either Base or Look. A folder containing only 1D LUTs remains linked with
+  no imported LUTs. If a previously synchronized source becomes a 1D LUT, its
+  old app-owned copy is removed. Source files are never modified. Other file
+  access and validation failures continue to report a synchronization error;
+  individual file imports still reject unsupported 1D LUTs.
 - Folder scans continue to use file size and modification date as a lightweight
   diff. Färg hashes only copied change candidates: identical bytes preserve the
   existing contract. Changed bytes clear a LUT that had any managed boundary and
