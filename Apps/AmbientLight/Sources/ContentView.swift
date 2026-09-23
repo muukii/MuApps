@@ -14,11 +14,20 @@ struct ContentView: View {
   @State private var isTimerPresented = false
   @State private var lightTimer = LightTimer()
   @State private var interfaceHideTask: Task<Void, Never>?
+  @State private var scrollPosition = ScrollPosition(idType: Int.self)
 
   private let interfaceHideDelay: Duration = .seconds(6)
 
+  init() {
+    // Seed the position before the first layout so a saved scene restores
+    // without briefly displaying the first carousel item.
+    let initialPage = LightScene(rawValue: currentPage)?.rawValue
+      ?? LightScene.ambientFog.rawValue
+    _scrollPosition = State(initialValue: ScrollPosition(id: initialPage))
+  }
+
   private var selectedScene: LightScene {
-    LightScene(rawValue: currentPage) ?? .ambientFog
+    LightScene(rawValue: scrollPosition.viewID(type: Int.self) ?? currentPage) ?? .ambientFog
   }
 
   var body: some View {
@@ -27,13 +36,7 @@ struct ContentView: View {
         Color.black
 
         Carousel(
-          selection: Binding(
-            get: { currentPage },
-            set: { newValue in
-              guard let newValue else { return }
-              currentPage = newValue
-            }
-          ),
+          scrollPosition: $scrollPosition,
           isScrollEnabled: isSceneBrowserVisible,
           margin: isSceneBrowserVisible
             ? Self.sceneBrowserMargin(for: proxy.size.width)
@@ -110,6 +113,10 @@ struct ContentView: View {
       LightTimerView(timer: lightTimer)
         .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
+    }
+    .onChange(of: scrollPosition.viewID(type: Int.self)) { _, page in
+      guard let page, LightScene(rawValue: page) != nil, currentPage != page else { return }
+      currentPage = page
     }
     .onChange(of: currentPage) { _, _ in
       isAdjustmentVisible = false
@@ -254,16 +261,6 @@ private struct LightSceneContent: View {
       )
     case .plasma:
       PatternPlasma(
-        isActive: isActive,
-        isAdjustmentVisible: $isAdjustmentVisible
-      )
-    case .firelight:
-      PatternFire(
-        isActive: isActive,
-        isAdjustmentVisible: $isAdjustmentVisible
-      )
-    case .smoke:
-      PatternSmoke(
         isActive: isActive,
         isAdjustmentVisible: $isAdjustmentVisible
       )

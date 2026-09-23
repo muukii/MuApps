@@ -521,13 +521,11 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
 - Disables the device idle timer while the app is active so the light remains on; idle timer behavior is restored when the app becomes inactive or enters the background.
 
 ### Scenes
-- Includes five selectable ambient scenes, in this order:
+- Includes three selectable ambient scenes, in this order:
   - Amber Fog
   - Aurora
   - Color Tide
-  - Firelight
-  - Moon Smoke
-- New installations open on Amber Fog by default. A saved selection of a removed or unavailable scene also resets to Amber Fog.
+- New installations open on Amber Fog by default. A saved selection of a removed or unavailable scene, including Firelight or Moon Smoke, also resets to Amber Fog.
 - The last selected scene is stored locally and restored on next launch, including its matching artwork and adjustment controls.
 
 ### Amber Fog Candlelight

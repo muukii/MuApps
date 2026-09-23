@@ -14,20 +14,20 @@ private struct AnimatableContentMargins: ViewModifier, Animatable {
   }
 }
 
-/**
- Successor of TabView
- */
-public struct Carousel<Selection: Hashable, Content: View>: View {
+/// A horizontal scroll view that can track its identified child views.
+///
+/// Bind a `ScrollPosition` to observe and control the aligned item, or use
+/// the unmanaged initializer when the caller does not need its position.
+public struct Carousel<Content: View>: View {
 
   /// The child views that make up the carousel's items, provided by the view builder.
   private let content: Content
 
-  /// An optional binding to the currently view-aligned item's identifier.
+  /// An optional binding to the carousel's scroll position.
   ///
-  /// - When non-nil, programmatic changes scroll to the matching item and user scrolling
-  ///   updates the bound selection.
-  /// - When nil, the carousel operates unmanaged and does not sync selection.
-  private let scrollPosition: Binding<Selection?>?
+  /// When present, the caller can use `scrollTo(id:)` and `viewID(type:)` on
+  /// the bound position to control and observe the identified child views.
+  private let scrollPosition: Binding<ScrollPosition>?
 
   /// A Boolean value that determines whether user-driven horizontal scrolling is allowed.
   private let isScrollEnabled: Bool
@@ -41,43 +41,35 @@ public struct Carousel<Selection: Hashable, Content: View>: View {
   /// so items can be centered/aligned nicely within the available width.
   private let margin: CGFloat
 
-  /// Creates a carousel whose currently aligned item is bound to a selection.
+  /// Creates a carousel with a bound scroll position.
   ///
-  /// Use this initializer when you want to programmatically control which item is
-  /// scrolled into view and/or observe which item the user has scrolled to. The
-  /// selection binding is kept in sync with the currently view-aligned child view,
-  /// identified by the value you provide via `.id(_:)` on each child.
+  /// Use `scrollPosition.scrollTo(id:)` to choose an item and
+  /// `scrollPosition.viewID(type:)` to observe the aligned item.
   ///
   /// - Important: Each child view in `content` must have a stable identity set with
-  ///   `.id(_:)`, and the `id`'s type must match `Selection`. Without IDs, the
-  ///   carousel cannot determine which item to align to or update the binding with.
+  ///   `.id(_:)`. The caller must configure `ScrollPosition` with the same ID type
+  ///   as those children. The carousel cannot verify IDs inside `content`.
   ///
   /// - Parameters:
-  ///   - selection: A binding to the optional identifier of the currently aligned
-  ///     item. Setting this to a value scrolls the carousel to the
-  ///     corresponding child view. Setting it to `nil` clears the programmatic
-  ///     target; after user interaction, the binding will update to the nearest
-  ///     aligned item's ID.
+  ///   - scrollPosition: A binding to the position that controls and observes the carousel.
   ///   - isScrollEnabled: A Boolean value that determines whether user scrolling is enabled.
   ///   - spacing: The spacing between adjacent items.
   ///   - margin: Additional horizontal content margin applied to the scroll content.
   ///   - content: A view builder that produces the carousel's items. Each item
-  ///     should be tagged with `.id(_:)` using a `Selection` value.
+  ///     should be tagged with a stable `.id(_:)` value.
   ///
   /// - Discussion:
-  ///   - When `selection` changes, the carousel animates to the matching item using
-  ///     a smooth animation.
-  ///   - As the user scrolls and alignment settles, the binding updates to reflect
-  ///     the currently aligned item's ID.
-  ///   - If `selection` does not match any child's ID, no scrolling occurs.
+  ///   - As the user scrolls and alignment settles, `viewID(type:)` reflects the
+  ///     currently aligned item's ID when its type matches the configured ID type.
+  ///   - If a requested ID does not match any child, no scrolling occurs.
   ///
   /// - Example:
   ///   ```swift
   ///   struct Example: View {
-  ///     @State private var selection: String? = "Two"
+  ///     @State private var position = ScrollPosition(id: "Two")
   ///
   ///     var body: some View {
-  ///       Carousel(selection: $selection) {
+  ///       Carousel(scrollPosition: $position) {
   ///         Text("One").id("One")
   ///         Text("Two").id("Two")
   ///         Text("Three").id("Three")
@@ -86,23 +78,23 @@ public struct Carousel<Selection: Hashable, Content: View>: View {
   ///   }
   ///   ```
   public init(
-    selection: Binding<Selection?>,
+    scrollPosition: Binding<ScrollPosition>,
     isScrollEnabled: Bool = true,
     spacing: CGFloat = 16,
     margin: CGFloat = 0,
     @ViewBuilder content: () -> Content
   ) {
-    self.scrollPosition = selection
+    self.scrollPosition = scrollPosition
     self.isScrollEnabled = isScrollEnabled
     self.spacing = spacing
     self.margin = margin
     self.content = content()
   }
 
-  /// Creates an unmanaged carousel without a bound selection.
+  /// Creates an unmanaged carousel without a bound scroll position.
   ///
   /// Use this initializer when you don't need to programmatically control or observe
-  /// the aligned item. The carousel still supports user scrolling and view alignment.
+  /// the visible item. The carousel still supports user scrolling.
   ///
   /// - Parameters:
   ///   - isScrollEnabled: A Boolean value that determines whether user scrolling is enabled.
@@ -114,7 +106,7 @@ public struct Carousel<Selection: Hashable, Content: View>: View {
     spacing: CGFloat = 16,
     margin: CGFloat = 0,
     @ViewBuilder content: () -> Content
-  ) where Selection == Never {
+  ) {
     self.scrollPosition = nil
     self.isScrollEnabled = isScrollEnabled
     self.spacing = spacing
@@ -124,19 +116,11 @@ public struct Carousel<Selection: Hashable, Content: View>: View {
 
   public var body: some View {
     let view = ScrollView(.horizontal, showsIndicators: false) {
-      // In iOS 17, scrollTargetLayout only works if its content is LazyHStack. 🤦
-      // @see https://stackoverflow.com/a/77165176
-      // For some reason, this worked only for iOS 18+ (iOS 17+ did not scroll at all), so we changed the requirement to iOS 18+.
-      //
-      // An approach removing UnaryViewReader and ForEach enabled scrolling with iOS 17+, but scrolling behavior was broken in some timings, for all iOS versions 17+.
-      // https://github.com/eure/pairs-ios/pull/17957
-      // https://eure.slack.com/archives/C30BXT536/p1759974573328599?thread_ts=1759732150.679789&cid=C30BXT536
-      // We will continue to find a single solution that works with iOS 17+.
       LazyHStack(spacing: spacing) {
-        // Bound both axes to the viewport so shader geometry and scene controls
-        // share the same page size when the device rotates or browsing begins.
+        // Bind item width to the viewport while leaving its vertical layout
+        // to the content, including the scene controls.
         content
-          .containerRelativeFrame([.horizontal, .vertical])
+          .containerRelativeFrame([.horizontal])
       }
       .scrollTargetLayout()
     }
@@ -145,38 +129,37 @@ public struct Carousel<Selection: Hashable, Content: View>: View {
     .modifier(AnimatableContentMargins(margin: margin))
 
     if let scrollPosition {
-      // Use one centered binding for restoration and browsing so the saved
-      // identifier and displayed page resolve through the same scroll target.
+      // Keep programmatic and user scrolling on the caller's single position.
       view
-        .scrollPosition(id: scrollPosition, anchor: .center)
+        .scrollPosition(scrollPosition, anchor: .center)
     } else {
       view
     }
   }
-
 }
 
 #if DEBUG
 #Preview("Carousel") {
 
-  @Previewable @State var selection: String?
+  @Previewable @State var scrollPosition = ScrollPosition(idType: String.self)
 
   VStack {
+    Text(scrollPosition.viewID(type: String.self) ?? "nil")
     HStack {
       Button("One") {
-        selection = "One"
+        scrollPosition.scrollTo(id: "One")
       }
       Button("Two") {
-        selection = "Two"
+        scrollPosition.scrollTo(id: "Two")
       }
       Button("Three") {
-        selection = "Three"
+        scrollPosition.scrollTo(id: "Three")
       }
       Button("Clear") {
-        selection = nil
+        scrollPosition = .init(idType: String.self)
       }
     }
-    Carousel(selection: $selection, margin: 40) {
+    Carousel(scrollPosition: $scrollPosition, margin: 40) {
       Text("One")
         .font(.largeTitle)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -208,24 +191,24 @@ public struct Carousel<Selection: Hashable, Content: View>: View {
 
 #Preview("Carousel default") {
 
-  @Previewable @State var selection: String? = "Two"
+  @Previewable @State var scrollPosition = ScrollPosition(id: "Two")
 
   VStack {
     HStack {
       Button("One") {
-        selection = "One"
+        scrollPosition.scrollTo(id: "One")
       }
       Button("Two") {
-        selection = "Two"
+        scrollPosition.scrollTo(id: "Two")
       }
       Button("Three") {
-        selection = "Three"
+        scrollPosition.scrollTo(id: "Three")
       }
       Button("Clear") {
-        selection = nil
+        scrollPosition = .init(idType: String.self)
       }
     }
-    Carousel(selection: $selection) {
+    Carousel(scrollPosition: $scrollPosition) {
       Text("One")
         .font(.largeTitle)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -257,7 +240,7 @@ public struct Carousel<Selection: Hashable, Content: View>: View {
 @available(iOS 18, *)
 #Preview("Carousel disabled scroll") {
 
-  @Previewable @State var selection: String? = "Two"
+  @Previewable @State var scrollPosition = ScrollPosition(id: "Two")
 
   VStack {
     Text("User scroll is disabled")
@@ -269,20 +252,20 @@ public struct Carousel<Selection: Hashable, Content: View>: View {
 
     HStack {
       Button("One") {
-        selection = "One"
+        scrollPosition.scrollTo(id: "One")
       }
       Button("Two") {
-        selection = "Two"
+        scrollPosition.scrollTo(id: "Two")
       }
       Button("Three") {
-        selection = "Three"
+        scrollPosition.scrollTo(id: "Three")
       }
       Button("Clear") {
-        selection = nil
+        scrollPosition = .init(idType: String.self)
       }
     }
 
-    Carousel(selection: $selection, isScrollEnabled: false) {
+    Carousel(scrollPosition: $scrollPosition, isScrollEnabled: false) {
       Text("One")
         .font(.largeTitle)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -313,7 +296,7 @@ public struct Carousel<Selection: Hashable, Content: View>: View {
 
 #Preview("Carousel margin adjustment") {
 
-  @Previewable @State var selection: String?
+  @Previewable @State var scrollPosition = ScrollPosition(idType: String.self)
   @Previewable @State var margin: CGFloat = 40
 
   VStack {
@@ -326,17 +309,17 @@ public struct Carousel<Selection: Hashable, Content: View>: View {
 
     HStack {
       Button("One") {
-        selection = "One"
+        scrollPosition.scrollTo(id: "One")
       }
       Button("Two") {
-        selection = "Two"
+        scrollPosition.scrollTo(id: "Two")
       }
       Button("Three") {
-        selection = "Three"
+        scrollPosition.scrollTo(id: "Three")
       }
     }
 
-    Carousel(selection: $selection, margin: margin) {
+    Carousel(scrollPosition: $scrollPosition, margin: margin) {
       Text("One")
         .font(.largeTitle)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -2,15 +2,13 @@ import SwiftUI
 
 /// A stable, user-facing identity for every light available in Calm Light.
 ///
-/// Raw values intentionally preserve the page identifiers used by earlier
-/// releases so a person's last-selected light continues to restore correctly.
+/// Raw values remain stable for retained scenes. A removed scene's identifier
+/// becomes invalid, allowing the caller to restore the default light instead.
 enum LightScene: Int, CaseIterable, Identifiable {
 
   case ambientFog = 0
   case aurora = 1
   case plasma = 2
-  case firelight = 5
-  case smoke = 6
 
   var id: Int { rawValue }
 
@@ -22,10 +20,6 @@ enum LightScene: Int, CaseIterable, Identifiable {
       "Aurora"
     case .plasma:
       "Color Tide"
-    case .firelight:
-      "Firelight"
-    case .smoke:
-      "Moon Smoke"
     }
   }
 
@@ -37,10 +31,6 @@ enum LightScene: Int, CaseIterable, Identifiable {
       "Cool ribbons moving upward"
     case .plasma:
       "Saturated color in motion"
-    case .firelight:
-      "A low and restless glow"
-    case .smoke:
-      "Soft monochrome drift"
     }
   }
 
@@ -52,10 +42,6 @@ enum LightScene: Int, CaseIterable, Identifiable {
       "Drag across for motion and upward for height"
     case .plasma:
       "Drag across for motion and upward for detail"
-    case .firelight:
-      "Drag across for motion and upward for height"
-    case .smoke:
-      "Drag across for motion and upward for density"
     }
   }
 

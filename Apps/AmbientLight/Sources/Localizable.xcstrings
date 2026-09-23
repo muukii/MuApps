@@ -64,12 +64,6 @@
     "Exposure Adjust" : {
 
     },
-    "Flame Height: %.2f" : {
-
-    },
-    "Flame Width: %.2f" : {
-
-    },
     "Flow Direction: %@" : {
 
     },
@@ -133,9 +127,6 @@
     "Set down your screen.\nLet it glow." : {
 
     },
-    "Sparks: %.2f" : {
-
-    },
     "Speed: %.2f" : {
 
     },
@@ -146,9 +137,6 @@
 
     },
     "Tap to wake" : {
-
-    },
-    "Turbulence: %.2f" : {
 
     },
     "Wave Height: %.2f" : {

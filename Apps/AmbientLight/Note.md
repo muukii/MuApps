@@ -10,7 +10,8 @@
 
 ## Feature Idea: Light Painting Scenes
 
-- 2026-09-06: ユーザーの指示で先頭の `Solar Field` を削除した。現在は Amber Fog、Aurora、Color Tide、Firelight、Moon Smoke の5種類で、初期表示は Amber Fog とする。以下の Light Painting の構想は後続候補として扱う。
+- 2026-09-06: ユーザーの指示で先頭の `Solar Field` を削除した。当時は Amber Fog、Aurora、Color Tide、Firelight、Moon Smoke の5種類で、初期表示は Amber Fog とした。
+- 2026-09-23: ユーザーの指示で末尾の Firelight と Moon Smoke を削除した。現在は Amber Fog、Aurora、Color Tide の3種類で、旧ID 5・6の保存値は Amber Fog に戻す。以下の Light Painting の構想は後続候補として扱う。
 - Amber Fog は、1900 K を基準とするローソクの暖かな照明として調整する。色温度から算出した色に、光量・暖かさ・広がりが連動する不規則で小さな揺らぎを重ねる。色温度、揺らぎ、明るさを個別に調整でき、揺らぎをゼロにすると静かな光になる。
 - Scene ごとに独自の色、形、光の重なり、境界の柔らかさを持たせる。
 - HDR peakは任意倍率ではなく、その時点でdisplayが利用できるEDR headroomへ自動追従する。必要であれば境界の柔らかさと動きの量を後から調整可能にする。
