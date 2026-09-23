@@ -16,6 +16,10 @@ let packageConfigurations: [Configuration] = [
 ]
 
 let packageSettings = PackageSettings(
+  productTypes: [
+    // The app and ToneCurveUI share the same kernel and render-plan caches.
+    "BrightroomParametric": .framework,
+  ],
   baseSettings: .settings(
     base: [
       // Enable Xcode 26's reusable compilation cache for generated Swift
@@ -25,6 +29,14 @@ let packageSettings = PackageSettings(
     configurations: packageConfigurations
   ),
   targetSettings: [
+    // Tuist's external-package conversion does not execute SwiftPM build-tool
+    // plugins. Compile only the general Core Image target in legacy kernel mode;
+    // BrightroomParametric's stitchable and live brush shaders keep their flags.
+    "BrightroomColorAdjustmentKernels": .settings(base: [
+      "MTL_COMPILER_FLAGS": "$(inherited) -fcikernel -fmetal-math-mode=fast -fmetal-math-fp32-functions=fast",
+      "MTLLINKER_FLAGS": "$(inherited) -fcikernel",
+      "SWIFT_ACTIVE_COMPILATION_CONDITIONS": "$(inherited) BRIGHTROOM_COLOR_ADJUSTMENTS_DEFAULT_LIBRARY",
+    ]),
     // TypedIdentifier is linked into JournalVault, which is shared by the app
     // and extension-safe capture modules. Compile the package under the same
     // API availability contract as its extension consumers.

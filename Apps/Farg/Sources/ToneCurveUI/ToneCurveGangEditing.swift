@@ -2,9 +2,9 @@
 // Copyright (c) 2026 Hiroshi Kimura(Muukii) <muukii.app@gmail.com>
 //
 
+import BrightroomParametric
 import CoreGraphics
 import Foundation
-import ToneCurveCore
 
 /// Applies one editor operation to either the active curve or linked YRGB curves.
 ///

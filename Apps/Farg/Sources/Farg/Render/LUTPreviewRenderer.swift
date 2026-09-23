@@ -6,7 +6,6 @@ import BrightroomParametric
 import CoreGraphics
 import CoreImage
 import Foundation
-import ToneCurveCore
 
 /// Selects the deliberately unmanaged boundary for an Unmanaged LUT thumbnail.
 nonisolated enum LUTPreviewUnmanagedContractRendering: Hashable, Sendable {
@@ -179,7 +178,8 @@ actor LUTPreviewRenderer {
       exposureEV: exposure.ev,
       toneCurveIdentity: toneCurveIdentity,
       colorMixerIdentity: ColorMixerRenderIdentity(
-        activeAdjustment: colorMixer
+        activeAdjustment: colorMixer,
+        algorithm: .oklch
       ),
       lutInputColorSpace: lutInputColorSpace,
       lutRenderMode: recipe?.renderMode,
@@ -356,8 +356,15 @@ actor LUTPreviewRenderer {
       }
       features.append(.effect(whiteBalance.feature))
       features.append(.effect(exposure.feature))
-      features.append(.effect(FargToneCurveFeature(value: toneCurve)))
-      features.append(.effect(FargColorMixerFeature(adjustment: colorMixer)))
+      features.append(
+        .effect(ToneCurveFeature(id: FeatureID(rawValue: "farg.tone-curve"), value: toneCurve)))
+      features.append(
+        .effect(
+          ColorMixerFeature(
+            id: FeatureID(rawValue: "farg.color-mixer"),
+            adjustment: colorMixer,
+            algorithm: .oklch
+          )))
       if let colorGradePlan, colorGradePlan.isActive {
         features.append(
           .effect(

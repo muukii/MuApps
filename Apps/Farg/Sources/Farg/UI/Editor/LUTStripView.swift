@@ -2,9 +2,9 @@
 // Copyright (c) 2026 Hiroshi Kimura(Muukii) <muukii.app@gmail.com>
 //
 
+import BrightroomParametric
 import StateGraph
 import SwiftUI
-import ToneCurveCore
 
 /// A role-aware LUT selector rendered from the latest stopped source frame.
 ///

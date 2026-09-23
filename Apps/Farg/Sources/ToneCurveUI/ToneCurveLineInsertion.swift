@@ -2,9 +2,9 @@
 // Copyright (c) 2026 Hiroshi Kimura(Muukii) <muukii.app@gmail.com>
 //
 
+import BrightroomParametric
 import CoreGraphics
 import SwiftUI
-import ToneCurveCore
 import UIKit
 
 /// Projects a chart location onto the active authored curve.

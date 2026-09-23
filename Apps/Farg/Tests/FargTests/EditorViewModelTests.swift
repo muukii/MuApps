@@ -1,8 +1,8 @@
+import BrightroomParametric
 import Foundation
 import Observation
 import StateGraph
 import Testing
-import ToneCurveCore
 
 @testable import Farg
 

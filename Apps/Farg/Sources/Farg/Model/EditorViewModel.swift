@@ -6,7 +6,6 @@ import BrightroomParametric
 import FargMotionBlur
 import Foundation
 import StateGraph
-import ToneCurveCore
 
 /// The pure render inputs consumed by the interactive Preview sink.
 ///
@@ -394,7 +393,8 @@ final class EditorViewModel: GraphObject, Identifiable {
           activeValue: plan.toneCurve
         ),
         colorMixerIdentity: ColorMixerRenderIdentity(
-          activeAdjustment: plan.colorMixer
+          activeAdjustment: plan.colorMixer,
+          algorithm: .oklch
         ),
         lutInputColorSpace: plan.clipInput?.lutInputColorSpace
       )
@@ -583,9 +583,15 @@ final class EditorViewModel: GraphObject, Identifiable {
     }
     features.append(.effect(plan.whiteBalance.feature))
     features.append(.effect(plan.exposure.feature))
-    features.append(.effect(FargToneCurveFeature(value: plan.toneCurve)))
     features.append(
-      .effect(FargColorMixerFeature(adjustment: plan.colorMixer))
+      .effect(ToneCurveFeature(id: FeatureID(rawValue: "farg.tone-curve"), value: plan.toneCurve)))
+    features.append(
+      .effect(
+        ColorMixerFeature(
+          id: FeatureID(rawValue: "farg.color-mixer"),
+          adjustment: plan.colorMixer,
+          algorithm: .oklch
+        ))
     )
 
     if colorGradePipeline.isActive {

@@ -2,10 +2,10 @@
 // Copyright (c) 2026 Hiroshi Kimura(Muukii) <muukii.app@gmail.com>
 //
 
+import BrightroomParametric
 import CoreGraphics
 import OSLog
 import Observation
-import ToneCurveCore
 
 /// Identifies either the no-LUT result or one concrete LUT preview.
 nonisolated enum LUTPreviewItemID: Hashable, Sendable {

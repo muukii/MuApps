@@ -5,7 +5,6 @@ import CoreVideo
 import Foundation
 import QuartzCore
 import Testing
-import ToneCurveCore
 import UIKit
 
 @testable import Farg
@@ -144,7 +143,7 @@ struct LUTDeliveryVideoCompositionTests {
         mainTree: MainTree(
           features: [
             .effect(
-              FargToneCurveFeature(
+              ToneCurveFeature(
                 value: ToneCurveEditorValue(y: pausedCurve)
               )
             )
@@ -450,7 +449,7 @@ struct LUTDeliveryVideoCompositionTests {
       mainTree: MainTree(
         features: [
           .effect(
-            FargToneCurveFeature(
+            ToneCurveFeature(
               value: ToneCurveEditorValue(y: yCurve)
             )
           )
@@ -508,7 +507,7 @@ struct LUTDeliveryVideoCompositionTests {
       mainTree: MainTree(
         features: [
           .effect(
-            FargToneCurveFeature(
+            ToneCurveFeature(
               value: ToneCurveEditorValue(y: yCurve)
             )
           )

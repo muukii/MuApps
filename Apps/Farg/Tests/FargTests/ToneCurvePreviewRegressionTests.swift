@@ -2,7 +2,6 @@ import BrightroomParametric
 import CoreImage
 import Foundation
 import Testing
-import ToneCurveCore
 
 @testable import Farg
 
@@ -62,7 +61,7 @@ struct ToneCurvePreviewRegressionTests {
     EditingDocument(
       mainTree: MainTree(
         features: [
-          .effect(FargToneCurveFeature(value: value))
+          .effect(ToneCurveFeature(value: value))
         ]
       )
     )

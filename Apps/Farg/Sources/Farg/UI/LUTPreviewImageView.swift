@@ -2,8 +2,8 @@
 // Copyright (c) 2026 Hiroshi Kimura(Muukii) <muukii.app@gmail.com>
 //
 
+import BrightroomParametric
 import SwiftUI
-import ToneCurveCore
 
 /// Displays one lazily rendered LUT result for a fixed source still.
 struct LUTPreviewImageView: View {
@@ -149,7 +149,7 @@ struct LUTPreviewImageView: View {
 
   /// The normalized values consumed by both the cache and Metal renderer.
   private var colorMixerIdentity: ColorMixerRenderIdentity? {
-    ColorMixerRenderIdentity(activeAdjustment: colorMixer)
+    ColorMixerRenderIdentity(activeAdjustment: colorMixer, algorithm: .oklch)
   }
 
   private var previewModel: LUTPreviewModel {

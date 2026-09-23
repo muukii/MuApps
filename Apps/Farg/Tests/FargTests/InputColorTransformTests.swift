@@ -4,7 +4,6 @@ import CoreImage
 import FargMotionBlur
 import Foundation
 import Testing
-import ToneCurveCore
 
 @testable import Farg
 
@@ -692,9 +691,9 @@ struct LUTInputRecipeTests {
     #expect(features.count == 6)
     #expect(effect(at: 0, in: features) is TemperatureFeature)
     #expect(effect(at: 1, in: features) is ExposureFeature)
-    let toneCurve = effect(at: 2, in: features) as? FargToneCurveFeature
+    let toneCurve = effect(at: 2, in: features) as? ToneCurveFeature
     #expect(toneCurve?.isEnabled == true)
-    #expect(effect(at: 3, in: features) is FargColorMixerFeature)
+    #expect(effect(at: 3, in: features) is ColorMixerFeature)
     let colorGrade = effect(at: 4, in: features) as? ColorGradePipelineFeature
     #expect(colorGrade?.baseLUT?.identifier == lut.id)
     #expect(colorGrade?.lookLUT == nil)
@@ -732,8 +731,8 @@ struct LUTInputRecipeTests {
     #expect(features.count == 6)
     #expect(effect(at: 0, in: features) is TemperatureFeature)
     #expect(effect(at: 1, in: features) is ExposureFeature)
-    #expect(effect(at: 2, in: features) is FargToneCurveFeature)
-    #expect(effect(at: 3, in: features) is FargColorMixerFeature)
+    #expect(effect(at: 2, in: features) is ToneCurveFeature)
+    #expect(effect(at: 3, in: features) is ColorMixerFeature)
     let colorGrade = effect(at: 4, in: features) as? ColorGradePipelineFeature
     #expect(colorGrade?.baseLUT?.identifier == importedLUT.id)
     #expect(colorGrade?.baseLUT?.amount == 1)
@@ -929,8 +928,8 @@ struct LUTInputRecipeTests {
     #expect(features.count == 6)
     #expect(effect(at: 0, in: features) is TemperatureFeature)
     #expect(effect(at: 1, in: features) is ExposureFeature)
-    #expect(effect(at: 2, in: features) is FargToneCurveFeature)
-    #expect(effect(at: 3, in: features) is FargColorMixerFeature)
+    #expect(effect(at: 2, in: features) is ToneCurveFeature)
+    #expect(effect(at: 3, in: features) is ColorMixerFeature)
     let colorGrade = effect(at: 4, in: features) as? ColorGradePipelineFeature
     #expect(colorGrade?.baseLUT?.identifier == importedLUT.id)
     #expect(colorGrade?.baseLUT?.amount == 1)
@@ -970,9 +969,9 @@ struct LUTInputRecipeTests {
     #expect(features.count == 6)
     #expect(effect(at: 0, in: features) is TemperatureFeature)
     #expect(effect(at: 1, in: features) is ExposureFeature)
-    let toneCurve = effect(at: 2, in: features) as? FargToneCurveFeature
+    let toneCurve = effect(at: 2, in: features) as? ToneCurveFeature
     #expect(toneCurve?.isEnabled == true)
-    #expect(effect(at: 3, in: features) is FargColorMixerFeature)
+    #expect(effect(at: 3, in: features) is ColorMixerFeature)
     let colorGrade = effect(at: 4, in: features) as? ColorGradePipelineFeature
     #expect(colorGrade?.baseLUT?.identifier == importedLUT.id)
     #expect(colorGrade?.baseLUT?.amount == 1)
@@ -1007,9 +1006,9 @@ struct LUTInputRecipeTests {
     #expect(decode?.inputColorSpace == inputColorSpace)
     #expect(effect(at: 1, in: features) is TemperatureFeature)
     #expect(effect(at: 2, in: features) is ExposureFeature)
-    let toneCurve = effect(at: 3, in: features) as? FargToneCurveFeature
+    let toneCurve = effect(at: 3, in: features) as? ToneCurveFeature
     #expect(toneCurve?.isEnabled == true)
-    #expect(effect(at: 4, in: features) is FargColorMixerFeature)
+    #expect(effect(at: 4, in: features) is ColorMixerFeature)
     let colorGrade = effect(at: 5, in: features) as? ColorGradePipelineFeature
     #expect(
       colorGrade?.plan.operations == [
@@ -1311,10 +1310,10 @@ struct LUTInputRecipeTests {
 
   private static func toneCurveFeature(
     in features: [MainFeature]
-  ) -> FargToneCurveFeature? {
+  ) -> ToneCurveFeature? {
     for feature in features {
       guard case .effect(let effect) = feature else { continue }
-      if let toneCurve = effect as? FargToneCurveFeature {
+      if let toneCurve = effect as? ToneCurveFeature {
         return toneCurve
       }
     }

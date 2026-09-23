@@ -2,8 +2,8 @@
 // Copyright (c) 2026 Hiroshi Kimura(Muukii) <muukii.app@gmail.com>
 //
 
+import BrightroomParametric
 import CoreGraphics
-import ToneCurveCore
 
 /// Captures the selected point when SwiftUI recognizes a drag.
 ///

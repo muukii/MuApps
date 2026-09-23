@@ -692,9 +692,10 @@ when a person searches for **Farg** without the diacritic.
 
 - **Adjust > Curve** presents the **YRGB** editor supplied by Farg-local
   `ToneCurveUI`. It owns touch interaction over the renderer-independent values
-  supplied by Farg-local `ToneCurveCore` and explicitly depends on Shared
-  `MuDesignSystem`; Färg owns the working-space, channel-order, cache, and render
-  semantics. Tone Curve is shared across the current video collection.
+  supplied by `BrightroomParametric` and explicitly depends on Shared
+  `MuDesignSystem`. Brightroom owns curve evaluation and rendering; Färg owns
+  source interpretation, placement in its grade pipeline, and preview lifecycle.
+  Tone Curve is shared across the current video collection.
 - **Y**, **R**, **G**, and **B** remain independently stored curves and each
   starts as a neutral diagonal. The chain-link control starts enabled, so the
   default contrast workflow edits all four together. Turning Link off edits
@@ -794,6 +795,12 @@ when a person searches for **Farg** without the diacritic.
   exposes that band's independent **Hue**, **Saturation**, and **Luminance**
   values. Edited bands retain a compact indicator, and **Reset** returns all 24
   values to zero without changing the grade or Grain.
+- Färg uses Brightroom's `ColorMixerFeature.Algorithm.oklch` for Preview,
+  Export, and LUT candidates. This is the library's only current algorithm and
+  the default for feature and render-identity construction. The algorithm is
+  carried through the compiled plan, feature equality, and preview cache
+  identity. The existing controls remain unchanged, with no algorithm selector
+  or Adobe Lightroom compatibility mode.
 - The compact editor is arranged as `[Colors, Hue, Saturation, Luminance]`: a
   two-column by four-row color palette followed by three aligned vertical
   sliders. Every vertical value increases upward from -100 at the bottom to
@@ -819,7 +826,7 @@ when a person searches for **Farg** without the diacritic.
 - Rendering uses the extended-linear Display-P3 matrices to convert the current
   straight RGB numbers into OKLCh, blends only the two adjacent band adjustments
   from the pixel's original hue, and applies the three authored axes in one
-  Färg-owned Metal Core Image pass. In the DaVinci and Shortcuts-only No
+  Brightroom-owned Metal Core Image pass. In the DaVinci and Shortcuts-only No
   Conversion paths, an active camera Log input has already been decoded into
   that working space. In Base mode, the same math intentionally operates on
   unmanaged source numeric values before Base; it does not assert that those
@@ -831,6 +838,10 @@ when a person searches for **Farg** without the diacritic.
   playhead. One-video and batch exports snapshot the same adjustment and feature
   order. Base and Look candidate stills include the same upstream Mixer and stop
   after their candidate LUT role, before Grain.
+- Brightroom's Color Mixer feature persistence uses schema version 2 and stores
+  the algorithm identifier `"oklch"` with the authored values. Version 1 feature
+  payloads migrate to `.oklch`; unsupported algorithm identifiers are rejected.
+  Decoding rebuilds the render plan from the stored values and algorithm.
 
 ## Stabilization
 
@@ -1108,8 +1119,15 @@ frame hook to combine both in one Preview/Export pass. Preview and Export
   evaluate Stabilization → Motion Blur → strategy-specific source handling →
   White Balance → Exposure → Tone Curve → Color Mixer → DaVinci Intermediate
   encoding or optional Base LUT → optional Look LUT → Grain → Rec.709
-  Delivery. Tone Curve, Color
-  Mixer, and Film Grain are Färg-owned host-defined parametric features. Their
-  Metal Core Image kernels are compiled into the app's ordinary
-  `default.metallib`; Tone Curve and Color Mixer form the pre-grade adjustment
+  Delivery. Tone Curve and Color Mixer use Brightroom's public `ToneCurveFeature`
+  and `ColorMixerFeature`; their values, render identities, evaluation, and Metal
+  kernels belong to the Brightroom package. Färg retains both editors and the
+  stable `farg.tone-curve` / `farg.color-mixer` document node IDs. Brightroom loads
+  these kernels from its own resource bundle and uses `OSAllocatedUnfairLock`
+  for the curve caches without raising its minimum supported OS. The build
+  system compiles the `.metal` sources in `BrightroomColorAdjustmentKernels`;
+  Tuist supplies that target's Core Image compiler/linker settings. No compiled
+  color-adjustment libraries are committed or compiled at runtime. Film Grain
+  remains a Färg-owned host-defined feature compiled into the app's
+  `default.metallib`. Tone Curve and Color Mixer form the pre-grade adjustment
   stage, and Film Grain evaluates last.

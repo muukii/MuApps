@@ -1,7 +1,7 @@
+import BrightroomParametric
 import CoreGraphics
 import SwiftUI
 import Testing
-import ToneCurveCore
 
 @testable import ToneCurveUI
 

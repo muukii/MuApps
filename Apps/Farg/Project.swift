@@ -116,23 +116,6 @@ let project = Project(
       )
     ),
     .target(
-      name: "ToneCurveCore",
-      destinations: [.iPhone],
-      product: .staticFramework,
-      bundleId: "app.muukii.farg.ToneCurveCore",
-      deploymentTargets: .app,
-      infoPlist: .default,
-      buildableFolders: ["Sources/ToneCurveCore"],
-      dependencies: [],
-      settings: .settings(
-        base: .frameworkTarget,
-        configurations: [
-          .debug(name: "Debug"),
-          .release(name: "Release"),
-        ]
-      )
-    ),
-    .target(
       name: "ToneCurveUI",
       destinations: [.iPhone],
       product: .staticFramework,
@@ -141,29 +124,11 @@ let project = Project(
       infoPlist: .default,
       buildableFolders: ["Sources/ToneCurveUI"],
       dependencies: [
-        .target(name: "ToneCurveCore"),
+        .external(name: "BrightroomParametric"),
         .project(target: "MuDesignSystem", path: "../../Shared"),
       ],
       settings: .settings(
         base: .frameworkTarget,
-        configurations: [
-          .debug(name: "Debug"),
-          .release(name: "Release"),
-        ]
-      )
-    ),
-    .target(
-      name: "ToneCurveCoreTests",
-      destinations: [.iPhone],
-      product: .unitTests,
-      bundleId: "app.muukii.farg.ToneCurveCoreTests",
-      deploymentTargets: .app,
-      infoPlist: .default,
-      buildableFolders: ["Tests/ToneCurveCoreTests"],
-      dependencies: [
-        .target(name: "ToneCurveCore")
-      ],
-      settings: .settings(
         configurations: [
           .debug(name: "Debug"),
           .release(name: "Release"),
@@ -179,7 +144,7 @@ let project = Project(
       infoPlist: .default,
       buildableFolders: ["Tests/ToneCurveUITests"],
       dependencies: [
-        .target(name: "ToneCurveCore"),
+        .external(name: "BrightroomParametric"),
         .target(name: "ToneCurveUI"),
       ],
       settings: .settings(
@@ -209,10 +174,9 @@ let project = Project(
       dependencies: [
         .target(name: "FargMotionBlur"),
         .target(name: "FargStabilization"),
-        .target(name: "ToneCurveCore"),
+        .external(name: "BrightroomParametric"),
         .target(name: "ToneCurveUI"),
         .project(target: "MuComponents", path: "../../Shared"),
-        .external(name: "BrightroomParametric"),
         .external(name: "StateGraph"),
       ],
       settings: .settings(
@@ -242,9 +206,8 @@ let project = Project(
         .target(name: "Farg"),
         .target(name: "FargMotionBlur"),
         .target(name: "FargStabilization"),
-        .target(name: "ToneCurveCore"),
-        .target(name: "ToneCurveUI"),
         .external(name: "BrightroomParametric"),
+        .target(name: "ToneCurveUI"),
       ],
       settings: .settings(
         configurations: [
@@ -273,17 +236,6 @@ let project = Project(
       testAction: .targets([
         .testableTarget(
           target: "FargMotionBlurTests",
-          parallelization: .swiftTestingOnly
-        )
-      ])
-    ),
-    .scheme(
-      name: "ToneCurveCoreTests",
-      shared: true,
-      buildAction: .buildAction(targets: ["ToneCurveCoreTests"]),
-      testAction: .targets([
-        .testableTarget(
-          target: "ToneCurveCoreTests",
           parallelization: .swiftTestingOnly
         )
       ])

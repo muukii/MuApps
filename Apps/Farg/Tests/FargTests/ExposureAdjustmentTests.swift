@@ -1,7 +1,6 @@
 import BrightroomParametric
 import CoreGraphics
 import Testing
-import ToneCurveCore
 
 @testable import Farg
 
@@ -163,7 +162,7 @@ struct ExposureDocumentOrderTests {
       Issue.record("Expected Tone Curve as the third image effect.")
       return
     }
-    let toneCurve = try #require(thirdEffect as? FargToneCurveFeature)
+    let toneCurve = try #require(thirdEffect as? ToneCurveFeature)
     #expect(toneCurve.isEnabled)
     #expect(toneCurve.value == model.toneCurve)
 
@@ -172,7 +171,7 @@ struct ExposureDocumentOrderTests {
       return
     }
     let renderedColorMixer = try #require(
-      fourthEffect as? FargColorMixerFeature
+      fourthEffect as? ColorMixerFeature
     )
     #expect(renderedColorMixer.isEnabled)
     #expect(renderedColorMixer.adjustment == colorMixer)
