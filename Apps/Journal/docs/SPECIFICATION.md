@@ -237,11 +237,17 @@ not claim CloudKit upload is already complete.
 Maps URLs, images, movies, and individual files. The user can choose any writable
 Vault, add an optional comment, review skipped inputs, and post all accepted
 items in one `createPost(cards:)` transaction. When a sharing host vends the
-same web URL more than once, the extension keeps the first exact URL string and
-removes later duplicates before rendering the review list or creating Cards;
-distinct URL strings and every non-link payload keep their original order. The
-first shared item is always the root Card so the shared content owns the entry;
-the remaining items and the comment become its ordered children, which keeps the
+same web URL more than once, the extension keeps the first payload and its
+original URL and removes later equivalents before rendering the review list or
+creating Cards. HTTP(S) comparison ignores scheme/host letter case and the
+scheme's default port, and treats an empty root path as `/`. Other differences,
+including HTTP versus HTTPS, non-root trailing slashes, path case, query
+parameters, and fragments, remain
+distinct, as do local interface names in scoped IPv6 URLs. Other URL schemes use
+exact-string comparison. Retained links and every non-link payload keep their
+original order. The first shared item is always the root Card so the shared
+content owns the entry; the remaining items and the comment become its ordered
+children, which keeps the
 comment nested under the share instead of owning it. A segmented **Text / Todo**
 control chooses the comment's Card kind. Todo shows the same incomplete-circle
 marker as the app composer and posts a new, incomplete Todo; the other Card
@@ -1186,8 +1192,9 @@ the gallery's **Lab** section).
   A successful Text or Todo post replaces only the posted destination draft with
   an empty draft in the same mode. Todo therefore stays active after posting and
   supports consecutive Todo capture until its mode button is turned off. A
-  successful Root post also promotes that newly-created root placement to the
-  explicit Reply target, so the next entry is a Reply to the first post. A
+  successful Root post leaves the composer on Root: the newly-created entry is
+  never selected as a Reply target automatically, so the next entry is another
+  root until the user explicitly chooses **Reply** on a placement. A
   successful Reply keeps its selected parent and mode active; each successive
   Reply is another direct child of that same parent rather than a Reply to the
   previously appended child. A failed post or stale asynchronous completion
@@ -1273,8 +1280,8 @@ the gallery's **Lab** section).
   cannot cause a delayed jump. A matching nested placement can still reveal
   through a nonmatching owning root because that root remains the day-section
   and materialization anchor. Success clears only the draft that still matches
-  the frozen save destination. A Root success may then promote its newly-created
-  root to the active Reply target, while a Reply success retains its existing
+  the frozen save destination. A Root success never changes Reply selection,
+  while a Reply success retains its existing
   target for another direct child. A target or draft selected while the write was
   in flight remains untouched. Failure retains the Reply target and its draft.
   Photo, Video, and Live Photo write only their original attachment resources;

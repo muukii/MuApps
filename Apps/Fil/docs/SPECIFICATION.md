@@ -1,0 +1,103 @@
+# Fil Specification
+
+## Overview
+
+Fil is an iPhone camera app whose primary capture format is Apple ProRAW,
+saved to the photo library as a Linear DNG. It runs in portrait only and uses
+the back camera.
+
+The current capture screen is an engineering surface that exercises the
+capture engine. The production visual design will be chosen from Mobbin UI
+reference research; until then, the layout below describes behavior rather
+than final styling.
+
+## Privacy
+
+- Fil has no account, server, analytics, advertising, or tracking. Captures
+  stay on the device and go only to the person's photo library.
+- Fil requests camera access and **add-only** Photos access. It never reads
+  the photo library.
+
+## Launch and permissions
+
+- On launch, Fil checks for a back camera. On a device without one, such as
+  the Simulator, it shows **No camera available** instead of requesting any
+  permission.
+- Fil then requests camera access. If access is denied or restricted, it shows
+  **Camera access is off** with an **Open Settings** button.
+- With camera access granted, Fil configures the camera and requests add-only
+  Photos access, then starts the live preview.
+- If Photos access is denied, the preview still runs, but the shutter is
+  dimmed and disabled, a notice explains that Fil can't save captures, and an
+  **Allow Photos Access** button opens Settings.
+- Whenever the app becomes active again, Fil re-checks both permissions, so
+  access granted in Settings takes effect without relaunching.
+
+## Capture format
+
+- On iPhones that support Apple ProRAW, every capture is a ProRAW DNG saved as
+  a single photo-library asset that Photos presents as RAW. No separate HEIF or
+  JPEG companion is saved.
+- Like the Camera app's ProRAW files, each DNG embeds a full-size JPEG preview.
+  Photos and most viewers display a DNG through that preview, so a smaller one
+  makes the photo look low resolution.
+- On iPhones without Apple ProRAW, Fil captures HEIF instead and says so in a
+  notice. *(Product assumption pending confirmation.)*
+- The format badge at the top left shows **ProRAW** or **HEIF**.
+- Captures use the highest quality prioritization. Responsive capture is
+  enabled where supported, so a new capture can start while earlier ones are
+  still processing.
+
+## Resolution
+
+- The top bar offers the sizes of the selected lens: the standard 12 MP size
+  and, when that camera supports it, its full sensor size such as 48 MP. The
+  24 MP size is never offered because it is only available through deferred
+  processing, which RAW capture cannot use.
+- The choice is kept as a preference — standard or full — rather than a fixed
+  size, so it carries across lenses. Full is selected by default, like the
+  system Camera app's ProRAW Max, and lasts for the app session.
+- The **2×** crop always captures at the standard 12 MP size, because a larger
+  size would only upscale the crop.
+- The size is resolved when the photo is taken, from the camera connected at
+  that moment, so switching lenses right before pressing the shutter never
+  requests a size the new camera lacks.
+
+## Lenses
+
+- A row of lens buttons offers one stop per physical back camera, labeled on
+  the system Camera app's scale (for example **0.5×**, **1×**, **3×**, or
+  **5×**).
+- Each stop captures through its own physical camera rather than a zoomed
+  virtual multi-camera device, because the main camera's full 48 MP ProRAW is
+  only available from the physical wide camera. The chosen lens is always the
+  lens that captures: the telephoto never falls back to a cropped wide camera,
+  even near its minimum focus distance.
+- Switching to a different camera reconfigures the session, so the preview
+  pauses briefly. The preview keeps its portrait rotation across the switch.
+- On iPhones whose main camera has a 48 MP sensor, a **2×** stop is added: the
+  main camera's center crop, which still yields a full 12 MP photo. It is
+  omitted when another camera already covers 2×.
+- The session starts at **1×**; the active stop is highlighted.
+
+## Preview, focus, and exposure
+
+- The live preview uses the photo's 3:4 framing and shows exactly the area
+  that will be captured.
+- Tapping the preview focuses and meters at that point and shows a yellow
+  focus square that settles in and fades out after about a second. Focus and
+  exposure then stay locked until the scene changes significantly, when they
+  return to continuous automatic mode at the center.
+
+## Shutter
+
+- The shutter button captures a photo. The volume buttons and, on iPhones that
+  have it, Camera Control also capture, on release.
+- The shutter follows the camera's readiness: during the brief gap between
+  rapid presses it ignores presses without changing appearance; while a long
+  capture is gathering frames it is dimmed; while earlier photos are still
+  processing it is dimmed and shows a progress indicator.
+- Once a capture starts, it is saved even if the capture screen goes away.
+- After each capture, the thumbnail at the bottom left shows the newest photo.
+- A capture or save failure appears as a short message above the lens row and
+  clears after the next successful capture.

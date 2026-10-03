@@ -194,25 +194,24 @@ struct CreationComposerStateTests {
     #expect(state.isActiveDestinationAvailable(in: vaultID))
   }
 
-  @Test("Root success promotes its newly-created root into a Reply target")
-  func promotesRootPostToReply() throws {
+  @Test("Root success stays on Root without starting a Reply")
+  func keepsRootAfterRootPost() throws {
     let state = CreationComposerSession()
-    let vaultID = VaultID()
     let rootDraft = state.activeDraft
     rootDraft.text = "First post"
     let submission = try #require(state.makeSubmission())
-    let rootTarget = target(vaultID: vaultID, parentSuffix: 1)
 
-    #expect(state.completePost(submission, promotingRootTo: rootTarget))
-    #expect(state.replyTarget == rootTarget)
-    #expect(state.activeDestination == .reply(rootTarget))
+    #expect(state.completePost(submission))
+    #expect(state.replyTarget == nil)
+    #expect(state.activeDestination == .root)
+    #expect(state.placement == .root)
     #expect(state.activeDraft !== rootDraft)
     #expect(state.activeDraft.isEmptyTextDraft)
-    #expect(state.focusRequestID != nil)
+    #expect(state.focusRequestID == nil)
 
-    state.cancelReply(requestFocus: false)
-    #expect(state.activeDestination == .root)
-    #expect(state.activeDraft.isEmptyTextDraft)
+    state.activeDraft.text = "Second post"
+    let nextSubmission = try #require(state.makeSubmission())
+    #expect(nextSubmission.destination == .root)
   }
 
   @Test("Matching Reply success keeps its parent for another direct child")
@@ -244,19 +243,13 @@ struct CreationComposerStateTests {
     let vaultID = VaultID()
     state.activeDraft.text = "Root post"
     let rootSubmission = try #require(state.makeSubmission())
-    let promotedRootTarget = target(vaultID: vaultID, parentSuffix: 1)
     let newerTarget = target(vaultID: vaultID, parentSuffix: 2)
 
     state.selectReplyTarget(newerTarget)
     let newerDraft = state.activeDraft
     newerDraft.text = "Newer reply"
 
-    #expect(
-      state.completePost(
-        rootSubmission,
-        promotingRootTo: promotedRootTarget
-      )
-    )
+    #expect(state.completePost(rootSubmission))
     #expect(state.replyTarget == newerTarget)
     #expect(state.activeDraft === newerDraft)
     #expect(state.activeDraft.text == "Newer reply")

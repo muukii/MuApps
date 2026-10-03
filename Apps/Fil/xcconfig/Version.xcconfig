@@ -1,0 +1,5 @@
+// Version Configuration
+// This file is the single source of truth for Fil's bundle version.
+
+MARKETING_VERSION = 0.1
+CURRENT_PROJECT_VERSION = 1

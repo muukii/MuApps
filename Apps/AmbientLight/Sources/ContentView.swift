@@ -2,8 +2,10 @@ import SwiftUI
 
 struct ContentView: View {
 
-  @AppStorage("currentPage") private var currentPage = LightScene.ambientFog.rawValue
-  @AppStorage("hasSeenLightIntroduction") private var hasSeenLightIntroduction = false
+  @AppStorage("currentPage") private var currentPage = LightScene.ambientFog
+    .rawValue
+  @AppStorage("hasSeenLightIntroduction") private var hasSeenLightIntroduction =
+    false
 
   @Environment(AppContainer.self) private var appContainer
   @Environment(\.scenePhase) private var scenePhase
@@ -12,6 +14,7 @@ struct ContentView: View {
   @State private var isSceneBrowserVisible = false
   @State private var isAdjustmentVisible = false
   @State private var isTimerPresented = false
+  @State private var isAboutPresented = false
   @State private var lightTimer = LightTimer()
   @State private var interfaceHideTask: Task<Void, Never>?
   @State private var scrollPosition = ScrollPosition(idType: Int.self)
@@ -21,13 +24,15 @@ struct ContentView: View {
   init() {
     // Seed the position before the first layout so a saved scene restores
     // without briefly displaying the first carousel item.
-    let initialPage = LightScene(rawValue: currentPage)?.rawValue
+    let initialPage =
+      LightScene(rawValue: currentPage)?.rawValue
       ?? LightScene.ambientFog.rawValue
     _scrollPosition = State(initialValue: ScrollPosition(id: initialPage))
   }
 
   private var selectedScene: LightScene {
-    LightScene(rawValue: scrollPosition.viewID(type: Int.self) ?? currentPage) ?? .ambientFog
+    LightScene(rawValue: scrollPosition.viewID(type: Int.self) ?? currentPage)
+      ?? .ambientFog
   }
 
   var body: some View {
@@ -71,37 +76,43 @@ struct ContentView: View {
         )
         .simultaneousGesture(
           LongPressGesture(minimumDuration: 0.45).onEnded { _ in
-            guard hasSeenLightIntroduction, !lightTimer.isExpired else { return }
+            guard hasSeenLightIntroduction, !lightTimer.isExpired else {
+              return
+            }
             openSceneBrowser()
           }
         )
         .allowsHitTesting(!lightTimer.isExpired)
 
-        if lightTimer.isExpired {
-          LightRestView(onWake: lightTimer.wake)
-            .transition(.opacity)
-        } else if !hasSeenLightIntroduction {
-          LightIntroductionView {
-            hasSeenLightIntroduction = true
-            revealInterface()
+        ZStack {
+          if lightTimer.isExpired {
+            LightRestView(onWake: lightTimer.wake)
+              .transition(.opacity)
+          } else if !hasSeenLightIntroduction {
+            LightIntroductionView {
+              hasSeenLightIntroduction = true
+              revealInterface()
+            }
+            .transition(.opacity.combined(with: .blurReplace))
+          } else if !isAdjustmentVisible
+                      && (isInterfaceVisible || isSceneBrowserVisible)
+          {
+            LightInterfaceOverlay(
+              scene: selectedScene,
+              isBrowsingScenes: isSceneBrowserVisible,
+              isTimerRunning: lightTimer.isRunning,
+              onOpenScenes: openSceneBrowser,
+              onOpenAdjustment: openAdjustment,
+              onOpenTimer: openTimer,
+              onOpenAbout: openAbout,
+              onFinishBrowsing: finishSceneBrowsing,
+              onDismissInterface: hideInterface
+            )
+            .transition(.blurReplace.animation(.smooth))
           }
-          .transition(.opacity.combined(with: .blurReplace))
-        } else if !isAdjustmentVisible && (isInterfaceVisible || isSceneBrowserVisible) {
-          LightInterfaceOverlay(
-            scene: selectedScene,
-            isBrowsingScenes: isSceneBrowserVisible,
-            isTimerRunning: lightTimer.isRunning,
-            onOpenScenes: openSceneBrowser,
-            onOpenAdjustment: openAdjustment,
-            onOpenTimer: openTimer,
-            onFinishBrowsing: finishSceneBrowsing,
-            onDismissInterface: hideInterface
-          )
-          .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottom)))
         }
       }
       .animation(.smooth, value: hasSeenLightIntroduction)
-      .animation(.smooth, value: isInterfaceVisible)
       .animation(
         .spring(duration: 0.44, bounce: 0.06),
         value: isSceneBrowserVisible
@@ -114,8 +125,12 @@ struct ContentView: View {
         .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
     }
+    .sheet(isPresented: $isAboutPresented, onDismiss: revealInterface) {
+      LightAboutView()
+    }
     .onChange(of: scrollPosition.viewID(type: Int.self)) { _, page in
-      guard let page, LightScene(rawValue: page) != nil, currentPage != page else { return }
+      guard let page, LightScene(rawValue: page) != nil, currentPage != page
+      else { return }
       currentPage = page
     }
     .onChange(of: currentPage) { _, _ in
@@ -137,6 +152,7 @@ struct ContentView: View {
         isSceneBrowserVisible = false
         isAdjustmentVisible = false
         isTimerPresented = false
+        isAboutPresented = false
       }
     }
     .onChange(of: scenePhase) { _, newPhase in
@@ -187,6 +203,11 @@ struct ContentView: View {
     isTimerPresented = true
   }
 
+  private func openAbout() {
+    interfaceHideTask?.cancel()
+    isAboutPresented = true
+  }
+
   private func hideInterface() {
     interfaceHideTask?.cancel()
     isInterfaceVisible = false
@@ -205,7 +226,8 @@ struct ContentView: View {
       do {
         try await Task.sleep(for: interfaceHideDelay)
         guard !Task.isCancelled, !isSceneBrowserVisible, !isAdjustmentVisible,
-              !isTimerPresented else { return }
+          !isTimerPresented, !isAboutPresented
+        else { return }
         isInterfaceVisible = false
       } catch {
         // Cancellation is expected whenever the interface is used again.
@@ -277,79 +299,39 @@ private struct LightInterfaceOverlay: View {
   let onOpenScenes: @MainActor @Sendable () -> Void
   let onOpenAdjustment: @MainActor @Sendable () -> Void
   let onOpenTimer: @MainActor @Sendable () -> Void
+  let onOpenAbout: @MainActor @Sendable () -> Void
   let onFinishBrowsing: @MainActor @Sendable () -> Void
   let onDismissInterface: @MainActor @Sendable () -> Void
-
-  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
     ZStack {
       LightInterfaceLegibilityLayer()
 
-      if dynamicTypeSize.isAccessibilitySize && !isBrowsingScenes {
-        AccessibleLightInterface(
-          scene: scene,
-          isTimerRunning: isTimerRunning,
-          onOpenScenes: onOpenScenes,
-          onOpenAdjustment: onOpenAdjustment,
-          onOpenTimer: onOpenTimer,
-          onDismissInterface: onDismissInterface
-        )
-      } else {
-        VStack(alignment: .leading, spacing: 0) {
+      VStack(alignment: .leading, spacing: 0) {
+        HStack(alignment: .top, spacing: 16) {
           SceneIdentityView(scene: scene)
             .allowsHitTesting(false)
 
-          // Only the empty canvas dismisses the interface. Keeping this gesture
-          // out of the control region prevents a dock button tap from also
-          // triggering the background dismissal recognizer.
-          Color.clear
-            .contentShape(Rectangle())
-            .onTapGesture(perform: onDismissInterface)
-            .allowsHitTesting(!isBrowsingScenes)
-            .frame(minHeight: 24)
+          Spacer(minLength: 0)
 
-          if isBrowsingScenes {
-            SceneBrowserDock(onDone: onFinishBrowsing)
-          } else {
-            LightDock(
-              isTimerRunning: isTimerRunning,
-              onOpenScenes: onOpenScenes,
-              onOpenAdjustment: onOpenAdjustment,
-              onOpenTimer: onOpenTimer
-            )
-          }
+          Button("About Calm Light", systemImage: "info.circle", action: onOpenAbout)
+            .labelStyle(.iconOnly)
+            .frame(minWidth: 44, minHeight: 44)
+            .buttonStyle(.glass)
         }
-        .safeAreaPadding(.horizontal, 20)
-        .safeAreaPadding(.vertical, 18)
-        .frame(maxWidth: 720)
-        .frame(maxWidth: .infinity)
-      }
-    }
-  }
-}
 
-/// Keeps scene information and large-text actions reachable in short windows.
-fileprivate struct AccessibleLightInterface: View {
+        // Only the empty canvas dismisses the interface. Keeping this gesture
+        // out of the control region prevents a dock button tap from also
+        // triggering the background dismissal recognizer.
+        Color.clear
+          .contentShape(Rectangle())
+          .onTapGesture(perform: onDismissInterface)
+          .allowsHitTesting(!isBrowsingScenes)
+          .frame(minHeight: 24)
 
-  let scene: LightScene
-  let isTimerRunning: Bool
-  let onOpenScenes: @MainActor @Sendable () -> Void
-  let onOpenAdjustment: @MainActor @Sendable () -> Void
-  let onOpenTimer: @MainActor @Sendable () -> Void
-  let onDismissInterface: @MainActor @Sendable () -> Void
-
-  var body: some View {
-    GeometryReader { proxy in
-      ScrollView {
-        VStack(alignment: .leading, spacing: 0) {
-          SceneIdentityView(scene: scene)
-
-          Color.clear
-            .contentShape(Rectangle())
-            .onTapGesture(perform: onDismissInterface)
-            .frame(minHeight: 24)
-
+        if isBrowsingScenes {
+          SceneBrowserDock(onDone: onFinishBrowsing)
+        } else {
           LightDock(
             isTimerRunning: isTimerRunning,
             onOpenScenes: onOpenScenes,
@@ -357,15 +339,12 @@ fileprivate struct AccessibleLightInterface: View {
             onOpenTimer: onOpenTimer
           )
         }
-        .frame(minHeight: proxy.size.height)
       }
-      .scrollBounceBehavior(.basedOnSize)
-      .defaultScrollAnchor(.bottom)
+      .safeAreaPadding(.horizontal, 20)
+      .safeAreaPadding(.vertical, 18)
+      .frame(maxWidth: 720)
+      .frame(maxWidth: .infinity)
     }
-    .safeAreaPadding(.horizontal, 20)
-    .safeAreaPadding(.vertical, 18)
-    .frame(maxWidth: 720)
-    .frame(maxWidth: .infinity)
   }
 }
 
@@ -427,74 +406,61 @@ private struct LightDock: View {
   let onOpenAdjustment: @MainActor @Sendable () -> Void
   let onOpenTimer: @MainActor @Sendable () -> Void
 
-  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
   var body: some View {
-    let layout = dynamicTypeSize.isAccessibilitySize
-      ? AnyLayout(VStackLayout(spacing: 12))
-      : AnyLayout(HStackLayout(spacing: 0))
-    let shape = RoundedRectangle(
-      cornerRadius: dynamicTypeSize.isAccessibilitySize ? 32 : 100,
-      style: .continuous
-    )
 
-    layout {
-      LightDockButton(
+    HStack(spacing: 0) {
+      TabButton(
         title: "Scenes",
         systemImage: "square.stack.3d.up",
         action: onOpenScenes
       )
 
-      LightDockButton(
+      TabButton(
         title: "Adjust",
         systemImage: "circle.grid.cross",
         action: onOpenAdjustment
       )
 
-      LightDockButton(
+      TabButton(
         title: "Timer",
         systemImage: isTimerRunning ? "timer.circle.fill" : "timer",
         isActive: isTimerRunning,
         action: onOpenTimer
       )
     }
-    .padding(6)
-    .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? 560 : 360)
-    .background(.black.opacity(0.2), in: shape)
-    .glassEffect(.regular.interactive(), in: shape)
-    .frame(maxWidth: .infinity)
+    .padding(.horizontal, 20)
+    .padding(.vertical, 8)
+    .frame(maxWidth: 360)
+    .fixedSize(horizontal: true, vertical: true)
+    .glassEffect(.regular.interactive())
+    .frame(maxWidth: .infinity, alignment: .center)
   }
-}
 
-/// One equally-sized action inside the Light Dock.
-private struct LightDockButton: View {
+  /// One equally-sized action inside the Light Dock.
+  private struct TabButton: View {
 
-  let title: LocalizedStringResource
-  let systemImage: String
-  var isActive = false
-  let action: @MainActor @Sendable () -> Void
+    let title: LocalizedStringResource
+    let systemImage: String
+    var isActive = false
+    let action: @MainActor @Sendable () -> Void
 
-  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    var body: some View {
+      Button(action: action) {
+        VStack(spacing: 4) {
+          Image(systemName: systemImage)
+            .font(.body.weight(.medium))
+            .symbolEffect(.pulse, value: isActive)
+            .frame(width: 36, height: 36)
 
-  var body: some View {
-    Button(action: action) {
-      let layout = dynamicTypeSize.isAccessibilitySize
-        ? AnyLayout(HStackLayout(spacing: 12))
-        : AnyLayout(VStackLayout(spacing: 4))
-
-      layout {
-        Image(systemName: systemImage)
-          .font(.body.weight(.medium))
-          .symbolEffect(.pulse, value: isActive)
-
-        Text(title)
-          .font(.caption.weight(.medium))
+          Text(title)
+            .font(.caption.weight(.medium))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+        .foregroundStyle(isActive ? Color.orange : .white)
+        .contentShape(Rectangle())
       }
-      .foregroundStyle(isActive ? Color.orange : .white)
-      .frame(maxWidth: .infinity, minHeight: 52)
-      .contentShape(Rectangle())
     }
-    .buttonStyle(.plain)
   }
 }
 
@@ -503,31 +469,14 @@ private struct SceneBrowserDock: View {
 
   let onDone: @MainActor @Sendable () -> Void
 
-  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
   var body: some View {
-    let shape = RoundedRectangle(
-      cornerRadius: dynamicTypeSize.isAccessibilitySize ? 32 : 100,
-      style: .continuous
-    )
-
-    HStack(spacing: 16) {
-      Label("Swipe to choose a light", systemImage: "arrow.left.and.right")
-        .font(.subheadline.weight(.medium))
-        .foregroundStyle(.white.opacity(0.78))
-        .fixedSize(horizontal: false, vertical: true)
-
-      Spacer(minLength: 8)
-
-      Button("Done", action: onDone)
-        .buttonStyle(.glassProminent)
-    }
-    .padding(8)
-    .padding(.leading, 10)
-    .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : 520)
-    .background(.black.opacity(0.2), in: shape)
-    .glassEffect(.regular, in: shape)
-    .frame(maxWidth: .infinity)
+    Button("Done", action: onDone)
+      .buttonStyle(.glass)
+      .controlSize(.extraLarge)
+      .padding(8)
+      .padding(.leading, 10)
+      .frame(maxWidth: 520)
+      .frame(maxWidth: .infinity)
   }
 }
 
@@ -562,7 +511,7 @@ private struct LightIntroductionView: View {
 }
 
 /// Introduction content that can scroll when the window or text size requires it.
-fileprivate struct LightIntroductionContent: View {
+private struct LightIntroductionContent: View {
 
   let onBegin: @MainActor @Sendable () -> Void
 
@@ -579,10 +528,12 @@ fileprivate struct LightIntroductionContent: View {
           .foregroundStyle(Color(red: 0.97, green: 0.96, blue: 0.93))
           .fixedSize(horizontal: false, vertical: true)
 
-        Text("Choose a scene, shape its light, and let a timer end the glow quietly.")
-          .font(.body)
-          .foregroundStyle(.white.opacity(0.72))
-          .fixedSize(horizontal: false, vertical: true)
+        Text(
+          "Choose a scene, shape its light, and let a timer end the glow quietly."
+        )
+        .font(.body)
+        .foregroundStyle(.white.opacity(0.72))
+        .fixedSize(horizontal: false, vertical: true)
       }
 
       IntroductionFeatureStrip()
@@ -680,19 +631,13 @@ private struct LightTimerView: View {
   }
 }
 
-/// Timer durations stack at accessibility text sizes so every label remains readable.
-fileprivate struct TimerPresetButtons: View {
+/// The fixed set of timer durations shown as equally sized choices.
+private struct TimerPresetButtons: View {
 
   let onSelect: @MainActor @Sendable (LightTimer.Preset) -> Void
 
-  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
   var body: some View {
-    let layout = dynamicTypeSize.isAccessibilitySize
-      ? AnyLayout(VStackLayout(spacing: 10))
-      : AnyLayout(HStackLayout(spacing: 10))
-
-    layout {
+    HStack(spacing: 10) {
       ForEach(LightTimer.Preset.allCases) { preset in
         Button {
           onSelect(preset)

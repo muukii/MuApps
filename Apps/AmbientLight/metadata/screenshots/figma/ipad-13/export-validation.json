@@ -1,0 +1,89 @@
+{
+  "verifiedOn": "2026-09-27",
+  "zip": "Calm-Light-iPad-App-Store-2x.zip",
+  "zipSHA256": "9f8f4b9a90cd983cc60647034ec7f6c005ba98d0fdacf7b87a405d58fac6704f",
+  "zipCRC": "passed",
+  "fileCount": 10,
+  "files": [
+    {
+      "file": "exports/01-amber-fog-en-US-ipad-13.jpg",
+      "width": 2064,
+      "height": 2752,
+      "colorSpace": "RGB",
+      "hasAlpha": false,
+      "sha256": "28ab33472d87822433fb8c609f130d32386ee07f984aaad7d4422dcf85f79e64"
+    },
+    {
+      "file": "exports/01-amber-fog-ja-JP-ipad-13.jpg",
+      "width": 2064,
+      "height": 2752,
+      "colorSpace": "RGB",
+      "hasAlpha": false,
+      "sha256": "3c9d7a39c4d496941168137e2c9d6bca4355669f418da3500e1b0617f6b152bf"
+    },
+    {
+      "file": "exports/02-aurora-en-US-ipad-13.jpg",
+      "width": 2064,
+      "height": 2752,
+      "colorSpace": "RGB",
+      "hasAlpha": false,
+      "sha256": "5468aacd89d5e5dc735f5f92080582a2a799221cbae244f7d7446eb99b977cf7"
+    },
+    {
+      "file": "exports/02-aurora-ja-JP-ipad-13.jpg",
+      "width": 2064,
+      "height": 2752,
+      "colorSpace": "RGB",
+      "hasAlpha": false,
+      "sha256": "bd1f33fc1817165b5d7ce57d0ac2e77d45a9488327ff2bef0fff625150fd194f"
+    },
+    {
+      "file": "exports/03-color-tide-en-US-ipad-13.jpg",
+      "width": 2064,
+      "height": 2752,
+      "colorSpace": "RGB",
+      "hasAlpha": false,
+      "sha256": "bc357c4c878722236314986897954be984b499248f91851e8ff7829fde1d9051"
+    },
+    {
+      "file": "exports/03-color-tide-ja-JP-ipad-13.jpg",
+      "width": 2064,
+      "height": 2752,
+      "colorSpace": "RGB",
+      "hasAlpha": false,
+      "sha256": "00b1222ecdf5568cb2aa8ee6d7b237e1c97521949d7f01ca027d88978da10b81"
+    },
+    {
+      "file": "exports/04-fine-tune-en-US-ipad-13.jpg",
+      "width": 2064,
+      "height": 2752,
+      "colorSpace": "RGB",
+      "hasAlpha": false,
+      "sha256": "e885d6d79cd752dd81f92dd3d4cb3e01c3f49514e3da1efdcbff44670cb210aa"
+    },
+    {
+      "file": "exports/04-fine-tune-ja-JP-ipad-13.jpg",
+      "width": 2064,
+      "height": 2752,
+      "colorSpace": "RGB",
+      "hasAlpha": false,
+      "sha256": "232cc4a7ba11dcb5df03d05b4e78a1c3a80e5dcebab87bf2d36cc9a710f31932"
+    },
+    {
+      "file": "exports/05-timer-en-US-ipad-13.jpg",
+      "width": 2064,
+      "height": 2752,
+      "colorSpace": "RGB",
+      "hasAlpha": false,
+      "sha256": "f9047b05625aa7b9ed75545acec7c3f7aa5e14cbe64395072f778a84cf35b99f"
+    },
+    {
+      "file": "exports/05-timer-ja-JP-ipad-13.jpg",
+      "width": 2064,
+      "height": 2752,
+      "colorSpace": "RGB",
+      "hasAlpha": false,
+      "sha256": "7b7b9d67dea62c977073c2c365978bf4e43aac4f2b41b93e317b258c9592080b"
+    }
+  ]
+}

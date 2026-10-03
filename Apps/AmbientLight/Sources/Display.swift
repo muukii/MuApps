@@ -69,6 +69,9 @@ struct Display<Content: View, SettingsContent: View>: View {
       if !isActive {
         hideTask?.cancel()
         isAdjustmentVisible = false
+        // A settings sheet must not keep emitting light above the timer's
+        // black resting screen or remain attached to an inactive scene.
+        showsSettings = false
       }
     }
     .onChange(of: isAdjustmentVisible) { _, isVisible in

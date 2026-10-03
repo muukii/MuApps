@@ -1136,47 +1136,31 @@ struct CreationView: View {
 
       do {
         let vaultDraft = try submission.snapshot.vaultDraft()
-        let createdEdge: CardEdge
-        let promotedRootReplyTarget: SavedListReplyTarget?
         switch destination {
         case .root:
           guard let rootEdge = try vault.createPost(cards: [vaultDraft]).first else {
             throw CreationPostError.missingCreatedEdge
           }
-          createdEdge = rootEdge
           savedListScrollRequest = SavedListScrollRequest(
-            ownerRootEdgeID: createdEdge.typedID,
-            targetEdgeID: createdEdge.typedID
-          )
-          // A newly-created root begins one continuous direct-child run. Keep
-          // only detached values here; the composer must not retain this live
-          // SwiftData edge or card after the persistence boundary.
-          promotedRootReplyTarget = SavedListReplyTarget(
-            vaultID: vault.vaultID,
-            cardID: createdEdge.cardID,
-            displaySummary: createdEdge.card?.replyDisplaySummary
-              ?? String(localized: vaultDraft.kind.vaultListDisplayTitle)
+            ownerRootEdgeID: rootEdge.typedID,
+            targetEdgeID: rootEdge.typedID
           )
         case .reply(let replyTarget):
           let appendResult = try vault.appendCard(
             vaultDraft,
             replyingTo: replyTarget.cardID
           )
-          createdEdge = appendResult.edge
           savedListScrollRequest = SavedListScrollRequest(
             ownerRootEdgeID: appendResult.rootEdgeID,
-            targetEdgeID: createdEdge.typedID
+            targetEdgeID: appendResult.edge.typedID
           )
-          // The Reply parent remains active after success. The next submission
-          // therefore appends a sibling direct child instead of replying to
-          // this newly-created child.
-          promotedRootReplyTarget = nil
         }
         submission.snapshot.removeTemporaryMediaFiles()
-        composerState.completePost(
-          submission,
-          promotingRootTo: promotedRootReplyTarget
-        )
+        // Only the posted draft is reset; Reply selection is left untouched. A
+        // Root success stays on Root, while a Reply success keeps its parent so
+        // the next submission appends a sibling direct child instead of
+        // replying to this newly-created child.
+        composerState.completePost(submission)
         await composerDraftAutosaver.flush(composerState)
         dismissPresentations(ownedBy: submission.sourceDraftID)
         notifications.post(.cardPosted)

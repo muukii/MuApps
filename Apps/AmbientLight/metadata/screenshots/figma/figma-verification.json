@@ -1,0 +1,1032 @@
+{
+  "rootId": "6:5",
+  "templateId": "1:4",
+  "designSize": [
+    621,
+    1344
+  ],
+  "exportSize": [
+    1242,
+    2688
+  ],
+  "exportScale": 2,
+  "scaleFactor": 1,
+  "fonts": [
+    {
+      "family": "Inter",
+      "style": "Bold",
+      "variationSettings": {
+        "slnt": 0,
+        "wght": 700
+      }
+    },
+    {
+      "family": "Noto Sans JP",
+      "style": "Bold",
+      "variationSettings": {
+        "wght": 700
+      }
+    },
+    {
+      "family": "Noto Sans JP",
+      "style": "Regular",
+      "variationSettings": {
+        "wght": 400
+      }
+    },
+    {
+      "family": "SF Pro",
+      "style": "Semibold",
+      "variationSettings": {
+        "wdth": 100,
+        "opsz": 28,
+        "wght": 590
+      }
+    }
+  ],
+  "frames": [
+    {
+      "id": "6:7",
+      "name": "01-amber-fog-ja-JP",
+      "before": {
+        "x": 0,
+        "y": 0,
+        "width": 621,
+        "height": 1344
+      },
+      "after": {
+        "x": 0,
+        "y": 0,
+        "width": 621,
+        "height": 1344
+      },
+      "exportSettings": [
+        {
+          "format": "JPG",
+          "suffix": "",
+          "contentsOnly": true,
+          "colorProfile": "SRGB",
+          "constraint": {
+            "type": "SCALE",
+            "value": 2
+          }
+        }
+      ],
+      "contentPreserved": true,
+      "textScaling": true,
+      "phoneScaling": true,
+      "phoneBefore": {
+        "x": 88.11093139648438,
+        "y": 381,
+        "width": 444.77813720703125,
+        "height": 928.5
+      },
+      "phoneAfter": {
+        "x": 88.11093139648438,
+        "y": 381,
+        "width": 444.77813720703125,
+        "height": 928.5
+      },
+      "screenId": "I6:13;1:15;6:25",
+      "screenSize": [
+        411.989990234375,
+        895.7100219726562
+      ],
+      "imageHash": "a37b04616a0db814ea30fac055cfb78bbfaf63e2",
+      "texts": [
+        {
+          "id": "6:9",
+          "name": "App name",
+          "text": "Calm Light",
+          "fontSize": 24,
+          "font": {
+            "family": "Inter",
+            "style": "Bold",
+            "variationSettings": {
+              "slnt": 0,
+              "wght": 700
+            }
+          },
+          "x": 0,
+          "y": 0,
+          "width": 525,
+          "height": 29
+        },
+        {
+          "id": "6:11",
+          "name": "Headline",
+          "text": "あたたかな光を、\n画面いっぱいに。",
+          "fontSize": 48,
+          "font": {
+            "family": "Noto Sans JP",
+            "style": "Bold",
+            "variationSettings": {
+              "wght": 700
+            }
+          },
+          "x": 0,
+          "y": 0,
+          "width": 525,
+          "height": 132
+        },
+        {
+          "id": "6:12",
+          "name": "Description",
+          "text": "ろうそくのように揺らぐAmber Fog。\nタップで操作を表示できます。",
+          "fontSize": 21,
+          "font": {
+            "family": "Noto Sans JP",
+            "style": "Regular",
+            "variationSettings": {
+              "wght": 400
+            }
+          },
+          "x": 0,
+          "y": 165,
+          "width": 525,
+          "height": 69
+        }
+      ]
+    },
+    {
+      "id": "6:26",
+      "name": "02-aurora-ja-JP",
+      "before": {
+        "x": 693,
+        "y": 0,
+        "width": 621,
+        "height": 1344
+      },
+      "after": {
+        "x": 693,
+        "y": 0,
+        "width": 621,
+        "height": 1344
+      },
+      "exportSettings": [
+        {
+          "format": "JPG",
+          "suffix": "",
+          "contentsOnly": true,
+          "colorProfile": "SRGB",
+          "constraint": {
+            "type": "SCALE",
+            "value": 2
+          }
+        }
+      ],
+      "contentPreserved": true,
+      "textScaling": true,
+      "phoneScaling": true,
+      "phoneBefore": {
+        "x": 88.11093139648438,
+        "y": 381,
+        "width": 444.77813720703125,
+        "height": 928.5
+      },
+      "phoneAfter": {
+        "x": 88.11093139648438,
+        "y": 381,
+        "width": 444.77813720703125,
+        "height": 928.5
+      },
+      "screenId": "I6:32;1:15;6:44",
+      "screenSize": [
+        411.989990234375,
+        895.7100219726562
+      ],
+      "imageHash": "509273c500fdfe89922d3bb9b13b806395b2cdc4",
+      "texts": [
+        {
+          "id": "6:28",
+          "name": "App name",
+          "text": "Calm Light",
+          "fontSize": 24,
+          "font": {
+            "family": "Inter",
+            "style": "Bold",
+            "variationSettings": {
+              "slnt": 0,
+              "wght": 700
+            }
+          },
+          "x": 0,
+          "y": 0,
+          "width": 525,
+          "height": 29
+        },
+        {
+          "id": "6:30",
+          "name": "Headline",
+          "text": "流れる光を、\n好きな色で。",
+          "fontSize": 48,
+          "font": {
+            "family": "Noto Sans JP",
+            "style": "Bold",
+            "variationSettings": {
+              "wght": 700
+            }
+          },
+          "x": 0,
+          "y": 0,
+          "width": 525,
+          "height": 132
+        },
+        {
+          "id": "6:31",
+          "name": "Description",
+          "text": "Auroraの色と動きを調整。\n光の帯が画面を流れます。",
+          "fontSize": 21,
+          "font": {
+            "family": "Noto Sans JP",
+            "style": "Regular",
+            "variationSettings": {
+              "wght": 400
+            }
+          },
+          "x": 0,
+          "y": 165,
+          "width": 525,
+          "height": 69
+        }
+      ]
+    },
+    {
+      "id": "6:45",
+      "name": "03-color-tide-ja-JP",
+      "before": {
+        "x": 1386,
+        "y": 0,
+        "width": 621,
+        "height": 1344
+      },
+      "after": {
+        "x": 1386,
+        "y": 0,
+        "width": 621,
+        "height": 1344
+      },
+      "exportSettings": [
+        {
+          "format": "JPG",
+          "suffix": "",
+          "contentsOnly": true,
+          "colorProfile": "SRGB",
+          "constraint": {
+            "type": "SCALE",
+            "value": 2
+          }
+        }
+      ],
+      "contentPreserved": true,
+      "textScaling": true,
+      "phoneScaling": true,
+      "phoneBefore": {
+        "x": 88.11093139648438,
+        "y": 381,
+        "width": 444.77813720703125,
+        "height": 928.5
+      },
+      "phoneAfter": {
+        "x": 88.11093139648438,
+        "y": 381,
+        "width": 444.77813720703125,
+        "height": 928.5
+      },
+      "screenId": "I6:51;1:15;6:63",
+      "screenSize": [
+        411.989990234375,
+        895.7100219726562
+      ],
+      "imageHash": "96e198d64fb3de685fa81aceaafa0016a977891e",
+      "texts": [
+        {
+          "id": "6:47",
+          "name": "App name",
+          "text": "Calm Light",
+          "fontSize": 24,
+          "font": {
+            "family": "Inter",
+            "style": "Bold",
+            "variationSettings": {
+              "slnt": 0,
+              "wght": 700
+            }
+          },
+          "x": 0,
+          "y": 0,
+          "width": 525,
+          "height": 29
+        },
+        {
+          "id": "6:49",
+          "name": "Headline",
+          "text": "移ろう色で、\n画面を満たす。",
+          "fontSize": 48,
+          "font": {
+            "family": "Noto Sans JP",
+            "style": "Bold",
+            "variationSettings": {
+              "wght": 700
+            }
+          },
+          "x": 0,
+          "y": 0,
+          "width": 525,
+          "height": 132
+        },
+        {
+          "id": "6:50",
+          "name": "Description",
+          "text": "Color Tideの色と模様が変化。\n動く速さや鮮やかさも調整できます。",
+          "fontSize": 21,
+          "font": {
+            "family": "Noto Sans JP",
+            "style": "Regular",
+            "variationSettings": {
+              "wght": 400
+            }
+          },
+          "x": 0,
+          "y": 165,
+          "width": 525,
+          "height": 69
+        }
+      ]
+    },
+    {
+      "id": "6:64",
+      "name": "04-fine-tune-ja-JP",
+      "before": {
+        "x": 2079,
+        "y": 0,
+        "width": 621,
+        "height": 1344
+      },
+      "after": {
+        "x": 2079,
+        "y": 0,
+        "width": 621,
+        "height": 1344
+      },
+      "exportSettings": [
+        {
+          "format": "JPG",
+          "suffix": "",
+          "contentsOnly": true,
+          "colorProfile": "SRGB",
+          "constraint": {
+            "type": "SCALE",
+            "value": 2
+          }
+        }
+      ],
+      "contentPreserved": true,
+      "textScaling": true,
+      "phoneScaling": true,
+      "phoneBefore": {
+        "x": 88.11093139648438,
+        "y": 381,
+        "width": 444.77813720703125,
+        "height": 928.5
+      },
+      "phoneAfter": {
+        "x": 88.11093139648438,
+        "y": 381,
+        "width": 444.77813720703125,
+        "height": 928.5
+      },
+      "screenId": "I6:70;1:15;6:82",
+      "screenSize": [
+        411.989990234375,
+        895.7100219726562
+      ],
+      "imageHash": "fa8e7ffd34b0680b12dcdb7f5d0ed9d402ec7a90",
+      "texts": [
+        {
+          "id": "6:66",
+          "name": "App name",
+          "text": "Calm Light",
+          "fontSize": 24,
+          "font": {
+            "family": "Inter",
+            "style": "Bold",
+            "variationSettings": {
+              "slnt": 0,
+              "wght": 700
+            }
+          },
+          "x": 0,
+          "y": 0,
+          "width": 525,
+          "height": 29
+        },
+        {
+          "id": "6:68",
+          "name": "Headline",
+          "text": "光の表情を、\n細かく調整。",
+          "fontSize": 48,
+          "font": {
+            "family": "Noto Sans JP",
+            "style": "Bold",
+            "variationSettings": {
+              "wght": 700
+            }
+          },
+          "x": 0,
+          "y": 0,
+          "width": 525,
+          "height": 132
+        },
+        {
+          "id": "6:69",
+          "name": "Description",
+          "text": "色温度、揺らぎ、明るさ。\nAmber Fogを好みの光に。",
+          "fontSize": 21,
+          "font": {
+            "family": "Noto Sans JP",
+            "style": "Regular",
+            "variationSettings": {
+              "wght": 400
+            }
+          },
+          "x": 0,
+          "y": 165,
+          "width": 525,
+          "height": 69
+        }
+      ]
+    },
+    {
+      "id": "6:83",
+      "name": "05-timer-ja-JP",
+      "before": {
+        "x": 2772,
+        "y": 0,
+        "width": 621,
+        "height": 1344
+      },
+      "after": {
+        "x": 2772,
+        "y": 0,
+        "width": 621,
+        "height": 1344
+      },
+      "exportSettings": [
+        {
+          "format": "JPG",
+          "suffix": "",
+          "contentsOnly": true,
+          "colorProfile": "SRGB",
+          "constraint": {
+            "type": "SCALE",
+            "value": 2
+          }
+        }
+      ],
+      "contentPreserved": true,
+      "textScaling": true,
+      "phoneScaling": true,
+      "phoneBefore": {
+        "x": 88.11093139648438,
+        "y": 381,
+        "width": 444.77813720703125,
+        "height": 928.5
+      },
+      "phoneAfter": {
+        "x": 88.11093139648438,
+        "y": 381,
+        "width": 444.77813720703125,
+        "height": 928.5
+      },
+      "screenId": "I6:89;1:15;6:101",
+      "screenSize": [
+        411.989990234375,
+        895.7100219726562
+      ],
+      "imageHash": "7622bd3dbbe2e950b46c699dec33d0aafd43bc85",
+      "texts": [
+        {
+          "id": "6:85",
+          "name": "App name",
+          "text": "Calm Light",
+          "fontSize": 24,
+          "font": {
+            "family": "Inter",
+            "style": "Bold",
+            "variationSettings": {
+              "slnt": 0,
+              "wght": 700
+            }
+          },
+          "x": 0,
+          "y": 0,
+          "width": 525,
+          "height": 29
+        },
+        {
+          "id": "6:87",
+          "name": "Headline",
+          "text": "光の時間を、\n好みの長さに。",
+          "fontSize": 48,
+          "font": {
+            "family": "Noto Sans JP",
+            "style": "Bold",
+            "variationSettings": {
+              "wght": 700
+            }
+          },
+          "x": 0,
+          "y": 0,
+          "width": 525,
+          "height": 132
+        },
+        {
+          "id": "6:88",
+          "name": "Description",
+          "text": "15分、30分、1時間から選択。\n時間になると光が消えます。",
+          "fontSize": 21,
+          "font": {
+            "family": "Noto Sans JP",
+            "style": "Regular",
+            "variationSettings": {
+              "wght": 400
+            }
+          },
+          "x": 0,
+          "y": 165,
+          "width": 525,
+          "height": 69
+        }
+      ]
+    },
+    {
+      "id": "6:103",
+      "name": "01-amber-fog-en-US",
+      "before": {
+        "x": 0,
+        "y": 0,
+        "width": 621,
+        "height": 1344
+      },
+      "after": {
+        "x": 0,
+        "y": 0,
+        "width": 621,
+        "height": 1344
+      },
+      "exportSettings": [
+        {
+          "format": "JPG",
+          "suffix": "",
+          "contentsOnly": true,
+          "colorProfile": "SRGB",
+          "constraint": {
+            "type": "SCALE",
+            "value": 2
+          }
+        }
+      ],
+      "contentPreserved": true,
+      "textScaling": true,
+      "phoneScaling": true,
+      "phoneBefore": {
+        "x": 88.11093139648438,
+        "y": 381,
+        "width": 444.77813720703125,
+        "height": 928.5
+      },
+      "phoneAfter": {
+        "x": 88.11093139648438,
+        "y": 381,
+        "width": 444.77813720703125,
+        "height": 928.5
+      },
+      "screenId": "I6:109;1:15;6:121",
+      "screenSize": [
+        411.989990234375,
+        895.7100219726562
+      ],
+      "imageHash": "a37b04616a0db814ea30fac055cfb78bbfaf63e2",
+      "texts": [
+        {
+          "id": "6:105",
+          "name": "App name",
+          "text": "Calm Light",
+          "fontSize": 24,
+          "font": {
+            "family": "Inter",
+            "style": "Bold",
+            "variationSettings": {
+              "slnt": 0,
+              "wght": 700
+            }
+          },
+          "x": 0,
+          "y": 0,
+          "width": 525,
+          "height": 29
+        },
+        {
+          "id": "6:107",
+          "name": "Headline",
+          "text": "Warm light.\nAcross your screen.",
+          "fontSize": 48,
+          "font": {
+            "family": "SF Pro",
+            "style": "Semibold",
+            "variationSettings": {
+              "wdth": 100,
+              "opsz": 28,
+              "wght": 590
+            }
+          },
+          "x": 0,
+          "y": 0,
+          "width": 525,
+          "height": 132
+        }
+      ]
+    },
+    {
+      "id": "6:122",
+      "name": "02-aurora-en-US",
+      "before": {
+        "x": 693,
+        "y": 0,
+        "width": 621,
+        "height": 1344
+      },
+      "after": {
+        "x": 693,
+        "y": 0,
+        "width": 621,
+        "height": 1344
+      },
+      "exportSettings": [
+        {
+          "format": "JPG",
+          "suffix": "",
+          "contentsOnly": true,
+          "colorProfile": "SRGB",
+          "constraint": {
+            "type": "SCALE",
+            "value": 2
+          }
+        }
+      ],
+      "contentPreserved": true,
+      "textScaling": true,
+      "phoneScaling": true,
+      "phoneBefore": {
+        "x": 88.11093139648438,
+        "y": 381,
+        "width": 444.77813720703125,
+        "height": 928.5
+      },
+      "phoneAfter": {
+        "x": 88.11093139648438,
+        "y": 381,
+        "width": 444.77813720703125,
+        "height": 928.5
+      },
+      "screenId": "I6:128;1:15;6:140",
+      "screenSize": [
+        411.989990234375,
+        895.7100219726562
+      ],
+      "imageHash": "509273c500fdfe89922d3bb9b13b806395b2cdc4",
+      "texts": [
+        {
+          "id": "6:124",
+          "name": "App name",
+          "text": "Calm Light",
+          "fontSize": 24,
+          "font": {
+            "family": "Inter",
+            "style": "Bold",
+            "variationSettings": {
+              "slnt": 0,
+              "wght": 700
+            }
+          },
+          "x": 0,
+          "y": 0,
+          "width": 525,
+          "height": 29
+        },
+        {
+          "id": "6:126",
+          "name": "Headline",
+          "text": "Flowing light.\nColors you choose.",
+          "fontSize": 48,
+          "font": {
+            "family": "SF Pro",
+            "style": "Semibold",
+            "variationSettings": {
+              "wdth": 100,
+              "opsz": 28,
+              "wght": 590
+            }
+          },
+          "x": 0,
+          "y": 0,
+          "width": 525,
+          "height": 132
+        }
+      ]
+    },
+    {
+      "id": "6:141",
+      "name": "03-color-tide-en-US",
+      "before": {
+        "x": 1386,
+        "y": 0,
+        "width": 621,
+        "height": 1344
+      },
+      "after": {
+        "x": 1386,
+        "y": 0,
+        "width": 621,
+        "height": 1344
+      },
+      "exportSettings": [
+        {
+          "format": "JPG",
+          "suffix": "",
+          "contentsOnly": true,
+          "colorProfile": "SRGB",
+          "constraint": {
+            "type": "SCALE",
+            "value": 2
+          }
+        }
+      ],
+      "contentPreserved": true,
+      "textScaling": true,
+      "phoneScaling": true,
+      "phoneBefore": {
+        "x": 88.11093139648438,
+        "y": 381,
+        "width": 444.77813720703125,
+        "height": 928.5
+      },
+      "phoneAfter": {
+        "x": 88.11093139648438,
+        "y": 381,
+        "width": 444.77813720703125,
+        "height": 928.5
+      },
+      "screenId": "I6:147;1:15;6:159",
+      "screenSize": [
+        411.989990234375,
+        895.7100219726562
+      ],
+      "imageHash": "96e198d64fb3de685fa81aceaafa0016a977891e",
+      "texts": [
+        {
+          "id": "6:143",
+          "name": "App name",
+          "text": "Calm Light",
+          "fontSize": 24,
+          "font": {
+            "family": "Inter",
+            "style": "Bold",
+            "variationSettings": {
+              "slnt": 0,
+              "wght": 700
+            }
+          },
+          "x": 0,
+          "y": 0,
+          "width": 525,
+          "height": 29
+        },
+        {
+          "id": "6:145",
+          "name": "Headline",
+          "text": "Shifting color.\nAcross your screen.",
+          "fontSize": 48,
+          "font": {
+            "family": "SF Pro",
+            "style": "Semibold",
+            "variationSettings": {
+              "wdth": 100,
+              "opsz": 28,
+              "wght": 590
+            }
+          },
+          "x": 0,
+          "y": 0,
+          "width": 525,
+          "height": 132
+        }
+      ]
+    },
+    {
+      "id": "6:160",
+      "name": "04-fine-tune-en-US",
+      "before": {
+        "x": 2079,
+        "y": 0,
+        "width": 621,
+        "height": 1344
+      },
+      "after": {
+        "x": 2079,
+        "y": 0,
+        "width": 621,
+        "height": 1344
+      },
+      "exportSettings": [
+        {
+          "format": "JPG",
+          "suffix": "",
+          "contentsOnly": true,
+          "colorProfile": "SRGB",
+          "constraint": {
+            "type": "SCALE",
+            "value": 2
+          }
+        }
+      ],
+      "contentPreserved": true,
+      "textScaling": true,
+      "phoneScaling": true,
+      "phoneBefore": {
+        "x": 88.11093139648438,
+        "y": 381,
+        "width": 444.77813720703125,
+        "height": 928.5
+      },
+      "phoneAfter": {
+        "x": 88.11093139648438,
+        "y": 381,
+        "width": 444.77813720703125,
+        "height": 928.5
+      },
+      "screenId": "I6:166;1:15;6:178",
+      "screenSize": [
+        411.989990234375,
+        895.7100219726562
+      ],
+      "imageHash": "fa8e7ffd34b0680b12dcdb7f5d0ed9d402ec7a90",
+      "texts": [
+        {
+          "id": "6:162",
+          "name": "App name",
+          "text": "Calm Light",
+          "fontSize": 24,
+          "font": {
+            "family": "Inter",
+            "style": "Bold",
+            "variationSettings": {
+              "slnt": 0,
+              "wght": 700
+            }
+          },
+          "x": 0,
+          "y": 0,
+          "width": 525,
+          "height": 29
+        },
+        {
+          "id": "6:164",
+          "name": "Headline",
+          "text": "Fine-tune\nyour warm light.",
+          "fontSize": 48,
+          "font": {
+            "family": "SF Pro",
+            "style": "Semibold",
+            "variationSettings": {
+              "wdth": 100,
+              "opsz": 28,
+              "wght": 590
+            }
+          },
+          "x": 0,
+          "y": 0,
+          "width": 525,
+          "height": 132
+        }
+      ]
+    },
+    {
+      "id": "6:179",
+      "name": "05-timer-en-US",
+      "before": {
+        "x": 2772,
+        "y": 0,
+        "width": 621,
+        "height": 1344
+      },
+      "after": {
+        "x": 2772,
+        "y": 0,
+        "width": 621,
+        "height": 1344
+      },
+      "exportSettings": [
+        {
+          "format": "JPG",
+          "suffix": "",
+          "contentsOnly": true,
+          "colorProfile": "SRGB",
+          "constraint": {
+            "type": "SCALE",
+            "value": 2
+          }
+        }
+      ],
+      "contentPreserved": true,
+      "textScaling": true,
+      "phoneScaling": true,
+      "phoneBefore": {
+        "x": 88.11093139648438,
+        "y": 381,
+        "width": 444.77813720703125,
+        "height": 928.5
+      },
+      "phoneAfter": {
+        "x": 88.11093139648438,
+        "y": 381,
+        "width": 444.77813720703125,
+        "height": 928.5
+      },
+      "screenId": "I6:185;1:15;6:197",
+      "screenSize": [
+        411.989990234375,
+        895.7100219726562
+      ],
+      "imageHash": "7622bd3dbbe2e950b46c699dec33d0aafd43bc85",
+      "texts": [
+        {
+          "id": "6:181",
+          "name": "App name",
+          "text": "Calm Light",
+          "fontSize": 24,
+          "font": {
+            "family": "Inter",
+            "style": "Bold",
+            "variationSettings": {
+              "slnt": 0,
+              "wght": 700
+            }
+          },
+          "x": 0,
+          "y": 0,
+          "width": 525,
+          "height": 29
+        },
+        {
+          "id": "6:183",
+          "name": "Headline",
+          "text": "Set a timer.\nLet it count down.",
+          "fontSize": 48,
+          "font": {
+            "family": "SF Pro",
+            "style": "Semibold",
+            "variationSettings": {
+              "wdth": 100,
+              "opsz": 28,
+              "wght": 590
+            }
+          },
+          "x": 0,
+          "y": 0,
+          "width": 525,
+          "height": 132
+        }
+      ]
+    }
+  ],
+  "warnings": [],
+  "template": {
+    "before": {
+      "x": 0,
+      "y": 0,
+      "width": 621,
+      "height": 1344
+    },
+    "after": {
+      "x": 0,
+      "y": 0,
+      "width": 621,
+      "height": 1344
+    },
+    "contentPreserved": true,
+    "exportSettings": [
+      {
+        "format": "PNG",
+        "suffix": "",
+        "contentsOnly": true,
+        "colorProfile": "SRGB",
+        "constraint": {
+          "type": "SCALE",
+          "value": 2
+        }
+      }
+    ]
+  }
+}

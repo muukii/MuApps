@@ -7,20 +7,61 @@ struct JournalShareLoadResult: Sendable {
   var payloads: [JournalSharePayload]
   var warnings: [JournalShareLoadWarning]
 
-  /// Keeps the first occurrence of every exact web URL while preserving the
-  /// host's original ordering for all retained payloads.
+  /// Keeps the first occurrence of equivalent web URLs while preserving each
+  /// retained payload's original URL, identity, and host-provided ordering.
   ///
   /// Some sharing hosts vend their primary URL through multiple providers. The
   /// filtered result feeds both the review sheet and the post transaction, so
   /// suppressing it here prevents a duplicate Link card rather than merely
   /// hiding one row in the UI.
   func removingDuplicateLinks() -> Self {
-    var includedLinkURLStrings: Set<String> = []
+
+    // HTTP(S) spelling differences defined by RFC 9110 section 4.2.3 do not
+    // identify another destination. Normalize only the comparison key so the
+    // first shared URL is still posted verbatim. Queries, fragments, and
+    // non-root paths stay intact because they can select different content.
+    func comparisonKey(for url: URL) -> String {
+      guard var components = URLComponents(url: url, resolvingAgainstBaseURL: true),
+        let scheme = components.scheme?.lowercased(),
+        let host = components.host,
+        host.isEmpty == false
+      else {
+        return url.absoluteString
+      }
+
+      let defaultPort: Int
+      switch scheme {
+      case "http":
+        defaultPort = 80
+      case "https":
+        defaultPort = 443
+      default:
+        return url.absoluteString
+      }
+
+      components.scheme = scheme
+      if host.hasPrefix("["), let zoneStart = host.firstIndex(of: "%") {
+        // A scoped IPv6 address carries a local interface name after `%`.
+        // Unlike DNS names and hexadecimal addresses, its case is significant.
+        components.host = host[..<zoneStart].lowercased() + host[zoneStart...]
+      } else {
+        components.host = host.lowercased()
+      }
+      if components.port == defaultPort {
+        components.port = nil
+      }
+      if components.percentEncodedPath.isEmpty {
+        components.percentEncodedPath = "/"
+      }
+      return components.string ?? url.absoluteString
+    }
+
+    var includedLinkKeys: Set<String> = []
     let uniquePayloads = payloads.filter { payload in
       guard case .link(let url) = payload.content else {
         return true
       }
-      return includedLinkURLStrings.insert(url.absoluteString).inserted
+      return includedLinkKeys.insert(comparisonKey(for: url)).inserted
     }
     return .init(payloads: uniquePayloads, warnings: warnings)
   }

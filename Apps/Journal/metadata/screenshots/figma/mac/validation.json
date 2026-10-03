@@ -1,0 +1,171 @@
+{
+  "revision": "smaller-windows-85-percent",
+  "figmaOriginalsUnchanged": true,
+  "copyUnchanged": true,
+  "sourceImagesUnchanged": true,
+  "windowSize": [
+    641.5406494140625,
+    571.2000122070312
+  ],
+  "windowPosition": [
+    511.22967529296875,
+    114.39999389648438
+  ],
+  "layoutWarnings": [],
+  "exports": [
+    {
+      "file": "ja/01-moments.jpg",
+      "dimensions": [
+        2560,
+        1600
+      ],
+      "format": "JPEG",
+      "mode": "RGB",
+      "alpha": false,
+      "bytes": 518919,
+      "sha256": "c3629fa1ac8c39db12fae79510069d8e5c50107adfa4f104707fba643f4d87b0"
+    },
+    {
+      "file": "ja/02-reflect.jpg",
+      "dimensions": [
+        2560,
+        1600
+      ],
+      "format": "JPEG",
+      "mode": "RGB",
+      "alpha": false,
+      "bytes": 559777,
+      "sha256": "c76dea50bc297601343da0fb85c7d262b37911d77b8679f10b04353ebff50364"
+    },
+    {
+      "file": "ja/03-together.jpg",
+      "dimensions": [
+        2560,
+        1600
+      ],
+      "format": "JPEG",
+      "mode": "RGB",
+      "alpha": false,
+      "bytes": 512708,
+      "sha256": "bbffcc38b49315f6db1c90c121d582a1e887555abf221472f70b555df848caf4"
+    },
+    {
+      "file": "ja/04-whats-next.jpg",
+      "dimensions": [
+        2560,
+        1600
+      ],
+      "format": "JPEG",
+      "mode": "RGB",
+      "alpha": false,
+      "bytes": 407531,
+      "sha256": "c16f500d1647c2e72b7b5e4246087597b045b0489812c666b517e8f284c85111"
+    },
+    {
+      "file": "ja/05-memories.jpg",
+      "dimensions": [
+        2560,
+        1600
+      ],
+      "format": "JPEG",
+      "mode": "RGB",
+      "alpha": false,
+      "bytes": 558065,
+      "sha256": "b91f56d0d515a6dc1f60291a4d425183a45f94867855091e6e5ec95a1c5f629f"
+    },
+    {
+      "file": "en/01-moments.jpg",
+      "dimensions": [
+        2560,
+        1600
+      ],
+      "format": "JPEG",
+      "mode": "RGB",
+      "alpha": false,
+      "bytes": 538358,
+      "sha256": "6e83f6d198beb1407f8c70d4414b185097baaee35fa75073a8446cac62fc5835"
+    },
+    {
+      "file": "en/02-reflect.jpg",
+      "dimensions": [
+        2560,
+        1600
+      ],
+      "format": "JPEG",
+      "mode": "RGB",
+      "alpha": false,
+      "bytes": 557325,
+      "sha256": "3a73afe84d656d0841a498fbd88d02709a11ccda71203898aa174db8b35ffa2b"
+    },
+    {
+      "file": "en/03-together.jpg",
+      "dimensions": [
+        2560,
+        1600
+      ],
+      "format": "JPEG",
+      "mode": "RGB",
+      "alpha": false,
+      "bytes": 509527,
+      "sha256": "d51080dd77089cd43f0d079914ab6cda79519971aa73eda28409fb118e0ca00d"
+    },
+    {
+      "file": "en/04-whats-next.jpg",
+      "dimensions": [
+        2560,
+        1600
+      ],
+      "format": "JPEG",
+      "mode": "RGB",
+      "alpha": false,
+      "bytes": 427208,
+      "sha256": "edde9018e5a20d54666fad3d15eb17c44a71a6edb0e2a819a362c44ccb18bf36"
+    },
+    {
+      "file": "en/05-memories.jpg",
+      "dimensions": [
+        2560,
+        1600
+      ],
+      "format": "JPEG",
+      "mode": "RGB",
+      "alpha": false,
+      "bytes": 555087,
+      "sha256": "5cb50fb00e8ab7f1fbccee102d0a7d94d8e9b6cd37fa494cdfc8855e8800bdb6"
+    }
+  ],
+  "nativeSources": [
+    {
+      "file": "native/01-bauhaus-ja.png",
+      "sha256": "c41070f2bfcec4cf5b0519d2ed73987926b0ba356cf216b1c8672d6365952c9a"
+    },
+    {
+      "file": "native/02-reflect-en.png",
+      "sha256": "e377d2bd88cba2af7312c09dba3e40f8f65ce39c8b54de749e6db4d2ea656470"
+    },
+    {
+      "file": "native/02-reflect-ja.png",
+      "sha256": "8b035b40828af875dd93b1edaf60c3265c7427138a1f3143b11b933ee96240b4"
+    },
+    {
+      "file": "native/03-sharing-popover.png",
+      "sha256": "18029bea0f4e1c39cafc86e81a9327fb4caf863913a0a3d9f0392b13dcff4e5c"
+    },
+    {
+      "file": "native/03-together-ja.png",
+      "sha256": "47d1d6e849e69fdae692f85e8cd5fc9155565d7fe10694f60acfa35f8d1f6f85"
+    },
+    {
+      "file": "native/04-todo-en.png",
+      "sha256": "c9c39a90ea640c39abaaeee5ddaf91617279ed1bcdc12b8c7db2327d2ff980f1"
+    },
+    {
+      "file": "native/04-todo-ja.png",
+      "sha256": "8fc41bdf8db3888cc6026819074eb1856c64db94f5173c5378de261dd3dc56d4"
+    },
+    {
+      "file": "native/05-editor-ja.png",
+      "sha256": "747cb3f8886385adaf1684e8e89447eee23e4b3371c756baecb9116617e218dd"
+    }
+  ]
+}

@@ -1,0 +1,134 @@
+{
+  "capturedOn": "2026-09-27",
+  "bundleIdentifier": "app.muukii.ambientlight",
+  "version": "1.0",
+  "build": "11",
+  "configuration": "Release",
+  "runtime": "iOS 27.0",
+  "captureMethod": "xcrun simctl io <device> screenshot --type=jpeg <path>",
+  "edited": false,
+  "uploaded": false,
+  "sourceExecutableSHA256": "0631dc53267e3c8ded54d80d83f8a6efc0b0b2fccbc7cdc2938b2ef783327903",
+  "devices": [
+    {
+      "name": "AmbientLight Review iPhone 18 Pro Max",
+      "udid": "912929EC-8778-4819-9097-40AEDA82C2D6",
+      "stateAfterVerification": "Shutdown"
+    },
+    {
+      "name": "AmbientLight Review iPad Pro 13 M5",
+      "udid": "D80B2183-630B-4DEF-B419-1D7AB83F1FA8",
+      "stateAfterVerification": "Shutdown"
+    }
+  ],
+  "files": [
+    {
+      "path": "en-US/ipad-13/01-introduction.jpg",
+      "width": 2064,
+      "height": 2752,
+      "colorSpace": "RGB",
+      "hasAlpha": false,
+      "sha256": "ede6cb8783e81913fd62ef63748c68659287f5acb75aae3524f113d541efd30a",
+      "capturedAt": "2026-09-27T05:01:38.973395+00:00"
+    },
+    {
+      "path": "en-US/ipad-13/02-amber-fog.jpg",
+      "width": 2064,
+      "height": 2752,
+      "colorSpace": "RGB",
+      "hasAlpha": false,
+      "sha256": "2f99a3b1b2f6ceba46dfb5ebbdf6303ef40e86dfb4537254360c1b0aa8946049",
+      "capturedAt": "2026-09-27T05:02:34.577443+00:00"
+    },
+    {
+      "path": "en-US/ipad-13/03-aurora.jpg",
+      "width": 2064,
+      "height": 2752,
+      "colorSpace": "RGB",
+      "hasAlpha": false,
+      "sha256": "f0c61de5369fcd84a7f27606ad9d1ec3a33a8b0aaf52f27e2f43640a8e99e174",
+      "capturedAt": "2026-09-27T06:21:13.389006+00:00"
+    },
+    {
+      "path": "en-US/ipad-13/04-color-tide.jpg",
+      "width": 2064,
+      "height": 2752,
+      "colorSpace": "RGB",
+      "hasAlpha": false,
+      "sha256": "27b873d27059ed07fc7fa7826ae4814931f73c337711549be8303e5eb6cdb1d2",
+      "capturedAt": "2026-09-27T06:22:07.017326+00:00"
+    },
+    {
+      "path": "en-US/ipad-13/05-fine-tune.jpg",
+      "width": 2064,
+      "height": 2752,
+      "colorSpace": "RGB",
+      "hasAlpha": false,
+      "sha256": "0ca454e72902fd633e0d71d61928ae969de7159736eb2274b08ddd1c2349ad68",
+      "capturedAt": "2026-09-27T05:03:49.649117+00:00"
+    },
+    {
+      "path": "en-US/ipad-13/06-timer.jpg",
+      "width": 2064,
+      "height": 2752,
+      "colorSpace": "RGB",
+      "hasAlpha": false,
+      "sha256": "11a6db4a89b2b38f5f8d9114efd097e3213546faaa15dda85edba305e11b0242",
+      "capturedAt": "2026-09-27T06:23:35.269175+00:00"
+    },
+    {
+      "path": "en-US/iphone-6.9/01-introduction.jpg",
+      "width": 1320,
+      "height": 2868,
+      "colorSpace": "RGB",
+      "hasAlpha": false,
+      "sha256": "253c94b292f3f2e0c039d655d1fa19e4198839769e2e57cdf963156624052b27",
+      "capturedAt": "2026-09-27T04:59:49.173487+00:00"
+    },
+    {
+      "path": "en-US/iphone-6.9/02-amber-fog.jpg",
+      "width": 1320,
+      "height": 2868,
+      "colorSpace": "RGB",
+      "hasAlpha": false,
+      "sha256": "a2632a6cd6601644072f7fa331ab3fbe4dfeb0389474b4f74cd927342733f490",
+      "capturedAt": "2026-09-27T05:00:23.055638+00:00"
+    },
+    {
+      "path": "en-US/iphone-6.9/03-aurora.jpg",
+      "width": 1320,
+      "height": 2868,
+      "colorSpace": "RGB",
+      "hasAlpha": false,
+      "sha256": "134d4c41cb8a913af919de93dce96cb49b4f7f80a84c6dc2144ee3a80c512466",
+      "capturedAt": "2026-09-27T04:58:20.863210+00:00"
+    },
+    {
+      "path": "en-US/iphone-6.9/04-color-tide.jpg",
+      "width": 1320,
+      "height": 2868,
+      "colorSpace": "RGB",
+      "hasAlpha": false,
+      "sha256": "d8c9b6788bdc9b764e008f7c72e0aa16abb1dce394739fd57cc3e05e61b5ed66",
+      "capturedAt": "2026-09-27T04:59:14.856964+00:00"
+    },
+    {
+      "path": "en-US/iphone-6.9/05-fine-tune.jpg",
+      "width": 1320,
+      "height": 2868,
+      "colorSpace": "RGB",
+      "hasAlpha": false,
+      "sha256": "bab4413e67fefed37c50ae203707de2edb8304025c1a84b4a735f822704f3260",
+      "capturedAt": "2026-09-27T04:58:01.961062+00:00"
+    },
+    {
+      "path": "en-US/iphone-6.9/06-timer.jpg",
+      "width": 1320,
+      "height": 2868,
+      "colorSpace": "RGB",
+      "hasAlpha": false,
+      "sha256": "90439afed68c5ee1ce2be1bf4079cfbe127974d59360afe3e0cfe99356ac9703",
+      "capturedAt": "2026-09-27T04:59:34.006071+00:00"
+    }
+  ]
+}

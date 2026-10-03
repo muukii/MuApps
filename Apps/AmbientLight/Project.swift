@@ -4,7 +4,7 @@ import ProjectDescriptionHelpers
 let ambientLightInfoPlist: InfoPlist = .extendingDefault(with: [
   "CFBundleDisplayName": "Calm Light",
   "CFBundleShortVersionString": "1.0",
-  "CFBundleVersion": "1",
+  "CFBundleVersion": "11",
   "ITSAppUsesNonExemptEncryption": false,
   "LSApplicationCategoryType": "public.app-category.lifestyle",
   "UIApplicationSupportsIndirectInputEvents": true,

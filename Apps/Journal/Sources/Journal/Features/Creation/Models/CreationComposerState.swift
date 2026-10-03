@@ -191,39 +191,18 @@ final class CreationComposerSession {
 
   /// Completes exactly the draft and destination captured when posting began.
   ///
-  /// A successful Root can promote its newly-created placement into an explicit
-  /// Reply target, but only while Root is still visible. A successful Reply
+  /// Only the posted destination's draft is replaced; Reply selection is left
+  /// as the user last set it. A successful Root therefore stays on Root rather
+  /// than starting a Reply to the entry it just created, and a successful Reply
   /// keeps its selected parent, so each consecutive post remains a direct child
   /// of that parent rather than becoming a deeper nested Reply. A later manual
   /// selection is never clobbered by older asynchronous work.
   @discardableResult
-  func completePost(
-    _ submission: CreationComposerSubmission,
-    promotingRootTo promotedRootReplyTarget: SavedListReplyTarget? = nil
-  ) -> Bool {
-    guard
-      resetDraft(
-        for: submission.destination,
-        ifMatchingSourceID: submission.sourceDraftID
-      )
-    else {
-      return false
-    }
-
-    switch submission.destination {
-    case .root:
-      // A newer manual Reply selection has priority over a Root save that
-      // finishes later. Only the still-visible Root composer starts the
-      // continuous Reply run for this newly-created root.
-      if let promotedRootReplyTarget, replyTarget == nil {
-        selectReplyTarget(promotedRootReplyTarget)
-      }
-    case .reply:
-      // Keep this target active so the next post is another direct child of the
-      // same parent. The reset above replaced only this parent's draft.
-      break
-    }
-    return true
+  func completePost(_ submission: CreationComposerSubmission) -> Bool {
+    resetDraft(
+      for: submission.destination,
+      ifMatchingSourceID: submission.sourceDraftID
+    )
   }
 
   @discardableResult

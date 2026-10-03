@@ -22,3 +22,9 @@ The product language is grounded in:
 
 The repository-root `metadata/` directory currently contains Verse metadata;
 Tinycurve metadata remains app-local so the two products cannot be confused.
+
+## Screenshot artwork
+
+- [Mac screenshots](screenshots/figma/mac/README.md): five Japanese and five
+  English editable Figma compositions, 2560×1600 JPEG exports, native source
+  captures, previews, and validation records.

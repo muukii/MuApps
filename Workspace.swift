@@ -6,6 +6,7 @@ let workspace = Workspace(
     // Release-targeted apps.
     "Apps/AmbientLight",
     "Apps/Farg",
+    "Apps/Fil",
     "Apps/Journal",
     "Apps/Tone",
     "Apps/Verse",

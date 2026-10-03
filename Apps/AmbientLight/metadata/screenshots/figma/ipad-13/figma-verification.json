@@ -1,0 +1,909 @@
+{
+  "fileUrl": "https://www.figma.com/design/t6usLUqmrXjI8IZsllRYLZ/AmbientLight.app",
+  "designSize": [
+    1032,
+    1376
+  ],
+  "exportSize": [
+    2064,
+    2752
+  ],
+  "exportScale": 2,
+  "device": "iPad Pro 13-inch (M5) Simulator",
+  "version": "1.0",
+  "build": "11",
+  "created": [],
+  "frames": [
+    {
+      "id": "8:200",
+      "name": "01-amber-fog-ja-JP-ipad-13",
+      "lang": "ja-JP",
+      "x": 0,
+      "y": 0,
+      "width": 1032,
+      "height": 1376,
+      "sourceIPhoneFrame": "6:7",
+      "exportSettings": [
+        {
+          "format": "JPG",
+          "suffix": "",
+          "contentsOnly": true,
+          "colorProfile": "SRGB",
+          "constraint": {
+            "type": "SCALE",
+            "value": 2
+          }
+        }
+      ],
+      "tabletId": "8:206",
+      "tabletBounds": {
+        "x": 159,
+        "y": 390,
+        "width": 714,
+        "height": 942
+      },
+      "screenId": "8:207",
+      "screenBounds": {
+        "x": 16.5,
+        "y": 16.5,
+        "width": 684,
+        "height": 912
+      },
+      "imageHash": "1e80d5a2932984295463ab91d228c6f3d9c2dec4",
+      "sourceFile": "en-US/ipad-13/02-amber-fog.jpg",
+      "sourceSHA256": "2f99a3b1b2f6ceba46dfb5ebbdf6303ef40e86dfb4537254360c1b0aa8946049",
+      "texts": [
+        {
+          "id": "8:202",
+          "name": "App name",
+          "text": "Calm Light",
+          "font": {
+            "family": "Inter",
+            "style": "Bold",
+            "variationSettings": {
+              "slnt": 0,
+              "wght": 700
+            }
+          },
+          "fontSize": 24,
+          "x": 0,
+          "y": 0,
+          "width": 904,
+          "height": 29
+        },
+        {
+          "id": "8:204",
+          "name": "Headline",
+          "text": "あたたかな光を、\n画面いっぱいに。",
+          "font": {
+            "family": "Noto Sans JP",
+            "style": "Bold",
+            "variationSettings": {
+              "wght": 700
+            }
+          },
+          "fontSize": 56,
+          "x": 0,
+          "y": 0,
+          "width": 904,
+          "height": 148
+        },
+        {
+          "id": "8:205",
+          "name": "Description",
+          "text": "ろうそくのように揺らぐAmber Fog。\nタップで操作を表示できます。",
+          "font": {
+            "family": "Noto Sans JP",
+            "style": "Regular",
+            "variationSettings": {
+              "wght": 400
+            }
+          },
+          "fontSize": 22,
+          "x": 0,
+          "y": 168,
+          "width": 904,
+          "height": 68
+        }
+      ]
+    },
+    {
+      "id": "8:209",
+      "name": "02-aurora-ja-JP-ipad-13",
+      "lang": "ja-JP",
+      "x": 1104,
+      "y": 0,
+      "width": 1032,
+      "height": 1376,
+      "sourceIPhoneFrame": "6:26",
+      "exportSettings": [
+        {
+          "format": "JPG",
+          "suffix": "",
+          "contentsOnly": true,
+          "colorProfile": "SRGB",
+          "constraint": {
+            "type": "SCALE",
+            "value": 2
+          }
+        }
+      ],
+      "tabletId": "8:215",
+      "tabletBounds": {
+        "x": 159,
+        "y": 390,
+        "width": 714,
+        "height": 942
+      },
+      "screenId": "8:216",
+      "screenBounds": {
+        "x": 16.5,
+        "y": 16.5,
+        "width": 684,
+        "height": 912
+      },
+      "imageHash": "02d1a2293db1fe7a360c440ee3fe31cdae1256f9",
+      "sourceFile": "en-US/ipad-13/03-aurora.jpg",
+      "sourceSHA256": "f0c61de5369fcd84a7f27606ad9d1ec3a33a8b0aaf52f27e2f43640a8e99e174",
+      "texts": [
+        {
+          "id": "8:211",
+          "name": "App name",
+          "text": "Calm Light",
+          "font": {
+            "family": "Inter",
+            "style": "Bold",
+            "variationSettings": {
+              "slnt": 0,
+              "wght": 700
+            }
+          },
+          "fontSize": 24,
+          "x": 0,
+          "y": 0,
+          "width": 904,
+          "height": 29
+        },
+        {
+          "id": "8:213",
+          "name": "Headline",
+          "text": "流れる光を、\n好きな色で。",
+          "font": {
+            "family": "Noto Sans JP",
+            "style": "Bold",
+            "variationSettings": {
+              "wght": 700
+            }
+          },
+          "fontSize": 56,
+          "x": 0,
+          "y": 0,
+          "width": 904,
+          "height": 148
+        },
+        {
+          "id": "8:214",
+          "name": "Description",
+          "text": "Auroraの色と動きを調整。\n光の帯が画面を流れます。",
+          "font": {
+            "family": "Noto Sans JP",
+            "style": "Regular",
+            "variationSettings": {
+              "wght": 400
+            }
+          },
+          "fontSize": 22,
+          "x": 0,
+          "y": 168,
+          "width": 904,
+          "height": 68
+        }
+      ]
+    },
+    {
+      "id": "8:218",
+      "name": "03-color-tide-ja-JP-ipad-13",
+      "lang": "ja-JP",
+      "x": 2208,
+      "y": 0,
+      "width": 1032,
+      "height": 1376,
+      "sourceIPhoneFrame": "6:45",
+      "exportSettings": [
+        {
+          "format": "JPG",
+          "suffix": "",
+          "contentsOnly": true,
+          "colorProfile": "SRGB",
+          "constraint": {
+            "type": "SCALE",
+            "value": 2
+          }
+        }
+      ],
+      "tabletId": "8:224",
+      "tabletBounds": {
+        "x": 159,
+        "y": 390,
+        "width": 714,
+        "height": 942
+      },
+      "screenId": "8:225",
+      "screenBounds": {
+        "x": 16.5,
+        "y": 16.5,
+        "width": 684,
+        "height": 912
+      },
+      "imageHash": "ac7d8e07cd5afda59f05a850f6952a68eced15ce",
+      "sourceFile": "en-US/ipad-13/04-color-tide.jpg",
+      "sourceSHA256": "27b873d27059ed07fc7fa7826ae4814931f73c337711549be8303e5eb6cdb1d2",
+      "texts": [
+        {
+          "id": "8:220",
+          "name": "App name",
+          "text": "Calm Light",
+          "font": {
+            "family": "Inter",
+            "style": "Bold",
+            "variationSettings": {
+              "slnt": 0,
+              "wght": 700
+            }
+          },
+          "fontSize": 24,
+          "x": 0,
+          "y": 0,
+          "width": 904,
+          "height": 29
+        },
+        {
+          "id": "8:222",
+          "name": "Headline",
+          "text": "移ろう色で、\n画面を満たす。",
+          "font": {
+            "family": "Noto Sans JP",
+            "style": "Bold",
+            "variationSettings": {
+              "wght": 700
+            }
+          },
+          "fontSize": 56,
+          "x": 0,
+          "y": 0,
+          "width": 904,
+          "height": 148
+        },
+        {
+          "id": "8:223",
+          "name": "Description",
+          "text": "Color Tideの色と模様が変化。\n動く速さや鮮やかさも調整できます。",
+          "font": {
+            "family": "Noto Sans JP",
+            "style": "Regular",
+            "variationSettings": {
+              "wght": 400
+            }
+          },
+          "fontSize": 22,
+          "x": 0,
+          "y": 168,
+          "width": 904,
+          "height": 68
+        }
+      ]
+    },
+    {
+      "id": "8:227",
+      "name": "04-fine-tune-ja-JP-ipad-13",
+      "lang": "ja-JP",
+      "x": 3312,
+      "y": 0,
+      "width": 1032,
+      "height": 1376,
+      "sourceIPhoneFrame": "6:64",
+      "exportSettings": [
+        {
+          "format": "JPG",
+          "suffix": "",
+          "contentsOnly": true,
+          "colorProfile": "SRGB",
+          "constraint": {
+            "type": "SCALE",
+            "value": 2
+          }
+        }
+      ],
+      "tabletId": "8:233",
+      "tabletBounds": {
+        "x": 159,
+        "y": 390,
+        "width": 714,
+        "height": 942
+      },
+      "screenId": "8:234",
+      "screenBounds": {
+        "x": 16.5,
+        "y": 16.5,
+        "width": 684,
+        "height": 912
+      },
+      "imageHash": "98a527e365fd674e636f40a2f194fb9cbaf98ac1",
+      "sourceFile": "en-US/ipad-13/05-fine-tune.jpg",
+      "sourceSHA256": "0ca454e72902fd633e0d71d61928ae969de7159736eb2274b08ddd1c2349ad68",
+      "texts": [
+        {
+          "id": "8:229",
+          "name": "App name",
+          "text": "Calm Light",
+          "font": {
+            "family": "Inter",
+            "style": "Bold",
+            "variationSettings": {
+              "slnt": 0,
+              "wght": 700
+            }
+          },
+          "fontSize": 24,
+          "x": 0,
+          "y": 0,
+          "width": 904,
+          "height": 29
+        },
+        {
+          "id": "8:231",
+          "name": "Headline",
+          "text": "光の表情を、\n細かく調整。",
+          "font": {
+            "family": "Noto Sans JP",
+            "style": "Bold",
+            "variationSettings": {
+              "wght": 700
+            }
+          },
+          "fontSize": 56,
+          "x": 0,
+          "y": 0,
+          "width": 904,
+          "height": 148
+        },
+        {
+          "id": "8:232",
+          "name": "Description",
+          "text": "色温度、揺らぎ、明るさ。\nAmber Fogを好みの光に。",
+          "font": {
+            "family": "Noto Sans JP",
+            "style": "Regular",
+            "variationSettings": {
+              "wght": 400
+            }
+          },
+          "fontSize": 22,
+          "x": 0,
+          "y": 168,
+          "width": 904,
+          "height": 68
+        }
+      ]
+    },
+    {
+      "id": "8:236",
+      "name": "05-timer-ja-JP-ipad-13",
+      "lang": "ja-JP",
+      "x": 4416,
+      "y": 0,
+      "width": 1032,
+      "height": 1376,
+      "sourceIPhoneFrame": "6:83",
+      "exportSettings": [
+        {
+          "format": "JPG",
+          "suffix": "",
+          "contentsOnly": true,
+          "colorProfile": "SRGB",
+          "constraint": {
+            "type": "SCALE",
+            "value": 2
+          }
+        }
+      ],
+      "tabletId": "8:242",
+      "tabletBounds": {
+        "x": 159,
+        "y": 390,
+        "width": 714,
+        "height": 942
+      },
+      "screenId": "8:243",
+      "screenBounds": {
+        "x": 16.5,
+        "y": 16.5,
+        "width": 684,
+        "height": 912
+      },
+      "imageHash": "eb430c110866267564f27efda571e9443c1a66a0",
+      "sourceFile": "en-US/ipad-13/06-timer.jpg",
+      "sourceSHA256": "11a6db4a89b2b38f5f8d9114efd097e3213546faaa15dda85edba305e11b0242",
+      "texts": [
+        {
+          "id": "8:238",
+          "name": "App name",
+          "text": "Calm Light",
+          "font": {
+            "family": "Inter",
+            "style": "Bold",
+            "variationSettings": {
+              "slnt": 0,
+              "wght": 700
+            }
+          },
+          "fontSize": 24,
+          "x": 0,
+          "y": 0,
+          "width": 904,
+          "height": 29
+        },
+        {
+          "id": "8:240",
+          "name": "Headline",
+          "text": "光の時間を、\n好みの長さに。",
+          "font": {
+            "family": "Noto Sans JP",
+            "style": "Bold",
+            "variationSettings": {
+              "wght": 700
+            }
+          },
+          "fontSize": 56,
+          "x": 0,
+          "y": 0,
+          "width": 904,
+          "height": 148
+        },
+        {
+          "id": "8:241",
+          "name": "Description",
+          "text": "15分、30分、1時間から選択。\n時間になると光が消えます。",
+          "font": {
+            "family": "Noto Sans JP",
+            "style": "Regular",
+            "variationSettings": {
+              "wght": 400
+            }
+          },
+          "fontSize": 22,
+          "x": 0,
+          "y": 168,
+          "width": 904,
+          "height": 68
+        }
+      ]
+    },
+    {
+      "id": "8:246",
+      "name": "01-amber-fog-en-US-ipad-13",
+      "lang": "en-US",
+      "x": 0,
+      "y": 0,
+      "width": 1032,
+      "height": 1376,
+      "sourceIPhoneFrame": "6:103",
+      "exportSettings": [
+        {
+          "format": "JPG",
+          "suffix": "",
+          "contentsOnly": true,
+          "colorProfile": "SRGB",
+          "constraint": {
+            "type": "SCALE",
+            "value": 2
+          }
+        }
+      ],
+      "tabletId": "8:251",
+      "tabletBounds": {
+        "x": 159,
+        "y": 390,
+        "width": 714,
+        "height": 942
+      },
+      "screenId": "8:252",
+      "screenBounds": {
+        "x": 16.5,
+        "y": 16.5,
+        "width": 684,
+        "height": 912
+      },
+      "imageHash": "1e80d5a2932984295463ab91d228c6f3d9c2dec4",
+      "sourceFile": "en-US/ipad-13/02-amber-fog.jpg",
+      "sourceSHA256": "2f99a3b1b2f6ceba46dfb5ebbdf6303ef40e86dfb4537254360c1b0aa8946049",
+      "texts": [
+        {
+          "id": "8:248",
+          "name": "App name",
+          "text": "Calm Light",
+          "font": {
+            "family": "Inter",
+            "style": "Bold",
+            "variationSettings": {
+              "slnt": 0,
+              "wght": 700
+            }
+          },
+          "fontSize": 24,
+          "x": 0,
+          "y": 0,
+          "width": 904,
+          "height": 29
+        },
+        {
+          "id": "8:250",
+          "name": "Headline",
+          "text": "Warm light.\nAcross your screen.",
+          "font": {
+            "family": "SF Pro",
+            "style": "Semibold",
+            "variationSettings": {
+              "wdth": 100,
+              "opsz": 28,
+              "wght": 590
+            }
+          },
+          "fontSize": 56,
+          "x": 0,
+          "y": 0,
+          "width": 904,
+          "height": 148
+        }
+      ]
+    },
+    {
+      "id": "8:254",
+      "name": "02-aurora-en-US-ipad-13",
+      "lang": "en-US",
+      "x": 1104,
+      "y": 0,
+      "width": 1032,
+      "height": 1376,
+      "sourceIPhoneFrame": "6:122",
+      "exportSettings": [
+        {
+          "format": "JPG",
+          "suffix": "",
+          "contentsOnly": true,
+          "colorProfile": "SRGB",
+          "constraint": {
+            "type": "SCALE",
+            "value": 2
+          }
+        }
+      ],
+      "tabletId": "8:259",
+      "tabletBounds": {
+        "x": 159,
+        "y": 390,
+        "width": 714,
+        "height": 942
+      },
+      "screenId": "8:260",
+      "screenBounds": {
+        "x": 16.5,
+        "y": 16.5,
+        "width": 684,
+        "height": 912
+      },
+      "imageHash": "02d1a2293db1fe7a360c440ee3fe31cdae1256f9",
+      "sourceFile": "en-US/ipad-13/03-aurora.jpg",
+      "sourceSHA256": "f0c61de5369fcd84a7f27606ad9d1ec3a33a8b0aaf52f27e2f43640a8e99e174",
+      "texts": [
+        {
+          "id": "8:256",
+          "name": "App name",
+          "text": "Calm Light",
+          "font": {
+            "family": "Inter",
+            "style": "Bold",
+            "variationSettings": {
+              "slnt": 0,
+              "wght": 700
+            }
+          },
+          "fontSize": 24,
+          "x": 0,
+          "y": 0,
+          "width": 904,
+          "height": 29
+        },
+        {
+          "id": "8:258",
+          "name": "Headline",
+          "text": "Flowing light.\nColors you choose.",
+          "font": {
+            "family": "SF Pro",
+            "style": "Semibold",
+            "variationSettings": {
+              "wdth": 100,
+              "opsz": 28,
+              "wght": 590
+            }
+          },
+          "fontSize": 56,
+          "x": 0,
+          "y": 0,
+          "width": 904,
+          "height": 148
+        }
+      ]
+    },
+    {
+      "id": "8:262",
+      "name": "03-color-tide-en-US-ipad-13",
+      "lang": "en-US",
+      "x": 2208,
+      "y": 0,
+      "width": 1032,
+      "height": 1376,
+      "sourceIPhoneFrame": "6:141",
+      "exportSettings": [
+        {
+          "format": "JPG",
+          "suffix": "",
+          "contentsOnly": true,
+          "colorProfile": "SRGB",
+          "constraint": {
+            "type": "SCALE",
+            "value": 2
+          }
+        }
+      ],
+      "tabletId": "8:267",
+      "tabletBounds": {
+        "x": 159,
+        "y": 390,
+        "width": 714,
+        "height": 942
+      },
+      "screenId": "8:268",
+      "screenBounds": {
+        "x": 16.5,
+        "y": 16.5,
+        "width": 684,
+        "height": 912
+      },
+      "imageHash": "ac7d8e07cd5afda59f05a850f6952a68eced15ce",
+      "sourceFile": "en-US/ipad-13/04-color-tide.jpg",
+      "sourceSHA256": "27b873d27059ed07fc7fa7826ae4814931f73c337711549be8303e5eb6cdb1d2",
+      "texts": [
+        {
+          "id": "8:264",
+          "name": "App name",
+          "text": "Calm Light",
+          "font": {
+            "family": "Inter",
+            "style": "Bold",
+            "variationSettings": {
+              "slnt": 0,
+              "wght": 700
+            }
+          },
+          "fontSize": 24,
+          "x": 0,
+          "y": 0,
+          "width": 904,
+          "height": 29
+        },
+        {
+          "id": "8:266",
+          "name": "Headline",
+          "text": "Shifting color.\nAcross your screen.",
+          "font": {
+            "family": "SF Pro",
+            "style": "Semibold",
+            "variationSettings": {
+              "wdth": 100,
+              "opsz": 28,
+              "wght": 590
+            }
+          },
+          "fontSize": 56,
+          "x": 0,
+          "y": 0,
+          "width": 904,
+          "height": 148
+        }
+      ]
+    },
+    {
+      "id": "8:270",
+      "name": "04-fine-tune-en-US-ipad-13",
+      "lang": "en-US",
+      "x": 3312,
+      "y": 0,
+      "width": 1032,
+      "height": 1376,
+      "sourceIPhoneFrame": "6:160",
+      "exportSettings": [
+        {
+          "format": "JPG",
+          "suffix": "",
+          "contentsOnly": true,
+          "colorProfile": "SRGB",
+          "constraint": {
+            "type": "SCALE",
+            "value": 2
+          }
+        }
+      ],
+      "tabletId": "8:275",
+      "tabletBounds": {
+        "x": 159,
+        "y": 390,
+        "width": 714,
+        "height": 942
+      },
+      "screenId": "8:276",
+      "screenBounds": {
+        "x": 16.5,
+        "y": 16.5,
+        "width": 684,
+        "height": 912
+      },
+      "imageHash": "98a527e365fd674e636f40a2f194fb9cbaf98ac1",
+      "sourceFile": "en-US/ipad-13/05-fine-tune.jpg",
+      "sourceSHA256": "0ca454e72902fd633e0d71d61928ae969de7159736eb2274b08ddd1c2349ad68",
+      "texts": [
+        {
+          "id": "8:272",
+          "name": "App name",
+          "text": "Calm Light",
+          "font": {
+            "family": "Inter",
+            "style": "Bold",
+            "variationSettings": {
+              "slnt": 0,
+              "wght": 700
+            }
+          },
+          "fontSize": 24,
+          "x": 0,
+          "y": 0,
+          "width": 904,
+          "height": 29
+        },
+        {
+          "id": "8:274",
+          "name": "Headline",
+          "text": "Fine-tune\nyour warm light.",
+          "font": {
+            "family": "SF Pro",
+            "style": "Semibold",
+            "variationSettings": {
+              "wdth": 100,
+              "opsz": 28,
+              "wght": 590
+            }
+          },
+          "fontSize": 56,
+          "x": 0,
+          "y": 0,
+          "width": 904,
+          "height": 148
+        }
+      ]
+    },
+    {
+      "id": "8:278",
+      "name": "05-timer-en-US-ipad-13",
+      "lang": "en-US",
+      "x": 4416,
+      "y": 0,
+      "width": 1032,
+      "height": 1376,
+      "sourceIPhoneFrame": "6:179",
+      "exportSettings": [
+        {
+          "format": "JPG",
+          "suffix": "",
+          "contentsOnly": true,
+          "colorProfile": "SRGB",
+          "constraint": {
+            "type": "SCALE",
+            "value": 2
+          }
+        }
+      ],
+      "tabletId": "8:283",
+      "tabletBounds": {
+        "x": 159,
+        "y": 390,
+        "width": 714,
+        "height": 942
+      },
+      "screenId": "8:284",
+      "screenBounds": {
+        "x": 16.5,
+        "y": 16.5,
+        "width": 684,
+        "height": 912
+      },
+      "imageHash": "eb430c110866267564f27efda571e9443c1a66a0",
+      "sourceFile": "en-US/ipad-13/06-timer.jpg",
+      "sourceSHA256": "11a6db4a89b2b38f5f8d9114efd097e3213546faaa15dda85edba305e11b0242",
+      "texts": [
+        {
+          "id": "8:280",
+          "name": "App name",
+          "text": "Calm Light",
+          "font": {
+            "family": "Inter",
+            "style": "Bold",
+            "variationSettings": {
+              "slnt": 0,
+              "wght": 700
+            }
+          },
+          "fontSize": 24,
+          "x": 0,
+          "y": 0,
+          "width": 904,
+          "height": 29
+        },
+        {
+          "id": "8:282",
+          "name": "Headline",
+          "text": "Set a timer.\nLet it count down.",
+          "font": {
+            "family": "SF Pro",
+            "style": "Semibold",
+            "variationSettings": {
+              "wdth": 100,
+              "opsz": 28,
+              "wght": 590
+            }
+          },
+          "fontSize": 56,
+          "x": 0,
+          "y": 0,
+          "width": 904,
+          "height": 148
+        }
+      ]
+    }
+  ],
+  "warnings": [],
+  "originalIPhoneUnchanged": true,
+  "rootId": "8:198",
+  "fonts": [
+    {
+      "family": "Inter",
+      "style": "Bold",
+      "variationSettings": {
+        "slnt": 0,
+        "wght": 700
+      }
+    },
+    {
+      "family": "Noto Sans JP",
+      "style": "Bold",
+      "variationSettings": {
+        "wght": 700
+      }
+    },
+    {
+      "family": "Noto Sans JP",
+      "style": "Regular",
+      "variationSettings": {
+        "wght": 400
+      }
+    },
+    {
+      "family": "SF Pro",
+      "style": "Semibold",
+      "variationSettings": {
+        "wdth": 100,
+        "opsz": 28,
+        "wght": 590
+      }
+    }
+  ]
+}

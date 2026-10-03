@@ -1,0 +1,92 @@
+{
+  "verifiedOn": "2026-09-27",
+  "figmaFile": "https://www.figma.com/design/t6usLUqmrXjI8IZsllRYLZ/AmbientLight.app?node-id=6-5",
+  "designSize": [
+    621,
+    1344
+  ],
+  "exportScale": 2,
+  "zipCRC": "passed",
+  "files": [
+    {
+      "file": "exports/01-amber-fog-en-US.jpg",
+      "width": 1242,
+      "height": 2688,
+      "space": "RGB",
+      "hasAlpha": false,
+      "sha256": "063f094c3cc40eddee416fa211c2cc4e38bc4dea63af7779981242333025ad7b"
+    },
+    {
+      "file": "exports/01-amber-fog-ja-JP.jpg",
+      "width": 1242,
+      "height": 2688,
+      "space": "RGB",
+      "hasAlpha": false,
+      "sha256": "57718e5eab71316090180250fcf2bc1822aa035a00473baa635931e0ca80c8ad"
+    },
+    {
+      "file": "exports/02-aurora-en-US.jpg",
+      "width": 1242,
+      "height": 2688,
+      "space": "RGB",
+      "hasAlpha": false,
+      "sha256": "9d1b4c75fd9c0fde308c77665d4ae96c4ad943f82af1dc639fcc5e8cf0279a6d"
+    },
+    {
+      "file": "exports/02-aurora-ja-JP.jpg",
+      "width": 1242,
+      "height": 2688,
+      "space": "RGB",
+      "hasAlpha": false,
+      "sha256": "f3eeeaafbb0ef25ba2b4b49fa79aad5d071ed8e3939bd038477bec3544dcbd93"
+    },
+    {
+      "file": "exports/03-color-tide-en-US.jpg",
+      "width": 1242,
+      "height": 2688,
+      "space": "RGB",
+      "hasAlpha": false,
+      "sha256": "dba09eca25ccc3b9cf5180e0ced44404ef16ae33df19a296e2169500d878f4c6"
+    },
+    {
+      "file": "exports/03-color-tide-ja-JP.jpg",
+      "width": 1242,
+      "height": 2688,
+      "space": "RGB",
+      "hasAlpha": false,
+      "sha256": "5d7e293b29a73446c26e194facfc35b5a8d039fd2ee4d65f38b4000551d4f106"
+    },
+    {
+      "file": "exports/04-fine-tune-en-US.jpg",
+      "width": 1242,
+      "height": 2688,
+      "space": "RGB",
+      "hasAlpha": false,
+      "sha256": "d9bd03e7fa9c9fce826f37acb0788fcb47aa4c8786c9480de8722e6d69d34e0f"
+    },
+    {
+      "file": "exports/04-fine-tune-ja-JP.jpg",
+      "width": 1242,
+      "height": 2688,
+      "space": "RGB",
+      "hasAlpha": false,
+      "sha256": "daff1a4982d69324d941813eed96ca7d02f12a2022f349245d3709d5e10cf702"
+    },
+    {
+      "file": "exports/05-timer-en-US.jpg",
+      "width": 1242,
+      "height": 2688,
+      "space": "RGB",
+      "hasAlpha": false,
+      "sha256": "32809be422df630fe7cbf072f1185cd0fbd452313a49230ccc73a84e14211e75"
+    },
+    {
+      "file": "exports/05-timer-ja-JP.jpg",
+      "width": 1242,
+      "height": 2688,
+      "space": "RGB",
+      "hasAlpha": false,
+      "sha256": "3e858eaec54afc9335ac236ce222ac0391aa254e68597471634fd6b354284cab"
+    }
+  ]
+}

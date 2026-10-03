@@ -1,0 +1,791 @@
+{
+  "status": "complete",
+  "appVersion": "Tinycurve 4.0.0 (1)",
+  "nativeCapturePixels": [
+    1514,
+    1348
+  ],
+  "frames": [
+    {
+      "locale": "ja",
+      "id": "739:44",
+      "name": "01 · 瞬間を残す · Mac",
+      "file": "ja/01-moments.jpg",
+      "slotId": "739:51",
+      "windowId": "748:860",
+      "captureId": "748:861",
+      "chromeId": "748:862",
+      "popoverId": null,
+      "sourceFile": "01-bauhaus-ja.png",
+      "sourceSha256": "c41070f2bfcec4cf5b0519d2ed73987926b0ba356cf216b1c8672d6365952c9a",
+      "imageHash": "9cc7216a99e6442949adbecc606e9c104702d036",
+      "width": 1280,
+      "height": 800,
+      "sourceScale": 0.847477762918444,
+      "windowWidth": 641.5406494140625,
+      "windowHeight": 571.2000122070312,
+      "texts": [
+        {
+          "id": "739:46",
+          "name": "Brand",
+          "characters": "Tinycurve",
+          "x": 64,
+          "y": 64,
+          "width": 336,
+          "height": 36,
+          "fontSize": 24
+        },
+        {
+          "id": "739:48",
+          "name": "Headline",
+          "characters": "大切な瞬間を、\nそのときに\n合った形で。",
+          "x": 64,
+          "y": 299.5,
+          "width": 336,
+          "height": 135,
+          "fontSize": 36
+        },
+        {
+          "id": "739:49",
+          "name": "Description",
+          "characters": "気持ち、出来事、写真、音声。\nそのときの自分に合った形で残せます。",
+          "x": 64,
+          "y": 458.5,
+          "width": 336,
+          "height": 54,
+          "fontSize": 18
+        },
+        {
+          "id": "739:50",
+          "name": "Platform",
+          "characters": "Tinycurve for Mac",
+          "x": 64,
+          "y": 712,
+          "width": 336,
+          "height": 24,
+          "fontSize": 16
+        }
+      ],
+      "exportBytes": 518919,
+      "previousWindow": {
+        "width": 754.7537231445312,
+        "height": 672
+      },
+      "windowX": 511.22967529296875,
+      "windowY": 114.39999389648438,
+      "copyUnchanged": true,
+      "imageHashUnchanged": true
+    },
+    {
+      "locale": "ja",
+      "id": "739:53",
+      "name": "02 · 振り返る · Mac",
+      "file": "ja/02-reflect.jpg",
+      "slotId": "739:60",
+      "windowId": "748:866",
+      "captureId": "748:867",
+      "chromeId": "748:868",
+      "popoverId": null,
+      "sourceFile": "02-reflect-ja.png",
+      "sourceSha256": "8b035b40828af875dd93b1edaf60c3265c7427138a1f3143b11b933ee96240b4",
+      "imageHash": "77cae6a1848fe86b406c061bdf594f1167f785f8",
+      "width": 1280,
+      "height": 800,
+      "sourceScale": 0.847477762918444,
+      "windowWidth": 641.5406494140625,
+      "windowHeight": 571.2000122070312,
+      "texts": [
+        {
+          "id": "739:55",
+          "name": "Brand",
+          "characters": "Tinycurve",
+          "x": 64,
+          "y": 64,
+          "width": 336,
+          "height": 36,
+          "fontSize": 24
+        },
+        {
+          "id": "739:57",
+          "name": "Headline",
+          "characters": "今日の自分を、\n振り返る。",
+          "x": 64,
+          "y": 322,
+          "width": 336,
+          "height": 90,
+          "fontSize": 36
+        },
+        {
+          "id": "739:58",
+          "name": "Description",
+          "characters": "長い日記にしなくても大丈夫。\n覚えておきたいことを、ひとつずつ。",
+          "x": 64,
+          "y": 436,
+          "width": 336,
+          "height": 54,
+          "fontSize": 18
+        },
+        {
+          "id": "739:59",
+          "name": "Platform",
+          "characters": "Tinycurve for Mac",
+          "x": 64,
+          "y": 712,
+          "width": 336,
+          "height": 24,
+          "fontSize": 16
+        }
+      ],
+      "exportBytes": 559777,
+      "previousWindow": {
+        "width": 754.7537231445312,
+        "height": 672
+      },
+      "windowX": 511.22967529296875,
+      "windowY": 114.39999389648438,
+      "copyUnchanged": true,
+      "imageHashUnchanged": true
+    },
+    {
+      "locale": "ja",
+      "id": "739:62",
+      "name": "03 · 大切な人と · Mac",
+      "file": "ja/03-together.jpg",
+      "slotId": "739:69",
+      "windowId": "748:872",
+      "captureId": "748:873",
+      "chromeId": "748:874",
+      "popoverId": "748:878",
+      "sourceFile": "03-together-ja.png",
+      "sourceSha256": "47d1d6e849e69fdae692f85e8cd5fc9155565d7fe10694f60acfa35f8d1f6f85",
+      "imageHash": "9d63ce36d34b2878fbf21c60e261c8262849dd34",
+      "width": 1280,
+      "height": 800,
+      "sourceScale": 0.847477762918444,
+      "windowWidth": 641.5406494140625,
+      "windowHeight": 571.2000122070312,
+      "texts": [
+        {
+          "id": "739:64",
+          "name": "Brand",
+          "characters": "Tinycurve",
+          "x": 64,
+          "y": 64,
+          "width": 336,
+          "height": 36,
+          "fontSize": 24
+        },
+        {
+          "id": "739:66",
+          "name": "Headline",
+          "characters": "ひとりでも。\n大切な人たちとも。",
+          "x": 64,
+          "y": 322,
+          "width": 336,
+          "height": 90,
+          "fontSize": 36
+        },
+        {
+          "id": "739:67",
+          "name": "Description",
+          "characters": "自分を振り返る時間にも、\n思い出を重ねていく場所にも。",
+          "x": 64,
+          "y": 436,
+          "width": 336,
+          "height": 54,
+          "fontSize": 18
+        },
+        {
+          "id": "739:68",
+          "name": "Platform",
+          "characters": "Tinycurve for Mac",
+          "x": 64,
+          "y": 712,
+          "width": 336,
+          "height": 24,
+          "fontSize": 16
+        }
+      ],
+      "exportBytes": 512708,
+      "previousWindow": {
+        "width": 754.7537231445312,
+        "height": 672
+      },
+      "windowX": 511.22967529296875,
+      "windowY": 114.39999389648438,
+      "copyUnchanged": true,
+      "imageHashUnchanged": true
+    },
+    {
+      "locale": "ja",
+      "id": "739:71",
+      "name": "04 · これからのこと · Mac",
+      "file": "ja/04-whats-next.jpg",
+      "slotId": "739:78",
+      "windowId": "748:879",
+      "captureId": "748:880",
+      "chromeId": "748:881",
+      "popoverId": null,
+      "sourceFile": "04-todo-ja.png",
+      "sourceSha256": "8fc41bdf8db3888cc6026819074eb1856c64db94f5173c5378de261dd3dc56d4",
+      "imageHash": "eb56603ec24820eede0534b0eec0f32ec5f6dbc0",
+      "width": 1280,
+      "height": 800,
+      "sourceScale": 0.847477762918444,
+      "windowWidth": 641.5406494140625,
+      "windowHeight": 571.2000122070312,
+      "texts": [
+        {
+          "id": "739:73",
+          "name": "Brand",
+          "characters": "Tinycurve",
+          "x": 64,
+          "y": 64,
+          "width": 336,
+          "height": 36,
+          "fontSize": 24
+        },
+        {
+          "id": "739:75",
+          "name": "Headline",
+          "characters": "今を残して、\nこれからを\n思い描く。",
+          "x": 64,
+          "y": 299.5,
+          "width": 336,
+          "height": 135,
+          "fontSize": 36
+        },
+        {
+          "id": "739:76",
+          "name": "Description",
+          "characters": "行きたい場所。やってみたいこと。\n楽しみにしている未来を残そう。",
+          "x": 64,
+          "y": 458.5,
+          "width": 336,
+          "height": 54,
+          "fontSize": 18
+        },
+        {
+          "id": "739:77",
+          "name": "Platform",
+          "characters": "Tinycurve for Mac",
+          "x": 64,
+          "y": 712,
+          "width": 336,
+          "height": 24,
+          "fontSize": 16
+        }
+      ],
+      "exportBytes": 407531,
+      "previousWindow": {
+        "width": 754.7537231445312,
+        "height": 672
+      },
+      "windowX": 511.22967529296875,
+      "windowY": 114.39999389648438,
+      "copyUnchanged": true,
+      "imageHashUnchanged": true
+    },
+    {
+      "locale": "ja",
+      "id": "739:80",
+      "name": "05 · 思い出になる · Mac",
+      "file": "ja/05-memories.jpg",
+      "slotId": "739:87",
+      "windowId": "748:885",
+      "captureId": "748:886",
+      "chromeId": "748:887",
+      "popoverId": null,
+      "sourceFile": "05-editor-ja.png",
+      "sourceSha256": "747cb3f8886385adaf1684e8e89447eee23e4b3371c756baecb9116617e218dd",
+      "imageHash": "fbe041c22795203503fc1e4d065eb6995cd167dc",
+      "width": 1280,
+      "height": 800,
+      "sourceScale": 0.847477762918444,
+      "windowWidth": 641.5406494140625,
+      "windowHeight": 571.2000122070312,
+      "texts": [
+        {
+          "id": "739:82",
+          "name": "Brand",
+          "characters": "Tinycurve",
+          "x": 64,
+          "y": 64,
+          "width": 336,
+          "height": 36,
+          "fontSize": 24
+        },
+        {
+          "id": "739:84",
+          "name": "Headline",
+          "characters": "あなたの今が、\nいつか大切な\n思い出になる。",
+          "x": 64,
+          "y": 286,
+          "width": 336,
+          "height": 135,
+          "fontSize": 36
+        },
+        {
+          "id": "739:85",
+          "name": "Description",
+          "characters": "何気ない日も、忘れたくない日も。\nひとつずつの記録が時間をつないでいきます。",
+          "x": 64,
+          "y": 445,
+          "width": 336,
+          "height": 81,
+          "fontSize": 18
+        },
+        {
+          "id": "739:86",
+          "name": "Platform",
+          "characters": "Tinycurve for Mac",
+          "x": 64,
+          "y": 712,
+          "width": 336,
+          "height": 24,
+          "fontSize": 16
+        }
+      ],
+      "exportBytes": 558065,
+      "previousWindow": {
+        "width": 754.7537231445312,
+        "height": 672
+      },
+      "windowX": 511.22967529296875,
+      "windowY": 114.39999389648438,
+      "copyUnchanged": true,
+      "imageHashUnchanged": true
+    },
+    {
+      "locale": "en",
+      "id": "739:140",
+      "name": "01 · Moments · Mac",
+      "file": "en/01-moments.jpg",
+      "slotId": "739:147",
+      "windowId": "748:891",
+      "captureId": "748:892",
+      "chromeId": "748:893",
+      "popoverId": null,
+      "sourceFile": "01-bauhaus-ja.png",
+      "sourceSha256": "c41070f2bfcec4cf5b0519d2ed73987926b0ba356cf216b1c8672d6365952c9a",
+      "imageHash": "9cc7216a99e6442949adbecc606e9c104702d036",
+      "width": 1280,
+      "height": 800,
+      "sourceScale": 0.847477762918444,
+      "windowWidth": 641.5406494140625,
+      "windowHeight": 571.2000122070312,
+      "texts": [
+        {
+          "id": "739:142",
+          "name": "Brand",
+          "characters": "Tinycurve",
+          "x": 64,
+          "y": 64,
+          "width": 336,
+          "height": 36,
+          "fontSize": 24
+        },
+        {
+          "id": "739:144",
+          "name": "Headline",
+          "characters": "Meaningful\nmoments, in\ntheir own form.",
+          "x": 64,
+          "y": 278.5,
+          "width": 336,
+          "height": 150,
+          "fontSize": 40
+        },
+        {
+          "id": "739:145",
+          "name": "Description",
+          "characters": "Thoughts, events, photos, and sounds—\nkeep what matters in the form that feels right.",
+          "x": 64,
+          "y": 452.5,
+          "width": 336,
+          "height": 81,
+          "fontSize": 18
+        },
+        {
+          "id": "739:146",
+          "name": "Platform",
+          "characters": "Tinycurve for Mac",
+          "x": 64,
+          "y": 712,
+          "width": 336,
+          "height": 24,
+          "fontSize": 16
+        }
+      ],
+      "exportBytes": 538358,
+      "previousWindow": {
+        "width": 754.7537231445312,
+        "height": 672
+      },
+      "windowX": 511.22967529296875,
+      "windowY": 114.39999389648438,
+      "copyUnchanged": true,
+      "imageHashUnchanged": true
+    },
+    {
+      "locale": "en",
+      "id": "739:149",
+      "name": "02 · Reflect · Mac",
+      "file": "en/02-reflect.jpg",
+      "slotId": "739:156",
+      "windowId": "748:897",
+      "captureId": "748:898",
+      "chromeId": "748:899",
+      "popoverId": null,
+      "sourceFile": "02-reflect-en.png",
+      "sourceSha256": "e377d2bd88cba2af7312c09dba3e40f8f65ce39c8b54de749e6db4d2ea656470",
+      "imageHash": "d10f422c08c88aa353e90e979dfe0a6d94cc7d85",
+      "width": 1280,
+      "height": 800,
+      "sourceScale": 0.847477762918444,
+      "windowWidth": 641.5406494140625,
+      "windowHeight": 571.2000122070312,
+      "texts": [
+        {
+          "id": "739:151",
+          "name": "Brand",
+          "characters": "Tinycurve",
+          "x": 64,
+          "y": 64,
+          "width": 336,
+          "height": 36,
+          "fontSize": 24
+        },
+        {
+          "id": "739:153",
+          "name": "Headline",
+          "characters": "Take a moment\nto reflect.",
+          "x": 64,
+          "y": 317,
+          "width": 336,
+          "height": 100,
+          "fontSize": 40
+        },
+        {
+          "id": "739:154",
+          "name": "Description",
+          "characters": "No need to write a long entry.\nKeep one thing at a time.",
+          "x": 64,
+          "y": 441,
+          "width": 336,
+          "height": 54,
+          "fontSize": 18
+        },
+        {
+          "id": "739:155",
+          "name": "Platform",
+          "characters": "Tinycurve for Mac",
+          "x": 64,
+          "y": 712,
+          "width": 336,
+          "height": 24,
+          "fontSize": 16
+        }
+      ],
+      "exportBytes": 557325,
+      "previousWindow": {
+        "width": 754.7537231445312,
+        "height": 672
+      },
+      "windowX": 511.22967529296875,
+      "windowY": 114.39999389648438,
+      "copyUnchanged": true,
+      "imageHashUnchanged": true
+    },
+    {
+      "locale": "en",
+      "id": "739:158",
+      "name": "03 · Together · Mac",
+      "file": "en/03-together.jpg",
+      "slotId": "739:165",
+      "windowId": "748:903",
+      "captureId": "748:904",
+      "chromeId": "748:905",
+      "popoverId": "748:909",
+      "sourceFile": "03-together-ja.png",
+      "sourceSha256": "47d1d6e849e69fdae692f85e8cd5fc9155565d7fe10694f60acfa35f8d1f6f85",
+      "imageHash": "9d63ce36d34b2878fbf21c60e261c8262849dd34",
+      "width": 1280,
+      "height": 800,
+      "sourceScale": 0.847477762918444,
+      "windowWidth": 641.5406494140625,
+      "windowHeight": 571.2000122070312,
+      "texts": [
+        {
+          "id": "739:160",
+          "name": "Brand",
+          "characters": "Tinycurve",
+          "x": 64,
+          "y": 64,
+          "width": 336,
+          "height": 36,
+          "fontSize": 24
+        },
+        {
+          "id": "739:162",
+          "name": "Headline",
+          "characters": "Alone or\nwith loved ones.",
+          "x": 64,
+          "y": 317,
+          "width": 336,
+          "height": 100,
+          "fontSize": 40
+        },
+        {
+          "id": "739:163",
+          "name": "Description",
+          "characters": "A place for personal reflection,\nor for gathering memories together.",
+          "x": 64,
+          "y": 441,
+          "width": 336,
+          "height": 54,
+          "fontSize": 18
+        },
+        {
+          "id": "739:164",
+          "name": "Platform",
+          "characters": "Tinycurve for Mac",
+          "x": 64,
+          "y": 712,
+          "width": 336,
+          "height": 24,
+          "fontSize": 16
+        }
+      ],
+      "exportBytes": 509527,
+      "previousWindow": {
+        "width": 754.7537231445312,
+        "height": 672
+      },
+      "windowX": 511.22967529296875,
+      "windowY": 114.39999389648438,
+      "copyUnchanged": true,
+      "imageHashUnchanged": true
+    },
+    {
+      "locale": "en",
+      "id": "739:167",
+      "name": "04 · What is next · Mac",
+      "file": "en/04-whats-next.jpg",
+      "slotId": "739:174",
+      "windowId": "748:910",
+      "captureId": "748:911",
+      "chromeId": "748:912",
+      "popoverId": null,
+      "sourceFile": "04-todo-en.png",
+      "sourceSha256": "c9c39a90ea640c39abaaeee5ddaf91617279ed1bcdc12b8c7db2327d2ff980f1",
+      "imageHash": "badc1f0d23ac091155f45fa21648ffef655e581a",
+      "width": 1280,
+      "height": 800,
+      "sourceScale": 0.847477762918444,
+      "windowWidth": 641.5406494140625,
+      "windowHeight": 571.2000122070312,
+      "texts": [
+        {
+          "id": "739:169",
+          "name": "Brand",
+          "characters": "Tinycurve",
+          "x": 64,
+          "y": 64,
+          "width": 336,
+          "height": 36,
+          "fontSize": 24
+        },
+        {
+          "id": "739:171",
+          "name": "Headline",
+          "characters": "Keep today.\nImagine what\nis next.",
+          "x": 64,
+          "y": 278.5,
+          "width": 336,
+          "height": 150,
+          "fontSize": 40
+        },
+        {
+          "id": "739:172",
+          "name": "Description",
+          "characters": "Places to go. Things to try.\nKeep the future you look forward to close.",
+          "x": 64,
+          "y": 452.5,
+          "width": 336,
+          "height": 81,
+          "fontSize": 18
+        },
+        {
+          "id": "739:173",
+          "name": "Platform",
+          "characters": "Tinycurve for Mac",
+          "x": 64,
+          "y": 712,
+          "width": 336,
+          "height": 24,
+          "fontSize": 16
+        }
+      ],
+      "exportBytes": 427208,
+      "previousWindow": {
+        "width": 754.7537231445312,
+        "height": 672
+      },
+      "windowX": 511.22967529296875,
+      "windowY": 114.39999389648438,
+      "copyUnchanged": true,
+      "imageHashUnchanged": true
+    },
+    {
+      "locale": "en",
+      "id": "739:176",
+      "name": "05 · Memories · Mac",
+      "file": "en/05-memories.jpg",
+      "slotId": "739:183",
+      "windowId": "748:916",
+      "captureId": "748:917",
+      "chromeId": "748:918",
+      "popoverId": null,
+      "sourceFile": "05-editor-ja.png",
+      "sourceSha256": "747cb3f8886385adaf1684e8e89447eee23e4b3371c756baecb9116617e218dd",
+      "imageHash": "fbe041c22795203503fc1e4d065eb6995cd167dc",
+      "width": 1280,
+      "height": 800,
+      "sourceScale": 0.847477762918444,
+      "windowWidth": 641.5406494140625,
+      "windowHeight": 571.2000122070312,
+      "texts": [
+        {
+          "id": "739:178",
+          "name": "Brand",
+          "characters": "Tinycurve",
+          "x": 64,
+          "y": 64,
+          "width": 336,
+          "height": 36,
+          "fontSize": 24
+        },
+        {
+          "id": "739:180",
+          "name": "Headline",
+          "characters": "Today's moments\nbecome tomorrow's\nmemories.",
+          "x": 64,
+          "y": 302.5,
+          "width": 336,
+          "height": 129,
+          "fontSize": 34
+        },
+        {
+          "id": "739:181",
+          "name": "Description",
+          "characters": "Ordinary days and unforgettable ones—\nsmall entries connect them over time.",
+          "x": 64,
+          "y": 455.5,
+          "width": 336,
+          "height": 54,
+          "fontSize": 18
+        },
+        {
+          "id": "739:182",
+          "name": "Platform",
+          "characters": "Tinycurve for Mac",
+          "x": 64,
+          "y": 712,
+          "width": 336,
+          "height": 24,
+          "fontSize": 16
+        }
+      ],
+      "exportBytes": 555087,
+      "previousWindow": {
+        "width": 754.7537231445312,
+        "height": 672
+      },
+      "windowX": 511.22967529296875,
+      "windowY": 114.39999389648438,
+      "copyUnchanged": true,
+      "imageHashUnchanged": true
+    }
+  ],
+  "originalArtwork": [
+    {
+      "pageId": "0:1",
+      "unchanged": true
+    },
+    {
+      "pageId": "702:520",
+      "unchanged": true
+    },
+    {
+      "pageId": "712:612",
+      "unchanged": true
+    }
+  ],
+  "warnings": [],
+  "revision": "smaller-windows-85-percent",
+  "windowScaleRelativeToFirstDelivery": 0.85,
+  "mutatedNodeIds": [
+    "748:860",
+    "748:861",
+    "748:862",
+    "748:863",
+    "748:864",
+    "748:865",
+    "748:866",
+    "748:867",
+    "748:868",
+    "748:869",
+    "748:870",
+    "748:871",
+    "748:872",
+    "748:873",
+    "748:874",
+    "748:875",
+    "748:876",
+    "748:877",
+    "748:878",
+    "748:879",
+    "748:880",
+    "748:881",
+    "748:882",
+    "748:883",
+    "748:884",
+    "748:885",
+    "748:886",
+    "748:887",
+    "748:888",
+    "748:889",
+    "748:890",
+    "748:891",
+    "748:892",
+    "748:893",
+    "748:894",
+    "748:895",
+    "748:896",
+    "748:897",
+    "748:898",
+    "748:899",
+    "748:900",
+    "748:901",
+    "748:902",
+    "748:903",
+    "748:904",
+    "748:905",
+    "748:906",
+    "748:907",
+    "748:908",
+    "748:909",
+    "748:910",
+    "748:911",
+    "748:912",
+    "748:913",
+    "748:914",
+    "748:915",
+    "748:916",
+    "748:917",
+    "748:918",
+    "748:919",
+    "748:920",
+    "748:921"
+  ]
+}

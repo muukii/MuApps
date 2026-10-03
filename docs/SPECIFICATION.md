@@ -10,12 +10,14 @@
 ## Tinycurve Capture Availability
 
 - Journaling Suggestions capture is removed from the composer, onboarding, Quick Capture modes, and app dependencies/entitlements. Existing saved Suggestion entries and drafts retain their payload, media, display, and sync compatibility. See `Apps/Journal/docs/SPECIFICATION.md` for the current capture contract.
+- Share review and posting keep one copy of equivalent HTTP(S) URLs, comparing scheme/host case, default ports, and empty root paths while retaining the first original URL. Paths, queries, and fragments that identify different destinations remain separate. See `Apps/Journal/docs/SPECIFICATION.md` for the comparison boundary.
 
 ## App Store Connect Deployment
 - `mise deploy <app>` is the canonical archive and App Store Connect upload command. It requires one explicit app, validates the catalog and Git state before archiving, blocks dirty-worktree uploads by default, and supports `--dry-run` for a mutation-free configuration check. It deploys every platform configured for that app; `--platform iOS|macOS` narrows an invocation to one configured platform for a partial retry.
 - Verse, Journal/Tinycurve, AmbientLight, and Färg are listed in `.mise/appstore-apps.json` with the Apple Developer Team ID, scheme, project path, and non-empty platform list. Tinycurve deploys iOS and native macOS builds; the other listed apps deploy iOS only.
 - Local deploys resolve the App Store Connect Key ID, Issuer ID, and private key document from 1Password references in the gitignored `.mise.local.toml`. The private key exists only in a restricted temporary directory during export and is removed when the command exits.
 - The deploy task installs Tuist dependencies, generates the workspace, and finishes every requested platform archive before beginning uploads. It signs each archived app and nested extension with its discovered platform entitlements, then exports and uploads each platform sequentially through Xcode's App Store Connect authentication options. The uploads are not atomic; after a partial failure, rerun only the failed platform with `--platform`.
+- Before signing, entitlement placeholders are resolved from each target's effective build settings for the selected configuration and platform. Missing settings, unresolved placeholders, and invalid APNs environment values stop the deployment. The signed archive must retain every resolved entitlement before upload can begin; distribution-profile processing and installed-build Push delivery require separate verification.
 
 ## Local Build Coverage
 - `mise test` is the canonical local verification command. It installs Tuist dependencies, generates the workspace, builds the generated `MuApps-Workspace` scheme for testing, and runs every workspace unit-test bundle on an iOS Simulator.
@@ -559,9 +561,8 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
   display reveals the current scene's ordered position, user-facing name and
   description, plus a bottom **Scenes / Adjust / Timer** Light Dock. The dock
   hides again after a short inactive period or when the display is tapped.
-- At accessibility text sizes, the Light Dock stacks its actions vertically.
-  Scene information and the dock can scroll in shorter windows, with the
-  actions initially in view.
+- The Light Dock keeps its three icon-above-label actions in one horizontal row
+  at every text size.
 - **Scenes** enters the full-size scene switcher. Long-pressing anywhere remains
   a shortcut to the same mode instead of being its only discoverable entrance.
 - In switcher mode, horizontal scrolling is enabled and each pattern is shown with side margins for browsing. The centered scene is the active selection, and one gesture advances at most one scene even on iPad. Opening or closing the switcher transforms the same live scene without changing its scroll position.
@@ -578,12 +579,23 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
 
 ### Light Timer
 - **Timer** presents 15-minute, 30-minute, and one-hour session choices.
-- Timer content scrolls when needed; duration choices stack vertically at
-  accessibility text sizes to keep their labels readable.
+- Timer content scrolls when needed; duration choices remain in one horizontal
+  row at every text size.
 - A running timer can be replaced or stopped from the same sheet.
 - When the timer reaches zero, the rendered scene is covered by a black resting
   screen and Calm Light releases its idle-timer override so the device can sleep.
   Tapping **Light off** wakes the scene and restores normal keep-awake behavior.
+
+### About and Privacy
+- The visible scene interface includes an **About Calm Light** information button
+  beside the scene title. It opens a sheet with **Privacy Policy**, **Contact
+  Support**, and the bundled candle-color data attribution.
+- The privacy link opens the app's published policy; the support action opens
+  an email addressed to the public support contact. No message is sent automatically.
+- Opening About preserves the selected scene and running timer. **Done** or
+  dismissing the sheet returns to the light controls.
+- Preferences are stored on the device using UserDefaults. The app bundles a
+  privacy manifest declaring this use, no tracking, and no collected data.
 
 ## Platform and Integrations
 - Target platforms: iPhone and iPad, with native full-screen layouts on both.
