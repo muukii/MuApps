@@ -518,13 +518,22 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
 ### Ambient Display
 - Shows each ambient scene edge-to-edge.
 - Uses SwiftUI stitchable Metal shaders for GPU-rendered effects.
-- Enables high dynamic range rendering where supported by the display.
+- Renders every scene in extended dynamic range (EDR) where the display
+  supports it. Each scene passes a headroom-tagged color to its shader, which
+  lets SwiftUI raise the display's headroom; shader output alone would stay
+  clipped at SDR white.
+- Each scene requests a fixed 4× boost over SDR white and never exceeds the
+  headroom the display currently provides. Because the display offers more
+  headroom as the screen brightness falls, a fixed request keeps the light
+  proportional to the screen brightness; at maximum brightness the light
+  reaches the display's own HDR limit (measured at 3.2× on iPad Pro 11-inch M4).
 - Hides the status bar and forces dark appearance for an uninterrupted light surface.
 - Disables the device idle timer while the app is active so the light remains on; idle timer behavior is restored when the app becomes inactive or enters the background.
 
 ### Scenes
-- Includes three selectable ambient scenes, in this order:
+- Includes four selectable ambient scenes, in this order:
   - Amber Fog
+  - Candle
   - Aurora
   - Color Tide
 - New installations open on Amber Fog by default. A saved selection of a removed or unavailable scene, including Firelight or Moon Smoke, also resets to Amber Fog.
@@ -547,6 +556,45 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
 - Temperature describes the rendered light model; screen brightness is relative
   and does not represent calibrated room illumination or display luminance.
 
+### Candle
+- Candle reproduces how a single candle flame's light behaves over time. In
+  still air the flame burns almost steadily, wandering by about 2% over tens
+  of seconds. Air movement causes the visible flicker:
+  - Draft episodes of roughly 1.5–6.5 seconds, during which the light
+    oscillates near the flame's natural flicker frequency of about 10 Hz and
+    loses a few percent of its output.
+  - Gusts that pull the light down by roughly 10–30% within tens of milliseconds, then
+    let it recover over a fraction of a second with a small overshoot.
+  The light therefore spends most of its time near full output and departs
+  from it in dips, rather than swelling evenly above and below an average.
+- Dimmer moments are slightly warmer (up to 70 K lower), and the pool of light
+  leans slightly while the air moves.
+- **Fine Tune** provides **Color Temperature** from 1600 K to 2800 K in 25 K
+  steps (default 1850 K), **Draft** from 0% to 100% (default 50%), and **Glow
+  Size** from 60% to 140% (default 100%). These are scene-local controls.
+- The adjustment gesture changes draft horizontally and glow size vertically.
+- Color uses the same Planckian table as Amber Fog. At zero draft, the light
+  keeps only its slow wander.
+- Flicker stays within three 10% flashes in any second at every draft
+  setting. When Dim Flashing Lights is on, Candle removes the 10 Hz
+  oscillation and recovery overshoot and makes gusts shallower and slower.
+- Brightness follows the screen brightness; Candle has no separate light level.
+
+### Screen Brightness
+- Whenever the scene interface is visible, a **Screen Brightness** slider sits
+  above the Light Dock. It shows the device's current screen brightness and
+  changes it directly.
+- Calm Light does not change the screen brightness until the slider is used.
+  From then on it remembers the chosen level and applies it whenever the light
+  is showing in the foreground, including on later launches.
+- When Calm Light moves to the background or the light timer turns the light
+  off, the device returns to the brightness it had before Calm Light changed
+  it. Opening Control Center or another overlay does not restore it.
+- A brightness change made outside the app while the light is showing, such as
+  in Control Center, becomes Calm Light's remembered level.
+- Using the slider keeps the interface visible; it hides again after the usual
+  delay once the slider is released.
+
 ### Interaction
 - Light artwork extends to the screen edges, while scene labels, controls and
   adjustment actions respect the current window's safe area in portrait and
@@ -559,8 +607,9 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
   keeping **Begin** reachable at larger text sizes and in shorter windows.
 - During normal viewing, the interface disappears completely. Tapping the
   display reveals the current scene's ordered position, user-facing name and
-  description, plus a bottom **Scenes / Adjust / Timer** Light Dock. The dock
-  hides again after a short inactive period or when the display is tapped.
+  description, plus the **Screen Brightness** slider and a bottom
+  **Scenes / Adjust / Timer** Light Dock. They hide again after a short
+  inactive period or when the display is tapped.
 - The Light Dock keeps its three icon-above-label actions in one horizontal row
   at every text size.
 - **Scenes** enters the full-size scene switcher. Long-pressing anywhere remains
