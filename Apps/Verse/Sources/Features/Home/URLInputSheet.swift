@@ -6,8 +6,6 @@
 //
 
 import SwiftUI
-import AsyncMultiplexImage
-import AsyncMultiplexImage_Nuke
 
 struct URLInputSheet: View {
   @Environment(\.dismiss) private var dismiss
@@ -77,6 +75,10 @@ struct URLInputSheet: View {
     .padding(20)
     .frame(maxWidth: 560)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    #if os(macOS)
+    // macOS sizes a sheet to its content instead of a detent.
+    .frame(minWidth: 460, minHeight: 300)
+    #endif
     .navigationTitle("Enter URL")
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
@@ -115,10 +117,7 @@ struct URLInputSheet: View {
         // Thumbnail
         if let thumbnailURLString = metadata.thumbnailURL,
            let thumbnailURL = URL(string: thumbnailURLString) {
-          AsyncMultiplexImageNuke(
-            imageRepresentation: .remote(.init(constant: thumbnailURL))
-          )
-          .aspectRatio(contentMode: .fill)
+          RemoteThumbnailImage(url: thumbnailURL)
           .frame(width: 100, height: 56)
           .clipShape(RoundedRectangle(cornerRadius: 8))
         }

@@ -5,7 +5,9 @@
 //  Created by Hiroshi Kimura on 2025/12/05.
 //
 
+#if os(iOS)
 @preconcurrency import BackgroundTasks
+#endif
 import Foundation
 import SwiftData
 import TypedIdentifier
@@ -43,6 +45,8 @@ enum DownloadError: LocalizedError {
   case cancelled
   case videoItemNotFound
   case downloadStateNotFound
+  /// The server answered with a non-success status; the body is not media.
+  case httpStatus(Int)
 
   var errorDescription: String? {
     switch self {
@@ -60,6 +64,8 @@ enum DownloadError: LocalizedError {
       return "Video item not found"
     case .downloadStateNotFound:
       return "Download state not found"
+    case .httpStatus(let statusCode):
+      return "The server refused the download (HTTP \(statusCode))"
     }
   }
 }
@@ -115,6 +121,15 @@ private final class DownloadSessionDelegate: NSObject, URLSessionDownloadDelegat
     downloadTask: URLSessionDownloadTask,
     didFinishDownloadingTo location: URL
   ) {
+    // A refused request still "finishes" with an error page as the body, which
+    // would otherwise be saved as media and fail much later when decoded.
+    if let response = downloadTask.response as? HTTPURLResponse,
+      !(200..<300).contains(response.statusCode)
+    {
+      continuation.yield(.failed(DownloadError.httpStatus(response.statusCode)))
+      return
+    }
+
     // IMPORTANT: Must move file immediately - temp file is deleted when this method returns
     do {
       // Remove existing file if any
@@ -138,10 +153,24 @@ private final class DownloadSessionDelegate: NSObject, URLSessionDownloadDelegat
   }
 }
 
+// MARK: - BackgroundDownloadTask
+
+#if os(iOS)
+/// The system task that keeps a download running after the app leaves the
+/// foreground and shows its progress in a Live Activity.
+typealias BackgroundDownloadTask = BGContinuedProcessingTask
+#else
+/// macOS keeps the app running in the background, so a download never needs a
+/// system task. This uninhabited type keeps the shared code paths typed.
+enum BackgroundDownloadTask {}
+#endif
+
 // MARK: - Download Manager
 
 /// Manages video downloads using BGContinuedProcessingTask for background execution.
 /// Progress is automatically displayed in Live Activity.
+///
+/// On macOS, downloads run one at a time in the foreground queue.
 @Observable
 @MainActor
 final class DownloadManager: Sendable {
@@ -161,9 +190,11 @@ final class DownloadManager: Sendable {
 
   // MARK: - Private Properties
 
+  #if os(iOS)
   private let scheduler = BGTaskScheduler.shared
-  private let modelContainer: ModelContainer
   private var activeTask: BGContinuedProcessingTask?
+  #endif
+  private let modelContainer: ModelContainer
   private var downloadTasks: [TypedIdentifier<VideoItem>: Task<Void, Never>] = [:]
   private var urlSessionTasks: [TypedIdentifier<VideoItem>: URLSessionDownloadTask] = [:]
   private var isTaskRegistered = false
@@ -218,6 +249,7 @@ final class DownloadManager: Sendable {
     )
     pendingItemIDs.append(itemID)
 
+    #if os(iOS)
     // Try to submit BGTask, fall back to foreground download if unavailable
     do {
       try submitTask(for: itemID)
@@ -226,6 +258,12 @@ final class DownloadManager: Sendable {
       print("BGTask unavailable, falling back to foreground download: \(error)")
       startDownload(itemID: itemID, bgTask: nil)
     }
+    #else
+    // Foreground downloads run sequentially; one finishing starts the next.
+    if downloadTasks.isEmpty {
+      startDownload(itemID: itemID, bgTask: nil)
+    }
+    #endif
 
     return itemID
   }
@@ -378,6 +416,7 @@ final class DownloadManager: Sendable {
       }
     }
 
+    #if os(iOS)
     // Submit tasks for all pending downloads
     for itemID in pendingItemIDs {
       do {
@@ -389,9 +428,17 @@ final class DownloadManager: Sendable {
         break // Only start one foreground download at a time
       }
     }
+    #else
+    // Foreground downloads run sequentially; one finishing starts the next.
+    if let itemID = pendingItemIDs.first {
+      startDownload(itemID: itemID, bgTask: nil)
+    }
+    #endif
   }
 
   // MARK: - BGTask Management
+
+  #if os(iOS)
 
   /// Handle the background task for a specific download.
   private func handleBackgroundTask(_ task: BGContinuedProcessingTask, itemID: TypedIdentifier<VideoItem>) async {
@@ -452,13 +499,14 @@ final class DownloadManager: Sendable {
 
     try scheduler.submit(request)
   }
+  #endif
 
   // MARK: - Unified Download Execution
 
   /// Start a download task (unified for both foreground and BGTask).
   private func startDownload(
     itemID: TypedIdentifier<VideoItem>,
-    bgTask: BGContinuedProcessingTask?,
+    bgTask: BackgroundDownloadTask?,
     checkExpired: @escaping () -> Bool = { false }
   ) {
     let downloadTask = Task { [weak self] in
@@ -475,7 +523,7 @@ final class DownloadManager: Sendable {
   /// Perform the download (unified for both foreground and BGTask).
   private func performDownload(
     itemID: TypedIdentifier<VideoItem>,
-    bgTask: BGContinuedProcessingTask?,
+    bgTask: BackgroundDownloadTask?,
     checkExpired: @escaping () -> Bool
   ) async {
 
@@ -564,7 +612,7 @@ final class DownloadManager: Sendable {
     videoID: YouTubeContentID,
     fileExtension: String,
     itemID: TypedIdentifier<VideoItem>,
-    bgTask: BGContinuedProcessingTask?,
+    bgTask: BackgroundDownloadTask?,
     checkExpired: @escaping () -> Bool
   ) async throws -> URL {
 
@@ -616,11 +664,13 @@ final class DownloadManager: Sendable {
 
           let fraction = update.fractionCompleted
 
+          #if os(iOS)
           // Update Live Activity progress (if BGTask)
           if let bgTask {
             bgTask.progress.completedUnitCount = Int64(fraction * 100)
             bgTask.updateTitle("Downloading video", subtitle: "\(Int(fraction * 100))%")
           }
+          #endif
 
           // Update observable state on main thread
           updateProgress(itemID: itemID, fraction: fraction, state: .downloading)

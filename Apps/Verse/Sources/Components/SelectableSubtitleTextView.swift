@@ -8,18 +8,27 @@
 import CoreMedia
 import NaturalLanguage
 import SwiftUI
+
+#if os(macOS)
+import AppKit
+#else
 import UIKit
+#endif
 
 // MARK: - SelectableSubtitleTextView
 
-/// A UITextView-backed SwiftUI view that supports:
-/// - Text selection (long-press)
-/// - Word tap detection
+/// A selectable subtitle text view that supports:
+/// - Text selection (long-press on iOS, drag or double-click on macOS)
+/// - Word tap detection (iOS)
 /// - Time-based highlighting for audio transcription
+/// - "Split Here" and "Ask ChatGPT" in the selection menu
+///
+/// Backed by `UITextView` on iOS and `NSTextView` on macOS; the attributed
+/// string and highlight logic are shared.
 ///
 /// Performance optimized: Uses NSMutableAttributedString directly
 /// to avoid AttributedString conversion overhead on every update.
-struct SelectableSubtitleTextView: UIViewRepresentable {
+struct SelectableSubtitleTextView {
 
   // MARK: - Content Enum
 
@@ -60,16 +69,16 @@ struct SelectableSubtitleTextView: UIViewRepresentable {
   var highlightTime: CMTime?
 
   /// Font to apply to the text.
-  var font: UIFont
+  var font: PlatformFont
 
   /// Text color.
-  var textColor: UIColor
+  var textColor: PlatformColor
 
   /// Color for played (past) text in karaoke-style highlighting.
-  var playedTextColor: UIColor
+  var playedTextColor: PlatformColor
 
   /// Color for unplayed (future) text in karaoke-style highlighting.
-  var unplayedTextColor: UIColor
+  var unplayedTextColor: PlatformColor
 
   /// Line spacing between lines of text.
   var lineSpacing: CGFloat
@@ -92,10 +101,10 @@ struct SelectableSubtitleTextView: UIViewRepresentable {
   init(
     content: Content,
     highlightTime: CMTime? = nil,
-    font: UIFont = .preferredFont(forTextStyle: .body),
-    textColor: UIColor = .label,
-    playedTextColor: UIColor = .label,
-    unplayedTextColor: UIColor = .secondaryLabel,
+    font: PlatformFont = .preferredFont(forTextStyle: .body),
+    textColor: PlatformColor = .primaryText,
+    playedTextColor: PlatformColor = .primaryText,
+    unplayedTextColor: PlatformColor = .secondaryText,
     lineSpacing: CGFloat = 0,
     playbackTime: Double? = nil,
     onSelectionChanged: ((String?) -> Void)? = nil,
@@ -115,63 +124,6 @@ struct SelectableSubtitleTextView: UIViewRepresentable {
     self.onSplit = onSplit
   }
 
-
-  // MARK: - UIViewRepresentable
-
-  func makeUIView(context: Context) -> UITextView {
-    let textStorage = NSTextStorage()
-    let layoutManager = NSLayoutManager()
-
-    let textContainer = NSTextContainer(size: .zero)
-    textContainer.widthTracksTextView = true
-    textContainer.lineFragmentPadding = 0
-
-    layoutManager.addTextContainer(textContainer)
-    textStorage.addLayoutManager(layoutManager)
-
-    let textView = UITextView(frame: .zero, textContainer: textContainer)
-    textView.isEditable = false
-    textView.isScrollEnabled = false
-    textView.backgroundColor = .clear
-    textView.textContainerInset = UIEdgeInsets(top: 1, left: 2, bottom: 0, right: 2)
-    textView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    textView.delegate = context.coordinator
-
-    // Single tap gesture for word detection
-    let tapGesture = UITapGestureRecognizer(
-      target: context.coordinator,
-      action: #selector(Coordinator.handleTap(_:))
-    )
-    tapGesture.delegate = context.coordinator
-
-    // Make tap gesture require long press gestures to fail first
-    for gesture in textView.gestureRecognizers ?? [] {
-      if let longPress = gesture as? UILongPressGestureRecognizer {
-        tapGesture.require(toFail: longPress)
-      }
-    }
-
-    textView.addGestureRecognizer(tapGesture)
-
-    return textView
-  }
-
-  func updateUIView(_ textView: UITextView, context: Context) {
-    let coordinator = context.coordinator
-
-    coordinator.onSelectionChanged = self.onSelectionChanged
-    coordinator.onAskChatGPT = self.onAskChatGPT
-    coordinator.onSplit = self.onSplit
-
-    // Build word ranges
-    let wordRanges = buildWordRanges()
-
-    // Build and apply attributed string
-    let displayString = buildAttributedString(wordRanges: wordRanges)
-
-    textView.attributedText = displayString
-    textView.invalidateIntrinsicContentSize()
-  }
 
   // MARK: - Private Methods
 
@@ -294,8 +246,94 @@ struct SelectableSubtitleTextView: UIViewRepresentable {
     return nil
   }
 
-  @MainActor
-  public func sizeThatFits(
+  // MARK: - WordRange
+
+  struct WordRange {
+    let nsRange: NSRange
+    let startTime: Double
+    let endTime: Double
+  }
+
+  /// Whether splitting at `range` leaves text on both sides of the cut.
+  static func canSplit(text: String, at range: NSRange) -> Bool {
+    guard let selectedRange = Range(range, in: text) else { return false }
+    let upperText = text[..<selectedRange.lowerBound]
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+    let lowerText = text[selectedRange.lowerBound...]
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+    return !upperText.isEmpty && !lowerText.isEmpty
+  }
+
+  /// Title of the selection-menu action that splits a cue.
+  static var splitActionTitle: String {
+    String(
+      localized: "Split Here",
+      comment: "Text selection menu action that splits a subtitle cue before the selected text."
+    )
+  }
+}
+
+// MARK: - iOS
+
+#if os(iOS)
+extension SelectableSubtitleTextView: UIViewRepresentable {
+
+  func makeUIView(context: Context) -> UITextView {
+    let textStorage = NSTextStorage()
+    let layoutManager = NSLayoutManager()
+
+    let textContainer = NSTextContainer(size: .zero)
+    textContainer.widthTracksTextView = true
+    textContainer.lineFragmentPadding = 0
+
+    layoutManager.addTextContainer(textContainer)
+    textStorage.addLayoutManager(layoutManager)
+
+    let textView = UITextView(frame: .zero, textContainer: textContainer)
+    textView.isEditable = false
+    textView.isScrollEnabled = false
+    textView.backgroundColor = .clear
+    textView.textContainerInset = UIEdgeInsets(top: 1, left: 2, bottom: 0, right: 2)
+    textView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    textView.delegate = context.coordinator
+
+    // Single tap gesture for word detection
+    let tapGesture = UITapGestureRecognizer(
+      target: context.coordinator,
+      action: #selector(Coordinator.handleTap(_:))
+    )
+    tapGesture.delegate = context.coordinator
+
+    // Make tap gesture require long press gestures to fail first
+    for gesture in textView.gestureRecognizers ?? [] {
+      if let longPress = gesture as? UILongPressGestureRecognizer {
+        tapGesture.require(toFail: longPress)
+      }
+    }
+
+    textView.addGestureRecognizer(tapGesture)
+
+    return textView
+  }
+
+  func updateUIView(_ textView: UITextView, context: Context) {
+    let coordinator = context.coordinator
+
+    coordinator.onSelectionChanged = self.onSelectionChanged
+    coordinator.onAskChatGPT = self.onAskChatGPT
+    coordinator.onSplit = self.onSplit
+
+    // Build word ranges
+    let wordRanges = buildWordRanges()
+
+    // Build and apply attributed string
+    let displayString = buildAttributedString(wordRanges: wordRanges)
+
+    textView.attributedText = displayString
+    textView.invalidateIntrinsicContentSize()
+  }
+
+  func sizeThatFits(
     _ proposal: ProposedViewSize,
     uiView textView: UITextView,
     context: Context
@@ -305,21 +343,13 @@ struct SelectableSubtitleTextView: UIViewRepresentable {
     return CGSize(width: width, height: size.height)
   }
 
-  public func makeCoordinator() -> Coordinator {
+  func makeCoordinator() -> Coordinator {
     Coordinator(onAskChatGPT: onAskChatGPT, onSplit: onSplit)
-  }
-
-  // MARK: - WordRange
-
-  struct WordRange {
-    let nsRange: NSRange
-    let startTime: Double
-    let endTime: Double
   }
 
   // MARK: - Coordinator
 
-  public class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
+  final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
     var onSelectionChanged: ((String?) -> Void)?
     var onAskChatGPT: ((String) -> Void)?
     var onSplit: ((Subtitle.TextSelection) -> Void)?
@@ -354,7 +384,7 @@ struct SelectableSubtitleTextView: UIViewRepresentable {
       }
     }
 
-    public func gestureRecognizer(
+    func gestureRecognizer(
       _ gestureRecognizer: UIGestureRecognizer,
       shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
     ) -> Bool {
@@ -363,7 +393,7 @@ struct SelectableSubtitleTextView: UIViewRepresentable {
 
     // MARK: - UITextViewDelegate
 
-    public func textViewDidChangeSelection(_ textView: UITextView) {
+    func textViewDidChangeSelection(_ textView: UITextView) {
       let selectedRange = textView.selectedRange
       let hasSelection = selectedRange.length > 0
 
@@ -409,8 +439,7 @@ struct SelectableSubtitleTextView: UIViewRepresentable {
       }
     }
 
-    @available(iOS 26.0, *)
-    public func textView(
+    func textView(
       _ textView: UITextView,
       editMenuForTextInRanges ranges: [NSValue],
       suggestedActions: [UIMenuElement]
@@ -437,15 +466,12 @@ struct SelectableSubtitleTextView: UIViewRepresentable {
 
       var customActions: [UIMenuElement] = []
 
-      if Self.canSplit(text: text, at: range) {
+      if SelectableSubtitleTextView.canSplit(text: text, at: range) {
         let selection = Subtitle.TextSelection(
           utf16Range: range.location..<(range.location + range.length)
         )
         let splitItem = UIAction(
-          title: String(
-            localized: "Split Here",
-            comment: "Text selection menu action that splits a subtitle cue before the selected text."
-          ),
+          title: SelectableSubtitleTextView.splitActionTitle,
           image: UIImage(systemName: "scissors")
         ) { [weak self] _ in
           self?.onSplit?(selection)
@@ -467,17 +493,248 @@ struct SelectableSubtitleTextView: UIViewRepresentable {
 
       return UIMenu(children: allActions)
     }
+  }
+}
+#endif
 
-    private static func canSplit(text: String, at range: NSRange) -> Bool {
-      guard let selectedRange = Range(range, in: text) else { return false }
-      let upperText = text[..<selectedRange.lowerBound]
-        .trimmingCharacters(in: .whitespacesAndNewlines)
-      let lowerText = text[selectedRange.lowerBound...]
-        .trimmingCharacters(in: .whitespacesAndNewlines)
-      return !upperText.isEmpty && !lowerText.isEmpty
+// MARK: - macOS
+
+#if os(macOS)
+extension SelectableSubtitleTextView: NSViewRepresentable {
+
+  func makeNSView(context: Context) -> NSTextView {
+    let textView = SubtitleNSTextView()
+    textView.isEditable = false
+    textView.isSelectable = true
+    textView.usesFontPanel = false
+    textView.drawsBackground = false
+    textView.isVerticallyResizable = false
+    textView.isHorizontallyResizable = false
+    textView.textContainerInset = NSSize(width: 2, height: 1)
+    textView.textContainer?.lineFragmentPadding = 0
+    textView.textContainer?.widthTracksTextView = true
+    textView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    textView.delegate = context.coordinator
+    return textView
+  }
+
+  func updateNSView(_ textView: NSTextView, context: Context) {
+    let coordinator = context.coordinator
+    coordinator.onSelectionChanged = onSelectionChanged
+    coordinator.onAskChatGPT = onAskChatGPT
+    coordinator.onSplit = onSplit
+
+    let displayString = buildAttributedString(wordRanges: buildWordRanges())
+    guard let textStorage = textView.textStorage, !textStorage.isEqual(to: displayString) else {
+      return
+    }
+
+    // Highlight updates re-color the same text every tick; keep the user's
+    // selection across them instead of collapsing it.
+    let isSameText = textStorage.string == displayString.string
+    let selectedRanges = textView.selectedRanges
+    textStorage.setAttributedString(displayString)
+    if isSameText {
+      textView.selectedRanges = selectedRanges
+    }
+  }
+
+  func sizeThatFits(
+    _ proposal: ProposedViewSize,
+    nsView textView: NSTextView,
+    context: Context
+  ) -> CGSize? {
+    let inset = textView.textContainerInset
+    let text = textView.attributedString()
+    let width: CGFloat
+    if let proposedWidth = proposal.width, proposedWidth.isFinite {
+      width = proposedWidth
+    } else {
+      width = ceil(text.size().width) + inset.width * 2
+    }
+    let bounds = text.boundingRect(
+      with: NSSize(width: max(width - inset.width * 2, 0), height: .greatestFiniteMagnitude),
+      options: [.usesLineFragmentOrigin, .usesFontLeading]
+    )
+    return CGSize(width: width, height: ceil(bounds.height) + inset.height * 2)
+  }
+
+  func makeCoordinator() -> Coordinator {
+    Coordinator()
+  }
+
+  // MARK: - Coordinator
+
+  final class Coordinator: NSObject, NSTextViewDelegate {
+    var onSelectionChanged: ((String?) -> Void)?
+    var onAskChatGPT: ((String) -> Void)?
+    var onSplit: ((Subtitle.TextSelection) -> Void)?
+
+    /// Previous selected text, to avoid redundant callbacks.
+    private var lastSelectedText: String?
+
+    func textViewDidChangeSelection(_ notification: Notification) {
+      guard let textView = notification.object as? NSTextView else { return }
+      let selectedText = Self.selectedText(in: textView.string, range: textView.selectedRange())
+      if selectedText != lastSelectedText {
+        lastSelectedText = selectedText
+        onSelectionChanged?(selectedText)
+      }
+    }
+
+    /// Prepends the subtitle actions to the right-click menu.
+    ///
+    /// AppKit selections are not snapped while dragging, so the actions snap
+    /// the selection to whole words when they run, like iOS does on select.
+    func textView(
+      _ view: NSTextView,
+      menu: NSMenu,
+      for event: NSEvent,
+      at charIndex: Int
+    ) -> NSMenu? {
+      let text = view.string
+      let range = WordBoundary.snapToWordBoundaries(in: text, range: view.selectedRange())
+      guard let selectedText = Self.selectedText(in: text, range: range) else {
+        return menu
+      }
+
+      var items: [NSMenuItem] = []
+
+      if SelectableSubtitleTextView.canSplit(text: text, at: range) {
+        let selection = Subtitle.TextSelection(
+          utf16Range: range.location..<(range.location + range.length)
+        )
+        items.append(
+          .action(
+            title: SelectableSubtitleTextView.splitActionTitle,
+            systemImage: "scissors"
+          ) { [weak self] in
+            self?.onSplit?(selection)
+          }
+        )
+      }
+
+      items.append(
+        .action(title: "Ask ChatGPT", systemImage: "sparkle.magnifyingglass") { [weak self] in
+          self?.onAskChatGPT?(selectedText.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+      )
+      items.append(.separator())
+
+      for (index, item) in items.enumerated() {
+        menu.insertItem(item, at: index)
+      }
+      Self.removeEditingItems(from: menu)
+      return menu
+    }
+
+    /// Editing commands, and submenus built from them, that AppKit adds to
+    /// every text view's menu but that a read-only subtitle cannot perform.
+    private static let editingActions: Set<Selector> = [
+      #selector(NSText.cut(_:)),
+      #selector(NSText.paste(_:)),
+      #selector(NSTextView.pasteAsPlainText(_:)),
+      #selector(NSText.delete(_:)),
+      #selector(NSFontManager.orderFrontFontPanel(_:)),
+      #selector(NSText.showGuessPanel(_:)),
+      #selector(NSText.checkSpelling(_:)),
+      #selector(NSTextView.orderFrontSubstitutionsPanel(_:)),
+    ]
+
+    private static func removeEditingItems(from menu: NSMenu) {
+      for item in menu.items where isEditingItem(item) {
+        menu.removeItem(item)
+      }
+      // Drop separators left leading, trailing, or doubled by the removals.
+      var previousWasSeparator = true
+      for item in menu.items {
+        if item.isSeparatorItem, previousWasSeparator {
+          menu.removeItem(item)
+        } else {
+          previousWasSeparator = item.isSeparatorItem
+        }
+      }
+      if let last = menu.items.last, last.isSeparatorItem {
+        menu.removeItem(last)
+      }
+    }
+
+    private static func isEditingItem(_ item: NSMenuItem) -> Bool {
+      if let action = item.action, editingActions.contains(action) {
+        return true
+      }
+      return item.submenu?.items.contains(where: isEditingItem) ?? false
+    }
+
+    private static func selectedText(in text: String, range: NSRange) -> String? {
+      guard range.length > 0, let swiftRange = Range(range, in: text) else { return nil }
+      let extracted = String(text[swiftRange])
+      return extracted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : extracted
     }
   }
 }
+
+/// A read-only subtitle text view that lets playback keys through.
+///
+/// After a selection the text view stays first responder and would swallow
+/// unmodified Space and Left/Right Arrow, so the Playback menu's Play/Pause
+/// and Skip shortcuts stopped working. With Shift, arrows still extend the
+/// selection.
+private final class SubtitleNSTextView: NSTextView {
+  private static let playbackKeyCodes: Set<UInt16> = [
+    49,  // Space
+    123,  // Left Arrow
+    124,  // Right Arrow
+  ]
+
+  override func keyDown(with event: NSEvent) {
+    // Arrow keys always carry the function and numeric-pad flags.
+    let modifiers = event.modifierFlags
+      .intersection(.deviceIndependentFlagsMask)
+      .subtracting([.function, .numericPad])
+    if modifiers.isEmpty, Self.playbackKeyCodes.contains(event.keyCode) {
+      nextResponder?.keyDown(with: event)
+      return
+    }
+    super.keyDown(with: event)
+  }
+}
+
+/// Runs a menu item's closure. `NSMenuItem.target` is weak, so the item keeps
+/// its handler alive through `representedObject`.
+private final class MenuItemHandler: NSObject {
+  private let handler: () -> Void
+
+  init(handler: @escaping () -> Void) {
+    self.handler = handler
+  }
+
+  @objc func invoke() {
+    handler()
+  }
+}
+
+extension NSMenuItem {
+  /// Creates a menu item that runs `handler` when chosen.
+  fileprivate static func action(
+    title: String,
+    systemImage: String,
+    handler: @escaping () -> Void
+  ) -> NSMenuItem {
+    let menuItemHandler = MenuItemHandler(handler: handler)
+    let item = NSMenuItem(
+      title: title,
+      action: #selector(MenuItemHandler.invoke),
+      keyEquivalent: ""
+    )
+    item.target = menuItemHandler
+    item.representedObject = menuItemHandler
+    item.image = NSImage(systemSymbolName: systemImage, accessibilityDescription: nil)
+    return item
+  }
+}
+#endif
+
 
 // MARK: - WordBoundary
 
@@ -530,7 +787,7 @@ enum WordBoundary {
       content: .plainText(text: "Hello world, this is a test sentence.", startTime: 0, endTime: 5)
     )
     .padding()
-    .background(Color(.secondarySystemBackground))
+    .background(.quaternary)
     .clipShape(RoundedRectangle(cornerRadius: 12))
   }
   .padding()

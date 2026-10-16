@@ -19,8 +19,16 @@ let appInfoPlist: InfoPlist = .extendingDefault(with: [
     "This app uses speech recognition to convert your voice to text.",
   "UIBackgroundModes": .array(["audio", "processing", "fetch"]),
   "UILaunchScreen": .dictionary([:]),
+  // iPhone stays portrait-only. iPad declares every orientation so the app
+  // participates in Split View, Slide Over, and Stage Manager resizing.
   "UISupportedInterfaceOrientations": .array([
     "UIInterfaceOrientationPortrait",
+  ]),
+  "UISupportedInterfaceOrientations~ipad": .array([
+    "UIInterfaceOrientationPortrait",
+    "UIInterfaceOrientationPortraitUpsideDown",
+    "UIInterfaceOrientationLandscapeLeft",
+    "UIInterfaceOrientationLandscapeRight",
   ]),
 ])
 
@@ -28,8 +36,18 @@ let appInfoPlist: InfoPlist = .extendingDefault(with: [
 
 /// Destinations supported by the Verse app target.
 ///
-/// iPad support is currently disabled; iPhone only.
-let verseAppDestinations: Destinations = [.iPhone, .macWithiPadDesign]
+/// iPhone, iPad, and native macOS.
+///
+/// The Mac destination is a native AppKit-hosted SwiftUI app, not Mac Catalyst
+/// or "Designed for iPad". UIKit-only views have AppKit counterparts behind
+/// `#if os(macOS)` adapters.
+let verseAppDestinations: Destinations = [.iPhone, .iPad, .mac]
+
+/// Minimum OS versions for Verse's iOS and macOS products.
+let verseDeploymentTargets: DeploymentTargets = .multiplatform(
+  iOS: "26.1",
+  macOS: "26.0"
+)
 
 let project = Project(
   name: "Verse",
@@ -48,7 +66,7 @@ let project = Project(
       destinations: verseAppDestinations,
       product: .app,
       bundleId: "app.muukii.verse",
-      deploymentTargets: .app,
+      deploymentTargets: verseDeploymentTargets,
       infoPlist: appInfoPlist,
       buildableFolders: ["Sources"],
       entitlements: .file(path: "Sources/YouTubeSubtitle.entitlements"),
@@ -61,15 +79,21 @@ let project = Project(
         .external(name: "YouTubeKit"),
         .external(name: "ObjectEdge"),
         .external(name: "ScrollEdgeEffect"),
-        .external(name: "SwiftUIRingSlider"),
+        // Touch-only control backed by UIScrollView; macOS uses buttons.
+        .external(name: "SwiftUIRingSlider", condition: .when([.ios])),
         .external(name: "TypedIdentifier"),
-        .external(name: "AsyncMultiplexImage"),
-        .external(name: "AsyncMultiplexImage-Nuke"),
+        // UIKit-only; native macOS loads thumbnails with AsyncImage.
+        .external(name: "AsyncMultiplexImage", condition: .when([.ios])),
+        .external(name: "AsyncMultiplexImage-Nuke", condition: .when([.ios])),
         .external(name: "StateGraph"),
         .external(name: "Algorithms"),
       ],
       settings: .settings(
-        base: .appTarget,
+        base: .appTarget.merging([
+          "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": "Support/Verse-macOS.entitlements",
+          "ENABLE_RESOURCE_ACCESS_AUDIO_INPUT[sdk=macosx*]": "YES",
+          "ENABLE_USER_SELECTED_FILES[sdk=macosx*]": "readwrite",
+        ]),
         configurations: [
           .debug(name: "Debug", xcconfig: "xcconfig/Version.xcconfig"),
           .release(name: "Release", xcconfig: "xcconfig/Version.xcconfig"),
@@ -83,7 +107,7 @@ let project = Project(
       destinations: verseAppDestinations,
       product: .staticFramework,
       bundleId: "app.muukii.Components",
-      deploymentTargets: .app,
+      deploymentTargets: verseDeploymentTargets,
       infoPlist: .default,
       buildableFolders: ["Components"],
       dependencies: [],
@@ -114,8 +138,35 @@ let project = Project(
         ]
       )
     ),
+    // MARK: - Main App UI Tests
+    .target(
+      name: "VerseUITests",
+      destinations: verseAppDestinations,
+      product: .uiTests,
+      bundleId: "app.muukii.verse.UITests",
+      deploymentTargets: verseDeploymentTargets,
+      infoPlist: .default,
+      buildableFolders: ["Tests/VerseUITests"],
+      dependencies: [
+        .target(name: "Verse"),
+      ],
+      settings: .settings(
+        configurations: [
+          .debug(name: "Debug"),
+          .release(name: "Release"),
+        ]
+      )
+    ),
   ],
   schemes: [
+    .scheme(
+      name: "VerseUITests",
+      shared: true,
+      buildAction: .buildAction(targets: ["VerseUITests"]),
+      testAction: .targets([
+        .testableTarget(target: "VerseUITests"),
+      ])
+    ),
     .scheme(
       name: "VerseTests",
       shared: true,

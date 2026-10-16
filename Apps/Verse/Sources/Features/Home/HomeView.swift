@@ -49,7 +49,10 @@ struct HomeView: View {
   @State private var selectedHistoryItemIDs: Set<VideoItem.TypedID> = []
   /// Shared by the List, toolbar, and bottom action bar so every edit surface
   /// transitions from the same explicit source of truth.
-  @State private var editMode: EditMode = .inactive
+  ///
+  /// iOS only: the macOS History list is always selectable, so it never
+  /// enters an edit mode.
+  @State private var isEditing: Bool = false
   @State private var selectedPlaylist: Playlist?
   @State private var showWebView: Bool = false
   @State private var showSettings: Bool = false
@@ -61,6 +64,9 @@ struct HomeView: View {
   @State private var playlistAdditionRequest: PlaylistAdditionRequest?
   @State private var isDeleteSelectionConfirmationPresented: Bool = false
   @AppStorage("historySortOption") private var sortOption: HistorySortOption = .manual
+  @State private var listWidth: CGFloat = 0
+
+  private static let readableListWidth: CGFloat = 760
 
   @Namespace private var namespace
 
@@ -124,6 +130,8 @@ struct HomeView: View {
             }
           }
         }
+        // Browsing needs more room than a form sheet on iPad.
+        .presentationSizing(.page)
     }
     .sheet(isPresented: $showSettings) {
       SettingsView()
@@ -172,6 +180,7 @@ struct HomeView: View {
     }
     .sheet(item: $playlistAdditionRequest) { request in
       AddToPlaylistSheet(videos: request.videos)
+        .presentationSizing(.form)
     }
     .sheet(isPresented: $showCreatePlaylistSheet) {
       CreatePlaylistSheet()
@@ -182,11 +191,11 @@ struct HomeView: View {
       }
       selectedHistoryItemIDs.formIntersection(Set(ids))
       if ids.isEmpty {
-        editMode = .inactive
+        isEditing = false
       }
     }
-    .onChange(of: editMode) { _, editMode in
-      guard !editMode.isEditing else { return }
+    .onChange(of: isEditing) { _, isEditing in
+      guard !isEditing else { return }
       selectedHistoryItemIDs.removeAll()
     }
     .task {
@@ -198,12 +207,27 @@ struct HomeView: View {
   private var rootLayout: some View {
     NavigationStack(path: navigationPath) {
       historyContent
+        #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
+        #endif
         .toolbar {
+          #if os(iOS)
           topToolbarContent
-          
+
           bottomToolbarContent
+          #else
+          macToolbarContent
+          #endif
         }
+        .focusedSceneValue(
+          \.libraryCommandTarget,
+          LibraryCommandTarget(
+            isImportingMedia: isImportingMedia,
+            openYouTubeURL: { showURLInput = true },
+            importMedia: { showMediaImporter = true },
+            browseYouTube: { showWebView = true }
+          )
+        )
         .navigationDestination(for: HomeRoute.self) { route in
           switch route {
           case .video(let id):
@@ -279,25 +303,81 @@ struct HomeView: View {
           historySection
         }
       }
+      #if os(macOS)
       .contextMenu(forSelectionType: VideoItem.TypedID.self) { selectedIDs in
-        if !selectedIDs.isEmpty {
-          Button {
-            presentAddToPlaylist(for: selectedIDs)
-          } label: {
-            if selectedIDs.count == 1 {
-              Label("Add to Playlist", systemImage: "text.badge.plus")
-            } else {
-              Label(
-                "Add \(selectedIDs.count) Videos to Playlist",
-                systemImage: "text.badge.plus"
-              )
-            }
-          }
+        historyContextMenu(for: selectedIDs)
+      } primaryAction: { selectedIDs in
+        // Double-click or Return opens a single item, like Finder.
+        guard selectedIDs.count == 1, let id = selectedIDs.first else { return }
+        selectedVideoItemID = id
+      }
+      .onDeleteCommand {
+        guard !selectedHistoryItemIDs.isEmpty else { return }
+        isDeleteSelectionConfirmationPresented = true
+      }
+      #else
+      .contextMenu(forSelectionType: VideoItem.TypedID.self) { selectedIDs in
+        historyContextMenu(for: selectedIDs)
+      }
+      .environment(\.editMode, editModeBinding)
+      #endif
+      .listStyle(.inset)
+      .contentMargins(.horizontal, readableListMargin, for: .scrollContent)
+      .onGeometryChange(for: CGFloat.self, of: \.size.width) { newValue in
+        listWidth = newValue
+      }
+    }
+  }
+
+  @ViewBuilder
+  private func historyContextMenu(for selectedIDs: Set<VideoItem.TypedID>) -> some View {
+    if !selectedIDs.isEmpty {
+      Button {
+        presentAddToPlaylist(for: selectedIDs)
+      } label: {
+        if selectedIDs.count == 1 {
+          Label("Add to Playlist", systemImage: "text.badge.plus")
+        } else {
+          Label(
+            "Add \(selectedIDs.count) Videos to Playlist",
+            systemImage: "text.badge.plus"
+          )
         }
       }
-      .environment(\.editMode, $editMode)
-      .listStyle(.inset)
+
+      #if os(macOS)
+      Divider()
+
+      Button(role: .destructive) {
+        // Right-clicking an unselected row acts on that row alone.
+        selectedHistoryItemIDs = selectedIDs
+        isDeleteSelectionConfirmationPresented = true
+      } label: {
+        if selectedIDs.count == 1 {
+          Label("Delete", systemImage: "trash")
+        } else {
+          Label("Delete \(selectedIDs.count) Videos", systemImage: "trash")
+        }
+      }
+      #endif
     }
+  }
+
+  #if os(iOS)
+  private var editModeBinding: Binding<EditMode> {
+    Binding(
+      get: { isEditing ? .active : .inactive },
+      set: { isEditing = $0.isEditing }
+    )
+  }
+  #endif
+
+  /// Centers History and Playlists in a readable column on wide iPad windows;
+  /// narrower widths keep the list's default margins. The AppKit-backed Mac
+  /// list ignores content margins and spans the window, like Finder or Music.
+  private var readableListMargin: CGFloat? {
+    let margin = (listWidth - Self.readableListWidth) / 2
+    return margin > 20 ? margin : nil
   }
 
   private var playlistsSection: some View {
@@ -353,7 +433,7 @@ struct HomeView: View {
   private func historyRow(for item: VideoItem) -> some View {
     let isSelected = selectedVideoItemID == item.typedID
 
-    return NavigationLink(value: HomeRoute.video(item.typedID)) {
+    return historyRowLink(for: item) {
       VideoItemCell(
         video: item,
         namespace: namespace,
@@ -396,10 +476,85 @@ struct HomeView: View {
     .listRowBackground(Color.clear)
   }
 
+  /// iOS opens a row by tapping its navigation link. macOS rows are plain so a
+  /// click selects (Command- and Shift-click extend the selection), and
+  /// double-click or Return opens through the list's primary action.
+  @ViewBuilder
+  private func historyRowLink<Label: View>(
+    for item: VideoItem,
+    @ViewBuilder label: () -> Label
+  ) -> some View {
+    #if os(macOS)
+    label()
+    #else
+    NavigationLink(value: HomeRoute.video(item.typedID), label: label)
+    #endif
+  }
+
+  private var sortMenu: some View {
+    Menu {
+      Picker("Sort by", selection: $sortOption) {
+        ForEach(HistorySortOption.allCases) { option in
+          Label(option.rawValue, systemImage: option.systemImage)
+            .tag(option)
+        }
+      }
+      .pickerStyle(.inline)
+    } label: {
+      Label("Sort", systemImage: sortOption.systemImage)
+    }
+  }
+
+  @ViewBuilder
+  private var addMediaMenuItems: some View {
+    Button {
+      showWebView = true
+    } label: {
+      Label("Browse YouTube", systemImage: "safari")
+    }
+
+    Button {
+      showURLInput = true
+    } label: {
+      Label("Paste YouTube URL", systemImage: "link")
+    }
+
+    Button {
+      showMediaImporter = true
+    } label: {
+      Label("Import Audio or Video", systemImage: "folder")
+    }
+  }
+
+  #if os(macOS)
+  /// Settings lives in the app menu's Settings window (Command-Comma) on Mac.
+  @ToolbarContentBuilder
+  private var macToolbarContent: some ToolbarContent {
+    ToolbarItemGroup(placement: .primaryAction) {
+      if !history.isEmpty {
+        sortMenu
+      }
+
+      Menu {
+        addMediaMenuItems
+      } label: {
+        if isImportingMedia {
+          ProgressView()
+            .controlSize(.small)
+        } else {
+          Label("Add Media", systemImage: "plus")
+        }
+      }
+      .disabled(isImportingMedia)
+    }
+  }
+  #endif
+
+  #if os(iOS)
   @ToolbarContentBuilder
   private var topToolbarContent: some ToolbarContent {
     ToolbarItem(placement: .topBarLeading) {
-      if editMode.isEditing {
+      if isEditing {
         Button {
           if isAllHistorySelected {
             selectedHistoryItemIDs.removeAll()
@@ -423,35 +578,25 @@ struct HomeView: View {
     }
 
     ToolbarItem(placement: .topBarTrailing) {
-      if !history.isEmpty && !editMode.isEditing {
-        Menu {
-          Picker("Sort by", selection: $sortOption) {
-            ForEach(HistorySortOption.allCases) { option in
-              Label(option.rawValue, systemImage: option.systemImage)
-                .tag(option)
-            }
-          }
-          .pickerStyle(.inline)
-        } label: {
-          Label("Sort", systemImage: sortOption.systemImage)
-        }
+      if !history.isEmpty && !isEditing {
+        sortMenu
       }
     }
 
     ToolbarItem(placement: .primaryAction) {
       if !history.isEmpty {
-        Button(editMode.isEditing ? "Done" : "Edit") {
+        Button(isEditing ? "Done" : "Edit") {
           withAnimation {
-            editMode = editMode.isEditing ? .inactive : .active
+            isEditing.toggle()
           }
         }
       }
     }
   }
-  
+
   @ToolbarContentBuilder
-  private var bottomToolbarContent: some ToolbarContent {    
-    if editMode.isEditing {
+  private var bottomToolbarContent: some ToolbarContent {
+    if isEditing {
       ToolbarItem(placement: .bottomBar) { 
         Button {
           presentAddToPlaylist(for: selectedHistoryItemIDs)
@@ -473,29 +618,9 @@ struct HomeView: View {
         .disabled(selectedHistoryItemIDs.isEmpty)
       }
     } else {
-      ToolbarItem(placement: .bottomBar) { 
+      ToolbarItem(placement: .bottomBar) {
         Menu {
-          
-          Button {
-            showWebView = true
-          } label: {
-            Label("Browse YouTube", systemImage: "safari")
-              .frame(maxWidth: .infinity)
-          }
-          .buttonStyle(.bordered)
-          
-          Button {
-            showURLInput = true
-          } label: {
-            Label("Paste YouTube URL", systemImage: "link")
-          }
-
-          Button {
-            showMediaImporter = true
-          } label: {
-            Label("Import Audio or Video", systemImage: "folder")
-          }
-          
+          addMediaMenuItems
         } label: {
           if isImportingMedia {
             HStack {
@@ -510,10 +635,10 @@ struct HomeView: View {
         }
         .buttonStyle(.borderedProminent)
         .disabled(isImportingMedia)
-      
       }
     }
   }
+  #endif
 
   private var isAllHistorySelected: Bool {
     !history.isEmpty && selectedHistoryItemIDs.count == history.count
@@ -522,52 +647,6 @@ struct HomeView: View {
   private var historyMoveAction: ((IndexSet, Int) -> Void)? {
     guard sortOption.supportsManualReordering else { return nil }
     return moveHistoryItems
-  }
-
-  private var historySelectionActionBar: some View {
-    VStack(spacing: 0) {
-      Divider()
-      HStack(spacing: 12) {
-        Text("\(selectedHistoryItemIDs.count) Selected")
-          .font(.subheadline)
-          .foregroundStyle(.secondary)
-
-        Spacer()
-
-        Button {
-          presentAddToPlaylist(for: selectedHistoryItemIDs)
-        } label: {
-          Label("Add to Playlist", systemImage: "text.badge.plus")
-        }
-        .buttonStyle(.bordered)
-        .disabled(selectedHistoryItemIDs.isEmpty)
-
-        Button {
-          isDeleteSelectionConfirmationPresented = true
-        } label: {
-          Label("Delete", systemImage: "trash")
-        }
-        .buttonStyle(.borderedProminent)
-        .tint(.red)
-        .disabled(selectedHistoryItemIDs.isEmpty)
-      }
-      .padding(.horizontal, 16)
-      .padding(.vertical, 12)
-      .background(.bar)
-    }
-  }
-
-  private var historyActionBar: some View {
-    VStack(spacing: 0) {
-      Divider()
-      HStack(spacing: 12) {
-       
-      }
-      .padding(.horizontal, 16)
-      .padding(.top, 12)
-      .padding(.bottom, 16)
-      .background(.bar)
-    }
   }
 
   private func moveHistoryItems(from source: IndexSet, to destination: Int) {
@@ -596,7 +675,9 @@ struct HomeView: View {
   private func playerDestination(for videoItem: VideoItem) -> some View {
     PlayerView(videoItem: videoItem)
       .id(videoItem.videoID.rawValue)
+      #if os(iOS)
       .navigationTransition(.zoom(sourceID: videoItem.videoID, in: namespace))
+      #endif
   }
   
   private func loadURL(_ urlText: String) {
@@ -723,7 +804,7 @@ fileprivate struct PlaylistCard: View {
     }
     .padding(12)
     .frame(width: 150, height: 116, alignment: .topLeading)
-    .background(Color(.secondarySystemBackground))
+    .background(Color.secondaryContentBackground)
     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
   }
 }

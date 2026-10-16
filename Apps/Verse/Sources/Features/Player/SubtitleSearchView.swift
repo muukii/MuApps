@@ -53,7 +53,9 @@ struct SubtitleSearchView: View {
       TextField("Search subtitles", text: $query)
         .textFieldStyle(.plain)
         .autocorrectionDisabled()
+        #if os(iOS)
         .textInputAutocapitalization(.never)
+        #endif
         .focused($isSearchFieldFocused)
         .submitLabel(.search)
 

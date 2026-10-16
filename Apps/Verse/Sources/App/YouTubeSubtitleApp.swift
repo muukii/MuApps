@@ -14,6 +14,8 @@ struct YouTubeSubtitleApp: App {
 
   let modelContainer: ModelContainer
   let downloadManager: DownloadManager
+  /// Shared by every scene; on macOS the Settings window needs it as well.
+  let historyService: VideoItemService
 
   init() {
     // Configure audio session for video playback (allows audio in silent mode)
@@ -45,6 +47,11 @@ struct YouTubeSubtitleApp: App {
         fatalError("Failed to create ModelContainer after database reset: \(error)")
       }
     }
+
+    historyService = VideoItemService(
+      modelContext: modelContainer.mainContext,
+      downloadManager: downloadManager
+    )
   }
 
   /// Delete SwiftData SQLite files to reset the database
@@ -66,6 +73,9 @@ struct YouTubeSubtitleApp: App {
   var body: some Scene {
     WindowGroup {
       ContentView()
+        #if os(macOS)
+        .frame(minWidth: 480, minHeight: 600)
+        #endif
         .task {
           // Configure TipKit
           try? Tips.configure([
@@ -74,8 +84,24 @@ struct YouTubeSubtitleApp: App {
           await downloadManager.restorePendingDownloads()
         }
     }
-    .defaultSize(width: 800, height: 600)
+    .defaultSize(width: 900, height: 760)
     .modelContainer(modelContainer)
     .environment(downloadManager)
+    .environment(historyService)
+    .commands {
+      LibraryCommands()
+      PlayerCommands()
+    }
+
+    #if os(macOS)
+    // Qualified because the app's settings screens live in `enum Settings`.
+    SwiftUI.Settings {
+      SettingsView()
+        .frame(width: 520, height: 560)
+    }
+    .modelContainer(modelContainer)
+    .environment(downloadManager)
+    .environment(historyService)
+    #endif
   }
 }

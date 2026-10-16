@@ -64,8 +64,10 @@ final class YouTubePlayerWebView: WKWebView {
   init() {
     let configuration = WKWebViewConfiguration()
 
+    #if os(iOS)
     // Allow inline playback (required for iOS)
     configuration.allowsInlineMediaPlayback = true
+    #endif
     configuration.mediaTypesRequiringUserActionForPlayback = []
 
     // Use non-persistent data store to avoid caching issues
@@ -100,6 +102,7 @@ final class YouTubePlayerWebView: WKWebView {
   }
 
   private func setupWebView() {
+    #if os(iOS)
     // Transparent background
     isOpaque = false
     backgroundColor = .clear
@@ -108,6 +111,11 @@ final class YouTubePlayerWebView: WKWebView {
     // Disable scrolling (video player handles its own interaction)
     scrollView.isScrollEnabled = false
     scrollView.bounces = false
+    #else
+    // The macOS web view has no scroll view to configure; the player page
+    // already fills its frame. Only the area around the page needs clearing.
+    underPageBackgroundColor = .clear
+    #endif
 
     // Enable Safari Web Inspector in debug builds
     #if DEBUG

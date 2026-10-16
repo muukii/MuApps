@@ -150,6 +150,25 @@ extension ForwardSeekMode: RawRepresentable {
   }
 }
 
+// MARK: - PlaybackPreferences
+
+/// Storage keys and defaults for the user-configurable playback buttons.
+///
+/// The keyboard commands read the inner seek pair so a shortcut always jumps
+/// the same way as the button next to Play.
+enum PlaybackPreferences {
+  static let outerBackwardSeekModeKey = "backward2SeekMode"
+  static let innerBackwardSeekModeKey = "backward1SeekMode"
+  static let innerForwardSeekModeKey = "forward1SeekMode"
+  static let outerForwardSeekModeKey = "forward2SeekMode"
+  static let stepModeKey = "isStepModeEnabled"
+
+  static let outerBackwardSeekMode: BackwardSeekMode = .subtitle(.skip)
+  static let innerBackwardSeekMode: BackwardSeekMode = .seconds(.s3)
+  static let innerForwardSeekMode: ForwardSeekMode = .seconds(.s3)
+  static let outerForwardSeekMode: ForwardSeekMode = .subtitle
+}
+
 // MARK: - CurrentTime
 
 /// Observable wrapper for current playback time.
@@ -758,6 +777,27 @@ final class PlayerModel {
         await controller.play()
       }
     }
+  }
+
+  /// Playback speeds offered by the speed menu and the speed shortcuts.
+  static let availablePlaybackRates: [Double] = [
+    0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0,
+  ]
+
+  /// Steps to the next faster offered speed; does nothing at the fastest.
+  func increasePlaybackRate() {
+    guard
+      let rate = Self.availablePlaybackRates.first(where: { $0 > playbackRate })
+    else { return }
+    setPlaybackRate(rate)
+  }
+
+  /// Steps to the next slower offered speed; does nothing at the slowest.
+  func decreasePlaybackRate() {
+    guard
+      let rate = Self.availablePlaybackRates.last(where: { $0 < playbackRate })
+    else { return }
+    setPlaybackRate(rate)
   }
 
   /// Sets the playback rate

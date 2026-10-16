@@ -43,7 +43,7 @@ struct TranscriptionBubbleView<Item: TranscriptionDisplayable>: View {
         .foregroundStyle(.tertiary)
     }
     .padding(12)
-    .background(Color(.secondarySystemBackground))
+    .background(Color.secondaryContentBackground)
     .clipShape(RoundedRectangle(cornerRadius: 12))
     .frame(maxWidth: .infinity, alignment: .leading)
   }

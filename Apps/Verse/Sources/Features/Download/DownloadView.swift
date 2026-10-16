@@ -101,7 +101,7 @@ struct DownloadView: View {
       // Bottom Button
       downloadButton
     }
-    .background(Color(.systemGroupedBackground))
+    .background(Color.groupedBackground)
     .navigationTitle("Download")
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
@@ -224,7 +224,7 @@ struct DownloadView: View {
           }
         }
         .padding(16)
-        .background(Color(.secondarySystemGroupedBackground))
+        .background(Color.secondaryGroupedBackground)
         .clipShape(RoundedRectangle(cornerRadius: 12))
 
       case .completed, .alreadyDownloaded:
@@ -287,7 +287,7 @@ struct DownloadView: View {
           Spacer()
         }
         .padding(16)
-        .background(Color(.secondarySystemGroupedBackground))
+        .background(Color.secondaryGroupedBackground)
         .clipShape(RoundedRectangle(cornerRadius: 12))
 
       case .transcribing(let progress):
@@ -381,7 +381,7 @@ struct DownloadView: View {
       .disabled(!canDownload)
       .padding(20)
     }
-    .background(Color(.systemGroupedBackground))
+    .background(Color.groupedBackground)
   }
 
   private var downloadButtonTitle: String {
@@ -541,7 +541,7 @@ private struct QualityOptionRow: View {
       .padding(16)
       .background(
         RoundedRectangle(cornerRadius: 12)
-          .fill(Color(.secondarySystemGroupedBackground))
+          .fill(Color.secondaryGroupedBackground)
       )
       .overlay(
         RoundedRectangle(cornerRadius: 12)

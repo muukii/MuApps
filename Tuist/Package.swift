@@ -42,7 +42,13 @@ let packageSettings = PackageSettings(
     // API availability contract as its extension consumers.
     "TypedIdentifier": .settings(base: [
       "APPLICATION_EXTENSION_API_ONLY": "YES",
-    ])
+    ]),
+    // ObjectEdge declares only iOS, so SwiftPM's default macOS floor (10.13)
+    // rejects its `@available(iOS 17, *)` Observation code. Verse's native
+    // macOS app needs it at its own macOS deployment target.
+    "ObjectEdge": .settings(base: [
+      "MACOSX_DEPLOYMENT_TARGET": "26.0",
+    ]),
   ]
 )
 #endif
