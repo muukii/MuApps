@@ -62,17 +62,22 @@ private final class HeadroomView: UIView {
     samplingTask?.cancel()
     samplingTask = nil
 
-    guard window != nil else { return }
+    guard let window else { return }
+
+    #if DEBUG
+    HDRProbe.start(in: window)
+    #endif
 
     updateHeadroom()
 
     // currentEDRHeadroom can change while EDR content is onscreen and has no
-    // dedicated change notification. Sampling slowly keeps shaders aligned
-    // with the live limit without tying observation to the render frame rate.
+    // dedicated change notification. Sampling four times a second keeps
+    // shaders aligned with the live limit while the display ramps its
+    // headroom, without tying observation to the render frame rate.
     samplingTask = Task { @MainActor [weak self] in
       while !Task.isCancelled {
         do {
-          try await Task.sleep(for: .seconds(1))
+          try await Task.sleep(for: .milliseconds(250))
         } catch {
           return
         }

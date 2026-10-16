@@ -115,7 +115,7 @@ fileprivate struct CandleLightSurface: View {
       .float(parameters.temperatureKelvin),
       .float(parameters.flickerAmount),
       .float(parameters.brightness),
-      .float(deviceHeadroom)
+      .color(LightExposure.color(availableHeadroom: deviceHeadroom))
     )
     shader.dithersColor = true
     return shader

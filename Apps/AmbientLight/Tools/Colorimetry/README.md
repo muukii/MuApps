@@ -18,6 +18,9 @@ illuminance.
    in temperature together with intensity and light spread.
 6. Scale RGB uniformly within the available EDR headroom. Render the shader in
    SwiftUI's `.extendedLinear` working space. SwiftUI handles display conversion.
+   The exposure reaches the shader as a headroom-tagged color
+   (`LightExposure`); without that tag SwiftUI keeps the layer in standard
+   dynamic range and clips the light at SDR white.
 
 Below approximately 1900 K, a Planckian color can have a negative blue component
 in extended sRGB while remaining inside Display P3. Clamping that component in

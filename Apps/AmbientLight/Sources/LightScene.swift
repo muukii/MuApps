@@ -7,6 +7,7 @@ import SwiftUI
 enum LightScene: Int, CaseIterable, Identifiable {
 
   case ambientFog = 0
+  case candle = 3
   case aurora = 1
   case plasma = 2
 
@@ -16,6 +17,8 @@ enum LightScene: Int, CaseIterable, Identifiable {
     switch self {
     case .ambientFog:
       "Amber Fog"
+    case .candle:
+      "Candle"
     case .aurora:
       "Aurora"
     case .plasma:
@@ -27,6 +30,8 @@ enum LightScene: Int, CaseIterable, Identifiable {
     switch self {
     case .ambientFog:
       "A warm glow with candlelight flicker"
+    case .candle:
+      "A single flame that stirs when the air moves"
     case .aurora:
       "Cool ribbons moving upward"
     case .plasma:
@@ -38,6 +43,8 @@ enum LightScene: Int, CaseIterable, Identifiable {
     switch self {
     case .ambientFog:
       "Drag across for flicker and upward for brightness"
+    case .candle:
+      "Drag across for draft and upward for glow size"
     case .aurora:
       "Drag across for motion and upward for height"
     case .plasma:

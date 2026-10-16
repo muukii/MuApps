@@ -79,10 +79,9 @@ private struct ShaderParameters: Codable {
   // ピーク輝度（1.0〜8.0）
   var peakBrightness: Float = 5
 
-  // HDR カラー（シェーダーに渡す用）
-  func hdrColor(_ color: Color, headroom: Float) -> Color {
-    let resolved = color.resolve(in: EnvironmentValues())
-    return Color(Color.ResolvedHDR(resolved, headroom: headroom))
+  // HDR タグ付きカラー（シェーダーを EDR で描画させるため）
+  func hdrColor(_ color: Color) -> Color {
+    LightExposure.tagged(color.resolve(in: EnvironmentValues()))
   }
 
   enum CodingKeys: String, CodingKey {
@@ -112,10 +111,10 @@ private struct _BodyView: View {
             .float(parameters.waveHeight),
             .float(parameters.flowDirection),
             .float(parameters.peakBrightness),
-            .float(deviceHeadroom),
-            .color(parameters.hdrColor(parameters.color1, headroom: deviceHeadroom)),
-            .color(parameters.hdrColor(parameters.color2, headroom: deviceHeadroom)),
-            .color(parameters.hdrColor(parameters.color3, headroom: deviceHeadroom))
+            .float(LightExposure.exposure(availableHeadroom: deviceHeadroom)),
+            .color(parameters.hdrColor(parameters.color1)),
+            .color(parameters.hdrColor(parameters.color2)),
+            .color(parameters.hdrColor(parameters.color3))
           )
         )
     }

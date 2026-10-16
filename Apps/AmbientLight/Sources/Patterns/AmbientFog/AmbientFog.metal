@@ -24,6 +24,8 @@ static inline float candleNoise(float time, uint seed) {
 /// A single candle source drives exposure, warmth and a small movement of its glow.
 /// The timing is an authored stochastic model of candle illumination, not a
 /// combustion simulation. All temporal variation vanishes at zero flicker.
+/// `exposure` is a headroom-tagged linear gray carrying the display headroom
+/// the light may use; the tag is what lets SwiftUI render it in EDR.
 [[ stitchable ]] half4 ambientFog(
   float2 position,
   half4 currentColor,
@@ -32,8 +34,9 @@ static inline float candleNoise(float time, uint seed) {
   float temperatureKelvin,
   float flickerAmount,
   float brightness,
-  float headroom
+  half4 exposure
 ) {
+  float headroom = float(exposure.r);
   float amount = saturate(flickerAmount);
   float slow = candleNoise(time * 0.37f, 17u) * 2.0f - 1.0f;
   float body = candleNoise(time * 1.7f, 193u) * 2.0f - 1.0f;

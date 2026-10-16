@@ -109,6 +109,14 @@ struct Display<Content: View, SettingsContent: View>: View {
     EdgeGradientMask {
       content
     }
+    #if DEBUG
+    .overlay(alignment: .top) {
+      if HDRReferencePatch.isEnabled {
+        HDRReferencePatch()
+          .padding(.top, 160)
+      }
+    }
+    #endif
     .allowedDynamicRange(.high)
   }
 

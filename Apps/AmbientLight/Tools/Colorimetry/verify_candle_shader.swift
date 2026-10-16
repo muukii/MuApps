@@ -47,7 +47,7 @@ kernel void verifyCandle(
 ) {
   CandleProbe p = probes[index];
   output[index] = float4(ambientFog(p.position, half4(0.0h), p.size,
-    p.time, p.kelvin, p.flicker, p.brightness, p.headroom));
+    p.time, p.kelvin, p.flicker, p.brightness, half4(half3(half(p.headroom)), 1.0h)));
 }
 """
 let device = MTLCreateSystemDefaultDevice()!

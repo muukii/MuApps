@@ -101,6 +101,8 @@ struct ContentView: View {
               scene: selectedScene,
               isBrowsingScenes: isSceneBrowserVisible,
               isTimerRunning: lightTimer.isRunning,
+              screenBrightness: appContainer.screenBrightness,
+              onAdjustBrightness: adjustBrightness(isEditing:),
               onOpenScenes: openSceneBrowser,
               onOpenAdjustment: openAdjustment,
               onOpenTimer: openTimer,
@@ -208,6 +210,14 @@ struct ContentView: View {
     isAboutPresented = true
   }
 
+  private func adjustBrightness(isEditing: Bool) {
+    if isEditing {
+      interfaceHideTask?.cancel()
+    } else {
+      scheduleInterfaceHide()
+    }
+  }
+
   private func hideInterface() {
     interfaceHideTask?.cancel()
     isInterfaceVisible = false
@@ -276,6 +286,11 @@ private struct LightSceneContent: View {
         isActive: isActive,
         isAdjustmentVisible: $isAdjustmentVisible
       )
+    case .candle:
+      PatternCandle(
+        isActive: isActive,
+        isAdjustmentVisible: $isAdjustmentVisible
+      )
     case .aurora:
       PatternAurora(
         isActive: isActive,
@@ -296,6 +311,8 @@ private struct LightInterfaceOverlay: View {
   let scene: LightScene
   let isBrowsingScenes: Bool
   let isTimerRunning: Bool
+  let screenBrightness: ScreenBrightness
+  let onAdjustBrightness: @MainActor @Sendable (_ isEditing: Bool) -> Void
   let onOpenScenes: @MainActor @Sendable () -> Void
   let onOpenAdjustment: @MainActor @Sendable () -> Void
   let onOpenTimer: @MainActor @Sendable () -> Void
@@ -332,12 +349,19 @@ private struct LightInterfaceOverlay: View {
         if isBrowsingScenes {
           SceneBrowserDock(onDone: onFinishBrowsing)
         } else {
-          LightDock(
-            isTimerRunning: isTimerRunning,
-            onOpenScenes: onOpenScenes,
-            onOpenAdjustment: onOpenAdjustment,
-            onOpenTimer: onOpenTimer
-          )
+          VStack(spacing: 12) {
+            ScreenBrightnessControl(
+              screenBrightness: screenBrightness,
+              onEditingChanged: onAdjustBrightness
+            )
+
+            LightDock(
+              isTimerRunning: isTimerRunning,
+              onOpenScenes: onOpenScenes,
+              onOpenAdjustment: onOpenAdjustment,
+              onOpenTimer: onOpenTimer
+            )
+          }
         }
       }
       .safeAreaPadding(.horizontal, 20)
@@ -395,6 +419,41 @@ private struct SceneIdentityView: View {
         .foregroundStyle(.white.opacity(0.7))
     }
     .shadow(color: .black.opacity(0.55), radius: 12, y: 2)
+  }
+}
+
+/// The device's screen brightness, adjustable without leaving the light.
+private struct ScreenBrightnessControl: View {
+
+  let screenBrightness: ScreenBrightness
+  let onEditingChanged: @MainActor @Sendable (_ isEditing: Bool) -> Void
+
+  var body: some View {
+    HStack(spacing: 12) {
+      Image(systemName: "sun.min")
+        .accessibilityHidden(true)
+
+      Slider(
+        value: Binding(
+          get: { screenBrightness.level },
+          set: { screenBrightness.setLevel($0) }
+        ),
+        in: 0...1,
+        onEditingChanged: onEditingChanged
+      )
+      .accessibilityLabel("Screen Brightness")
+      .accessibilityIdentifier("light.screenBrightness")
+
+      Image(systemName: "sun.max")
+        .accessibilityHidden(true)
+    }
+    .font(.body.weight(.medium))
+    .foregroundStyle(.white)
+    .padding(.horizontal, 20)
+    .padding(.vertical, 12)
+    .frame(maxWidth: 360)
+    .glassEffect(.regular.interactive(), in: .capsule)
+    .frame(maxWidth: .infinity, alignment: .center)
   }
 }
 
