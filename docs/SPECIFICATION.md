@@ -118,9 +118,11 @@ Safari Reactor is an iPhone/iPad container app for a Safari Web Extension that e
 
 ## Overview
 
-Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone and iPad that lets users play YouTube videos or imported audio and video files with synced subtitles, navigation tools, and on-device language assistance.
+Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac that lets users play YouTube videos or imported audio and video files with synced subtitles, navigation tools, and on-device language assistance.
 
 - On iPhone, the app interface supports portrait orientation only; landscape rotation is not supported.
+- On iPad, the app supports all four orientations and Split View, Slide Over, and Stage Manager window sizes.
+- On Mac, Verse is a native macOS app (not Mac Catalyst or "Designed for iPad") with resizable windows (minimum 480 × 600 pt), menu bar commands, and a Settings window.
 
 ### Target Users
 - Language learners (English, Japanese, and other subtitle languages)
@@ -142,12 +144,13 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone and iPad that 
   - Files that fail validation or copying are skipped; one alert lists each failed file name with its reason while the remaining files still import
   - Show dedicated waveform artwork for audio-only files
 - Local playback when a video has been downloaded (feature-flagged)
-- Background audio for local media (downloaded videos and imported audio/video files):
+- Background audio for local media (downloaded videos and imported audio/video files) on iPhone and iPad:
   - Audio continues when the app moves to the background or the screen is locked
   - Local playback becomes the device's primary audio (takes over other apps' audio); leaving the player releases the audio session so other apps can resume
   - Lock Screen / Control Center shows Now Playing info (title, author, thumbnail artwork; waveform-less audio imports show as audio type)
   - Remote commands: play/pause, skip backward/forward 10 seconds, and scrubbing from the system player
   - YouTube streaming is excluded: it pauses when the app leaves the foreground and mixes with other apps' audio while in the foreground
+- On Mac, every source plays alongside other apps' audio (macOS has no audio session). Local media keeps playing in the background with Now Playing info and media-key / Now Playing menu controls; YouTube pauses when its window is minimized or the app is hidden
 
 #### 1.2 Playback Controls
 - Play/pause, time display, and scrubber
@@ -163,7 +166,8 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone and iPad that 
   - Loop entire video, or A-B section if repeat points are set
 - A-B repeat:
   - Set A/B from subtitle menu or repeat setup UI
-  - Ring slider controls for precise A/B times
+  - Ring slider controls for precise A/B times (0.25-second steps)
+  - On Mac, Earlier / Later buttons adjust a set point by 0.25 seconds and repeat while held
 - Collapse/expand player to focus on subtitles
 - Resume playback from last saved position
   - Auto-saves position every 30 seconds during playback
@@ -206,6 +210,8 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone and iPad that 
 - Text selection shows custom items in the system edit menu:
   - "Split Here" splits at the start of an internal selection, with the selected word beginning the new lower cue
   - "Ask ChatGPT" sends the selected text with the cue as context
+  - On iPhone and iPad, a tap selects a word and selections snap to whole words as they change
+  - On Mac, text is selected by dragging or double-clicking, and the items appear near the top of the right-click menu (after system items such as Ask Siri); the selection snaps to whole words when an item runs. Editing items (Cut, Paste, Font, Spelling and Grammar, Substitutions) are removed because subtitles are read-only
 - Chunk edits are persisted with the history item and immediately become the cue sequence used by current-cue tracking, subtitle seeking, Step Mode, search, and export
   - Merging spans the upper cue's start through the lower cue's end and retains word timings only when both cues contain timing data
   - Splitting a timed cue uses the selected word's exact start time and preserves timings on both halves
@@ -230,7 +236,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone and iPad that 
   - Rows show a timestamp pill and the bookmarked text, sorted by time
   - Tap to seek playback to the cue's start and dismiss the sheet
   - Swipe to delete
-  - Empty state explains how to add bookmarks
+  - Empty state explains how to add bookmarks (row menu or swipe on iPhone and iPad; row menu or ⌘D on Mac)
 - Bookmarks are stored per video (SwiftData) and deleted together with the history item
 
 #### 2.7 Subtitle Search
@@ -243,7 +249,25 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone and iPad that 
 - The query is retained while the player stays open, so reopening the sheet restores the previous results
 - Empty states: prompt before typing; "no results" for unmatched queries; scrolling results dismisses the keyboard
 
-### 3. AI and Language Tools
+### 3. Menus and Keyboard Shortcuts
+- On iPad, commands appear in the menu bar and the hardware-keyboard shortcut overlay (hold Command); on Mac, in the menu bar
+- File menu (Home):
+  - Import Audio or Video… (⌘O)
+  - Open YouTube URL… (⌘L)
+  - Browse YouTube
+- Playback menu (enabled while a player is open):
+  - Play/Pause (Space), Step Mode (⌥Space)
+  - Skip Back (←) / Skip Forward (→) — use the jump mode configured on the inner seek buttons next to Play/Pause
+  - Replay Subtitle (⌘R), Previous Subtitle (⌘←), Next Subtitle (⌘→) — disabled without subtitles
+  - Increase Speed (⇧.) / Decrease Speed (⇧,) — step through 0.5×–2.0× in 0.25 increments
+  - Loop (⌥⌘L)
+  - Hide Player / Show Player (⌥⌘P)
+- Subtitles menu:
+  - Find in Subtitles… (⌘F), Follow Current Subtitle (⌘J), Bookmark Current Subtitle (⌘D) — disabled without subtitles
+  - Show Bookmarks (⌥⌘B)
+- On Mac, Space and ←/→ still reach Play/Pause and Skip while a subtitle text selection has focus; text fields (search, URL input) keep these keys for typing
+
+### 4. AI and Language Tools
 - Context-aware English explanations are delegated to ChatGPT; the app builds a versioned prompt and opens it externally
   - The `verse.explanation.v1` prompt preserves the selected Target, uses surrounding Context only to resolve its intended meaning, and adapts the explanation to a word, multiword expression, clause, sentence, or subtitle fragment
   - The prompt requests exactly the Markdown sections `Input`, `Translation`, and `Explanation`; Translation prefers one natural contextual rendering and may include an alternative only for material ambiguity or nuance
@@ -254,9 +278,9 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone and iPad that 
   - System (default) follows the device language
 - System Translation for subtitle lines and words
 
-### 4. History and Library
+### 5. History and Library
 
-#### 4.1 Watch History
+#### 5.1 Watch History
 - Auto-saved on open
 - YouTube entries are deduplicated by video ID (most recent kept); each imported file creates a separate entry
 - No item limit
@@ -268,7 +292,8 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone and iPad that 
   - **Manual**: drag & drop custom ordering in edit mode
   - **Last Played**: sorted by most recently played videos (videos never played fall back to date added)
   - **Date Added**: sorted by when video was added to history (newest first)
-- Edit mode:
+- On Mac, the History list has no edit mode: click selects, Command-click and Shift-click extend the selection, double-click or Return opens an item, the Delete key deletes the selection (with confirmation), and the right-click menu offers Add to Playlist and Delete; in Manual sort, rows reorder by dragging
+- Edit mode (iPhone and iPad):
   - Uses multi-selection controls instead of leading minus deletion controls
   - Supports Select All / Deselect All, adding the selection to a playlist, and confirmed batch deletion
   - Adding to a playlist keeps Edit mode and the selection active for another batch action
@@ -279,7 +304,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone and iPad that 
   - New items are added to the top of the list
 - Actions: tap to open, swipe to delete, batch Add to Playlist / delete in Edit mode, clear all (in Settings)
 
-#### 4.2 Playlists
+#### 5.2 Playlists
 - First-class feature surfaced as a horizontal "Playlists" shelf at the top of the Home screen
   - Playlist cards show an orange list icon, name (up to 2 lines), and video count
   - Trailing dashed "New Playlist" card opens the create sheet
@@ -290,23 +315,26 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone and iPad that 
   - A selection-aware context menu acts on one row in normal mode or all selected rows in Edit mode
   - The playlist picker shows the selection count and marks playlists that already contain the complete selection
   - Newly added videos preserve their current History display order
-- Reorder and remove entries
+- Reorder and remove entries; each entry's context menu also offers Remove from Playlist (on Mac, entries reorder by dragging)
 - Video entries show playback progress bar on thumbnails
 - Open videos from playlist view; the player pushes onto the same navigation stack (back returns to the playlist, then Home)
 
-### 5. Downloads and Offline Playback (Feature-Flagged)
+### 6. Downloads and Offline Playback (Feature-Flagged)
 - Download progressive MP4 streams with quality selection
+- On iPhone and iPad, downloads run as background tasks with Live Activity progress; on Mac, they run one at a time in a foreground queue
 - Progress indicators in history and player
 - Local playback with source switching
 - Delete downloaded files
 - UI hidden in Release builds; downloads still used internally for transcription
+- A download the server refuses (non-2xx HTTP status) fails with "The server refused the download (HTTP <code>)" instead of saving the error page as media
 
-### 6. External Integrations
-- In-app YouTube browser (with iOS sign-in flow)
+### 7. External Integrations
+- In-app YouTube browser (with iOS sign-in flow; the Mac browser has back, forward, and reload only)
 - Ask ChatGPT opens a temporary chat in the default browser (or the ChatGPT app via universal link)
 
-### 7. Live Transcription (Experimental)
-- Real-time microphone transcription (iOS 26+ physical device)
+### 8. Live Transcription (Experimental)
+- Real-time microphone transcription (iOS 26+ physical device, or Mac)
+- The display stays awake while recording
 - Text selection shows an "Ask ChatGPT" item in the system edit menu
 - Shareable session transcript
 - Session history with detail view and export
@@ -318,7 +346,10 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone and iPad that 
 - "Playlists" section: horizontal shelf of playlist cards plus a "New Playlist" card
 - "History" section: list with thumbnails, metadata, and playback progress bars (hidden while history is empty)
 - Toolbar: Sort menu (Manual/Last Played/Date Added), Edit, Settings; Edit mode replaces Settings with Select All / Deselect All
-- Bottom bar: Add Media menu (Paste YouTube URL / Import Audio or Video), Browse YouTube; Edit mode replaces it with the selected count, Add to Playlist, and batch Delete actions
+- Bottom bar: Add Media menu (Browse YouTube / Paste YouTube URL / Import Audio or Video); Edit mode replaces it with the selected count, Add to Playlist, and batch Delete actions
+- On Mac, the window toolbar holds the Sort and Add Media menus; Settings opens from the app menu (⌘,), and there is no Edit button or bottom bar
+- On Mac, the playback control panel sits 12 pt above the window's bottom edge and its buttons are drawn as plain glyphs, as on iOS
+- On wide iPad windows, Playlists and History are centered in a readable column (760 pt); on Mac the list spans the window
 - Navigation uses a single stack on all devices; selecting a history item pushes the player, selecting a playlist card pushes the playlist (no split view / detail pane)
 - Edit mode: History rows use selection controls with no leading minus icons; Manual sort additionally shows drag handles
 - Context menu: selection-aware Add to Playlist (one History row or the current multi-selection), Delete Playlist (playlist cards)
@@ -327,10 +358,12 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone and iPad that 
 - URL field with live metadata preview
 - "Open Video" primary action
 - On iPad, sheet content is centered in a narrower form-width layout for easier scanning
+- On Mac, the sheet is at least 460 × 300 pt
 
 ### YouTube Browser (YouTubeWebView)
 - Web view with back/forward/reload
 - iOS sign-in action
+- On iPad and Mac, the browser sheet uses the larger page size
 - "Open with Subtitles" overlay on watch/shorts pages
 
 ### Player (PlayerView)
@@ -339,11 +372,14 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone and iPad that 
 - Subtitle list with tracking toggle
 - Playback controls: scrubber, speed, seek, loop, A-B setup
 - Toolbar: subtitle search, bookmarks, subtitle management, on-device transcribe, download (if enabled)
-- On iPad, the player, subtitle reader, and controls stay centered within a readable-width column
+- On iPad and Mac, the player, subtitle reader, and controls stay centered within a readable-width column
+- The player's height is capped at the larger of (space above the controls − 280 pt) and 40% of that space, so landscape iPad and short Mac windows keep room for the subtitle reader
+- On Mac, the window title is the media title
 
 ### Settings (SettingsView)
 - Language: AI Response Language picker (System / English / Japanese)
 - Data: Clear History (with confirmation dialog)
+- On iPhone and iPad, Settings is a sheet from Home; on Mac, it is the app's Settings window
 - Experimental: Live Transcription
 - Debug-only feature flags
 
@@ -359,7 +395,8 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone and iPad that 
 - Auto-tracking stops on manual scroll or selection
 - Swipe actions for translate / Ask ChatGPT
 - Context menus for subtitle actions and step mode
-- Sheets use medium/large detents on iOS
+- Sheets use medium/large detents on iOS; on iPad and Mac, list sheets (bookmarks, search, downloads, add to playlist, transcription history) use form size
+- On Mac, the subtitle search and bookmark sheets have a Done button (Escape also closes them), since Mac sheets cannot be swiped away
 - Selecting a history item pushes the player onto the navigation stack with a zoom transition from the tapped thumbnail
 
 ## Data and Storage
@@ -374,7 +411,8 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone and iPad that 
 - Channel/author names may be unavailable (metadata limitation)
 - No subtitle language selector yet
 - Download UI disabled in Release builds
-- On-device and live transcription require iOS 26+ physical device
+- On-device and live transcription require iOS 26+ physical device, or a Mac
+- Dropping media files onto the window is not supported yet
 - Explanations require leaving the app for ChatGPT (browser or ChatGPT app); there is no offline or in-app explanation
 
 ## Future Enhancements
@@ -383,7 +421,8 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone and iPad that 
 - Subtitle filtering
 - Improved channel/author metadata
 - Dedicated subtitle library management
-- Additional iPad and macOS large-screen layout refinements
+- Drag-and-drop media import on iPad and Mac
+- Mac YouTube sign-in
 
 ---
 

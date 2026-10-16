@@ -1,6 +1,4 @@
 import SwiftUI
-import AsyncMultiplexImage
-import AsyncMultiplexImage_Nuke
 
 // MARK: - VideoItemCell
 
@@ -75,10 +73,7 @@ struct VideoItemCell: View {
   private var thumbnailView: some View {
     if let thumbnailURLString = video.thumbnailURL,
        let thumbnailURL = URL(string: thumbnailURLString) {
-      AsyncMultiplexImageNuke(
-        imageRepresentation: .remote(.init(constant: thumbnailURL))
-      )
-      .aspectRatio(contentMode: .fill)
+      RemoteThumbnailImage(url: thumbnailURL)
       .frame(width: thumbnailSize.width, height: thumbnailSize.height)
       .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
       .overlay(alignment: .bottom) {

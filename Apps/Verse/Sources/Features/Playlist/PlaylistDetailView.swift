@@ -9,7 +9,6 @@ import SwiftData
 struct PlaylistDetailView: View {
   @Bindable var playlist: Playlist
   @Environment(VideoItemService.self) private var historyService
-  @Environment(\.editMode) private var editMode
 
   @State private var showRenameAlert: Bool = false
   @State private var newName: String = ""
@@ -28,9 +27,11 @@ struct PlaylistDetailView: View {
     }
     .navigationTitle(playlist.name)
     .toolbar {
+      #if os(iOS)
       ToolbarItem(placement: .primaryAction) {
         EditButton()
       }
+      #endif
       ToolbarItem(placement: .secondaryAction) {
         Button {
           newName = playlist.name
@@ -72,6 +73,15 @@ struct PlaylistDetailView: View {
           VideoItemCell(video: video)
         }
         .buttonStyle(.plain)
+        // Swipe-to-delete has no pointer affordance, so offer removal in the
+        // context menu as well; on Mac, rows reorder by dragging.
+        .contextMenu {
+          Button(role: .destructive) {
+            try? historyService.removeVideo(video, from: playlist)
+          } label: {
+            Label("Remove from Playlist", systemImage: "minus.circle")
+          }
+        }
       }
       .onDelete(perform: deleteVideos)
       .onMove(perform: moveVideos)

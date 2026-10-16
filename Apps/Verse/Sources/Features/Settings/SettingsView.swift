@@ -17,24 +17,26 @@ enum Settings {
 
     var body: some SwiftUI.View {
       NavigationStack {
-        List {
+        Form {
           languageSection
           transcriptionSection
           dataManagementSection
           debugSection
           experimentalFeaturesSection
         }
+        .formStyle(.grouped)
         .navigationTitle("Settings")
         #if os(iOS)
           .navigationBarTitleDisplayMode(.inline)
-        #endif
-        .toolbar {
-          ToolbarItem(placement: .confirmationAction) {
-            Button("Done") {
-              dismiss()
+          // macOS shows Settings in its own window, closed like any other.
+          .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+              Button("Done") {
+                dismiss()
+              }
             }
           }
-        }
+        #endif
         .confirmationDialog(
           "Clear History",
           isPresented: $showClearHistoryConfirmation,

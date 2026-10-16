@@ -7,8 +7,11 @@
 
 import Components
 import SwiftUI
-import SwiftUIRingSlider
 import TipKit
+
+#if os(iOS)
+import SwiftUIRingSlider
+#endif
 
 // MARK: - PlayerControls
 
@@ -46,6 +49,11 @@ struct PlayerControls: View {
       .padding(.top, 8)
       .padding(.bottom, 16)
     }
+    #if os(macOS)
+    // macOS draws unstyled buttons as bordered push buttons; these controls
+    // are glyphs on the glass panel, as on iOS.
+    .buttonStyle(.borderless)
+    #endif
     .glassEffect(
       .regular,
       in: .rect(cornerRadius: 32)
@@ -150,15 +158,15 @@ extension PlayerControls {
   struct PlaybackButtonsControl: View {
     let model: PlayerModel
 
-    @AppStorage("backward2SeekMode") private var backward2SeekMode: BackwardSeekMode =
-      .subtitle(.skip)
-    @AppStorage("backward1SeekMode") private var backward1SeekMode: BackwardSeekMode =
-      .seconds(.s3)
-    @AppStorage("forward1SeekMode") private var forward1SeekMode: ForwardSeekMode =
-      .seconds(.s3)
-    @AppStorage("forward2SeekMode") private var forward2SeekMode: ForwardSeekMode =
-      .subtitle
-    @AppStorage("isStepModeEnabled") private var isStepModeEnabled: Bool = false
+    @AppStorage(PlaybackPreferences.outerBackwardSeekModeKey)
+    private var backward2SeekMode: BackwardSeekMode = PlaybackPreferences.outerBackwardSeekMode
+    @AppStorage(PlaybackPreferences.innerBackwardSeekModeKey)
+    private var backward1SeekMode: BackwardSeekMode = PlaybackPreferences.innerBackwardSeekMode
+    @AppStorage(PlaybackPreferences.innerForwardSeekModeKey)
+    private var forward1SeekMode: ForwardSeekMode = PlaybackPreferences.innerForwardSeekMode
+    @AppStorage(PlaybackPreferences.outerForwardSeekModeKey)
+    private var forward2SeekMode: ForwardSeekMode = PlaybackPreferences.outerForwardSeekMode
+    @AppStorage(PlaybackPreferences.stepModeKey) private var isStepModeEnabled: Bool = false
 
     // MARK: - BackwardJumpButton
 
@@ -381,15 +389,11 @@ extension PlayerControls {
     let playbackRate: Double
     let onRateChange: (Double) -> Void
 
-    private let availableRates: [Double] = [
-      0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0,
-    ]
-
     var body: some View {
       HStack(spacing: 8) {
 
         Menu {
-          ForEach(availableRates, id: \.self) { rate in
+          ForEach(PlayerModel.availablePlaybackRates, id: \.self) { rate in
             Button {
               onRateChange(rate)
             } label: {
@@ -556,11 +560,23 @@ extension PlayerControls {
         }
       }
 
+      /// Fine-adjustment step for a repeat point, in seconds.
+      private static let adjustmentStep: Double = 0.25
+
+      private var valueRange: ClosedRange<Double> {
+        0...max(1, duration)
+      }
+
       private var ringBinding: Binding<Double> {
         Binding(
           get: { value ?? 0 },
           set: { value = $0 }
         )
+      }
+
+      private func nudge(by delta: Double) {
+        guard let value else { return }
+        self.value = min(max(value + delta, valueRange.lowerBound), valueRange.upperBound)
       }
 
       var body: some View {
@@ -571,10 +587,11 @@ extension PlayerControls {
           Text(timeText)
             .font(.system(.caption, design: .rounded, weight: .medium))
 
+          #if os(iOS)
           RingSlider(
             value: ringBinding,
-            stride: 0.25,
-            valueRange: 0...max(1, duration),
+            stride: Self.adjustmentStep,
+            valueRange: valueRange,
             primaryTickMark: {
               RoundedRectangle(cornerRadius: 8)
                 .frame(width: 2)
@@ -590,6 +607,26 @@ extension PlayerControls {
           )
           .frame(height: 60)
           .foregroundStyle(.primary)
+          #else
+          // The ring slider is a touch drag control; the Mac nudges by the
+          // same step with buttons that repeat while held.
+          HStack(spacing: 8) {
+            Button {
+              nudge(by: -Self.adjustmentStep)
+            } label: {
+              Label("Earlier", systemImage: "chevron.backward")
+            }
+            Button {
+              nudge(by: Self.adjustmentStep)
+            } label: {
+              Label("Later", systemImage: "chevron.forward")
+            }
+          }
+          .labelStyle(.iconOnly)
+          .buttonStyle(.bordered)
+          .buttonRepeatBehavior(.enabled)
+          .disabled(!isSet)
+          #endif
 
           HStack(spacing: 8) {
            

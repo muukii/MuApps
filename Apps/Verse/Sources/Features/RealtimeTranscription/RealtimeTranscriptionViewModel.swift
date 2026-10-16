@@ -119,7 +119,8 @@ final class RealtimeTranscriptionViewModel {
       return
     }
 
-    // Configure audio session
+    // Configure audio session (macOS has none; the engine opens the input directly)
+    #if os(iOS)
     do {
       let session = AVAudioSession.sharedInstance()
       try session.setCategory(.playAndRecord, mode: .measurement, options: .duckOthers)
@@ -128,6 +129,7 @@ final class RealtimeTranscriptionViewModel {
       status = .error("Audio session failed")
       return
     }
+    #endif
 
     // Setup audio engine
     let engine = AVAudioEngine()
@@ -294,12 +296,14 @@ final class RealtimeTranscriptionViewModel {
     }
 
     // Deactivate audio session to restore normal audio behavior
+    #if os(iOS)
     do {
       let session = AVAudioSession.sharedInstance()
       try session.setActive(false, options: .notifyOthersOnDeactivation)
     } catch {
       print("Failed to deactivate audio session: \(error)")
     }
+    #endif
 
     isRecording = false
     status = .ready

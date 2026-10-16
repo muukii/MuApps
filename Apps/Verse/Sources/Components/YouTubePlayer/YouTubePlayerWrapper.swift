@@ -8,7 +8,7 @@
 //  replacing the dependency on YouTubePlayerKit.
 //
 //  Architecture:
-//  - YouTubeVideoPlayer: SwiftUI View (UIViewRepresentable)
+//  - YouTubeVideoPlayer: SwiftUI View (UIViewRepresentable / NSViewRepresentable)
 //  - YouTubeVideoPlayerController: Manages playback state and API calls
 //  - YouTubePlayerWebView: WKWebView hosting iFrame API
 //
@@ -43,10 +43,13 @@ struct YouTubeVideoPlayer: View {
 
 // MARK: - YouTubeVideoPlayerRepresentable
 
-/// UIViewRepresentable wrapper for YouTubePlayerWebView
-private struct YouTubeVideoPlayerRepresentable: UIViewRepresentable {
+/// Hosts the controller-owned YouTubePlayerWebView.
+private struct YouTubeVideoPlayerRepresentable {
   let controller: YouTubeVideoPlayerController
+}
 
+#if os(iOS)
+extension YouTubeVideoPlayerRepresentable: UIViewRepresentable {
   func makeUIView(context: Context) -> YouTubePlayerWebView {
     controller.webView
   }
@@ -55,6 +58,17 @@ private struct YouTubeVideoPlayerRepresentable: UIViewRepresentable {
     // No updates needed - controller manages the webView
   }
 }
+#else
+extension YouTubeVideoPlayerRepresentable: NSViewRepresentable {
+  func makeNSView(context: Context) -> YouTubePlayerWebView {
+    controller.webView
+  }
+
+  func updateNSView(_ nsView: YouTubePlayerWebView, context: Context) {
+    // No updates needed - controller manages the webView
+  }
+}
+#endif
 
 // MARK: - YouTubeVideoPlayerController
 

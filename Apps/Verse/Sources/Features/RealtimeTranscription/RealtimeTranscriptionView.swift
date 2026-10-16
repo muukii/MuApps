@@ -53,15 +53,16 @@ struct RealtimeTranscriptionView: View {
           await viewModel.stopRecording()
         }
       }
-      // Re-enable idle timer when leaving the view
-      UIApplication.shared.isIdleTimerDisabled = false
+      // Allow display sleep again when leaving the view
+      DisplaySleep.setPrevented(false)
     }
     .onChange(of: viewModel?.isRecording) { _, isRecording in
-      // Prevent screen sleep during recording
-      UIApplication.shared.isIdleTimerDisabled = isRecording ?? false
+      // Prevent display sleep during recording
+      DisplaySleep.setPrevented(isRecording ?? false)
     }
     .sheet(isPresented: $showSessionHistory) {
       TranscriptionSessionHistoryView()
+        .presentationSizing(.form)
     }
   }
 
@@ -166,7 +167,7 @@ struct RealtimeTranscriptionView: View {
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .background(Color(.systemBackground))
+    .background(Color.contentBackground)
   }
 
   // MARK: - Controls Section
@@ -217,7 +218,7 @@ struct RealtimeTranscriptionView: View {
       .padding(.horizontal)
       .padding(.bottom, 16)
     }
-    .background(Color(.secondarySystemBackground))
+    .background(Color.secondaryContentBackground)
   }
 }
 

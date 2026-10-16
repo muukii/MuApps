@@ -7,7 +7,12 @@
 
 import CoreMedia
 import SwiftUI
+
+#if os(macOS)
+import AppKit
+#else
 import UIKit
+#endif
 
 // MARK: - Subtitle Row View
 
@@ -75,9 +80,9 @@ struct SubtitleRowView: View {
           ),
           highlightTime: highlightTime,
           font: .systemFont(ofSize: 18, weight: .bold, width: .standard),
-          textColor: .tintColor,
-          playedTextColor: .tintColor,
-          unplayedTextColor: .tintColor.withAlphaComponent(0.4),
+          textColor: .appAccent,
+          playedTextColor: .appAccent,
+          unplayedTextColor: .appAccent.withAlphaComponent(0.4),
           lineSpacing: 10,
           playbackTime: currentTime.value,
           onAskChatGPT: { selectedText in

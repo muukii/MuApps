@@ -58,6 +58,15 @@ fileprivate struct BookmarkListContent: View {
     let text: String
   }
 
+  /// How to add a bookmark on this platform; Mac rows have no swipe actions.
+  private static var emptyStateHint: LocalizedStringKey {
+    #if os(macOS)
+    "Bookmark subtitles from a row's menu or with Command-D."
+    #else
+    "Bookmark subtitles from the row menu or by swiping a subtitle row."
+    #endif
+  }
+
   let rows: [Row]
   let onSelect: @MainActor @Sendable (Row.ID) -> Void
   let onDelete: @MainActor @Sendable (Row.ID) -> Void
@@ -68,7 +77,7 @@ fileprivate struct BookmarkListContent: View {
         ContentUnavailableView(
           "No Bookmarks",
           systemImage: "bookmark",
-          description: Text("Bookmark subtitles from the row menu or by swiping a subtitle row.")
+          description: Text(Self.emptyStateHint)
         )
       } else {
         List {

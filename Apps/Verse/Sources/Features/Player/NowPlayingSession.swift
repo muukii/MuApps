@@ -4,7 +4,12 @@
 //
 
 import MediaPlayer
+
+#if os(macOS)
+import AppKit
+#else
 import UIKit
+#endif
 
 /// Publishes playback metadata to the system Now Playing center (Lock Screen,
 /// Control Center) and receives remote commands while local media plays.
@@ -126,6 +131,11 @@ final class NowPlayingSession {
     info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = elapsedTime
     info[MPNowPlayingInfoPropertyPlaybackRate] = rate
     MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    #if os(macOS)
+    // macOS routes media keys and the Now Playing menu by this explicit
+    // state rather than inferring it from the playback rate.
+    MPNowPlayingInfoCenter.default().playbackState = rate > 0 ? .playing : .paused
+    #endif
   }
 
   /// Stops publishing and unregisters all remote commands.
@@ -142,6 +152,9 @@ final class NowPlayingSession {
     commandTargets.removeAll()
 
     MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+    #if os(macOS)
+    MPNowPlayingInfoCenter.default().playbackState = .stopped
+    #endif
   }
 
   // MARK: - Private
@@ -166,7 +179,7 @@ final class NowPlayingSession {
     artworkTask = Task { [weak self] in
       guard
         let (data, _) = try? await URLSession.shared.data(from: url),
-        let image = UIImage(data: data)
+        let image = PlatformImage(data: data)
       else { return }
 
       guard let self, self.isActive, !Task.isCancelled else { return }

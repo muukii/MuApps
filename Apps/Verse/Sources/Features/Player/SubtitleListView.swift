@@ -10,7 +10,6 @@ import ScrollEdgeEffect
 import Speech
 import SwiftUI
 import Translation
-import UIKit
 
 // MARK: - Subtitle List View Container
 

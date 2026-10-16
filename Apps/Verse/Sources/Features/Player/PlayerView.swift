@@ -95,8 +95,15 @@ struct PlayerView: View {
     )
   }
 
+  /// Whether to cap the player and reader to readable widths. Mac windows
+  /// have no size classes and are wide unless the user narrows them, which
+  /// the caps already handle.
   private var usesWideLayout: Bool {
+    #if os(macOS)
+    true
+    #else
     horizontalSizeClass == .regular && verticalSizeClass == .regular
+    #endif
   }
 
   private var playerContentMaxWidth: CGFloat? {
@@ -142,16 +149,18 @@ struct PlayerView: View {
       ZStack {
 
         VStack {
-          VideoPlayerSection(
-            controller: controller,
-            isAudioOnly: videoItem.isAudioOnly,
-            title: videoItem.title,
-            maxWidth: playerContentMaxWidth
-          )
-          .compositingGroup()
-          .animation(.smooth) {
-            $0.opacity(isPlayerCollapsed ? 0 : 1)
-              .scaleEffect(isPlayerCollapsed ? 0.95 : 1, anchor: .center)
+          PlayerHeightCapLayout {
+            VideoPlayerSection(
+              controller: controller,
+              isAudioOnly: videoItem.isAudioOnly,
+              title: videoItem.title,
+              maxWidth: playerContentMaxWidth
+            )
+            .compositingGroup()
+            .animation(.smooth) {
+              $0.opacity(isPlayerCollapsed ? 0 : 1)
+                .scaleEffect(isPlayerCollapsed ? 0.95 : 1, anchor: .center)
+            }
           }
           .onGeometryChange(for: CGFloat.self, of: \.size.height) { newValue in
             self.height = newValue
@@ -210,7 +219,14 @@ struct PlayerView: View {
           SizingContainer(height: $bottomHeight) {
 
             PlayerControls(model: model)
-              .padding(.horizontal, 16).fixedSize(
+              .padding(.horizontal, 16)
+              #if os(macOS)
+              // A Mac window has no bottom safe area to lift the panel off its edge.
+              .padding(.bottom, 12)
+              #endif
+              .frame(maxWidth: readableContentMaxWidth)
+              .frame(maxWidth: .infinity)
+              .fixedSize(
                 horizontal: false,
                 vertical: true
               )
@@ -231,10 +247,18 @@ struct PlayerView: View {
       .toolbar {
         toolbarContent
       }
+      #if os(macOS)
+      // Names the window in the Window menu and Mission Control.
+      .navigationTitle(videoItem.title ?? "Verse")
+      #endif
+      .focusedSceneValue(\.playerCommandTarget, commandTarget(model: model))
+      // `.form` sizing gives list sheets a usable size on macOS, where a
+      // sheet otherwise shrinks to its content; it is iPad's default anyway.
       .sheet(isPresented: $showDownloadView) {
         NavigationStack {
           DownloadView(videoID: videoID)
         }
+        .presentationSizing(.form)
       }
       .sheet(isPresented: $showBookmarkList) {
         NavigationStack {
@@ -249,8 +273,10 @@ struct PlayerView: View {
               try? historyService.deleteSubtitleBookmark(bookmark)
             }
           )
+          .sheetDoneButton()
         }
         .presentationDetents([.medium, .large])
+        .presentationSizing(.form)
       }
       .sheet(isPresented: $showSubtitleSearch) {
         NavigationStack {
@@ -263,7 +289,9 @@ struct PlayerView: View {
               showSubtitleSearch = false
             }
           )
+          .sheetDoneButton()
         }
+        .presentationSizing(.form)
       }
       .sheet(isPresented: $showTranscriptionSheet) {
         TranscriptionProgressSheet(
@@ -497,6 +525,33 @@ struct PlayerView: View {
       return .completed
     }
     return .idle
+  }
+
+  // MARK: - Commands
+
+  private func commandTarget(model: PlayerModel) -> PlayerCommandTarget {
+    PlayerCommandTarget(
+      model: model,
+      hasSubtitles: !(currentSubtitles?.cues.isEmpty ?? true),
+      isPlayerCollapsed: isPlayerCollapsed,
+      showSubtitleSearch: { showSubtitleSearch = true },
+      showBookmarks: { showBookmarkList = true },
+      toggleCurrentSubtitleBookmark: { toggleBookmarkForCurrentCue(model: model) },
+      followCurrentSubtitle: { isSubtitleTrackingEnabled = true },
+      togglePlayerCollapsed: {
+        withAnimation(.smooth) {
+          isPlayerCollapsed.toggle()
+        }
+      }
+    )
+  }
+
+  private func toggleBookmarkForCurrentCue(model: PlayerModel) {
+    guard
+      let cueID = model.currentCueID,
+      let cue = currentSubtitles?.cues.first(where: { $0.id == cueID })
+    else { return }
+    try? historyService.toggleSubtitleBookmark(video: videoItem, cue: cue)
   }
 
   // MARK: - Private Methods
@@ -887,6 +942,45 @@ extension PlayerView {
       }
       .accessibilityElement(children: .combine)
       .accessibilityLabel(title.map { "Audio: \($0)" } ?? "Imported audio")
+    }
+  }
+
+  // MARK: - PlayerHeightCapLayout
+
+  /// Caps the player's height to a share of the height it is offered, so a
+  /// landscape iPad or short Mac window keeps room for the subtitle reader.
+  ///
+  /// The cap is computed from the layout proposal instead of a measured height
+  /// stored in state: feeding the measurement back into the player's frame
+  /// never settled on iPadOS 26.5 and pinned the main thread in layout.
+  struct PlayerHeightCapLayout: Layout {
+    /// Height the subtitle reader keeps under the player.
+    var minimumSubtitleHeight: CGFloat = 280
+    /// Share of the offered height the player may always use, so short
+    /// windows still show a usable player.
+    var minimumPlayerShare: CGFloat = 0.4
+
+    func sizeThatFits(
+      proposal: ProposedViewSize,
+      subviews: Subviews,
+      cache: inout ()
+    ) -> CGSize {
+      subviews.first?.sizeThatFits(cappedProposal(proposal)) ?? .zero
+    }
+
+    func placeSubviews(
+      in bounds: CGRect,
+      proposal: ProposedViewSize,
+      subviews: Subviews,
+      cache: inout ()
+    ) {
+      subviews.first?.place(at: bounds.origin, proposal: cappedProposal(proposal))
+    }
+
+    private func cappedProposal(_ proposal: ProposedViewSize) -> ProposedViewSize {
+      guard let height = proposal.height, height.isFinite else { return proposal }
+      let maxPlayerHeight = max(height - minimumSubtitleHeight, height * minimumPlayerShare)
+      return ProposedViewSize(width: proposal.width, height: maxPlayerHeight)
     }
   }
 
