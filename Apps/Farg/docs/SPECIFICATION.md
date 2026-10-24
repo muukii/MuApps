@@ -18,10 +18,11 @@ when a person searches for **Farg** without the diacritic.
 
 - Färg does not collect or transmit personal data. It has no account system,
   developer-operated server, analytics, advertising, or tracking.
-- Videos and LUTs explicitly selected through Photos, Files, or Shortcuts are
-  processed on device. Photos and Files source movies are not copied into
-  Färg's container; app-owned Shortcut inputs and rendered outputs remain
-  inside the local app container or cache.
+- Videos and LUTs explicitly selected through Photos, Files, or Shortcuts, and
+  clips recorded with Färg's camera, are processed on device. Photos and Files
+  source movies are not copied into Färg's container; app-owned Shortcut
+  inputs, camera working copies, and rendered outputs remain inside the local
+  app container or cache.
 - The Settings screen's **Privacy Policy** row opens the published policy in
   the system browser.
 
@@ -54,9 +55,9 @@ when a person searches for **Farg** without the diacritic.
 
 - Färg opens on an inline system Photos picker filtered to videos, so the media
   library is immediately available without first opening a separate picker
-  presentation. Its trailing navigation-bar action opens the system Files picker
-  for one or more movies, including movies stored on a connected external
-  volume. The home navigation bar has no title; Settings remains available from
+  presentation. Its trailing navigation-bar actions open Färg's camera (see
+  **Camera**) and the system Files picker for one or more movies, including
+  movies stored on a connected external volume. The home navigation bar has no title; Settings remains available from
   its leading action. The Photos picker retains its top accessory for system
   search and album switching.
 - Settings includes a **Video Import** section where the user can choose or clear
@@ -199,6 +200,62 @@ when a person searches for **Farg** without the diacritic.
   scroll content's trailing space. Final controls can therefore move entirely
   above the bar, whose complete footprint prevents touches from reaching
   scrolling controls underneath it.
+
+## Camera
+
+- The home navigation bar's **Record with Camera** action opens a full-screen,
+  dark, portrait camera using the back wide camera. Färg first requests camera
+  and microphone access. Without camera access it explains the state and offers
+  **Open Settings**; without microphone access it records clips without audio.
+  A device without a usable camera, such as the Simulator, shows **Camera
+  unavailable**.
+- Recording is based on Apple Log. Färg selects the largest 30 fps format up to
+  3840×2160 that records **Apple Log 2 / Apple Wide Gamut**, falling back to
+  **Apple Log / BT.2020**. The camera disables automatic wide-color selection so
+  the Log color space is kept. An iPhone without Apple Log records the camera's
+  standard color at UHD when available, and its hint says the iPhone can't
+  record Apple Log.
+- Färg encodes each clip itself as HEVC with an asset writer, because the
+  system movie output offers only ProRes for Apple Log formats and iOS 27
+  records ProRes only into Pro Video Storage. Apple Log clips use 10-bit
+  samples and HEVC Main10 at about 0.2 bits per pixel (about 50 Mbit/s at UHD
+  30 fps). Color tags, including the Apple Log transfer function, come from the
+  camera's sample buffers. Audio uses the capture output's recommended
+  settings. Standard video stabilization is used when the active format
+  supports it. If the writer rejects HEVC for the camera format, the shutter
+  reports that the clip couldn't be recorded. The UI stays portrait, but
+  each clip records the horizon-level orientation the phone is held in.
+- The live preview is fitted at 9:16 so it shows the recorded frame. It displays
+  the Log signal as recorded; no View Assist or Look is applied before editing.
+  The top capsule shows the recording encoding (**Apple Log 2**, **Apple Log**,
+  or **Standard**) and switches to a red elapsed-time counter while recording.
+- Recording runs only while the shutter is held. Touching down starts a clip,
+  and lifting the finger stops it; a system-cancelled touch, such as leaving
+  the app, also stops it. Camera Control and the volume buttons behave the same
+  way: holding records and releasing stops. Each hold becomes one separate clip.
+  Releasing before 0.5 seconds discards the recording as an accidental tap.
+  While a released clip is finishing, new presses are ignored. VoiceOver exposes
+  the shutter as a **Record** button whose activation starts or stops a clip.
+- **Hold to record** appears above the shutter until the first clip exists. The
+  leading thumbnail shows the latest clip and the number of clips recorded in
+  this camera session.
+- Every finished clip is immediately saved to Photos as an original, ungraded
+  movie, using add-only Photos access when no broader access exists. If saving
+  fails, the camera reports it once per camera session and the clip remains
+  available to edit.
+- The trailing **Edit Clips** action closes the camera and opens all clips
+  recorded in that camera session, in recording order, as one new editor batch.
+  It and the close control are disabled while a clip is recording or
+  finishing. Closing the camera without editing keeps the Photos copies.
+- Camera clips start with their recorded profile as **Video Input** (Apple Log
+  2 / Apple Wide Gamut or Apple Log / BT.2020; As Recorded for standard color),
+  because Färg authored the recording rather than inferring it. The editor's
+  other session defaults are unchanged. Information names their source
+  **Camera**.
+- Each clip is edited from an app-cache working copy rather than the Photos
+  asset. That copy is deleted once the editor, every export that reads it, and
+  its Photos save have released it.
+- Closing the camera restores Färg's mixed-playback audio session.
 
 ## Shortcuts
 

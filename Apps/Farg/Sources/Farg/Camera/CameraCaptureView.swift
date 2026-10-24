@@ -1,0 +1,448 @@
+//
+// Copyright (c) 2026 Hiroshi Kimura(Muukii) <muukii.app@gmail.com>
+//
+
+@preconcurrency import AVFoundation
+import AVKit
+import SwiftUI
+import UIKit
+
+/// Färg's hold-to-record camera.
+///
+/// The shutter, Camera Control, and the volume buttons record only while
+/// held. Each hold becomes one clip, and the trailing action opens every clip
+/// recorded here as one editor batch.
+struct CameraCaptureView: View {
+
+  /// Opens the recorded clips in the editor, in recording order.
+  let onEdit: @MainActor @Sendable ([VideoClip]) -> Void
+  let onClose: @MainActor @Sendable () -> Void
+
+  @State private var model = CameraCaptureModel()
+  @Environment(\.openURL) private var openURL
+
+  var body: some View {
+    ZStack {
+      Color.black.ignoresSafeArea()
+
+      switch model.status {
+      case .preparing:
+        ProgressView()
+          .tint(.white)
+      case .ready(let profile):
+        recordingLayout(profile: profile)
+      case .cameraAccessDenied:
+        CameraUnavailableMessage(
+          title: "Camera access is off",
+          message: String(
+            localized: "Allow camera access in Settings to record clips for Färg."
+          ),
+          onOpenSettings: openSettings
+        )
+      case .cameraUnavailable(let message):
+        CameraUnavailableMessage(
+          title: "Camera unavailable",
+          message: message,
+          onOpenSettings: nil
+        )
+      }
+    }
+    .overlay(alignment: .topLeading) {
+      Button(action: onClose) {
+        Image(systemName: "xmark")
+      }
+      .buttonStyle(.glass)
+      .buttonBorderShape(.circle)
+      .controlSize(.large)
+      .disabled(model.isShutterIdle == false)
+      .accessibilityLabel("Close Camera")
+      .padding(.horizontal, 16)
+    }
+    .preferredColorScheme(.dark)
+    .statusBarHidden()
+    .task {
+      await model.start()
+    }
+    .onDisappear {
+      Task { [model] in
+        await model.stop()
+      }
+    }
+    .onCameraCaptureEvent { event in
+      switch event.phase {
+      case .began:
+        model.pressShutter()
+      case .ended, .cancelled:
+        model.releaseShutter()
+      @unknown default:
+        model.releaseShutter()
+      }
+    }
+    .alert(
+      "Something went wrong",
+      isPresented: Binding(
+        get: { model.alertMessage != nil },
+        set: { if $0 == false { model.alertMessage = nil } }
+      ),
+      presenting: model.alertMessage
+    ) { _ in
+      Button("OK", role: .cancel) {}
+    } message: { message in
+      Text(message)
+    }
+  }
+
+  private func recordingLayout(profile: CameraRecordingProfile) -> some View {
+    CameraPreviewLayer(
+      session: model.recorder.session,
+      device: model.recorder.videoDevice
+    )
+    .aspectRatio(9 / 16, contentMode: .fit)
+    .clipShape(.rect(cornerRadius: 24))
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .overlay(alignment: .top) {
+      CameraStatusBar(
+        profileName: profile.displayName,
+        recordingStartDate: model.shutterState.recordingStartDate
+      )
+      .padding(.top, 8)
+    }
+    .overlay(alignment: .bottom) {
+      CameraControlBar(
+        hint: model.recordings.isEmpty ? profile.hint : nil,
+        latestThumbnail: model.recordings.last?.thumbnail,
+        recordingCount: model.recordings.count,
+        shutter: ShutterAppearance(state: model.shutterState),
+        canEdit: model.recordings.isEmpty == false && model.isShutterIdle,
+        onPressShutter: { model.pressShutter() },
+        onReleaseShutter: { model.releaseShutter() },
+        onToggleShutter: { model.toggleShutter() },
+        onEdit: { onEdit(model.recordings.map(\.clip)) }
+      )
+      .padding(.horizontal, 24)
+      .padding(.bottom, 16)
+    }
+  }
+
+  private func openSettings() {
+    guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+    openURL(url)
+  }
+}
+
+// MARK: - Content Views
+
+/// The shutter's look for one ``CameraCaptureModel/ShutterState``.
+fileprivate struct ShutterAppearance: Hashable {
+
+  let isRecording: Bool
+  let isFinishing: Bool
+
+  init(isRecording: Bool, isFinishing: Bool) {
+    self.isRecording = isRecording
+    self.isFinishing = isFinishing
+  }
+
+  init(state: CameraCaptureModel.ShutterState) {
+    switch state {
+    case .idle:
+      self.init(isRecording: false, isFinishing: false)
+    case .recording:
+      self.init(isRecording: true, isFinishing: false)
+    case .finishing:
+      self.init(isRecording: false, isFinishing: true)
+    }
+  }
+}
+
+/// The recording encoding, and the elapsed time while the shutter is held.
+fileprivate struct CameraStatusBar: View {
+
+  let profileName: LocalizedStringResource
+  let recordingStartDate: Date?
+
+  var body: some View {
+    HStack(spacing: 8) {
+      if let recordingStartDate {
+        HStack(spacing: 6) {
+          Circle()
+            .fill(.red)
+            .frame(width: 8, height: 8)
+          Text(recordingStartDate, style: .timer)
+            .monospacedDigit()
+        }
+        .transition(.opacity)
+      } else {
+        Text(profileName)
+          .transition(.opacity)
+      }
+    }
+    .font(.footnote.weight(.semibold))
+    .foregroundStyle(.white)
+    .padding(.horizontal, 12)
+    .padding(.vertical, 6)
+    .glassEffect(.regular, in: .capsule)
+    .animation(.snappy, value: recordingStartDate)
+  }
+}
+
+/// The latest clip, the hold-to-record shutter, and the editor action.
+fileprivate struct CameraControlBar: View {
+
+  let hint: LocalizedStringResource?
+  let latestThumbnail: CGImage?
+  let recordingCount: Int
+  let shutter: ShutterAppearance
+  let canEdit: Bool
+  let onPressShutter: @MainActor @Sendable () -> Void
+  let onReleaseShutter: @MainActor @Sendable () -> Void
+  let onToggleShutter: @MainActor @Sendable () -> Void
+  let onEdit: @MainActor @Sendable () -> Void
+
+  var body: some View {
+    VStack(spacing: 16) {
+      if let hint {
+        Text(hint)
+          .font(.footnote.weight(.medium))
+          .foregroundStyle(.white)
+          .multilineTextAlignment(.center)
+          .padding(.horizontal, 12)
+          .padding(.vertical, 6)
+          .glassEffect(.regular, in: .capsule)
+          .transition(.opacity)
+      }
+
+      HStack {
+        RecordedClipsStack(
+          latestThumbnail: latestThumbnail,
+          recordingCount: recordingCount
+        )
+
+        Spacer()
+
+        HoldToRecordShutter(
+          appearance: shutter,
+          onPress: onPressShutter,
+          onRelease: onReleaseShutter,
+          onToggle: onToggleShutter
+        )
+
+        Spacer()
+
+        Button(action: onEdit) {
+          Image(systemName: "arrow.up")
+            .font(.headline)
+            .padding(.horizontal, 4)
+        }
+        .buttonStyle(.borderedProminent)
+        .glassEffect(.regular.interactive())
+        .controlSize(.large)
+        .disabled(canEdit == false)
+        .accessibilityLabel("Edit Clips")
+        .frame(width: 56)
+      }
+    }
+    .animation(.snappy, value: hint == nil)
+  }
+}
+
+/// The most recent clip with the number of clips recorded so far.
+fileprivate struct RecordedClipsStack: View {
+
+  let latestThumbnail: CGImage?
+  let recordingCount: Int
+
+  var body: some View {
+    Group {
+      if let latestThumbnail {
+        Image(decorative: latestThumbnail, scale: 1)
+          .resizable()
+          .scaledToFill()
+      } else {
+        Color.white.opacity(0.08)
+      }
+    }
+    .frame(width: 56, height: 56)
+    .clipShape(.rect(cornerRadius: 12))
+    .overlay(alignment: .topTrailing) {
+      if recordingCount > 0 {
+        Text(recordingCount, format: .number)
+          .font(.caption2.weight(.bold).monospacedDigit())
+          .foregroundStyle(.black)
+          .padding(.horizontal, 6)
+          .frame(minWidth: 20, minHeight: 20)
+          .background(.white, in: .capsule)
+          .offset(x: 6, y: -6)
+          .contentTransition(.numericText(value: Double(recordingCount)))
+      }
+    }
+    .animation(.snappy, value: recordingCount)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(
+      Text(
+        "\(recordingCount) clips recorded",
+        comment: "Camera clip count. The variable is the number of recorded clips."
+      )
+    )
+  }
+}
+
+/// Records while a finger stays on it.
+///
+/// `GestureState` resets when the touch ends or the system cancels it, such
+/// as when the app leaves the foreground, so a recording never outlives the
+/// press that started it.
+fileprivate struct HoldToRecordShutter: View {
+
+  let appearance: ShutterAppearance
+  let onPress: @MainActor @Sendable () -> Void
+  let onRelease: @MainActor @Sendable () -> Void
+  let onToggle: @MainActor @Sendable () -> Void
+
+  @GestureState private var isPressing = false
+
+  var body: some View {
+    ZStack {
+      Circle()
+        .strokeBorder(.white, lineWidth: 4)
+
+      RoundedRectangle(cornerRadius: appearance.isRecording ? 8 : 33)
+        .fill(.red)
+        .frame(
+          width: appearance.isRecording ? 32 : 66,
+          height: appearance.isRecording ? 32 : 66
+        )
+        .opacity(appearance.isFinishing ? 0.4 : 1)
+    }
+    .frame(width: 80, height: 80)
+    .scaleEffect(appearance.isRecording ? 1.15 : 1)
+    .animation(.snappy, value: appearance)
+    .contentShape(.circle)
+    .gesture(
+      DragGesture(minimumDistance: 0)
+        .updating($isPressing) { _, isPressing, _ in
+          isPressing = true
+        }
+    )
+    .onChange(of: isPressing) { _, isPressing in
+      if isPressing {
+        onPress()
+      } else {
+        onRelease()
+      }
+    }
+    .sensoryFeedback(.impact(weight: .medium), trigger: appearance.isRecording)
+    .accessibilityElement()
+    .accessibilityLabel("Record")
+    .accessibilityValue(appearance.isRecording ? Text("Recording") : Text(""))
+    .accessibilityHint("Touch and hold to record a clip.")
+    .accessibilityAddTraits(.isButton)
+    .accessibilityAction {
+      onToggle()
+    }
+  }
+}
+
+/// Explains why the camera can't record.
+fileprivate struct CameraUnavailableMessage: View {
+
+  let title: LocalizedStringResource
+  /// Already localized; system error descriptions arrive this way.
+  let message: String
+  let onOpenSettings: (@MainActor @Sendable () -> Void)?
+
+  var body: some View {
+    ContentUnavailableView {
+      Label {
+        Text(title)
+      } icon: {
+        Image(systemName: "video.slash")
+      }
+    } description: {
+      Text(message)
+    } actions: {
+      if let onOpenSettings {
+        Button("Open Settings", action: onOpenSettings)
+          .buttonStyle(.glass)
+      }
+    }
+    .foregroundStyle(.white)
+  }
+}
+
+// MARK: - Formatting Helpers
+
+extension CameraRecordingProfile {
+
+  fileprivate var displayName: LocalizedStringResource {
+    switch self {
+    case .appleLog2:
+      return "Apple Log 2"
+    case .appleLog:
+      return "Apple Log"
+    case .standard:
+      return "Standard"
+    }
+  }
+
+  fileprivate var hint: LocalizedStringResource {
+    switch self {
+    case .appleLog2, .appleLog:
+      return "Hold to record"
+    case .standard:
+      return "Hold to record. This iPhone can't record Apple Log."
+    }
+  }
+}
+
+extension CameraCaptureModel.ShutterState {
+
+  fileprivate var recordingStartDate: Date? {
+    switch self {
+    case .recording(let startedAt):
+      return startedAt
+    case .idle, .finishing:
+      return nil
+    }
+  }
+}
+
+// MARK: - Previews
+
+#Preview("Control Bar") {
+  @Previewable @State var isRecording = false
+
+  ZStack {
+    Color.black.ignoresSafeArea()
+    VStack {
+      CameraStatusBar(
+        profileName: "Apple Log 2",
+        recordingStartDate: isRecording ? .now : nil
+      )
+      Spacer()
+      CameraControlBar(
+        hint: isRecording ? nil : "Hold to record",
+        latestThumbnail: nil,
+        recordingCount: 2,
+        shutter: ShutterAppearance(isRecording: isRecording, isFinishing: false),
+        canEdit: isRecording == false,
+        onPressShutter: { isRecording = true },
+        onReleaseShutter: { isRecording = false },
+        onToggleShutter: { isRecording.toggle() },
+        onEdit: {}
+      )
+      .padding(.horizontal, 24)
+    }
+  }
+  .preferredColorScheme(.dark)
+}
+
+#Preview("Camera Access Denied") {
+  CameraUnavailableMessage(
+    title: "Camera access is off",
+    message: "Allow camera access in Settings to record clips for Färg.",
+    onOpenSettings: {}
+  )
+  .background(.black)
+  .preferredColorScheme(.dark)
+}

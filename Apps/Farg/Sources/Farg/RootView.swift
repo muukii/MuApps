@@ -24,6 +24,10 @@ struct RootView: View {
   @State private var pickerItems: [PhotosPickerItem] = []
   @State private var isShowingSettings = false
   @State private var isVideoFileImporterPresented = false
+  @State private var isShowingCamera = false
+  /// Camera clips handed over by **Edit**, opened once the camera finishes
+  /// dismissing so the two full-screen covers never overlap.
+  @State private var cameraClipsAwaitingEditor: [VideoClip] = []
   @State private var defaultVideoFolderAccess: DefaultVideoFolderAccess?
   @State private var errorMessage: String?
   @State private var loadingClips: [VideoClip] = []
@@ -41,6 +45,7 @@ struct RootView: View {
         onStartEditing: { startEditing() },
         onCancelLoading: { cancelInitialVideoImport() },
         onSelectFiles: presentVideoFileImporter,
+        onOpenCamera: { isShowingCamera = true },
         onShowSettings: { isShowingSettings = true },
         namespace: namespace
       )
@@ -56,6 +61,18 @@ struct RootView: View {
       }
       .interactiveDismissDisabled()
       .navigationTransition(.zoom(sourceID: "editor", in: namespace))
+    }
+    .fullScreenCover(
+      isPresented: $isShowingCamera,
+      onDismiss: presentCameraClipsInEditor
+    ) {
+      CameraCaptureView(
+        onEdit: { clips in
+          cameraClipsAwaitingEditor = clips
+          isShowingCamera = false
+        },
+        onClose: { isShowingCamera = false }
+      )
     }
     .sheet(isPresented: $isShowingSettings) {
       FargSettingsView(
@@ -204,6 +221,16 @@ struct RootView: View {
     loadingClips = []
   }
 
+  // MARK: - Camera
+
+  /// Opens the camera's clips as a new editor batch after the camera closes.
+  private func presentCameraClipsInEditor() {
+    let clips = cameraClipsAwaitingEditor
+    cameraClipsAwaitingEditor = []
+    guard clips.isEmpty == false else { return }
+    presentEditor(clips: clips)
+  }
+
   // MARK: - Shortcuts
 
   /// Loads one buffered App Intent request into a new editor session.
@@ -268,6 +295,7 @@ private struct FargMediaPickerView: View {
   let onStartEditing: @MainActor @Sendable () -> Void
   let onCancelLoading: @MainActor @Sendable () -> Void
   let onSelectFiles: @MainActor @Sendable () -> Void
+  let onOpenCamera: @MainActor @Sendable () -> Void
   let onShowSettings: @MainActor @Sendable () -> Void
   let namespace: Namespace.ID
 
@@ -317,6 +345,15 @@ private struct FargMediaPickerView: View {
           .resizable()
           .aspectRatio(contentMode: .fit)
           .frame(width: 36)
+      }
+
+      ToolbarItem(placement: .topBarTrailing) {
+        Button(action: onOpenCamera) {
+          Image(systemName: "video")
+        }
+        .disabled(loadingProgress != nil)
+        .accessibilityLabel("Record with Camera")
+        .accessibilityIdentifier("record-with-camera")
       }
 
       ToolbarItem(placement: .topBarTrailing) {
