@@ -7,12 +7,14 @@ import Foundation
 import Observation
 import StateGraph
 
-/// A video opened from its original Photos or Files storage.
+/// A video opened from its original Photos or Files storage, or just recorded
+/// by Färg's camera.
 ///
 /// Photos sources retain the `AVAsset` supplied by PhotoKit. Files sources keep
 /// their security-scoped access alive for exactly as long as the edit/export
 /// graph retains this value, so an external-volume movie is never copied into
-/// the app container merely to make its URL stable.
+/// the app container merely to make its URL stable. Camera recordings keep
+/// their cached file for the same lifetime.
 nonisolated struct VideoSource: Identifiable, Equatable, Sendable {
 
   /// Identifies where the media bytes remain while Färg reads them.
@@ -20,6 +22,7 @@ nonisolated struct VideoSource: Identifiable, Equatable, Sendable {
     case photoLibrary(localIdentifier: String)
     case securityScopedFile(URL)
     case appOwnedFile(URL)
+    case cameraRecording(URL)
   }
 
   let id: UUID
@@ -29,12 +32,16 @@ nonisolated struct VideoSource: Identifiable, Equatable, Sendable {
   /// Retains a balanced Files authorization across lazy AVFoundation reads.
   private let fileAccess: SecurityScopedFileAccess?
 
+  /// Keeps a camera recording's cached file until edits and exports finish.
+  private let recordingFile: CameraRecordingFile?
+
   /// Creates a source for an ephemeral input that was already copied by Färg.
   init(appOwnedURL: URL) {
     self.id = UUID()
     self.origin = .appOwnedFile(appOwnedURL)
     self.asset = AVURLAsset(url: appOwnedURL)
     self.fileAccess = nil
+    self.recordingFile = nil
   }
 
   /// Creates a source backed by PhotoKit without exporting its media resource.
@@ -43,6 +50,7 @@ nonisolated struct VideoSource: Identifiable, Equatable, Sendable {
     self.origin = .photoLibrary(localIdentifier: localIdentifier)
     self.asset = photoLibraryAsset
     self.fileAccess = nil
+    self.recordingFile = nil
   }
 
   /// Opens one user-selected Files URL in place for the current edit session.
@@ -58,6 +66,16 @@ nonisolated struct VideoSource: Identifiable, Equatable, Sendable {
     self.origin = .securityScopedFile(securityScopedURL)
     self.asset = AVURLAsset(url: securityScopedURL)
     self.fileAccess = access
+    self.recordingFile = nil
+  }
+
+  /// Creates a source for a movie Färg's camera just recorded.
+  init(cameraRecording file: CameraRecordingFile) {
+    self.id = UUID()
+    self.origin = .cameraRecording(file.url)
+    self.asset = AVURLAsset(url: file.url)
+    self.fileAccess = nil
+    self.recordingFile = file
   }
 
   static func == (lhs: VideoSource, rhs: VideoSource) -> Bool {

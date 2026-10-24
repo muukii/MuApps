@@ -267,6 +267,8 @@ extension VideoSource {
       return "Files"
     case .appOwnedFile:
       return "Färg"
+    case .cameraRecording:
+      return "Camera"
     }
   }
 }

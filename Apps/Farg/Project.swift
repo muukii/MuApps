@@ -15,8 +15,12 @@ let appInfoPlist: InfoPlist = .extendingDefault(with: [
   "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)",
   "ITSAppUsesNonExemptEncryption": false,
   "LSApplicationCategoryType": "public.app-category.photo-video",
+  "NSCameraUsageDescription":
+    "Färg records Apple Log clips with the camera so you can grade them.",
+  "NSMicrophoneUsageDescription":
+    "Färg records sound with the clips you capture in its camera.",
   "NSPhotoLibraryAddUsageDescription":
-    "Färg saves the exported video to your photo library.",
+    "Färg saves your camera clips and exported videos to your photo library.",
   "NSPhotoLibraryUsageDescription":
     "Färg reads videos and preview sample images you choose so you can evaluate a LUT and export.",
   "UILaunchScreen": .dictionary([:]),
