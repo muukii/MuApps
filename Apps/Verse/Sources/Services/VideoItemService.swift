@@ -86,8 +86,29 @@ final class VideoItemService {
     }
     defer { sourceURL.stopAccessingSecurityScopedResource() }
 
+    return try await insertImportedMedia(from: sourceURL, transfer: .copy)
+  }
+
+  /// Imports an app-owned staged file, such as a dropped file, into the app's
+  /// managed storage.
+  ///
+  /// Drag and drop delivers file data rather than a security-scoped URL, so
+  /// ``DroppedMediaFile`` stages it in the app's temporary directory first.
+  /// The staged file is moved rather than copied, so a large video is not
+  /// duplicated again.
+  /// - Parameter stagedFileURL: An app-owned file named like the original.
+  ///   It is moved into Documents on success and left in place on failure.
+  /// - Returns: The stable identifier of the inserted history item.
+  func importMedia(fromStagedFile stagedFileURL: URL) async throws -> VideoItem.TypedID {
+    try await insertImportedMedia(from: stagedFileURL, transfer: .move)
+  }
+
+  private func insertImportedMedia(
+    from sourceURL: URL,
+    transfer: ImportedMediaTransfer
+  ) async throws -> VideoItem.TypedID {
     let preparedMedia = try await Task.detached(priority: .userInitiated) {
-      try await Self.prepareImportedMedia(from: sourceURL)
+      try await Self.prepareImportedMedia(from: sourceURL, transfer: transfer)
     }.value
     let item = VideoItem(
       videoID: YouTubeContentID(rawValue: "local-\(UUID().uuidString)"),
@@ -523,10 +544,11 @@ final class VideoItemService {
     return firstKey.map(LexoRank.before) ?? LexoRank.initial()
   }
 
-  /// Validates and copies a security-scoped media file without occupying the
+  /// Validates a media file and places it in Documents without occupying the
   /// main actor while potentially large file data is transferred.
   private nonisolated static func prepareImportedMedia(
-    from sourceURL: URL
+    from sourceURL: URL,
+    transfer: ImportedMediaTransfer
   ) async throws -> PreparedImportedMedia {
     let asset = AVURLAsset(url: sourceURL)
     let tracks = try await asset.load(.tracks)
@@ -555,7 +577,12 @@ final class VideoItemService {
     let storedFileURL = URL.documentsDirectory.appendingPathComponent(storedFileName)
 
     do {
-      try FileManager.default.copyItem(at: sourceURL, to: storedFileURL)
+      switch transfer {
+      case .copy:
+        try FileManager.default.copyItem(at: sourceURL, to: storedFileURL)
+      case .move:
+        try FileManager.default.moveItem(at: sourceURL, to: storedFileURL)
+      }
     } catch {
       throw VideoItemError.fileCopyFailed(error)
     }
@@ -592,7 +619,15 @@ private struct SubtitleBookmarkSnapshot {
   }
 }
 
-/// Validated metadata for a file copied into Verse-managed storage.
+/// How a validated media file is placed into Verse-managed storage.
+private nonisolated enum ImportedMediaTransfer: Sendable {
+  /// Leaves the source in place; used for files the user still owns.
+  case copy
+  /// Takes the source; used for app-owned staged files.
+  case move
+}
+
+/// Validated metadata for a file placed into Verse-managed storage.
 private nonisolated struct PreparedImportedMedia: Sendable {
   let storedFileName: String
   let storedFileURL: URL

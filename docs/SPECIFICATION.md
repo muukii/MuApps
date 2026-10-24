@@ -136,7 +136,9 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 #### 1.1 Video Sources
 - Play YouTube videos by URL (watch, youtu.be, shorts, etc.)
 - In-app YouTube browser with "Open with Subtitles" action
-- Import one or more audio or video files from Files (multi-select supported)
+- Import one or more audio or video files from Files (multi-select supported) or by dropping them onto the Home screen
+  - Drops are accepted anywhere on Home (the empty state or the Playlists / History list) on iPad and Mac, and on iPhone through cross-app drag; the Player and Playlist screens do not accept drops
+  - Only audio and video files are accepted; drops are refused while an import is in progress and, on iPhone and iPad, while Edit mode is active
   - Validate that each selected file contains playable audio or video
   - Copy each imported file into app-managed Documents storage for persistent access
   - Each imported file becomes its own history item; a batch is inserted at the top sorted alphabetically by filename (locale-aware), regardless of selection order
@@ -353,6 +355,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - Navigation uses a single stack on all devices; selecting a history item pushes the player, selecting a playlist card pushes the playlist (no split view / detail pane)
 - Edit mode: History rows use selection controls with no leading minus icons; Manual sort additionally shows drag handles
 - Context menu: selection-aware Add to Playlist (one History row or the current multi-selection), Delete Playlist (playlist cards)
+- Drop target: dropping audio or video files anywhere on Home imports them like Import Audio or Video (see 1.1)
 
 ### URL Input Sheet (URLInputSheet)
 - URL field with live metadata preview
@@ -405,6 +408,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - Subtitle bookmarks stored per history item (cascade-deleted with the item)
 - Downloaded videos and imported audio/video files stored in Documents
 - Imported Files URLs are used only while copying; persistent playback uses the app-managed copy
+- Dropped files are staged as a temporary copy and moved into app-managed storage; the original file is never modified
 - Subtitle import/export via Files
 
 ## Limitations
@@ -412,7 +416,6 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - No subtitle language selector yet
 - Download UI disabled in Release builds
 - On-device and live transcription require iOS 26+ physical device, or a Mac
-- Dropping media files onto the window is not supported yet
 - Explanations require leaving the app for ChatGPT (browser or ChatGPT app); there is no offline or in-app explanation
 
 ## Future Enhancements
@@ -421,7 +424,6 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - Subtitle filtering
 - Improved channel/author metadata
 - Dedicated subtitle library management
-- Drag-and-drop media import on iPad and Mac
 - Mac YouTube sign-in
 
 ---
