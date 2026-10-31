@@ -30,14 +30,33 @@ public struct ExposureControls: Sendable, Hashable {
 
   public var program: ExposureProgram {
     get {
-      // TODO: switch (iso.isAutomatic, shutterSpeed.isAutomatic) as a nested switch:
-      //   auto/auto -> .automatic; auto/fixed -> .shutterPriority(shutterSpeed.value);
-      //   fixed/auto -> .isoPriority(iso.value); fixed/fixed -> .manual(shutterSpeed.value, iso.value)
-      fatalError("not implemented")
+      switch (iso.isAutomatic, shutterSpeed.isAutomatic) {
+      case (true, true): .automatic
+      case (true, false): .shutterPriority(shutterSpeed.value)
+      case (false, true): .isoPriority(iso.value)
+      case (false, false): .manual(shutterSpeed.value, iso.value)
+      }
     }
     set {
-      // TODO: write the toggles and targets that produce `newValue`.
-      fatalError("not implemented")
+      // `ManualControl.value` turns `isAutomatic` off, so the toggles are written last.
+      switch newValue {
+      case .automatic:
+        iso.isAutomatic = true
+        shutterSpeed.isAutomatic = true
+      case .shutterPriority(let speed):
+        shutterSpeed.value = speed
+        shutterSpeed.isAutomatic = false
+        iso.isAutomatic = true
+      case .isoPriority(let sensitivity):
+        iso.value = sensitivity
+        iso.isAutomatic = false
+        shutterSpeed.isAutomatic = true
+      case .manual(let speed, let sensitivity):
+        shutterSpeed.value = speed
+        iso.value = sensitivity
+        shutterSpeed.isAutomatic = false
+        iso.isAutomatic = false
+      }
     }
   }
 }

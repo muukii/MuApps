@@ -22,8 +22,13 @@ public struct PhotoResolution: Sendable, Hashable, Identifiable {
   }
 
   public var id: Int { width * height }
-  /// "12 MP", "48 MP".
-  public var label: String { fatalError("not implemented") }
+  /// "12 MP", "48 MP". Below 1 MP, one decimal: "0.3 MP".
+  public var label: String {
+    let megapixels = Double(width) * Double(height) / 1_000_000
+    return megapixels < 1
+      ? Notation.fixed(megapixels, decimals: 1) + " MP"
+      : Notation.fixed(megapixels, decimals: 0) + " MP"
+  }
 }
 
 /// Resolved against the connected lens at each press, never earlier, so a lens switch right

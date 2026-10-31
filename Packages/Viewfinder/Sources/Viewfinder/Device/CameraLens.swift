@@ -8,7 +8,11 @@ public enum CameraPosition: Sendable, Hashable {
 
   /// Swaps front and back. `.unspecified` stays as it is.
   public mutating func flip() {
-    fatalError("not implemented")
+    switch self {
+    case .back: self = .front
+    case .front: self = .back
+    case .unspecified: break
+    }
   }
 }
 
@@ -53,7 +57,7 @@ public struct CameraLens: Sendable, Hashable, Identifiable {
 
   /// "0.5×", "1×", "2×", "5×".
   public var label: String {
-    fatalError("not implemented")
+    ZoomFactor(displayZoom).formatted()
   }
 }
 
