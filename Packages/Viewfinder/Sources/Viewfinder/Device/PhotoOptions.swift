@@ -15,10 +15,20 @@ public struct PhotoOptions: Sendable {
 
   let encoding: Encoding
 
-  /// The escape hatch into `AVCapturePhotoSettings` for what the presets don't cover (Live
-  /// Photo, depth, constant color). Called on the main actor for each press, after the library
-  /// filled in the format, size, flash, and preview request, and before it tracks the request
-  /// for readiness, so the settings exist where Apple's readiness pattern needs them.
+  /// The escape hatch into `AVCapturePhotoSettings` for settings-level options the presets don't
+  /// cover and that need nothing from the photo output: `metadata` for a location, or
+  /// `isShutterSoundSuppressionEnabled` where the output supports it. Called on the main actor
+  /// for each press, after the library filled in the format, quality prioritization, and preview
+  /// request, and before it tracks the request for readiness.
+  ///
+  /// The library resolves the flash and the size again against the lens connected at capture,
+  /// so changes to `flashMode` and `maxPhotoDimensions` are overwritten. It sets
+  /// `photoQualityPrioritization` to `.speed` under a manual or priority exposure program, which
+  /// is what lets the device's ISO and shutter speed reach the photo; raising it restores the
+  /// system's override.
+  ///
+  /// Depth, Live Photo, and constant color are not supported. Each needs the photo output
+  /// enabled for it, which the library doesn't expose, so requesting one here throws.
   public var customizeSettings: (@MainActor @Sendable (AVCapturePhotoSettings) -> Void)?
 
   /// JPEG with the orientation written as an EXIF tag instead of redrawing the pixels. Balanced

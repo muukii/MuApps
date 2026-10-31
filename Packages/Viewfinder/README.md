@@ -65,11 +65,15 @@ Pass `PhotoOptions` to the camera's initializer:
   format on a device without Apple ProRAW. Read `camera.photo.format` for the format the device
   delivers.
 
-For anything the presets don't cover, set `customizeSettings`. It receives each press's
-`AVCapturePhotoSettings` on the main actor after Viewfinder fills in the format, size, and flash.
+For settings-level options the presets don't cover, such as `metadata` for a location, set
+`customizeSettings`. It receives each press's `AVCapturePhotoSettings` on the main actor after
+Viewfinder fills in the format. The flash and the size are resolved again against the connected
+lens at capture, so changes to those two don't survive. Depth, Live Photo, and constant color are
+not supported, because they need the photo output configured for them.
 
 Set `camera.photo.resolution` to `.standard` (about 12 MP) or `.full`. Viewfinder resolves the
-preference against the connected lens at each press. To label a picker's choices, call
+preference against the lens connected when the press reaches the photo output, so a lens tapped
+just before the shutter decides the size. To label a picker's choices, call
 `camera.photo.resolution(for:)`, which returns the size each preference takes on the connected
 lens. On a lens with one size, both preferences return the same size.
 

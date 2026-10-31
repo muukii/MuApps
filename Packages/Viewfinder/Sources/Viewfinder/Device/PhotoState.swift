@@ -40,8 +40,8 @@ public struct PhotoResolution: Sendable, Hashable, Identifiable {
   }
 }
 
-/// Resolved against the connected lens at each press, never earlier, so a lens switch right
-/// before the shutter can't leave a size the new lens doesn't support.
+/// Resolved against the lens connected when the press reaches the photo output, never earlier,
+/// so a lens switch right before the shutter can't leave a size the new lens doesn't support.
 public enum ResolutionPreference: Sendable, Hashable, CaseIterable {
   /// About 12 MP.
   case standard
