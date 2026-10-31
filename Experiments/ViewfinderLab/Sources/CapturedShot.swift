@@ -16,17 +16,7 @@ struct CapturedShot: Identifiable {
   }
 
   var caption: String {
-    "\(format.displayName)\n\(Int(pixelSize.width))×\(Int(pixelSize.height))"
-  }
-}
-
-extension PhotoFormat {
-  var displayName: String {
-    switch self {
-    case .appleProRAW: "ProRAW"
-    case .heif: "HEIF"
-    case .jpeg: "JPEG"
-    }
+    "\(format.label)\n\(Int(pixelSize.width))×\(Int(pixelSize.height))"
   }
 }
 

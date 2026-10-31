@@ -150,24 +150,24 @@ private struct CaptureOptionsBar: View {
   var body: some View {
     @Bindable var camera = camera
     HStack {
-      Text(camera.photo.format?.displayName ?? "")
+      Text(camera.photo.format?.label ?? "")
         .font(.caption.bold())
         .foregroundStyle(.yellow)
       Spacer()
-      Picker("Resolution", selection: $camera.photo.resolution) {
-        ForEach(choices, id: \.preference) { choice in
-          Text(choice.resolution.label).tag(choice.preference)
+      let standard = camera.photo.resolution(for: .standard)
+      let full = camera.photo.resolution(for: .full)
+      if let standard, let full, standard != full {
+        Picker("Resolution", selection: $camera.photo.resolution) {
+          Text(standard.label).tag(ResolutionPreference.standard)
+          Text(full.label).tag(ResolutionPreference.full)
         }
+        .pickerStyle(.segmented)
+        .fixedSize()
+      } else if let full {
+        Text(full.label)
+          .font(.caption)
       }
-      .pickerStyle(.segmented)
-      .fixedSize()
     }
-  }
-
-  private var choices: [(preference: ResolutionPreference, resolution: PhotoResolution)] {
-    let resolutions = camera.photo.resolutions
-    guard let smallest = resolutions.first, let largest = resolutions.last else { return [] }
-    return smallest == largest ? [(.standard, smallest)] : [(.standard, smallest), (.full, largest)]
   }
 }
 
