@@ -463,6 +463,12 @@ public final class Camera {
     case .focus(let focus):
       intent.focus = focus
       lane.adoptIntent { $0.focus = focus }
+    case .zoom(let zoom):
+      intent.zoom = zoom
+      lane.adoptIntent { $0.zoom = zoom }
+    case .bias(let bias):
+      intent.bias = bias
+      lane.adoptIntent { $0.bias = bias }
     }
   }
 

@@ -33,9 +33,10 @@ struct HardwareSlider {
 
 extension CameraEngine {
   /// Builds the `HardwareControl` entries for the connected device, when the hardware has Camera
-  /// Control. System sliders write the device themselves and report on the main actor; the
-  /// library's sliders act on the session queue, write the device there, and hand the camera the
-  /// value as intent.
+  /// Control. System sliders write the device themselves and report on the main actor, where the
+  /// camera adopts the value before the engine's applied intent takes it (a reconcile in between
+  /// writes the slider's own value, never an older one); the library's sliders act on the
+  /// session queue, write the device there, and hand the camera the value as intent.
   func installControls(on connection: DeviceConnection, rig: Rig) {
     #if os(iOS)
     let session = rig.session
@@ -56,13 +57,17 @@ extension CameraEngine {
       switch entry {
       case .zoom:
         guard facts.support.zoom else { continue }
-        control = AVCaptureSystemZoomSlider(device: device) { [weak camera] factor in
-          camera?.zoom.value = ZoomFactor(ZoomMapping.displayZoom(videoZoomFactor: Double(factor), lens: lens))
+        control = AVCaptureSystemZoomSlider(device: device) { [weak camera, weak self] factor in
+          let zoom = ZoomFactor(ZoomMapping.displayZoom(videoZoomFactor: Double(factor), lens: lens))
+          camera?.adopt(.zoom(zoom))
+          Task { @CaptureActor in self?.applied?.zoom = zoom }
         }
       case .exposureBias:
         guard facts.support.exposureBias else { continue }
-        control = AVCaptureSystemExposureBiasSlider(device: device) { [weak camera] bias in
-          camera?.exposure.bias.value = ExposureBias(Double(bias))
+        control = AVCaptureSystemExposureBiasSlider(device: device) { [weak camera, weak self] value in
+          let bias = ExposureBias(Double(value))
+          camera?.adopt(.bias(bias))
+          Task { @CaptureActor in self?.applied?.bias = bias }
         }
       case .lensPicker:
         let lenses = rig.facts.lenses.filter { $0.position == lens.position }

@@ -28,6 +28,10 @@ enum IntentAdoption: Sendable, Hashable {
   case exposure(ExposureProgram)
   case whiteBalance(DeviceIntent.WhiteBalance)
   case focus(DeviceIntent.Focus)
+  /// A system slider wrote the device itself. The camera adopts the value without a reconcile,
+  /// and the engine's applied intent takes it, so no reconcile writes it back.
+  case zoom(ZoomFactor)
+  case bias(ExposureBias)
 }
 
 /// What the preview shows: the session's video for a connected device, or the test pattern.
