@@ -24,6 +24,7 @@ struct HardwareSlider {
 
   /// Slider values must change on the action queue, which is the session queue.
   func sync(_ value: Float) {
+    guard value.isFinite else { return }
     let clamped = value.clamped(to: span)
     if abs(slider.value - clamped) > 0.0001 {
       slider.value = clamped
@@ -42,7 +43,9 @@ extension CameraEngine {
     let session = rig.session
     guard session.supportsControls, !configuration.hardwareControls.isEmpty else { return }
     if session.controlsDelegate == nil {
-      rig.controlsDelegate = ControlsDelegate(events: events)
+      rig.controlsDelegate = ControlsDelegate(events: events) { [weak self] in
+        Task { @CaptureActor in self?.syncControlsWithDevice() }
+      }
       session.setControlsDelegate(rig.controlsDelegate, queue: CaptureActor.shared.queue)
     }
     let device = connection.device
@@ -124,6 +127,7 @@ extension CameraEngine {
     }
     connection.controls = controls
     connection.controlSliders = sliders
+    syncControls(with: deviceIntent, connection: connection)
     #endif
   }
 
@@ -137,27 +141,46 @@ extension CameraEngine {
     #endif
   }
 
-  /// Writes an intent change back to the sliders.
+  /// Writes the intent's targets to the sliders, and the device's current value to a slider
+  /// whose parameter is automatic. A slider starts at its minimum otherwise, and the first
+  /// detent would jump to that extreme instead of moving one stop from the value on screen.
   func syncControls(with intent: DeviceIntent, connection: DeviceConnection) {
     #if os(iOS)
     let sliders = connection.controlSliders
-    if let slider = sliders.iso, let iso = intent.exposure.isoTarget {
-      slider.sync(Float(iso.rawValue))
+    let device = connection.device
+    sliders.iso?.sync(Float(intent.exposure.isoTarget?.rawValue ?? Double(device.iso)))
+    sliders.shutterSpeed?.sync(Float(intent.exposure.shutterSpeedTarget?.rawValue ?? device.exposureDuration.seconds))
+    if let slider = sliders.whiteBalance {
+      let temperature: Float? =
+        if case .locked(let temperature, _) = intent.whiteBalance { Float(temperature.rawValue) } else { Self.temperature(of: device) }
+      if let temperature {
+        slider.sync(temperature)
+      }
     }
-    if let slider = sliders.shutterSpeed, let speed = intent.exposure.shutterSpeedTarget {
-      slider.sync(Float(speed.rawValue))
-    }
-    if let slider = sliders.whiteBalance, case .locked(let temperature, _) = intent.whiteBalance {
-      slider.sync(Float(temperature.rawValue))
-    }
-    if let slider = sliders.focus, case .locked(let position) = intent.focus {
-      slider.sync(Float(position.rawValue))
+    if let slider = sliders.focus {
+      let position: Float = if case .locked(let position) = intent.focus { Float(position.rawValue) } else { device.lensPosition }
+      slider.sync(position)
     }
     if let picker = sliders.lensPicker, let index = sliders.lensesInPicker.firstIndex(where: { $0.id == connection.lens.id }), picker.selectedIndex != index {
       picker.selectedIndex = index
     }
     #endif
   }
+
+  #if os(iOS)
+  /// Camera Control shows a slider's value as it becomes active, so an automatic parameter's
+  /// slider takes the device's reading then.
+  func syncControlsWithDevice() {
+    guard let connection = rig?.connection else { return }
+    syncControls(with: deviceIntent, connection: connection)
+  }
+
+  private static func temperature(of device: AVCaptureDevice) -> Float? {
+    let gains = device.deviceWhiteBalanceGains
+    guard gains.redGain > 0, gains.greenGain > 0, gains.blueGain > 0 else { return nil }
+    return device.temperatureAndTintValues(for: gains).temperature
+  }
+  #endif
 
   #if os(iOS)
   /// A library slider moved: the device takes the value now, and the camera adopts it as intent
@@ -194,7 +217,7 @@ extension CameraEngine {
 
   /// What the device has now, for a slider's change to build on. Not the lane's latest intent:
   /// a lens switch queued there must stay behind the captures it waits for.
-  private var deviceIntent: DeviceIntent {
+  var deviceIntent: DeviceIntent {
     applied ?? intent
   }
 
@@ -210,12 +233,15 @@ extension CameraEngine {
 /// Camera Control's appearance, from the session queue to the camera.
 final class ControlsDelegate: NSObject, AVCaptureSessionControlsDelegate {
   private let events: AsyncStream<EngineEvent>.Continuation
+  private let didBecomeActive: @Sendable () -> Void
 
-  init(events: AsyncStream<EngineEvent>.Continuation) {
+  init(events: AsyncStream<EngineEvent>.Continuation, didBecomeActive: @escaping @Sendable () -> Void) {
     self.events = events
+    self.didBecomeActive = didBecomeActive
   }
 
   func sessionControlsDidBecomeActive(_ session: AVCaptureSession) {
+    didBecomeActive()
     events.yield(.hardwareControls(.active))
   }
 
