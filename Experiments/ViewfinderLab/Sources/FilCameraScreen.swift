@@ -58,6 +58,9 @@ struct FilCameraScreen: View {
       .frame(maxWidth: 560)
       .frame(maxWidth: .infinity)
     }
+    // Fil's looks are white on black.
+    .background(.black)
+    .preferredColorScheme(.dark)
     .camera(camera) { photo in
       shots.insert(CapturedShot(photo), at: 0)
       shots = Array(shots.prefix(12))
