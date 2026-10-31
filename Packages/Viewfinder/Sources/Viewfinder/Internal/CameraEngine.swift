@@ -240,21 +240,18 @@ final class CameraEngine: CameraBackend {
     events.yield(.status(.available(.running)))
   }
 
-  /// A media-services reset only needs the restart below; anything else is also reported.
   private func sessionRuntimeError(code: Int?, message: String) {
     guard isStarted, let rig else { return }
-    var isMediaServicesReset = false
-    #if os(iOS)
-    isMediaServicesReset = code == AVError.mediaServicesWereReset.rawValue
-    #endif
-    if !isMediaServicesReset {
+    switch RuntimeErrorPolicy.response(toErrorCode: code) {
+    case .restart:
+      if !rig.session.isRunning {
+        rig.session.startRunning()
+      }
+      reconcile(full: true)
+      events.yield(.status(.available(.running)))
+    case .report:
       events.yield(.failure(CameraFailure(kind: .deviceConfiguration, message: message)))
     }
-    if !rig.session.isRunning {
-      rig.session.startRunning()
-    }
-    reconcile(full: true)
-    events.yield(.status(.available(.running)))
   }
 
   // MARK: Capture
