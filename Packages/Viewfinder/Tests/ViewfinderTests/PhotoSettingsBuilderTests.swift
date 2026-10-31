@@ -6,7 +6,7 @@ import Testing
 @MainActor
 struct PhotoSettingsBuilderTests {
   private func shot(format: PhotoFormat = .heif, exposure: ExposureProgram) -> PhotoShot {
-    PhotoShot(format: format, flash: .off, dimensions: nil, isMirrored: false, exposure: exposure)
+    PhotoShot(format: format, flash: .off, resolution: .full, dimensions: nil, isMirrored: false, exposure: exposure)
   }
 
   /// The device's ISO and exposure duration reach the photo only at `.speed`; at `.balanced` or

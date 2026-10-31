@@ -28,4 +28,10 @@ enum PhotoResolutionSelection {
       .subtracting([deferredDeliveryOnly])
       .sorted { ($0.pixelCount, $0.width) < ($1.pixelCount, $1.width) }
   }
+
+  /// The sizes a lens offers from its camera's sizes. A crop only covers the standard size's
+  /// sensor area; AVFoundation would upscale it to reach a larger size.
+  static func offered(_ resolutions: [PhotoResolution], crop: Double) -> [PhotoResolution] {
+    crop > 1 ? ResolutionPreference.standard.resolve(in: resolutions).map { [$0] } ?? [] : resolutions
+  }
 }

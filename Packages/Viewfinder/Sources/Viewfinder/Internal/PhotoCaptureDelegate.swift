@@ -8,7 +8,10 @@ import ImageIO
 /// AVFoundation delivers one request's callbacks serially, so the state below is never touched
 /// by two callbacks at once.
 final class PhotoCaptureDelegate: NSObject, AVCapturePhotoCaptureDelegate {
-  private let request: PhotoRequest
+  /// Resolved against the connected camera.
+  private let shot: PhotoShot
+  /// Of the settings handed to the photo output.
+  private let uniqueID: Int64
   private let camera: Camera
   private let completion: @Sendable (Int64) -> Void
   private var fileURL: URL?
@@ -16,8 +19,9 @@ final class PhotoCaptureDelegate: NSObject, AVCapturePhotoCaptureDelegate {
   private var pixelSize: CGSize = .zero
   private var processingError: (any Error)?
 
-  init(request: PhotoRequest, camera: Camera, completion: @escaping @Sendable (Int64) -> Void) {
-    self.request = request
+  init(shot: PhotoShot, uniqueID: Int64, camera: Camera, completion: @escaping @Sendable (Int64) -> Void) {
+    self.shot = shot
+    self.uniqueID = uniqueID
     self.camera = camera
     self.completion = completion
   }
@@ -38,14 +42,14 @@ final class PhotoCaptureDelegate: NSObject, AVCapturePhotoCaptureDelegate {
       return
     }
     #if os(iOS)
-    let fileExtension = photo.isRawPhoto ? "dng" : request.shot.format.fileExtension
+    let fileExtension = photo.isRawPhoto ? "dng" : shot.format.fileExtension
     let dimensions = photo.isRawPhoto ? photo.resolvedSettings.rawPhotoDimensions : photo.resolvedSettings.photoDimensions
     let orientation = photo.displayOrientation
     let sensorPreview = photo.previewCGImageRepresentation()
     #else
     // No RAW on a Mac, and AVCapturePhoto carries no orientation metadata there: Mac cameras
     // deliver upright.
-    let fileExtension = request.shot.format.fileExtension
+    let fileExtension = shot.format.fileExtension
     let dimensions = photo.resolvedSettings.photoDimensions
     let orientation = CGImagePropertyOrientation.up
     let sensorPreview = photo.cgImageRepresentation()
@@ -75,7 +79,7 @@ final class PhotoCaptureDelegate: NSObject, AVCapturePhotoCaptureDelegate {
       result = .success(
         Photo(
           file: CapturedFile(url: fileURL),
-          format: request.shot.format,
+          format: shot.format,
           pixelSize: pixelSize,
           preview: preview
         ))
@@ -83,7 +87,7 @@ final class PhotoCaptureDelegate: NSObject, AVCapturePhotoCaptureDelegate {
       result = .failure(CameraFailure(kind: .photoCapture, message: CaptureFailure.missingPhotoData.localizedDescription))
     }
     Task { @MainActor [camera] in camera.photoDidFinish(result) }
-    completion(request.uniqueID)
+    completion(uniqueID)
   }
 
   private enum CaptureFailure: LocalizedError {

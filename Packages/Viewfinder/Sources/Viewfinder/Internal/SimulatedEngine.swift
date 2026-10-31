@@ -139,7 +139,7 @@ final class SimulatedEngine: CameraBackend {
   }
 
   private func capture(_ request: PhotoRequest) {
-    guard isRunning, let camera else {
+    guard isRunning, let camera, let connected else {
       Task { @MainActor [camera] in
         camera?.captureCouldNotStart(uniqueID: request.uniqueID, message: "The camera is not running.")
       }
@@ -149,12 +149,15 @@ final class SimulatedEngine: CameraBackend {
     let phase = TestPattern.phase()
     let delay = simulation.processingDelay
     let options = configuration.photo
+    // Like the hardware engine: a lens switch queued ahead of the press decides the photo's size.
+    let photo = connected.device.photo
+    let shot = request.shot.resolved(flashModes: photo.output.flashModes, offered: photo.resolutions, ceiling: photo.output.maxDimensions)
     Task { @CaptureActor [weak self, events] in
       try? await Task.sleep(for: .milliseconds(80))
       await camera.photoWillCapture()
       events.yield(.readiness(.busy(.processing)))
       try? await Task.sleep(for: delay)
-      let result = SimulatedPhoto.make(shot: request.shot, options: options, phase: phase)
+      let result = SimulatedPhoto.make(shot: shot, options: options, phase: phase)
       self?.captureDidFinish()
       await camera.photoDidFinish(result)
     }

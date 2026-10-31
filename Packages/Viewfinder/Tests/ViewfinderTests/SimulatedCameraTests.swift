@@ -138,6 +138,27 @@ struct SimulatedCameraTests {
     #expect(!camera.shutter.isEnabled)
   }
 
+  /// The press builds its request from the facts of the lens it sees; the lane carries the lens
+  /// switch ahead of the press, and the photo is taken on the lens the person chose.
+  @Test func aPressRightAfterALensSwitchTakesThePhotoOnTheNewLens() async throws {
+    let camera = Camera(
+      photo: .jpeg(quality: 0.8),
+      lenses: .physical(includingCrops: true),
+      source: .simulated(CameraSimulation(processingDelay: .milliseconds(30)))
+    )
+    let deliveries = Deliveries()
+    camera.deliver = { photo in deliveries.photos.append(photo) }
+    let run = Task { await camera.run() }
+    defer { run.cancel() }
+    try await waitUntil("readiness") { camera.shutter.isEnabled }
+    #expect(camera.photo.resolution(for: .full) == PhotoResolution(width: 8064, height: 6048))
+
+    camera.lens = camera.lenses[3]
+    camera.activateShutter()
+    try await waitUntil("a delivered photo") { !deliveries.photos.isEmpty }
+    #expect(deliveries.photos.first?.pixelSize == CGSize(width: 3024, height: 4032))
+  }
+
   @Test func aPreviewOnlyScopeNeverCaptures() async throws {
     let camera = Camera(source: .simulated(CameraSimulation()))
     camera.allowsCapture = false

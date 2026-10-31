@@ -49,12 +49,15 @@ enum LaneCommand: Sendable {
   case capturePhoto(PhotoRequest)
 }
 
-/// The options for one press, built on the main actor at press time.
+/// The options for one press, built on the main actor at press time from the facts of the camera
+/// connected then. The engine resolves `flash` and `resolution` again against the camera
+/// connected when the press reaches the photo output, which a queued lens switch may have changed.
 struct PhotoShot: Sendable, Hashable {
   /// What the device delivers: ProRAW, or the fallback.
   var format: PhotoFormat
   var flash: FlashMode
-  /// Already resolved against the connected lens. `nil` when the lens reports no sizes.
+  var resolution: ResolutionPreference
+  /// `resolution` against the lens the press saw. `nil` when the lens reports no sizes.
   var dimensions: PhotoResolution?
   var isMirrored: Bool
   /// The program the device is under at the press, which decides whether the photo may override
@@ -65,7 +68,8 @@ struct PhotoShot: Sendable, Hashable {
 /// One press's settings, made and tracked on the main actor, then handed to the session queue.
 ///
 /// `@unchecked Sendable` is this type's one invariant: the main actor never touches `settings`
-/// after `startTrackingCaptureRequest(using:)` returns, so the session queue owns it alone.
+/// after `startTrackingCaptureRequest(using:)` returns, and the session queue only reads it, to
+/// clone the settings it hands the photo output.
 final class PhotoRequest: @unchecked Sendable {
   let settings: AVCapturePhotoSettings
   let shot: PhotoShot

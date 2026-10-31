@@ -33,8 +33,7 @@ enum PhotoSettingsBuilder {
 
     if let dimensions = shot.dimensions {
       let ceiling = output.maxDimensions ?? dimensions
-      let size = dimensions.pixelCount <= ceiling.pixelCount ? dimensions : ceiling
-      settings.maxPhotoDimensions = CMVideoDimensions(width: Int32(size.width), height: Int32(size.height))
+      set(dimensions: dimensions.pixelCount <= ceiling.pixelCount ? dimensions : ceiling, on: settings)
     }
     settings.photoQualityPrioritization = options.qualityPrioritization(for: shot.exposure)
     if output.flashModes.contains(shot.flash) {
@@ -60,6 +59,27 @@ enum PhotoSettingsBuilder {
     }
     #endif
     return settings
+  }
+
+  /// Writes the flash and size of a shot resolved against the connected camera into the settings
+  /// about to reach the photo output.
+  static func apply(_ shot: PhotoShot, to settings: AVCapturePhotoSettings) {
+    settings.flashMode = shot.flash.avFlashMode
+    if let dimensions = shot.dimensions {
+      set(dimensions: dimensions, on: settings)
+    }
+  }
+
+  /// A RAW's embedded thumbnail follows the photo's size, so it is updated with the size.
+  private static func set(dimensions: PhotoResolution, on settings: AVCapturePhotoSettings) {
+    settings.maxPhotoDimensions = CMVideoDimensions(width: Int32(dimensions.width), height: Int32(dimensions.height))
+    #if os(iOS)
+    if var thumbnail = settings.rawEmbeddedThumbnailPhotoFormat {
+      thumbnail[AVVideoWidthKey] = settings.maxPhotoDimensions.width
+      thumbnail[AVVideoHeightKey] = settings.maxPhotoDimensions.height
+      settings.rawEmbeddedThumbnailPhotoFormat = thumbnail
+    }
+    #endif
   }
 }
 

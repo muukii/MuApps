@@ -518,11 +518,15 @@ extension Camera {
     let shot = PhotoShot(
       format: connected.photo.format,
       flash: flash,
+      resolution: photoResolution,
       dimensions: photoResolution.resolve(in: connected.photo.resolutions),
       isMirrored: lens?.position == .front && configuration.mirroring == .matchesPreview,
       exposure: intent.exposure
     )
-    let settings = PhotoSettingsBuilder.settings(for: shot, options: configuration.photo, output: connected.photo.output)
+    // The facts describe the connected camera. While a lens switch is queued, or done with its
+    // facts still on their way here, the tracked settings carry only what every camera accepts.
+    let tracked = shot.forTracking(lensSwitchPending: lens?.id != connected.lensID)
+    let settings = PhotoSettingsBuilder.settings(for: tracked, options: configuration.photo, output: connected.photo.output)
     configuration.photo.customizeSettings?(settings)
     let request = PhotoRequest(settings: settings, shot: shot)
     readinessTracker.startTracking(request)

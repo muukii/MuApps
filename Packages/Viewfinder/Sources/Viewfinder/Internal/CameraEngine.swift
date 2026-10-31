@@ -264,19 +264,23 @@ final class CameraEngine: CameraBackend {
       couldNotStart(request, "The camera is not running.")
       return
     }
-    let settings = request.settings
+    // A lens swap queued ahead of this press may have landed on another camera, so the output
+    // gets a copy of the tracked settings resolved against the connected one. The copy keeps
+    // the app's customizations and has a newer uniqueID, which ends the readiness tracking of
+    // the original when it reaches the output.
+    let settings = AVCapturePhotoSettings(from: request.settings)
     #if os(iOS)
-    // A lens swap queued ahead of this press may have landed on a camera without ProRAW.
     if settings.rawPhotoPixelFormatType != 0, !rig.photoOutput.availableRawPhotoPixelFormatTypes.contains(settings.rawPhotoPixelFormatType) {
       couldNotStart(request, "The selected camera does not deliver Apple ProRAW.")
       return
     }
     #endif
     let ceiling = rig.photoOutput.maxPhotoDimensions
-    let requested = settings.maxPhotoDimensions
-    if requested.width * requested.height > ceiling.width * ceiling.height {
-      settings.maxPhotoDimensions = ceiling
-    }
+    let shot = request.shot.resolved(
+      flashModes: Set(rig.photoOutput.supportedFlashModes.compactMap(FlashMode.init)),
+      offered: PhotoResolutionSelection.offered(resolutions(of: connection.device), crop: connection.lens.crop),
+      ceiling: ceiling.width > 0 && ceiling.height > 0 ? PhotoResolution(width: Int(ceiling.width), height: Int(ceiling.height)) : nil)
+    PhotoSettingsBuilder.apply(shot, to: settings)
 
     // Portrait UI or not, the photo records how the phone was held.
     let angle = connection.captureRotation.videoRotationAngleForHorizonLevelCapture
@@ -285,13 +289,13 @@ final class CameraEngine: CameraBackend {
     }
     if videoConnection.isVideoMirroringSupported {
       videoConnection.automaticallyAdjustsVideoMirroring = false
-      videoConnection.isVideoMirrored = request.shot.isMirrored
+      videoConnection.isVideoMirrored = shot.isMirrored
     }
 
-    let delegate = PhotoCaptureDelegate(request: request, camera: camera) { [weak self] uniqueID in
+    let delegate = PhotoCaptureDelegate(shot: shot, uniqueID: settings.uniqueID, camera: camera) { [weak self] uniqueID in
       Task { @CaptureActor in self?.captureDidFinish(uniqueID) }
     }
-    inFlight[request.uniqueID] = delegate
+    inFlight[settings.uniqueID] = delegate
     rig.photoOutput.capturePhoto(with: settings, delegate: delegate)
   }
 

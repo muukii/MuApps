@@ -93,15 +93,13 @@ enum DeviceDiscovery {
     output.flashModes = Set(photoOutput.supportedFlashModes.compactMap(FlashMode.init))
     let ceiling = photoOutput.maxPhotoDimensions
     output.maxDimensions = PhotoResolution(width: Int(ceiling.width), height: Int(ceiling.height))
-    // A crop only covers the standard size's sensor area; AVFoundation would upscale it.
-    let offered = lens.crop > 1 ? ResolutionPreference.standard.resolve(in: resolutions).map { [$0] } ?? [] : resolutions
     return ConnectedDevice(
       lensID: lens.id,
       ranges: ranges,
       support: support,
       photo: PhotoFacts(
         format: options.deliveredFormat(supportsProRAW: supportsProRAW && output.rawPixelFormat != nil, supportsHEVC: output.hasHEVC),
-        resolutions: offered,
+        resolutions: PhotoResolutionSelection.offered(resolutions, crop: lens.crop),
         output: output
       )
     )
