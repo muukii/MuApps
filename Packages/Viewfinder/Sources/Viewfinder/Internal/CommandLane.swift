@@ -1,0 +1,72 @@
+import AVFoundation
+
+/// Everything the app has asked of the device, as one value. Written only on the main actor.
+struct DeviceIntent: Sendable, Hashable {
+  enum Focus: Sendable, Hashable {
+    case continuous
+    /// One-shot autofocus at a tapped point, monitoring the subject area.
+    case point(DevicePoint)
+    case locked(LensPosition)
+  }
+
+  enum WhiteBalance: Sendable, Hashable {
+    case automatic
+    case locked(Kelvin, Tint)
+  }
+
+  var lensID: CameraLens.ID?
+  var zoom: ZoomFactor?
+  var exposure: ExposureProgram
+  var bias: ExposureBias
+  var focus: Focus
+  var whiteBalance: WhiteBalance
+}
+
+enum LaneCommand: Sendable {
+  case start
+  case stop
+  /// Apply the latest intent. Many reconciles in a row cost one device write each at most, and
+  /// writes for parameters whose intent didn't change are skipped, so values Camera Control set
+  /// on the device survive until the app changes that same parameter.
+  case reconcile
+  case capturePhoto(PhotoRequest)
+}
+
+/// The options for one press, built on the main actor at press time.
+struct PhotoShot: Sendable, Hashable {
+  var flash: FlashMode
+  /// Already resolved against the connected lens.
+  var dimensions: PhotoResolution
+  var isMirrored: Bool
+}
+
+/// One press's settings, made and tracked on the main actor, then handed to the session queue.
+///
+/// `@unchecked Sendable` is this type's one invariant: the main actor never touches `settings`
+/// after `startTrackingCaptureRequest(using:)` returns, so the session queue owns it alone.
+final class PhotoRequest: @unchecked Sendable {
+  let settings: AVCapturePhotoSettings
+  let shot: PhotoShot
+
+  init(settings: AVCapturePhotoSettings, shot: PhotoShot) {
+    self.settings = settings
+    self.shot = shot
+  }
+}
+
+/// The one FIFO from the main actor to the session queue.
+///
+/// `send` is synchronous on the main actor, so lane order is call order. The latest intent sits
+/// in a lock-protected box beside the stream; a `.reconcile` reads it when processed, which is
+/// what coalesces a 120 Hz slider drag into whatever the device can take.
+@MainActor
+final class CommandLane {
+  func send(_ command: LaneCommand) {
+    fatalError("not implemented")
+  }
+
+  func updateIntent(_ update: (inout DeviceIntent) -> Void) {
+    // TODO: intentBox.withLock(update); send(.reconcile)
+    fatalError("not implemented")
+  }
+}
