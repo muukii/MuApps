@@ -13,12 +13,24 @@ public enum CameraAuthorization {
   }
 
   public static var status: Status {
-    fatalError("not implemented")
+    switch AVCaptureDevice.authorizationStatus(for: .video) {
+    case .notDetermined: .notDetermined
+    case .authorized: .authorized
+    case .denied: .denied
+    case .restricted: .restricted
+    @unknown default: .denied
+    }
   }
 
   /// Prompts only while the status is `.notDetermined`. Otherwise returns the current status
   /// without showing UI.
   public static func request() async -> Status {
-    fatalError("not implemented")
+    switch status {
+    case .notDetermined:
+      _ = await AVCaptureDevice.requestAccess(for: .video)
+      return status
+    case .authorized, .denied, .restricted:
+      return status
+    }
   }
 }

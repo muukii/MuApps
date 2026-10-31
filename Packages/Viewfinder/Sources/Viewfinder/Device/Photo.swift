@@ -13,9 +13,10 @@ public final class CapturedFile: Sendable {
     self.url = url
   }
 
+  /// A file already moved away is gone, so this is a no-op then. Crash orphans are swept by age
+  /// when the next camera starts.
   deinit {
-    // TODO: try? FileManager.default.removeItem(at: url). A file already moved away is gone,
-    // so this is a no-op then. Crash orphans are swept by age when the next camera starts.
+    try? FileManager.default.removeItem(at: url)
   }
 }
 
