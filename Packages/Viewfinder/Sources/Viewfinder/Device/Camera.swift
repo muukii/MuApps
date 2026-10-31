@@ -362,10 +362,15 @@ public final class Camera {
     activeRuns += 1
     defer {
       activeRuns -= 1
-      if activeRuns == 0, isStarted {
-        isStarted = false
-        machine = ShutterMachine.State()
-        lane.send(.stop)
+      if activeRuns == 0 {
+        if isStarted {
+          isStarted = false
+          machine = ShutterMachine.State()
+          lane.send(.stop)
+        } else if case .available(.starting) = status {
+          // Cancelled during the authorization prompt: no engine will report a stop.
+          status = .available(.stopped)
+        }
       }
     }
     if !isStarted {

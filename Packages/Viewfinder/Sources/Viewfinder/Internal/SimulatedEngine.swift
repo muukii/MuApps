@@ -68,7 +68,9 @@ final class SimulatedEngine: CameraBackend {
     startReadingsLoop()
   }
 
+  /// Nothing to stop after a failed start, whose status stays `.unavailable`.
   private func stop() async {
+    guard isRunning else { return }
     while photosInFlight > 0 {
       await withCheckedContinuation { stopWaiters.append($0) }
     }

@@ -110,9 +110,11 @@ final class CameraEngine: CameraBackend {
     #endif
   }
 
-  /// Waits for every photo that began, so it still delivers, then stops the session.
+  /// Waits for every photo that began, so it still delivers, then stops the session. With no
+  /// rig the start failed, and the status stays `.unavailable`.
   private func stop() async {
     isStarted = false
+    guard rig != nil else { return }
     while !inFlight.isEmpty {
       await withCheckedContinuation { stopWaiters.append($0) }
     }

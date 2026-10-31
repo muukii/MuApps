@@ -198,6 +198,16 @@ struct SimulatedCameraTests {
     #expect(camera.shutter.photosInFlight == 1)
   }
 
+  @Test func aRunCancelledWhileStartingEndsStopped() async throws {
+    let camera = Camera(source: .simulated(CameraSimulation()))
+    let run = Task { await camera.run() }
+    run.cancel()
+    try await waitUntil("stopped") { camera.status == .available(.stopped) }
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(camera.status == .available(.stopped))
+    #expect(!camera.shutter.isEnabled)
+  }
+
   @Test func aPreviewOnlyScopeNeverCaptures() async throws {
     let camera = Camera(source: .simulated(CameraSimulation()))
     camera.allowsCapture = false
