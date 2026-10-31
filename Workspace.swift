@@ -20,6 +20,7 @@ let workspace = Workspace(
     "Experiments/HelloWorld",
     "Experiments/SafariReactor",
     "Experiments/TabLab",
+    "Experiments/ViewfinderLab",
 
     // Cross-app modules.
     "Shared",

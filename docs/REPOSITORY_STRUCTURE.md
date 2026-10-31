@@ -52,6 +52,7 @@ Current active experiments:
 - `HelloWorld`
 - `SafariReactor`
 - `TabLab`
+- `ViewfinderLab`
 
 Archived experiments remain directly under `Experiments/`. Mark their Notion
 Project lifecycle as `Archived`, and remove them from `Workspace.swift`.
