@@ -2,12 +2,33 @@ import AVFoundation
 
 /// The sliders Camera Control drives, so a changed intent can be written back to them.
 struct HardwareSliders {
-  var iso: AVCaptureSlider?
-  var shutterSpeed: AVCaptureSlider?
-  var whiteBalance: AVCaptureSlider?
-  var focus: AVCaptureSlider?
+  var iso: HardwareSlider?
+  var shutterSpeed: HardwareSlider?
+  var whiteBalance: HardwareSlider?
+  var focus: HardwareSlider?
   var lensPicker: AVCaptureIndexPicker?
   var lensesInPicker: [CameraLens] = []
+}
+
+/// A slider and its span: the stops sit inside the device range, so a target clamped to that
+/// range can still fall outside what the slider accepts.
+struct HardwareSlider {
+  let slider: AVCaptureSlider
+  let span: ClosedRange<Float>
+
+  init?(_ slider: AVCaptureSlider, values: [Float]) {
+    guard let low = values.min(), let high = values.max() else { return nil }
+    self.slider = slider
+    self.span = low...high
+  }
+
+  /// Slider values must change on the action queue, which is the session queue.
+  func sync(_ value: Float) {
+    let clamped = value.clamped(to: span)
+    if abs(slider.value - clamped) > 0.0001 {
+      slider.value = clamped
+    }
+  }
 }
 
 extension CameraEngine {
@@ -57,28 +78,31 @@ extension CameraEngine {
         control = picker
       case .iso:
         guard facts.support.customExposure else { continue }
-        let slider = AVCaptureSlider("ISO", symbolName: "camera.aperture", values: ISO.stops(in: facts.ranges.iso).map { Float($0.rawValue) })
+        let values = ISO.stops(in: facts.ranges.iso).map { Float($0.rawValue) }
+        let slider = AVCaptureSlider("ISO", symbolName: "camera.aperture", values: values)
         slider.setActionQueue(queue) { [weak self] value in
           Task { @CaptureActor in self?.hardwareControlDidSet(iso: ISO(Double(value))) }
         }
-        sliders.iso = slider
+        sliders.iso = HardwareSlider(slider, values: values)
         control = slider
       case .shutterSpeed:
         guard facts.support.customExposure else { continue }
-        let slider = AVCaptureSlider("Shutter", symbolName: "camera.shutter.button", values: ShutterSpeed.stops(in: facts.ranges.shutterSpeed).map { Float($0.rawValue) })
+        let values = ShutterSpeed.stops(in: facts.ranges.shutterSpeed).map { Float($0.rawValue) }
+        let slider = AVCaptureSlider("Shutter", symbolName: "camera.shutter.button", values: values)
         slider.setActionQueue(queue) { [weak self] value in
           Task { @CaptureActor in self?.hardwareControlDidSet(shutterSpeed: ShutterSpeed(Double(value))) }
         }
-        sliders.shutterSpeed = slider
+        sliders.shutterSpeed = HardwareSlider(slider, values: values)
         control = slider
       case .whiteBalance:
         guard facts.support.whiteBalanceLock else { continue }
-        let slider = AVCaptureSlider("White Balance", symbolName: "thermometer.medium", values: Kelvin.stops(in: facts.ranges.temperature).map { Float($0.rawValue) })
+        let values = Kelvin.stops(in: facts.ranges.temperature).map { Float($0.rawValue) }
+        let slider = AVCaptureSlider("White Balance", symbolName: "thermometer.medium", values: values)
         slider.localizedValueFormat = "%@K"
         slider.setActionQueue(queue) { [weak self] value in
           Task { @CaptureActor in self?.hardwareControlDidSet(temperature: Kelvin(Double(value))) }
         }
-        sliders.whiteBalance = slider
+        sliders.whiteBalance = HardwareSlider(slider, values: values)
         control = slider
       case .focus:
         guard facts.support.lensPositionLock else { continue }
@@ -86,7 +110,7 @@ extension CameraEngine {
         slider.setActionQueue(queue) { [weak self] value in
           Task { @CaptureActor in self?.hardwareControlDidSet(lensPosition: LensPosition(Double(value))) }
         }
-        sliders.focus = slider
+        sliders.focus = HardwareSlider(slider, values: [0, 1])
         control = slider
       }
       guard session.canAddControl(control) else { continue }
@@ -108,22 +132,21 @@ extension CameraEngine {
     #endif
   }
 
-  /// Writes an intent change back to the sliders. Slider values must change on their action
-  /// queue, which is this actor's queue.
+  /// Writes an intent change back to the sliders.
   func syncControls(with intent: DeviceIntent, connection: DeviceConnection) {
     #if os(iOS)
     let sliders = connection.controlSliders
     if let slider = sliders.iso, let iso = intent.exposure.isoTarget {
-      slider.setValueIfChanged(Float(iso.rawValue))
+      slider.sync(Float(iso.rawValue))
     }
     if let slider = sliders.shutterSpeed, let speed = intent.exposure.shutterSpeedTarget {
-      slider.setValueIfChanged(Float(speed.rawValue))
+      slider.sync(Float(speed.rawValue))
     }
     if let slider = sliders.whiteBalance, case .locked(let temperature, _) = intent.whiteBalance {
-      slider.setValueIfChanged(Float(temperature.rawValue))
+      slider.sync(Float(temperature.rawValue))
     }
     if let slider = sliders.focus, case .locked(let position) = intent.focus {
-      slider.setValueIfChanged(Float(position.rawValue))
+      slider.sync(Float(position.rawValue))
     }
     if let picker = sliders.lensPicker, let index = sliders.lensesInPicker.firstIndex(where: { $0.id == connection.lens.id }), picker.selectedIndex != index {
       picker.selectedIndex = index
@@ -195,14 +218,6 @@ final class ControlsDelegate: NSObject, AVCaptureSessionControlsDelegate {
 
   func sessionControlsDidBecomeInactive(_ session: AVCaptureSession) {
     events.yield(.hardwareControls(.inactive))
-  }
-}
-
-extension AVCaptureSlider {
-  fileprivate func setValueIfChanged(_ value: Float) {
-    if abs(self.value - value) > 0.0001 {
-      self.value = value
-    }
   }
 }
 #endif

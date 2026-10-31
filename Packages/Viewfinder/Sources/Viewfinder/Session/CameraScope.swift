@@ -1,5 +1,6 @@
 import AVKit
 import SwiftUI
+import os
 
 // The session layer. A `.camera` modifier makes its view the camera's screen. While the view is
 // mounted the camera runs: the scope requests authorization, discovers devices, configures and
@@ -78,6 +79,11 @@ struct HardwareShutterEvents: ViewModifier {
 /// debug builds. The part still renders, as an unavailable camera.
 @MainActor
 func reportMissingScope(_ part: String) {
-  // TODO: os_log(.fault) under DEBUG: "\(part) has no camera. Add .camera(_:) to an ancestor,
-  //   or .environment(camera) in a preview." Deduplicate by part.
+  #if DEBUG
+  guard reportedMissingScopeParts.insert(part).inserted else { return }
+  Logger(subsystem: "app.muukii.viewfinder", category: "Scope")
+    .fault("\(part, privacy: .public) has no camera. Add .camera(_:) to an ancestor, or .environment(camera) in a preview.")
+  #endif
 }
+
+@MainActor private var reportedMissingScopeParts: Set<String> = []

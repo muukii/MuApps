@@ -88,8 +88,6 @@ public struct Dial<Parameter: CameraParameter, Content: View>: View {
 
   public var body: some View {
     let control = binding?.wrappedValue
-    // TODO: when control is nil (a camera dial outside every scope), render the content with a
-    //   placeholder control marked .unsupported and report the missing scope once.
     return content(DialState(control: control ?? Self.placeholder, isScrubbing: isScrubbing))
       .contentShape(.rect)
       .allowsHitTesting(control?.isAdjustable ?? false)
@@ -97,24 +95,49 @@ public struct Dial<Parameter: CameraParameter, Content: View>: View {
         DragGesture(minimumDistance: 2)
           .updating($isScrubbing) { _, isScrubbing, _ in isScrubbing = true }
           .onChanged { drag in
-            // TODO: guard let binding.
-            //   let stops = binding.wrappedValue.stops
-            //   let origin = scrub?.origin ?? index of the stop nearest binding.wrappedValue.value
-            //   let along = axis == .horizontal ? -drag.translation.width : -drag.translation.height
-            //   let index = clamp(origin + Int((along / pointsPerStop).rounded(.towardZero)), stops.indices)
-            //   scrub = (origin, index)
-            //   if stops[index] != binding.wrappedValue.value { binding.wrappedValue.value = stops[index] }
-            _ = drag
+            guard let binding else { return }
+            let control = binding.wrappedValue
+            let stops = control.stops
+            guard !stops.isEmpty else { return }
+            let origin = scrub?.origin ?? Self.nearestStop(to: control, in: stops)
+            let along = axis == .horizontal ? -drag.translation.width : -drag.translation.height
+            let index = (origin + Int((along / pointsPerStop).rounded(.towardZero))).clamped(to: 0...(stops.count - 1))
+            scrub = (origin, index)
+            if stops[index] != control.value {
+              binding.wrappedValue.value = stops[index]
+            }
           }
           .onEnded { _ in scrub = nil }
       )
       .sensoryFeedback(.selection, trigger: scrub?.current)
+      .onAppear {
+        if binding == nil { reportMissingScope("Dial") }
+      }
       .accessibilityElement(children: .ignore)
       .accessibilityValue(Text(control?.formatted() ?? ""))
       .accessibilityAdjustableAction { direction in
-        // TODO: move the bound value to the next stop above (.increment) or below (.decrement).
-        _ = direction
+        guard let binding else { return }
+        let control = binding.wrappedValue
+        let stops = control.stops
+        guard !stops.isEmpty else { return }
+        let current = Self.nearestStop(to: control, in: stops)
+        let next: Int =
+          switch direction {
+          case .increment: current + 1
+          case .decrement: current - 1
+          @unknown default: current
+          }
+        guard stops.indices.contains(next) else { return }
+        binding.wrappedValue.value = stops[next]
       }
+  }
+
+  /// The index of the stop nearest the control's value on its perceptual scale.
+  private static func nearestStop(to control: ManualControl<Parameter>, in stops: [Parameter]) -> Int {
+    let position = control.position
+    return stops.indices.min {
+      abs(Parameter.position(of: stops[$0], in: control.range) - position) < abs(Parameter.position(of: stops[$1], in: control.range) - position)
+    } ?? 0
   }
 
   private static var placeholder: ManualControl<Parameter> {

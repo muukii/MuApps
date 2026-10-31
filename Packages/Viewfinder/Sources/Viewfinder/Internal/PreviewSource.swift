@@ -6,8 +6,4 @@ import Observation
 @Observable
 final class PreviewSource {
   var content: PreviewContent?
-
-  var isConfigured: Bool {
-    content != nil
-  }
 }
