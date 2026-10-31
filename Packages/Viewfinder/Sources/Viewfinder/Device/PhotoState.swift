@@ -4,6 +4,15 @@ public enum PhotoFormat: Sendable, Hashable {
   case jpeg
   case heif
   case appleProRAW
+
+  /// "JPEG", "HEIF", "ProRAW".
+  public var label: String {
+    switch self {
+    case .jpeg: "JPEG"
+    case .heif: "HEIF"
+    case .appleProRAW: "ProRAW"
+    }
+  }
 }
 
 public enum FlashMode: Sendable, Hashable {
@@ -33,7 +42,7 @@ public struct PhotoResolution: Sendable, Hashable, Identifiable {
 
 /// Resolved against the connected lens at each press, never earlier, so a lens switch right
 /// before the shutter can't leave a size the new lens doesn't support.
-public enum ResolutionPreference: Sendable, Hashable {
+public enum ResolutionPreference: Sendable, Hashable, CaseIterable {
   /// About 12 MP.
   case standard
   /// The largest size the lens delivers without deferred processing.
@@ -56,5 +65,12 @@ public struct PhotoState: Sendable, Hashable {
     self.resolutions = resolutions
     self.resolution = resolution
     self.flash = flash
+  }
+
+  /// The size the shutter uses for `preference` on the connected lens, so a picker can label each
+  /// choice with the size it takes. Two preferences resolve to the same size on a lens with one
+  /// size. `nil` until configured.
+  public func resolution(for preference: ResolutionPreference) -> PhotoResolution? {
+    preference.resolve(in: resolutions)
   }
 }
