@@ -42,16 +42,16 @@ enum PhotoSettingsBuilder {
     }
 
     #if os(iOS)
-    if case .appleProRAW = shot.format, let codec = output.rawThumbnailCodec {
+    if case .appleProRAW = shot.format, let codec = settings.availableRawEmbeddedThumbnailPhotoCodecTypes.first {
       // Photos and most viewers show a DNG through its embedded preview, so it must be full size,
       // like the Camera app's. The system clamps it to the photo's actual size.
       settings.rawEmbeddedThumbnailPhotoFormat = [
-        AVVideoCodecKey: AVVideoCodecType(rawValue: codec),
+        AVVideoCodecKey: codec,
         AVVideoWidthKey: settings.maxPhotoDimensions.width,
         AVVideoHeightKey: settings.maxPhotoDimensions.height,
       ]
     }
-    if let previewPixelFormat = output.previewPixelFormat {
+    if let previewPixelFormat = settings.availablePreviewPhotoPixelFormatTypes.first {
       settings.previewPhotoFormat = [
         kCVPixelBufferPixelFormatTypeKey as String: previewPixelFormat,
         kCVPixelBufferWidthKey as String: previewLongSide,

@@ -74,9 +74,6 @@ struct PhotoOutputFacts: Sendable, Hashable {
   /// The Apple ProRAW pixel format, when the output offers one.
   var rawPixelFormat: UInt32?
   var hasHEVC = false
-  var previewPixelFormat: UInt32?
-  /// `AVVideoCodecType.rawValue` of the first codec a DNG can embed its thumbnail in.
-  var rawThumbnailCodec: String?
   var flashModes: Set<FlashMode> = []
   /// The output's own ceiling; a press never asks for more.
   var maxDimensions: PhotoResolution?
