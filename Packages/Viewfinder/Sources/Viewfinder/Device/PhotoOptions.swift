@@ -40,3 +40,43 @@ public struct PhotoOptions: Sendable {
     PhotoOptions(encoding: .appleProRAW(fallback: fallback))
   }
 }
+
+extension PhotoOptions {
+  /// The format a device delivers for these options: ProRAW only where the output offers it.
+  func deliveredFormat(supportsProRAW: Bool, supportsHEVC: Bool) -> PhotoFormat {
+    switch encoding {
+    case .jpeg: .jpeg
+    case .heif: supportsHEVC ? .heif : .jpeg
+    case .appleProRAW(let fallback): supportsProRAW ? .appleProRAW : (fallback == .heif && !supportsHEVC ? .jpeg : fallback)
+    }
+  }
+
+  var wantsProRAW: Bool {
+    switch encoding {
+    case .appleProRAW: true
+    case .jpeg, .heif: false
+    }
+  }
+
+  var jpegQuality: Double? {
+    switch encoding {
+    case .jpeg(let quality): quality
+    case .heif, .appleProRAW: nil
+    }
+  }
+
+  /// `.jpeg` and `.heif` mean flash auto; a RAW is shot without flash.
+  var defaultFlash: FlashMode {
+    switch encoding {
+    case .jpeg, .heif: .auto
+    case .appleProRAW: .off
+    }
+  }
+
+  var qualityPrioritization: AVCapturePhotoOutput.QualityPrioritization {
+    switch encoding {
+    case .jpeg, .heif: .balanced
+    case .appleProRAW: .quality
+    }
+  }
+}
