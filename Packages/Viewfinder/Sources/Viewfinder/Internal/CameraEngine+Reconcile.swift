@@ -155,9 +155,8 @@ extension CameraEngine {
     #if os(iOS)
     let format = device.activeFormat
     let isoRange = Float(max(format.minISO, 1))...max(format.maxISO, format.minISO)
-    let durationRange = format.minExposureDuration.seconds...max(format.maxExposureDuration.seconds, format.minExposureDuration.seconds)
     func duration(_ speed: ShutterSpeed) -> CMTime {
-      CMTime(seconds: speed.rawValue.clamped(to: durationRange), preferredTimescale: 1_000_000_000)
+      format.exposureDuration(seconds: speed.rawValue)
     }
     func iso(_ value: ISO) -> Float {
       Float(value.rawValue).clamped(to: isoRange)
@@ -179,7 +178,7 @@ extension CameraEngine {
         device.setExposureModeCustom(lensAperture: AVCaptureDevice.currentLensAperture, duration: duration(speed), iso: AVCaptureDevice.autoISO)
       } else {
         steering = .iso(holding: ShutterSpeed(duration(speed).seconds))
-        device.setExposureModeCustom(duration: duration(speed), iso: device.iso.clamped(to: isoRange))
+        device.setExposureModeCustom(duration: duration(speed), iso: AVCaptureDevice.currentISO)
       }
     case .isoPriority(let sensitivity):
       guard device.isExposureModeSupported(.custom) else { return }
@@ -190,7 +189,7 @@ extension CameraEngine {
         device.setExposureModeCustom(lensAperture: AVCaptureDevice.currentLensAperture, duration: AVCaptureDevice.autoExposureDuration, iso: iso(sensitivity))
       } else {
         steering = .shutterSpeed(holding: ISO(Double(iso(sensitivity))))
-        device.setExposureModeCustom(duration: CMTime(seconds: device.exposureDuration.seconds.clamped(to: durationRange), preferredTimescale: 1_000_000_000), iso: iso(sensitivity))
+        device.setExposureModeCustom(duration: AVCaptureDevice.currentExposureDuration, iso: iso(sensitivity))
       }
     }
     #else
@@ -294,12 +293,12 @@ extension CameraEngine {
     case .iso(let speed):
       let range = ISO(Double(max(format.minISO, 1)))...ISO(Double(max(format.maxISO, format.minISO)))
       guard let next = ExposureSteering.iso(holding: ISO(Double(device.iso)), offset: Double(offset), range: range) else { return }
-      duration = CMTime(seconds: speed.rawValue, preferredTimescale: 1_000_000_000)
+      duration = format.exposureDuration(seconds: speed.rawValue)
       iso = Float(next.rawValue)
     case .shutterSpeed(let sensitivity):
       let range = ShutterSpeed(format.minExposureDuration.seconds)...ShutterSpeed(max(format.maxExposureDuration.seconds, format.minExposureDuration.seconds))
       guard let next = ExposureSteering.shutterSpeed(holding: ShutterSpeed(device.exposureDuration.seconds), offset: Double(offset), range: range) else { return }
-      duration = CMTime(seconds: next.rawValue, preferredTimescale: 1_000_000_000)
+      duration = format.exposureDuration(seconds: next.rawValue)
       iso = Float(sensitivity.rawValue)
     }
     do {
@@ -315,3 +314,12 @@ extension CameraEngine {
     #endif
   }
 }
+
+#if os(iOS)
+extension AVCaptureDevice.Format {
+  /// `seconds` as the `CMTime` this format accepts for a custom exposure.
+  func exposureDuration(seconds: Double) -> CMTime {
+    ExposureDuration.clamped(seconds: seconds, min: minExposureDuration, max: maxExposureDuration)
+  }
+}
+#endif
