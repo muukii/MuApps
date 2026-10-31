@@ -305,8 +305,12 @@ extension CameraEngine {
       try device.lockForConfiguration()
       defer { device.unlockForConfiguration() }
       isSteeringWriteInFlight = true
+      let generation = steeringGeneration
       device.setExposureModeCustom(duration: duration, iso: iso) { [weak self] _ in
-        Task { @CaptureActor in self?.isSteeringWriteInFlight = false }
+        Task { @CaptureActor in
+          guard let self, self.steeringGeneration == generation else { return }
+          self.isSteeringWriteInFlight = false
+        }
       }
     } catch {
       isSteeringWriteInFlight = false

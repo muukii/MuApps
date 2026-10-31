@@ -16,8 +16,16 @@ final class CameraEngine: CameraBackend {
   var applied: DeviceIntent?
   /// A scope wants the session running.
   var isStarted = false
-  /// Priority exposure on a device without native priority modes.
-  var steering: ExposureSteeringMode?
+  /// Priority exposure on a device without native priority modes. Every assignment makes a
+  /// steering write still in flight stale, so its completion no longer clears the gate: the
+  /// completion never fires once the device stops producing buffers (a lens switch, a stop).
+  var steering: ExposureSteeringMode? {
+    didSet {
+      steeringGeneration += 1
+      isSteeringWriteInFlight = false
+    }
+  }
+  var steeringGeneration = 0
   var isSteeringWriteInFlight = false
   /// Delegates must stay alive until their request finishes.
   private var inFlight: [Int64: PhotoCaptureDelegate] = [:]
