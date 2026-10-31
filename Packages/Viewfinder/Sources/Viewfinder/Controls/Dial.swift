@@ -109,7 +109,15 @@ public struct Dial<Parameter: CameraParameter, Content: View>: View {
           }
           .onEnded { _ in scrub = nil }
       )
-      .sensoryFeedback(.selection, trigger: scrub?.current)
+      .onChange(of: isScrubbing) { _, isScrubbing in
+        // A system cancellation resets the gesture state without `onEnded`; the next drag must
+        // not start from this one's origin.
+        if !isScrubbing { scrub = nil }
+      }
+      .sensoryFeedback(.selection, trigger: scrub?.current) { old, new in
+        // Only a stop crossed mid-drag, never the drag's start or end.
+        old != nil && new != nil && old != new
+      }
       .onAppear {
         if binding == nil { reportMissingScope("Dial") }
       }
