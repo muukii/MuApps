@@ -65,11 +65,12 @@ Pass `PhotoOptions` to the camera's initializer:
   format on a device without Apple ProRAW. Read `camera.photo.format` for the format the device
   delivers.
 
-For settings-level options the presets don't cover, such as `metadata` for a location, set
+For a per-photo setting the presets don't cover, such as `metadata` with the location, set
 `customizeSettings`. It receives each press's `AVCapturePhotoSettings` on the main actor after
-Viewfinder fills in the format. The flash and the size are resolved again against the connected
-lens at capture, so changes to those two don't survive. Depth, Live Photo, and constant color are
-not supported, because they need the photo output configured for them.
+Viewfinder fills in the format. Viewfinder resolves the flash and the size again against the
+connected lens at capture, so changes to those two don't survive. Depth, Live Photos, and constant
+color need the photo output configured for them, which Viewfinder doesn't do, so enabling them
+there throws.
 
 Set `camera.photo.resolution` to `.standard` (about 12 MP) or `.full`. Viewfinder resolves the
 preference against the lens connected when the press reaches the photo output, so a lens tapped
@@ -270,7 +271,10 @@ Looks take plain values, so `#Preview` builds your looks from literals:
 `source: .simulated(CameraSimulation())` to the camera, or rely on `.automatic`, which picks the
 simulated camera in the Simulator and in previews.
 
-## Run the tests
+## Change Viewfinder
+
+Before you change the package, read [How Viewfinder works](ARCHITECTURE.md). Run the tests from
+the package directory:
 
 ```bash
 cd Packages/Viewfinder
