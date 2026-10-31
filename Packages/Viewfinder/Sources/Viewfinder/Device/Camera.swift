@@ -445,12 +445,15 @@ public final class Camera {
     }
   }
 
-  private func adopt(_ adoption: IntentAdoption) {
+  func adopt(_ adoption: IntentAdoption) {
     switch adoption {
     case .lens(let id):
       if let lens = facts.lenses.first(where: { $0.id == id }) {
         self.lens = lens
       }
+    case .lensSwitchFailed(let requested, let connected):
+      guard intent.lensID == requested, let lens = facts.lenses.first(where: { $0.id == connected }) else { return }
+      self.lens = lens
     case .exposure(let program):
       intent.exposure = program
       lane.adoptIntent { $0.exposure = program }

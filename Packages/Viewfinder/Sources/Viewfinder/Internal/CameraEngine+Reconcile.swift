@@ -14,10 +14,17 @@ extension CameraEngine {
   /// `intent` is the lane's latest, or the value a Camera Control slider just set.
   func reconcile(_ intent: DeviceIntent, full: Bool) {
     guard isStarted, let rig else { return }
+    var intent = intent
+    if let failedLensID, LensResolution.lens(for: intent, in: rig.facts.lenses, preferredID: rig.facts.defaultLensID)?.id != failedLensID {
+      self.failedLensID = nil
+    }
     let lensToSwitch = lensToSwitch(for: intent, rig: rig)
     let aspects = intent.aspects(toReconcileFrom: applied, lensChanged: lensToSwitch != nil, full: full)
-    if let lensToSwitch {
-      switchLens(to: lensToSwitch, rig: rig)
+    if let lens = lensToSwitch, !switchLens(to: lens, rig: rig), let connected = rig.connection?.lens {
+      failedLensID = lens.id
+      intent.lensID = connected.id
+      intent.position = connected.position
+      events.yield(.adopt(.lensSwitchFailed(requested: lens.id, connected: connected.id)))
     }
     guard let connection = rig.connection else { return }
     let device = connection.device
@@ -44,30 +51,32 @@ extension CameraEngine {
   // MARK: Lens
 
   /// The lens the intent selects when the connection doesn't have it yet. `nil` before
-  /// discovery, and whenever the connection is already on it.
+  /// discovery, whenever the connection is already on it, and while it is the lens that just
+  /// failed.
   func lensToSwitch(for intent: DeviceIntent, rig: Rig) -> CameraLens? {
     guard
       let lens = LensResolution.lens(for: intent, in: rig.facts.lenses, preferredID: rig.facts.defaultLensID),
-      lens.id != rig.connection?.lens.id
+      lens.id != rig.connection?.lens.id, lens.id != failedLensID
     else { return nil }
     return lens
   }
 
-  /// Swaps the session's input inside one transaction. The old input goes back on failure.
-  private func switchLens(to lens: CameraLens, rig: Rig) {
-    guard let device = rig.devices[lens.deviceID] else { return }
+  /// Swaps the session's input inside one transaction. The old input goes back on failure, which
+  /// is reported and returns false.
+  private func switchLens(to lens: CameraLens, rig: Rig) -> Bool {
+    guard let device = rig.devices[lens.deviceID] else { return false }
     if let current = rig.connection, current.device === device {
       // The same camera at another crop: only the lens and its sizes change.
       rig.connection = connect(lens, device: device, input: current.input, rig: rig, reusing: current)
       publishFacts(rig)
-      return
+      return true
     }
     let input: AVCaptureDeviceInput
     do {
       input = try AVCaptureDeviceInput(device: device)
     } catch {
       events.yield(.failure(CameraFailure(kind: .lensSwitch, message: error.localizedDescription)))
-      return
+      return false
     }
     let session = rig.session
     let previewAngle = session.connections.first { $0.videoPreviewLayer != nil }?.videoRotationAngle
@@ -82,7 +91,7 @@ extension CameraEngine {
       }
       session.commitConfiguration()
       events.yield(.failure(CameraFailure(kind: .lensSwitch, message: "The camera could not be connected to the capture session.")))
-      return
+      return false
     }
     session.addInput(input)
     // The new input gets a new preview connection with the default rotation. Carrying the
@@ -101,6 +110,7 @@ extension CameraEngine {
     steering = nil
     publishFacts(rig)
     events.yield(.preview(.video(session: session, device: device)))
+    return true
   }
 
   /// Hangs everything that follows a device on the connection: readings, the subject-area

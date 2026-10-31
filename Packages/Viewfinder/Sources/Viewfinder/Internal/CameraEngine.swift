@@ -14,6 +14,9 @@ final class CameraEngine: CameraBackend {
   var rig: Rig?
   /// The intent the device has, so a reconcile writes only the difference.
   var applied: DeviceIntent?
+  /// A lens whose switch failed. An intent still naming it is the one that failed, not a retry,
+  /// so it isn't tried again until the intent names another lens.
+  var failedLensID: CameraLens.ID?
   /// A scope wants the session running.
   var isStarted = false
   /// Priority exposure on a device without native priority modes. Every assignment makes a

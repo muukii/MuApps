@@ -159,6 +159,25 @@ struct SimulatedCameraTests {
     #expect(deliveries.photos.first?.pixelSize == CGSize(width: 3024, height: 4032))
   }
 
+  /// The engine reports which lens the connection kept; the camera follows it unless the person
+  /// has already chosen another lens meanwhile.
+  @Test func aFailedLensSwitchRevertsToTheConnectedLensUnlessTheChoiceMovedOn() async throws {
+    let camera = Camera(lenses: .physical(includingCrops: true), source: .simulated(CameraSimulation()))
+    let run = Task { await camera.run() }
+    defer { run.cancel() }
+    try await waitUntil("running") { isRunning(camera) }
+    let (main, telephoto, ultraWide) = (camera.lenses[1], camera.lenses[3], camera.lenses[0])
+
+    camera.lens = telephoto
+    camera.adopt(.lensSwitchFailed(requested: telephoto.id, connected: main.id))
+    #expect(camera.lens == main)
+
+    camera.lens = telephoto
+    camera.lens = ultraWide
+    camera.adopt(.lensSwitchFailed(requested: telephoto.id, connected: main.id))
+    #expect(camera.lens == ultraWide)
+  }
+
   @Test func aPreviewOnlyScopeNeverCaptures() async throws {
     let camera = Camera(source: .simulated(CameraSimulation()))
     camera.allowsCapture = false

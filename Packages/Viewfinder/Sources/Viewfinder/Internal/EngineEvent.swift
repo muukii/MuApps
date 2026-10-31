@@ -21,6 +21,9 @@ enum EngineEvent: Sendable {
 enum IntentAdoption: Sendable, Hashable {
   /// Asked for, not applied: the camera selects it the normal way.
   case lens(CameraLens.ID)
+  /// The switch to `requested` failed and the connection stayed on `connected`. The camera
+  /// selects `connected` the normal way, if its intent still names `requested`.
+  case lensSwitchFailed(requested: CameraLens.ID, connected: CameraLens.ID)
   /// Already applied on the session queue: the camera adopts it without a reconcile.
   case exposure(ExposureProgram)
   case whiteBalance(DeviceIntent.WhiteBalance)
