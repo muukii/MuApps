@@ -519,7 +519,8 @@ extension Camera {
       format: connected.photo.format,
       flash: flash,
       dimensions: photoResolution.resolve(in: connected.photo.resolutions),
-      isMirrored: lens?.position == .front && configuration.mirroring == .matchesPreview
+      isMirrored: lens?.position == .front && configuration.mirroring == .matchesPreview,
+      exposure: intent.exposure
     )
     let settings = PhotoSettingsBuilder.settings(for: shot, options: configuration.photo, output: connected.photo.output)
     configuration.photo.customizeSettings?(settings)

@@ -73,10 +73,21 @@ extension PhotoOptions {
     }
   }
 
+  /// The output's ceiling, and each press's value under automatic exposure.
   var qualityPrioritization: AVCapturePhotoOutput.QualityPrioritization {
     switch encoding {
     case .jpeg, .heif: .balanced
     case .appleProRAW: .quality
+    }
+  }
+
+  /// At `.balanced` or higher the photo output may override the device's ISO and exposure
+  /// duration (multi-image fusion in a dark scene), so a fixed ISO or shutter speed reaches the
+  /// photo only at `.speed`.
+  func qualityPrioritization(for exposure: ExposureProgram) -> AVCapturePhotoOutput.QualityPrioritization {
+    switch exposure {
+    case .automatic: qualityPrioritization
+    case .shutterPriority, .isoPriority, .manual: .speed
     }
   }
 }

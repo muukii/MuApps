@@ -57,6 +57,9 @@ struct PhotoShot: Sendable, Hashable {
   /// Already resolved against the connected lens. `nil` when the lens reports no sizes.
   var dimensions: PhotoResolution?
   var isMirrored: Bool
+  /// The program the device is under at the press, which decides whether the photo may override
+  /// the device's ISO and exposure duration.
+  var exposure: ExposureProgram
 }
 
 /// One press's settings, made and tracked on the main actor, then handed to the session queue.

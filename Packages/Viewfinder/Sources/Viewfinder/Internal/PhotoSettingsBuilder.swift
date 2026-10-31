@@ -36,7 +36,7 @@ enum PhotoSettingsBuilder {
       let size = dimensions.pixelCount <= ceiling.pixelCount ? dimensions : ceiling
       settings.maxPhotoDimensions = CMVideoDimensions(width: Int32(size.width), height: Int32(size.height))
     }
-    settings.photoQualityPrioritization = options.qualityPrioritization
+    settings.photoQualityPrioritization = options.qualityPrioritization(for: shot.exposure)
     if output.flashModes.contains(shot.flash) {
       settings.flashMode = shot.flash.avFlashMode
     }
