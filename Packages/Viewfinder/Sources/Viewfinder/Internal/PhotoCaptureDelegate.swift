@@ -13,21 +13,25 @@ final class PhotoCaptureDelegate: NSObject, AVCapturePhotoCaptureDelegate {
   /// Of the settings handed to the photo output.
   private let uniqueID: Int64
   private let camera: Camera
-  private let completion: @Sendable (Int64) -> Void
+  private let progress: @Sendable (Int64, CaptureProgress) -> Void
   private var fileURL: URL?
   private var preview: CGImage?
   private var pixelSize: CGSize = .zero
   private var processingError: (any Error)?
 
-  init(shot: PhotoShot, uniqueID: Int64, camera: Camera, completion: @escaping @Sendable (Int64) -> Void) {
+  init(shot: PhotoShot, uniqueID: Int64, camera: Camera, progress: @escaping @Sendable (Int64, CaptureProgress) -> Void) {
     self.shot = shot
     self.uniqueID = uniqueID
     self.camera = camera
-    self.completion = completion
+    self.progress = progress
   }
 
   func photoOutput(_ output: AVCapturePhotoOutput, willCapturePhotoFor resolvedSettings: AVCaptureResolvedPhotoSettings) {
     Task { @MainActor [camera] in camera.photoWillCapture() }
+  }
+
+  func photoOutput(_ output: AVCapturePhotoOutput, didCapturePhotoFor resolvedSettings: AVCaptureResolvedPhotoSettings) {
+    progress(uniqueID, .captured)
   }
 
   func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: (any Error)?) {
@@ -87,7 +91,7 @@ final class PhotoCaptureDelegate: NSObject, AVCapturePhotoCaptureDelegate {
       result = .failure(CameraFailure(kind: .photoCapture, message: CaptureFailure.missingPhotoData.localizedDescription))
     }
     Task { @MainActor [camera] in camera.photoDidFinish(result) }
-    completion(uniqueID)
+    progress(uniqueID, .finished)
   }
 
   private enum CaptureFailure: LocalizedError {
@@ -97,6 +101,14 @@ final class PhotoCaptureDelegate: NSObject, AVCapturePhotoCaptureDelegate {
       "The captured photo contained no image data."
     }
   }
+}
+
+/// Where a request is in the photo output, as the engine needs it.
+enum CaptureProgress: Sendable {
+  /// `didCapturePhotoFor`: the exposure is done, so a session change no longer fails the request.
+  case captured
+  /// `didFinishCaptureFor`, the guaranteed last callback, with or without `captured` before it.
+  case finished
 }
 
 extension PhotoFormat {

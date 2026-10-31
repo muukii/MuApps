@@ -14,11 +14,10 @@ extension CameraEngine {
   /// `intent` is the lane's latest, or the value a Camera Control slider just set.
   func reconcile(_ intent: DeviceIntent, full: Bool) {
     guard isStarted, let rig else { return }
-    guard let lens = LensResolution.lens(for: intent, in: rig.facts.lenses, preferredID: rig.facts.defaultLensID) else { return }
-    let lensChanged = lens.id != rig.connection?.lens.id
-    let aspects = intent.aspects(toReconcileFrom: applied, lensChanged: lensChanged, full: full)
-    if lensChanged {
-      switchLens(to: lens, rig: rig)
+    let lensToSwitch = lensToSwitch(for: intent, rig: rig)
+    let aspects = intent.aspects(toReconcileFrom: applied, lensChanged: lensToSwitch != nil, full: full)
+    if let lensToSwitch {
+      switchLens(to: lensToSwitch, rig: rig)
     }
     guard let connection = rig.connection else { return }
     let device = connection.device
@@ -43,6 +42,16 @@ extension CameraEngine {
   }
 
   // MARK: Lens
+
+  /// The lens the intent selects when the connection doesn't have it yet. `nil` before
+  /// discovery, and whenever the connection is already on it.
+  func lensToSwitch(for intent: DeviceIntent, rig: Rig) -> CameraLens? {
+    guard
+      let lens = LensResolution.lens(for: intent, in: rig.facts.lenses, preferredID: rig.facts.defaultLensID),
+      lens.id != rig.connection?.lens.id
+    else { return nil }
+    return lens
+  }
 
   /// Swaps the session's input inside one transaction. The old input goes back on failure.
   private func switchLens(to lens: CameraLens, rig: Rig) {

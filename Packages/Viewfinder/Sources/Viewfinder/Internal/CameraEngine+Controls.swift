@@ -166,14 +166,14 @@ extension CameraEngine {
   }
 
   private func adoptExposure(_ program: ExposureProgram) {
-    var next = intent
+    var next = deviceIntent
     next.exposure = program
     applyAdopted(next)
     events.yield(.adopt(.exposure(program)))
   }
 
   private func hardwareControlDidSet(temperature: Kelvin) {
-    var next = intent
+    var next = deviceIntent
     let tint: Tint = if case .locked(_, let tint) = next.whiteBalance { tint } else { Tint(0) }
     next.whiteBalance = .locked(temperature, tint)
     applyAdopted(next)
@@ -181,10 +181,16 @@ extension CameraEngine {
   }
 
   private func hardwareControlDidSet(lensPosition: LensPosition) {
-    var next = intent
+    var next = deviceIntent
     next.focus = .locked(lensPosition)
     applyAdopted(next)
     events.yield(.adopt(.focus(next.focus)))
+  }
+
+  /// What the device has now, for a slider's change to build on. Not the lane's latest intent:
+  /// a lens switch queued there must stay behind the captures it waits for.
+  private var deviceIntent: DeviceIntent {
+    applied ?? intent
   }
 
   /// Applies `next` as if the lane had delivered it, so `applied` already holds the value when

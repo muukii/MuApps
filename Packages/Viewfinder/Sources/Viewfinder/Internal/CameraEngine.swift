@@ -29,7 +29,10 @@ final class CameraEngine: CameraBackend {
   var isSteeringWriteInFlight = false
   /// Delegates must stay alive until their request finishes.
   private var inFlight: [Int64: PhotoCaptureDelegate] = [:]
+  /// Requests the output has but hasn't exposed yet. A session change can still fail them.
+  private var awaitingCapture: Set<Int64> = []
   private var stopWaiters: [CheckedContinuation<Void, Never>] = []
+  private var captureWaiters: [CheckedContinuation<Void, Never>] = []
   private var observers: [any NSObjectProtocol] = []
 
   nonisolated init(
@@ -54,11 +57,24 @@ final class CameraEngine: CameraBackend {
       switch command {
       case .start: start()
       case .stop: await stop()
-      case .reconcile: reconcile(full: false)
+      case .reconcile:
+        await settleCapturesBeforeLensSwitch()
+        reconcile(full: false)
       case .capturePhoto(let request): capture(request)
       }
     }
     tearDown()
+  }
+
+  /// Reconfiguring the session can fail a request still waiting for its exposure, so a lens
+  /// switch waits until every request has passed `didCapturePhotoFor`. Captured requests keep
+  /// processing across the swap. The lane waits too, so a press queued behind the switch still
+  /// lands on the new lens.
+  private func settleCapturesBeforeLensSwitch() async {
+    guard isStarted, let rig, lensToSwitch(for: intent, rig: rig) != nil else { return }
+    while !awaitingCapture.isEmpty {
+      await withCheckedContinuation { captureWaiters.append($0) }
+    }
   }
 
   // MARK: Lifecycle
@@ -292,10 +308,11 @@ final class CameraEngine: CameraBackend {
       videoConnection.isVideoMirrored = shot.isMirrored
     }
 
-    let delegate = PhotoCaptureDelegate(shot: shot, uniqueID: settings.uniqueID, camera: camera) { [weak self] uniqueID in
-      Task { @CaptureActor in self?.captureDidFinish(uniqueID) }
+    let delegate = PhotoCaptureDelegate(shot: shot, uniqueID: settings.uniqueID, camera: camera) { [weak self] uniqueID, progress in
+      Task { @CaptureActor in self?.captureDidProgress(uniqueID, progress) }
     }
     inFlight[settings.uniqueID] = delegate
+    awaitingCapture.insert(settings.uniqueID)
     rig.photoOutput.capturePhoto(with: settings, delegate: delegate)
   }
 
@@ -305,12 +322,23 @@ final class CameraEngine: CameraBackend {
     }
   }
 
-  private func captureDidFinish(_ uniqueID: Int64) {
-    inFlight[uniqueID] = nil
-    guard inFlight.isEmpty else { return }
-    let waiters = stopWaiters
-    stopWaiters = []
-    for waiter in waiters {
+  private func captureDidProgress(_ uniqueID: Int64, _ progress: CaptureProgress) {
+    awaitingCapture.remove(uniqueID)
+    if case .finished = progress {
+      inFlight[uniqueID] = nil
+    }
+    if awaitingCapture.isEmpty {
+      Self.resume(&captureWaiters)
+    }
+    if inFlight.isEmpty {
+      Self.resume(&stopWaiters)
+    }
+  }
+
+  private static func resume(_ waiters: inout [CheckedContinuation<Void, Never>]) {
+    let resumed = waiters
+    waiters = []
+    for waiter in resumed {
       waiter.resume()
     }
   }
