@@ -57,6 +57,12 @@ public struct Shutter<Label: View>: View {
       .onAppear {
         if camera == nil { reportMissingScope("Shutter") }
       }
+      .onDisappear {
+        // Leaving the hierarchy mid-touch ends the gesture with neither `onEnded` nor a state
+        // reset, and the touch would own the press for the camera's life.
+        isTrackingTouch = false
+        camera?.receive(.cancel(.touch))
+      }
       .accessibilityElement(children: .ignore)
       .accessibilityAddTraits(.isButton)
       .accessibilityLabel(Text("Take Photo"))

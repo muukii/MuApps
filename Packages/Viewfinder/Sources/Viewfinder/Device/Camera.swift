@@ -364,6 +364,7 @@ public final class Camera {
       activeRuns -= 1
       if activeRuns == 0, isStarted {
         isStarted = false
+        machine = ShutterMachine.State()
         lane.send(.stop)
       }
     }
@@ -379,6 +380,7 @@ public final class Camera {
       }
       if !isStarted {
         isStarted = true
+        machine = ShutterMachine.State()
         status = .available(.starting)
         startEngineIfNeeded()
         lane.send(.start)
@@ -422,6 +424,9 @@ public final class Camera {
     switch event {
     case .status(let status):
       self.status = status
+      // A press can't outlive the session it began in: nothing else ends it once the source
+      // that holds it stops reporting.
+      if case .available(.running) = status {} else { machine = ShutterMachine.State() }
     case .facts(let facts):
       self.facts = facts
     case .readings(let readings):

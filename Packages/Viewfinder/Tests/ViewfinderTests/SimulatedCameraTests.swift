@@ -178,6 +178,26 @@ struct SimulatedCameraTests {
     #expect(camera.lens == ultraWide)
   }
 
+  /// A hardware press whose release never arrives (the scope left mid-press) must not own the
+  /// shutter into the next run.
+  @Test func aPressDoesNotOutliveTheSessionItBeganIn() async throws {
+    let camera = Camera(source: .simulated(CameraSimulation(processingDelay: .milliseconds(30))))
+    var run = Task { await camera.run() }
+    try await waitUntil("readiness") { camera.shutter.isEnabled }
+    camera.receive(.press(.hardware))
+    #expect(camera.shutter.isPressed)
+
+    run.cancel()
+    try await waitUntil("stopped") { camera.status == .available(.stopped) }
+    #expect(!camera.shutter.isPressed)
+
+    run = Task { await camera.run() }
+    defer { run.cancel() }
+    try await waitUntil("readiness") { camera.shutter.isEnabled }
+    camera.activateShutter()
+    #expect(camera.shutter.photosInFlight == 1)
+  }
+
   @Test func aPreviewOnlyScopeNeverCaptures() async throws {
     let camera = Camera(source: .simulated(CameraSimulation()))
     camera.allowsCapture = false
