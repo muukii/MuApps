@@ -121,7 +121,7 @@ public struct Dial<Parameter: CameraParameter, Content: View>: View {
       .accessibilityElement(children: .ignore)
       .accessibilityValue(Text(control?.formatted() ?? ""))
       .accessibilityAdjustableAction { direction in
-        guard let binding else { return }
+        guard let binding, binding.wrappedValue.isAdjustable else { return }
         let control = binding.wrappedValue
         let stops = control.stops
         guard !stops.isEmpty else { return }
