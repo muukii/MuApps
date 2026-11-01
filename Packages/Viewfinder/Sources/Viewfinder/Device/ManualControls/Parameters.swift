@@ -74,7 +74,7 @@ public struct Kelvin: CameraParameter {
     let lo = range.lowerBound.rawValue
     let hi = range.upperBound.rawValue
     guard lo > 0, lo <= hi else {
-      return StopSeries.clamped([], lo: lo, hi: hi, halfStep: 5) { $0 - $1 }.map(Kelvin.init)
+      return StopSeries.spanning([], lo: lo, hi: hi, halfStep: 5) { $0 - $1 }.map(Kelvin.init)
     }
     let mired = { (kelvin: Double) in 1e6 / kelvin }
     let inRange = presets.filter { $0 >= lo && $0 <= hi }
@@ -90,7 +90,7 @@ public struct Kelvin: CameraParameter {
         if kelvin >= lo && kelvin <= hi { stops.insert(kelvin) }
       }
     }
-    return StopSeries.clamped(stops.sorted(), lo: lo, hi: hi, halfStep: 5) { mired($0) - mired($1) }.map(Kelvin.init)
+    return StopSeries.spanning(stops.sorted(), lo: lo, hi: hi, halfStep: 5) { mired($0) - mired($1) }.map(Kelvin.init)
   }
 
   /// The nearest 10 K: "5600K".

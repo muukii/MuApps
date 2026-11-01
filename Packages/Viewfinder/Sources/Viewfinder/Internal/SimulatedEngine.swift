@@ -138,7 +138,7 @@ final class SimulatedEngine: CameraBackend {
   private func capture(_ request: PhotoRequest) {
     guard isRunning, let camera, let connected else {
       Task { @MainActor [camera] in
-        camera?.captureCouldNotStart(uniqueID: request.uniqueID, message: "The camera is not running.")
+        camera?.captureCouldNotStart(trackedID: request.trackedID, message: "The camera is not running.")
       }
       return
     }

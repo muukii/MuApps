@@ -289,7 +289,7 @@ final class CameraEngine: CameraBackend {
 
   private func couldNotStart(_ request: PhotoRequest, _ message: String) {
     Task { @MainActor [camera] in
-      camera?.captureCouldNotStart(uniqueID: request.uniqueID, message: message)
+      camera?.captureCouldNotStart(trackedID: request.trackedID, message: message)
     }
   }
 

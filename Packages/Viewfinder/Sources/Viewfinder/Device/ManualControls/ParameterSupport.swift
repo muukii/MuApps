@@ -37,7 +37,7 @@ enum StopSeries {
     return log2(high / low)
   }
 
-  static func clamped(
+  static func spanning(
     _ nominal: [Double],
     lo: Double,
     hi: Double,
@@ -55,18 +55,18 @@ enum StopSeries {
   }
 
   static func logarithmic(_ nominal: [Double], lo: Double, hi: Double) -> [Double] {
-    clamped(nominal, lo: lo, hi: hi, halfStep: halfThirdStop, distance: stopsBetween)
+    spanning(nominal, lo: lo, hi: hi, halfStep: halfThirdStop, distance: stopsBetween)
   }
 
   static func multiples(numerator: Int, denominator: Int, lo: Double, hi: Double) -> [Double] {
     let step = Double(numerator) / Double(denominator)
     let limit = 1e6
-    guard lo <= hi, abs(lo) < limit, abs(hi) < limit else { return clamped([], lo: lo, hi: hi, halfStep: step / 2) { $1 - $0 } }
+    guard lo <= hi, abs(lo) < limit, abs(hi) < limit else { return spanning([], lo: lo, hi: hi, halfStep: step / 2) { $1 - $0 } }
     let first = Int((lo / step - epsilon).rounded(.up))
     let last = Int((hi / step + epsilon).rounded(.down))
     let nominal = first <= last
       ? (first...last).map { min(max(Double($0 * numerator) / Double(denominator), lo), hi) }
       : []
-    return clamped(nominal, lo: lo, hi: hi, halfStep: step / 2) { $1 - $0 }
+    return spanning(nominal, lo: lo, hi: hi, halfStep: step / 2) { $1 - $0 }
   }
 }

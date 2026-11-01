@@ -64,7 +64,7 @@ final class PhotoRequest: @unchecked Sendable {
     self.shot = shot
   }
 
-  var uniqueID: Int64 {
+  var trackedID: Int64 {
     settings.uniqueID
   }
 }

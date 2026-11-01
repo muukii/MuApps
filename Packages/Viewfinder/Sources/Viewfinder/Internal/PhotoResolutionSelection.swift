@@ -1,8 +1,10 @@
 extension ResolutionPreference {
+  private static let standardPixelLimit = 12_500_000
+
   func resolve(in resolutions: [PhotoResolution]) -> PhotoResolution? {
     switch self {
     case .standard:
-      resolutions.last { $0.pixelCount <= 12_500_000 } ?? resolutions.first
+      resolutions.last { $0.pixelCount <= Self.standardPixelLimit } ?? resolutions.first
     case .full:
       resolutions.last
     }

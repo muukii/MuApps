@@ -474,8 +474,8 @@ public final class Camera {
     }
   }
 
-  func captureCouldNotStart(uniqueID: Int64, message: String) {
-    readinessTracker?.stopTracking(uniqueID: uniqueID)
+  func captureCouldNotStart(trackedID: Int64, message: String) {
+    readinessTracker?.stopTracking(uniqueID: trackedID)
     photoDidFinish(.failure(CameraFailure(kind: .photoCapture, message: message)))
   }
 }

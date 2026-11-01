@@ -3,7 +3,7 @@ import Foundation
 enum CapturedFileStore {
   static let directory = URL.cachesDirectory.appending(path: "Viewfinder/Captures", directoryHint: .isDirectory)
 
-  private static let processStart = Date()
+  private static let firstSweepDate = Date()
 
   static func makeURL(fileExtension: String) throws -> URL {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -11,7 +11,7 @@ enum CapturedFileStore {
   }
 
   static func sweepOrphans() {
-    let cutoff = processStart
+    let cutoff = firstSweepDate
     guard
       let files = try? FileManager.default.contentsOfDirectory(
         at: directory, includingPropertiesForKeys: [.contentModificationDateKey])
