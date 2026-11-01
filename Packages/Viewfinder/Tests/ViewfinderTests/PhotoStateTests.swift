@@ -24,4 +24,11 @@ struct PhotoStateTests {
   @Test func formatLabels() {
     #expect([PhotoFormat.jpeg, .heif, .appleProRAW].map(\.label) == ["JPEG", "HEIF", "ProRAW"])
   }
+
+  @Test func aProRAWCameraWithoutProRAWDeliversItsProcessedFallback() {
+    #expect(PhotoOptions.appleProRAW().deliveredFormat(supportsProRAW: true, supportsHEVC: true) == .appleProRAW)
+    #expect(PhotoOptions.appleProRAW(fallback: .heif).deliveredFormat(supportsProRAW: false, supportsHEVC: true) == .heif)
+    #expect(PhotoOptions.appleProRAW(fallback: .heif).deliveredFormat(supportsProRAW: false, supportsHEVC: false) == .jpeg)
+    #expect(PhotoOptions.appleProRAW(fallback: .jpeg).deliveredFormat(supportsProRAW: false, supportsHEVC: true) == .jpeg)
+  }
 }

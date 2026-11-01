@@ -5,10 +5,16 @@ public struct PhotoOptions: Sendable {
   enum Encoding: Sendable, Hashable {
     case jpeg(quality: Double)
     case heif
-    case appleProRAW(fallback: PhotoFormat)
+    case appleProRAW(fallback: Fallback)
   }
 
   let encoding: Encoding
+
+  /// What a ProRAW camera captures on a device without Apple ProRAW.
+  public enum Fallback: Sendable, Hashable {
+    case heif
+    case jpeg
+  }
 
   /// The escape hatch into `AVCapturePhotoSettings` for settings-level options the presets don't
   /// cover and that need nothing from the photo output: `metadata` for a location, or
@@ -41,7 +47,7 @@ public struct PhotoOptions: Sendable {
   /// RAW-only Apple ProRAW (DNG), or `fallback` on devices without ProRAW. Quality
   /// prioritization, a full-size embedded thumbnail (otherwise Photos shows the DNG at low
   /// resolution), and resolutions that exclude deferred-delivery-only sizes. Flash off.
-  public static func appleProRAW(fallback: PhotoFormat = .heif) -> PhotoOptions {
+  public static func appleProRAW(fallback: Fallback = .heif) -> PhotoOptions {
     PhotoOptions(encoding: .appleProRAW(fallback: fallback))
   }
 }
@@ -51,7 +57,7 @@ extension PhotoOptions {
     switch encoding {
     case .jpeg: .jpeg
     case .heif: supportsHEVC ? .heif : .jpeg
-    case .appleProRAW(let fallback): supportsProRAW ? .appleProRAW : (fallback == .heif && !supportsHEVC ? .jpeg : fallback)
+    case .appleProRAW(let fallback): supportsProRAW ? .appleProRAW : (fallback == .heif && supportsHEVC ? .heif : .jpeg)
     }
   }
 
