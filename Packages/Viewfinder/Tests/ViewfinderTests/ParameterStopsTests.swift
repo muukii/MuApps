@@ -27,7 +27,6 @@ struct ISOStopTests {
   }
 
   @Test func aLimitWithinASixthOfAStopIsNotAdded() {
-    // A sixth of a stop is a factor of 1.1225: 95 is 0.075 stop below 100, 28 is 0.19 stop below 32.
     expectValues(raw(ISO.stops(in: ISO(95)...ISO(103))), [100])
     #expect(ISO.stops(in: ISO(28)...ISO(64)).first == ISO(28))
   }
@@ -124,9 +123,7 @@ struct KelvinStopTests {
 
   @Test func stepsNearAPresetAreDropped() {
     let stops = raw(Kelvin.stops(in: Kelvin(3000)...Kelvin(7600)))
-    // 5500 K is 181.8 mired, so the 180 mired step (5556 K) would round to 5550.
     #expect(!stops.contains(5550))
-    // 4000 K is exactly 250 mired, so no other stop sits within 5 mired of it.
     #expect(stops.filter { (3900...4100).contains($0) } == [4000])
   }
 
@@ -171,7 +168,6 @@ struct ZoomFactorStopTests {
 
   @Test func stepsNextToAnAnchorAreDropped() {
     let stops = raw(ZoomFactor.stops(in: ZoomFactor(0.5)...ZoomFactor(25)))
-    // 4.8 and 23.8 are within 1/12 stop of 5 and 25.
     #expect(!stops.contains(4.8) && !stops.contains(23.8))
   }
 

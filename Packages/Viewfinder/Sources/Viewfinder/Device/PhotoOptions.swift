@@ -1,11 +1,6 @@
 import AVFoundation
 
 /// What a camera captures. Fixed for the camera's life.
-///
-/// The library owns everything around the photo output: the readiness coordinator,
-/// `startTrackingCaptureRequest` at the press, the per-request delegate keyed by `uniqueID`,
-/// resolving in `didFinishCaptureFor` (the guaranteed last callback), responsive capture and zero
-/// shutter lag where supported, rotation, mirroring, and writing the result to disk.
 public struct PhotoOptions: Sendable {
   enum Encoding: Sendable, Hashable {
     case jpeg(quality: Double)
@@ -52,7 +47,6 @@ public struct PhotoOptions: Sendable {
 }
 
 extension PhotoOptions {
-  /// The format a device delivers for these options: ProRAW only where the output offers it.
   func deliveredFormat(supportsProRAW: Bool, supportsHEVC: Bool) -> PhotoFormat {
     switch encoding {
     case .jpeg: .jpeg
@@ -75,7 +69,6 @@ extension PhotoOptions {
     }
   }
 
-  /// `.jpeg` and `.heif` mean flash auto; a RAW is shot without flash.
   var defaultFlash: FlashMode {
     switch encoding {
     case .jpeg, .heif: .auto
@@ -83,7 +76,6 @@ extension PhotoOptions {
     }
   }
 
-  /// The output's ceiling, and each press's value under automatic exposure.
   var qualityPrioritization: AVCapturePhotoOutput.QualityPrioritization {
     switch encoding {
     case .jpeg, .heif: .balanced

@@ -1,8 +1,6 @@
 import AVFoundation
 import Synchronization
 
-/// Watches a device's live values through KVO, which fires on AVFoundation's threads, and hands
-/// the main actor at most one update per turn however many keys change in between.
 final class DeviceReadingsMonitor {
   private let coalescer: ReadingsCoalescer
   private var observations: [NSKeyValueObservation] = []
@@ -30,8 +28,6 @@ final class DeviceReadingsMonitor {
       device.observe(\.iso, options: [.initial, .new]) { _, change in
         coalescer.update { $0.iso = change.newValue.map { ISO(Double($0)) } }
       },
-      // Struct-typed values arrive as NSValue, which `observe` cannot unbox, so they are read off
-      // the device instead.
       device.observe(\.exposureDuration, options: [.initial, .new]) { device, _ in
         let seconds = device.exposureDuration.seconds
         coalescer.update { $0.shutterSpeed = seconds.isFinite && seconds > 0 ? ShutterSpeed(seconds) : nil }
@@ -71,7 +67,6 @@ final class DeviceReadingsMonitor {
   }
 }
 
-/// The latest readings under a lock, with one pending hop per destination at a time.
 final class ReadingsCoalescer: Sendable {
   private struct State {
     var readings = DeviceReadings()

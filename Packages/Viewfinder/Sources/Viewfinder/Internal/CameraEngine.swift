@@ -1,8 +1,5 @@
 import AVFoundation
 
-/// The session side. Owns the session, the devices, the outputs, both rotation coordinators,
-/// the readiness coordinator, in-flight photo delegates keyed by `uniqueID`, Camera Control
-/// controls and their delegate, and the interruption and runtime-error observers.
 @CaptureActor
 final class CameraEngine: CameraBackend {
   let configuration: EngineConfiguration
@@ -10,18 +7,10 @@ final class CameraEngine: CameraBackend {
   private let intentBox: IntentBox
   private(set) weak var camera: Camera?
 
-  /// The configured session, from the first `.start` until the lane ends.
   var rig: Rig?
-  /// The intent the device has, so a reconcile writes only the difference.
   var applied: DeviceIntent?
-  /// A lens whose switch failed. An intent still naming it is the one that failed, not a retry,
-  /// so it isn't tried again until the intent names another lens.
   var failedLensID: CameraLens.ID?
-  /// A scope wants the session running.
   var isStarted = false
-  /// Priority exposure on a device without native priority modes. Every assignment makes a
-  /// steering write still in flight stale, so its completion no longer clears the gate: the
-  /// completion never fires once the device stops producing buffers (a lens switch, a stop).
   var steering: ExposureSteeringMode? {
     didSet {
       steeringGeneration += 1
@@ -32,7 +21,6 @@ final class CameraEngine: CameraBackend {
   var isSteeringWriteInFlight = false
   /// Delegates must stay alive until their request finishes.
   private var inFlight: [Int64: PhotoCaptureDelegate] = [:]
-  /// Requests the output has but hasn't exposed yet. A session change can still fail them.
   private var awaitingCapture: Set<Int64> = []
   private var stopWaiters: [CheckedContinuation<Void, Never>] = []
   private var captureWaiters: [CheckedContinuation<Void, Never>] = []
@@ -54,7 +42,6 @@ final class CameraEngine: CameraBackend {
     intentBox.value
   }
 
-  /// Drains the lane in order until the stream ends.
   func drain(_ commands: AsyncStream<LaneCommand>) async {
     for await command in commands {
       switch command {
@@ -71,16 +58,13 @@ final class CameraEngine: CameraBackend {
 
   /// Reconfiguring the session can fail a request still waiting for its exposure, so a lens
   /// switch waits until every request has passed `didCapturePhotoFor`. Captured requests keep
-  /// processing across the swap. The lane waits too, so a press queued behind the switch still
-  /// lands on the new lens.
+  /// processing across the swap.
   private func settleCapturesBeforeLensSwitch() async {
     guard isStarted, let rig, lensToSwitch(for: intent, rig: rig) != nil else { return }
     while !awaitingCapture.isEmpty {
       await withCheckedContinuation { captureWaiters.append($0) }
     }
   }
-
-  // MARK: Lifecycle
 
   private func start() {
     isStarted = true
@@ -110,8 +94,6 @@ final class CameraEngine: CameraBackend {
     #endif
   }
 
-  /// Waits for every photo that began, so it still delivers, then stops the session. With no
-  /// rig the start failed, and the status stays `.unavailable`.
   private func stop() async {
     isStarted = false
     guard rig != nil else { return }
@@ -140,10 +122,6 @@ final class CameraEngine: CameraBackend {
     self.rig = nil
   }
 
-  // MARK: Configuration
-
-  /// Discovers the cameras, configures the session with the intended lens in one transaction,
-  /// and publishes the facts and the preview. Nothing runs yet.
   private func configureRig() throws(ConfigurationError) -> Rig {
     let discovery = DeviceDiscovery.discover()
     let lenses = LensDiscovery.lenses(from: discovery.facts, selection: configuration.lensSelection)
@@ -192,8 +170,6 @@ final class CameraEngine: CameraBackend {
     return rig
   }
 
-  /// Everything that belongs to the connected camera. ProRAW support and the largest photo size
-  /// come from the camera's format, so this runs whenever the camera changes.
   func prepareOutput(_ photoOutput: AVCapturePhotoOutput, for device: AVCaptureDevice) {
     #if os(iOS)
     photoOutput.isAppleProRAWEnabled = configuration.photo.wantsProRAW && photoOutput.isAppleProRAWSupported
@@ -203,9 +179,7 @@ final class CameraEngine: CameraBackend {
     }
     photoOutput.maxPhotoQualityPrioritization = configuration.photo.qualityPrioritization
     photoOutput.isZeroShutterLagEnabled = photoOutput.isZeroShutterLagSupported
-    // Lets the next capture start while the previous photo is still processing.
     photoOutput.isResponsiveCaptureEnabled = photoOutput.isResponsiveCaptureSupported
-    // Trades quality for rate under rapid presses, which a RAW shooter did not ask for.
     photoOutput.isFastCapturePrioritizationEnabled =
       photoOutput.isFastCapturePrioritizationSupported && !configuration.photo.wantsProRAW
   }
@@ -220,8 +194,6 @@ final class CameraEngine: CameraBackend {
     facts.connected = rig.connection.map { DeviceDiscovery.connectedDevice(lens: $0.lens, device: $0.device, photoOutput: rig.photoOutput, options: configuration.photo, resolutions: resolutions(of: $0.device)) }
     events.yield(.facts(facts))
   }
-
-  // MARK: Interruptions
 
   private func observe(_ session: AVCaptureSession) {
     let center = NotificationCenter.default
@@ -251,7 +223,6 @@ final class CameraEngine: CameraBackend {
     events.yield(.status(.available(.interrupted(CameraStatus.Interruption(reasonRawValue: reasonRawValue)))))
   }
 
-  /// Another app may have used the camera meanwhile, so the whole intent is applied again.
   private func sessionInterruptionEnded() {
     guard isStarted, let rig else { return }
     if !rig.session.isRunning {
@@ -274,8 +245,6 @@ final class CameraEngine: CameraBackend {
       events.yield(.failure(CameraFailure(kind: .deviceConfiguration, message: message)))
     }
   }
-
-  // MARK: Capture
 
   private func capture(_ request: PhotoRequest) {
     guard
@@ -303,7 +272,6 @@ final class CameraEngine: CameraBackend {
       ceiling: ceiling.width > 0 && ceiling.height > 0 ? PhotoResolution(width: Int(ceiling.width), height: Int(ceiling.height)) : nil)
     PhotoSettingsBuilder.apply(shot, to: settings)
 
-    // Portrait UI or not, the photo records how the phone was held.
     let angle = connection.captureRotation.videoRotationAngleForHorizonLevelCapture
     if videoConnection.isVideoRotationAngleSupported(angle) {
       videoConnection.videoRotationAngle = angle
@@ -349,14 +317,11 @@ final class CameraEngine: CameraBackend {
   }
 }
 
-/// The configured session and everything hung on it.
 @CaptureActor
 final class Rig {
   let session: AVCaptureSession
   let photoOutput: AVCapturePhotoOutput
-  /// Every physical camera by `uniqueID`.
   let devices: [String: AVCaptureDevice]
-  /// Positions, lenses, and the default lens; the connected device is added when published.
   let facts: DeviceFacts
   var connection: DeviceConnection?
   #if os(iOS)
@@ -371,8 +336,6 @@ final class Rig {
   }
 }
 
-/// The connected lens and what follows its device: the input, the capture rotation
-/// coordinator, the readings monitor, the subject-area observer, and Camera Control.
 @CaptureActor
 final class DeviceConnection {
   let lens: CameraLens
@@ -394,9 +357,7 @@ final class DeviceConnection {
 }
 
 enum ExposureSteeringMode: Sendable, Hashable {
-  /// The shutter speed is fixed; ISO follows the meter.
   case iso(holding: ShutterSpeed)
-  /// The ISO is fixed; the shutter speed follows the meter.
   case shutterSpeed(holding: ISO)
 }
 

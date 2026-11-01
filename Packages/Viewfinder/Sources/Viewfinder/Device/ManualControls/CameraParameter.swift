@@ -5,13 +5,11 @@ public enum ParameterScale: Sendable, Hashable {
   case linear
   /// ISO, shutter speed, zoom. Equal slider steps are equal stops.
   case logarithmic
-  /// Color temperature. Equal slider steps are equal mireds, which is how the eye judges a
-  /// white-balance shift.
+  /// Color temperature. Equal slider steps are equal mireds.
   case reciprocal
 }
 
-/// A camera parameter in its own unit. Distinct types keep an ISO from reaching the shutter
-/// speed control.
+/// A camera parameter in its own unit.
 public protocol CameraParameter: Sendable, Hashable, Comparable {
   init(_ rawValue: Double)
   var rawValue: Double { get }
@@ -28,9 +26,8 @@ extension CameraParameter {
   }
 
   /// `value` on this parameter's perceptual scale: 0 at `range.lowerBound`, 1 at the upper.
-  /// Pure, so the slider mapping is unit-tested without a camera. A degenerate range gives 0,
-  /// and a logarithmic or reciprocal scale over a range that is not positive falls back to
-  /// linear.
+  /// A degenerate range gives 0, and a logarithmic or reciprocal scale over a range that is not
+  /// positive falls back to linear.
   public static func position(of value: Self, in range: ClosedRange<Self>) -> Double {
     let lo = range.lowerBound.rawValue
     let hi = range.upperBound.rawValue

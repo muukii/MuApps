@@ -9,8 +9,6 @@ struct PhotoSettingsBuilderTests {
     PhotoShot(format: format, flash: .off, resolution: .full, dimensions: nil, isMirrored: false, exposure: exposure)
   }
 
-  /// The device's ISO and exposure duration reach the photo only at `.speed`; at `.balanced` or
-  /// higher the output may expose the photo differently in a dark scene.
   @Test func aFixedISOOrShutterSpeedTakesThePhotoAtSpeedPrioritization() {
     let output = PhotoOutputFacts()
     for program in [ExposureProgram.manual(ShutterSpeed(1 / 250), ISO(400)), .shutterPriority(ShutterSpeed(1 / 250)), .isoPriority(ISO(400))] {

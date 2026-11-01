@@ -1,12 +1,9 @@
 import AVFoundation
 import QuartzCore
 
-/// What both platform views share: the preview layer, the test pattern drawn over it for the
-/// simulated camera, the preview rotation coordinator rebuilt per device, and point conversion.
 @MainActor
 final class PreviewLayerController {
   let previewLayer: AVCaptureVideoPreviewLayer
-  /// Called after anything that moves the video inside the layer: a new session, a new angle.
   var videoRectDidChange: () -> Void = {}
 
   private let patternLayer = TestPatternLayer()
@@ -48,13 +45,11 @@ final class PreviewLayerController {
     videoRectDidChange()
   }
 
-  /// From the platform view's layout pass.
   func layout(bounds: CGRect, scale: CGFloat) {
     patternLayer.contentsScale = scale
     patternLayer.frame = VideoGeometry.rect(videoAspect: TestPatternLayer.aspect, in: bounds, fills: previewLayer.videoGravity == .resizeAspectFill)
   }
 
-  /// Where the video is, in the layer's coordinates.
   func videoRect(in bounds: CGRect) -> CGRect {
     switch content {
     case .video where previewLayer.connection != nil:
@@ -85,8 +80,6 @@ final class PreviewLayerController {
     }
   }
 
-  // MARK: Rotation
-
   private func follow(_ device: AVCaptureDevice) {
     guard rotationCoordinator?.device !== device else { return }
     stopFollowing()
@@ -114,8 +107,6 @@ final class PreviewLayerController {
     videoRectDidChange()
   }
 
-  // MARK: Test pattern
-
   private func startPattern() {
     patternLayer.isHidden = false
     patternAnimation?.cancel()
@@ -136,9 +127,7 @@ final class PreviewLayerController {
   }
 }
 
-/// The simulated camera's picture, redrawn as the ball moves.
 final class TestPatternLayer: CALayer {
-  /// A portrait phone's photo, 3:4.
   static let aspect = CGSize(width: 3, height: 4)
 
   var phase: Double = 0
@@ -165,7 +154,6 @@ final class TestPatternLayer: CALayer {
   }
 }
 
-/// Where a video of one aspect sits inside a view, and how a portrait phone's sensor maps onto it.
 enum VideoGeometry {
   static func rect(videoAspect: CGSize, in bounds: CGRect, fills: Bool) -> CGRect {
     guard videoAspect.width > 0, videoAspect.height > 0, bounds.width > 0, bounds.height > 0 else { return bounds }

@@ -3,15 +3,12 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-/// The simulated camera's picture: color bars, a gray ramp, and a ball that circles with
-/// `phase`, drawn the same way on the preview layer and into each simulated photo.
 enum TestPattern {
   static let bars: [(red: Double, green: Double, blue: Double)] = [
     (0.75, 0.75, 0.75), (0.75, 0.75, 0), (0, 0.75, 0.75), (0, 0.75, 0),
     (0.75, 0, 0.75), (0.75, 0, 0), (0, 0, 0.75),
   ]
 
-  /// Draws into `rect`. The ball completes one orbit per unit of `phase`.
   static func draw(in context: CGContext, rect: CGRect, phase: Double) {
     let barHeight = rect.height * 0.7
     let barWidth = rect.width / Double(bars.count)
@@ -34,7 +31,6 @@ enum TestPattern {
     context.fillEllipse(in: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
   }
 
-  /// The pattern as a sensor image of `width` × `height` pixels.
   static func image(width: Int, height: Int, phase: Double, mirrored: Bool) -> CGImage? {
     guard
       let context = CGContext(
@@ -55,14 +51,11 @@ enum TestPattern {
     return context.makeImage()
   }
 
-  /// Where the ball is now, so the preview and a photo taken from it agree.
   static func phase(at date: Date = .now) -> Double {
     (date.timeIntervalSinceReferenceDate / 6).truncatingRemainder(dividingBy: 1)
   }
 }
 
-/// A simulated photo: the test pattern encoded per the camera's options, with the orientation
-/// tag a portrait phone writes, so the delivery path matches hardware.
 enum SimulatedPhoto {
   static let orientation = CGImagePropertyOrientation.right
 

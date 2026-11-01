@@ -1,6 +1,5 @@
 import Foundation
 
-/// One camera implementation behind the lane, chosen once from `CameraSource`.
 enum BackendKind: Sendable, Hashable {
   case hardware
   case simulated(CameraSimulation)
@@ -13,7 +12,6 @@ enum BackendKind: Sendable, Hashable {
     }
   }
 
-  /// The Simulator and Xcode previews, where no capture device exists.
   static var runsWithoutHardware: Bool {
     #if targetEnvironment(simulator)
     true
@@ -22,7 +20,6 @@ enum BackendKind: Sendable, Hashable {
     #endif
   }
 
-  /// Only hardware needs the person's permission.
   var needsAuthorization: Bool {
     switch self {
     case .hardware: true
@@ -31,7 +28,6 @@ enum BackendKind: Sendable, Hashable {
   }
 }
 
-/// What every backend gets from the camera's initializer.
 struct EngineConfiguration: Sendable {
   let photo: PhotoOptions
   let lensSelection: LensSelection
@@ -39,9 +35,6 @@ struct EngineConfiguration: Sendable {
   let hardwareControls: [HardwareControl]
 }
 
-/// A backend drains the lane in order until the stream ends, then releases every device. Its
-/// initializer runs on the main actor and must store only values; devices are created on the
-/// session queue at `.start`.
 @CaptureActor
 protocol CameraBackend: AnyObject, Sendable {
   func drain(_ commands: AsyncStream<LaneCommand>) async

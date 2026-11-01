@@ -1,9 +1,6 @@
 import SwiftUI
 import Viewfinder
 
-/// Fil's capture screen on Viewfinder. The screen owns the camera and says what it captures;
-/// every control below finds the camera in the environment and takes no camera parameter.
-/// Recent photos stay in memory instead of going to the photo library.
 struct FilCameraScreen: View {
   @State private var camera: Camera
   @State private var shots: [CapturedShot] = []
@@ -58,7 +55,6 @@ struct FilCameraScreen: View {
       .frame(maxWidth: 560)
       .frame(maxWidth: .infinity)
     }
-    // Fil's looks are white on black.
     .background(.black)
     .preferredColorScheme(.dark)
     .camera(camera) { photo in
@@ -69,8 +65,6 @@ struct FilCameraScreen: View {
   }
 }
 
-/// Tap to focus and expose, drawn by the app. It reads and writes the camera from the
-/// environment and converts points with the preview's proxy.
 private struct FocusLayer: View {
   @Environment(Camera.self) private var camera
   let preview: CameraPreviewProxy
@@ -99,7 +93,6 @@ private struct FocusSquare: View {
   }
 }
 
-/// A stock `Picker` on the scope's camera: the standard `@Environment` plus `@Bindable`.
 private struct LensPicker: View {
   @Environment(Camera.self) private var camera
 
@@ -114,8 +107,6 @@ private struct LensPicker: View {
   }
 }
 
-/// A ruler for ISO over the preview. `Dial(\.exposure.iso)` drives the scope's camera; the look
-/// reads only `DialState`, so a preview drives the same look from a literal.
 private struct ISORuler: View {
   var body: some View {
     Dial(\.exposure.iso, axis: .horizontal, pointsPerStop: 14) { dial in
@@ -171,7 +162,6 @@ private struct CaptureOptionsBar: View {
   }
 }
 
-/// Fil's look. `.busy(.momentarily)` keeps the ready look, so rapid presses never flicker.
 private struct FilShutter: View {
   let state: ShutterState
 
@@ -194,8 +184,6 @@ private struct FilShutter: View {
   }
 }
 
-/// The panel reads the camera from the environment and hands each row a plain binding, so a row
-/// knows nothing about cameras and previews with `@State`.
 private struct ManualControlsPanel: View {
   @Environment(Camera.self) private var camera
 
@@ -212,7 +200,6 @@ private struct ManualControlsPanel: View {
     .opacity(isCameraControlFullscreen ? 0 : 1)
   }
 
-  /// Camera Control's overlay covers the screen; hide the sliders it duplicates.
   private var isCameraControlFullscreen: Bool {
     switch camera.hardwareControlsAppearance {
     case .fullscreen: true

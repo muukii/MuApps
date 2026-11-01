@@ -15,8 +15,7 @@ public enum CameraStatus: Sendable, Hashable {
     case starting
     case running
     /// The system paused the session. It resumes on its own, and the camera then re-applies its
-    /// whole device intent (lens, exposure, focus, white balance), because another app may have
-    /// used the camera meanwhile.
+    /// whole device intent (lens, exposure, focus, white balance).
     case interrupted(Interruption)
   }
 

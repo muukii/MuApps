@@ -13,8 +13,6 @@ private enum Lab: Hashable, CaseIterable {
   }
 }
 
-/// Which `CameraSource` the labs build their camera with. `Simulated` lets a device or a Mac
-/// run the test-pattern camera instead of its hardware.
 enum SourceChoice: Hashable, CaseIterable, Identifiable {
   case automatic
   case simulated
@@ -53,7 +51,6 @@ struct RootView: View {
   }
 }
 
-/// A lab screen keyed by the source, so choosing another source builds a new `Camera`.
 private struct LabScreen: View {
   let lab: Lab
   @Binding var sourceChoice: SourceChoice

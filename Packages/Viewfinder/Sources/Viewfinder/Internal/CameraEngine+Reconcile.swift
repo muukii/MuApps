@@ -1,17 +1,10 @@
 import AVFoundation
 
 extension CameraEngine {
-  /// Applies the latest intent. Idempotent: it compares the intent with the last intent it
-  /// applied and writes only what changed (everything when `full`), under one
-  /// `lockForConfiguration`. A lens change swaps inputs inside begin/commit, carries the
-  /// preview angle over, re-prepares the photo output, and clamps every target into the new
-  /// ranges. Shutter and ISO priority use `.autoISO` / `.autoExposureDuration` on iOS 27 when the
-  /// format supports the combination, and an exposure-target-offset loop otherwise.
   func reconcile(full: Bool) {
     reconcile(intent, full: full)
   }
 
-  /// `intent` is the lane's latest, or the value a Camera Control slider just set.
   func reconcile(_ intent: DeviceIntent, full: Bool) {
     guard isStarted, let rig else { return }
     var intent = intent
@@ -48,11 +41,6 @@ extension CameraEngine {
     syncControls(with: intent, connection: connection)
   }
 
-  // MARK: Lens
-
-  /// The lens the intent selects when the connection doesn't have it yet. `nil` before
-  /// discovery, whenever the connection is already on it, and while it is the lens that just
-  /// failed.
   func lensToSwitch(for intent: DeviceIntent, rig: Rig) -> CameraLens? {
     guard
       let lens = LensResolution.lens(for: intent, in: rig.facts.lenses, preferredID: rig.facts.defaultLensID),
@@ -61,12 +49,9 @@ extension CameraEngine {
     return lens
   }
 
-  /// Swaps the session's input inside one transaction. The old input goes back on failure, which
-  /// is reported and returns false.
   private func switchLens(to lens: CameraLens, rig: Rig) -> Bool {
     guard let device = rig.devices[lens.deviceID] else { return false }
     if let current = rig.connection, current.device === device {
-      // The same camera at another crop: only the lens and its sizes change.
       rig.connection = connect(lens, device: device, input: current.input, rig: rig, reusing: current)
       publishFacts(rig)
       return true
@@ -113,8 +98,6 @@ extension CameraEngine {
     return true
   }
 
-  /// Hangs everything that follows a device on the connection: readings, the subject-area
-  /// observer, and Camera Control. `reusing` keeps the device's monitors across a crop change.
   func connect(_ lens: CameraLens, device: AVCaptureDevice, input: AVCaptureDeviceInput, rig: Rig, reusing previous: DeviceConnection? = nil) -> DeviceConnection {
     let readings: DeviceReadingsMonitor
     if let previous {
@@ -156,8 +139,6 @@ extension CameraEngine {
     nil
     #endif
   }
-
-  // MARK: Aspects
 
   private func applyZoom(_ intent: DeviceIntent, lens: CameraLens, to device: AVCaptureDevice) {
     #if os(iOS)
@@ -219,7 +200,6 @@ extension CameraEngine {
     #endif
   }
 
-  /// Auto exposure follows a focus tap to its point and otherwise meters the center.
   private func applyAutomaticExposure(_ intent: DeviceIntent, to device: AVCaptureDevice) {
     let (point, mode): (DevicePoint, AVCaptureDevice.ExposureMode) =
       if case .point(let point) = intent.focus { (point, .autoExpose) } else { (.center, .continuousAutoExposure) }
@@ -261,7 +241,6 @@ extension CameraEngine {
       device.isSubjectAreaChangeMonitoringEnabled = false
       #endif
     case .point(let point):
-      // A tap locks focus and exposure on the subject; a scene change hands control back.
       focus(.autoFocus, at: point)
       if case .automatic = intent.exposure {
         applyAutomaticExposure(intent, to: device)
@@ -299,9 +278,6 @@ extension CameraEngine {
     }
   }
 
-  // MARK: Steering
-
-  /// One step of the priority emulation, from a coalesced `exposureTargetOffset` change.
   func steerExposure(offset: Float) {
     #if os(iOS)
     guard let steering, isStarted, let device = rig?.connection?.device, !isSteeringWriteInFlight else { return }
@@ -340,7 +316,6 @@ extension CameraEngine {
 
 #if os(iOS)
 extension AVCaptureDevice.Format {
-  /// `seconds` as the `CMTime` this format accepts for a custom exposure.
   func exposureDuration(seconds: Double) -> CMTime {
     ExposureDuration.clamped(seconds: seconds, min: minExposureDuration, max: maxExposureDuration)
   }

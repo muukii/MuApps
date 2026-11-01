@@ -2,8 +2,7 @@ public enum ExposureProgram: Sendable, Hashable {
   /// Continuous auto exposure. Bias applies.
   case automatic
   /// Shutter speed fixed, ISO automatic. Bias applies. Native on iOS 27
-  /// (`AVCaptureDevice.autoISO`); emulated on iOS 26 by steering ISO from
-  /// `exposureTargetOffset` on the session queue.
+  /// (`AVCaptureDevice.autoISO`); emulated on iOS 26.
   case shutterPriority(ShutterSpeed)
   /// ISO fixed, shutter speed automatic. Native on iOS 27, emulated on iOS 26.
   case isoPriority(ISO)
@@ -38,7 +37,6 @@ public struct ExposureControls: Sendable, Hashable {
       }
     }
     set {
-      // `ManualControl.value` turns `isAutomatic` off, so the toggles are written last.
       switch newValue {
       case .automatic:
         iso.isAutomatic = true

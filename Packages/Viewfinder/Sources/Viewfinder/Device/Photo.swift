@@ -4,8 +4,8 @@ import Foundation
 /// A file in the library's cache directory that lives exactly as long as this token.
 ///
 /// Move the file (`PHAssetCreationRequest` with `shouldMoveFile`, or your own storage) or drop
-/// every reference and the file is deleted, so no capture path can leak a 75 MB DNG. A save task
-/// that captures the token keeps the file until it finishes.
+/// every reference and the file is deleted. A save task that captures the token keeps the file
+/// until it finishes.
 public final class CapturedFile: Sendable {
   public let url: URL
 
@@ -13,14 +13,12 @@ public final class CapturedFile: Sendable {
     self.url = url
   }
 
-  /// A file already moved away is gone, so this is a no-op then. Crash orphans are swept by age
-  /// when the next camera starts.
   deinit {
     try? FileManager.default.removeItem(at: url)
   }
 }
 
-/// A delivered photo. One type for every format, so the camera and its scope stay non-generic.
+/// A delivered photo. One type for every format.
 public struct Photo: Sendable {
   /// JPEG, HEIF, or DNG on disk.
   public let file: CapturedFile

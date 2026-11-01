@@ -1,7 +1,5 @@
 import CoreMedia
 
-/// Exposure durations as the device takes them: a `CMTime` inside the active format's own
-/// `minExposureDuration...maxExposureDuration`.
 enum ExposureDuration {
   /// `seconds` as a `CMTime` inside `min...max`, clamped in `CMTime` space. The limits are exact
   /// rationals (1/128000 s), and converting them through seconds lands a nanosecond outside the

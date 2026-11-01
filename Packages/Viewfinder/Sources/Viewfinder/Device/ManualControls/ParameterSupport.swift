@@ -7,13 +7,11 @@ enum Notation {
     String(format: "%.\(decimals)f", value.rounded(toDecimals: decimals))
   }
 
-  /// One decimal, with a trailing ".0" dropped: "0.5", "1", "2.4".
   static func compact(_ value: Double) -> String {
     let rounded = value.rounded(toDecimals: 1)
     return rounded == rounded.rounded() ? fixed(rounded, decimals: 0) : fixed(rounded, decimals: 1)
   }
 
-  /// Explicit sign with U+2212 for negatives. A value that rounds to zero carries no sign.
   static func signed(_ value: Double, decimals: Int) -> String {
     let rounded = value.rounded(toDecimals: decimals)
     if rounded == 0 { return fixed(0, decimals: decimals) }
@@ -29,21 +27,16 @@ extension Double {
   }
 }
 
-/// Builders for `CameraParameter.stops(in:)`.
 enum StopSeries {
   static let epsilon = 1e-9
 
-  /// Half of a third stop, in stops: the endpoint threshold for log-scale parameters.
   static let halfThirdStop = 1.0 / 6.0
 
-  /// Distance between `low <= high` in stops. Infinite when a log distance is undefined.
   static func stopsBetween(_ low: Double, _ high: Double) -> Double {
     guard low > 0, high > 0 else { return .infinity }
     return log2(high / low)
   }
 
-  /// `nominal` values inside the range, plus the range's own limits when the nearest stop is
-  /// more than `halfStep` away in `distance` units, so a dial can reach the real limits.
   static func clamped(
     _ nominal: [Double],
     lo: Double,
@@ -65,8 +58,6 @@ enum StopSeries {
     clamped(nominal, lo: lo, hi: hi, halfStep: halfThirdStop, distance: stopsBetween)
   }
 
-  /// Multiples of `numerator / denominator`, written as `n * numerator / denominator` so that
-  /// 0.05 and 1/3 steps carry no accumulated error.
   static func multiples(numerator: Int, denominator: Int, lo: Double, hi: Double) -> [Double] {
     let step = Double(numerator) / Double(denominator)
     let limit = 1e6

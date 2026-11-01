@@ -1,12 +1,9 @@
 import AVFoundation
 
-/// Reads the cameras AVFoundation has into plain facts. The virtual multi-camera device is read
-/// for its constituents and zoom scale and never connected.
 enum DeviceDiscovery {
   struct Discovery {
     var devices: [String: AVCaptureDevice] = [:]
     var facts: [PhysicalCameraFacts] = []
-    /// The system default camera, where `.unspecified` starts on a Mac.
     var defaultID: String?
   }
 
@@ -55,7 +52,6 @@ enum DeviceDiscovery {
     }
   }
 
-  /// What the connected camera supports and offers, for the camera's public controls.
   static func connectedDevice(
     lens: CameraLens,
     device: AVCaptureDevice,

@@ -1,8 +1,6 @@
 import SwiftUI
 import Viewfinder
 
-/// What the labs keep of a delivered `Photo`. The `Photo` itself is not kept, so its file in the
-/// library's cache directory is deleted as soon as the delivery closure returns.
 struct CapturedShot: Identifiable {
   let id = UUID()
   let preview: Image?
@@ -20,7 +18,6 @@ struct CapturedShot: Identifiable {
   }
 }
 
-/// Newest first. Shows the format and pixel size the device actually delivered.
 struct ShotStrip: View {
   let shots: [CapturedShot]
 
@@ -48,7 +45,6 @@ struct ShotStrip: View {
 }
 
 extension View {
-  /// Shows the camera's `failure` in an alert and clears it on dismissal.
   func alertsFailures(of camera: Camera) -> some View {
     alert(
       "Camera Failure",

@@ -1,8 +1,6 @@
 /// Everything a shutter look needs, as one value. Build it with literals in `#Preview`.
 ///
-/// It merges two owners at read time: interaction (which source holds the press) and capture
-/// (photo readiness and photos in flight). Neither copies the other. A photo is taken when the
-/// press ends, from the screen, Camera Control, or the volume buttons.
+/// A photo is taken when the press ends, from the screen, Camera Control, or the volume buttons.
 public struct ShutterState: Sendable, Hashable {
   public enum Phase: Sendable, Hashable {
     /// Not running, not authorized, or the scope disallows capture.

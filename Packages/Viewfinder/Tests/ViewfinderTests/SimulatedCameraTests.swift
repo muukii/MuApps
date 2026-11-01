@@ -5,7 +5,6 @@ import Testing
 
 @testable import Viewfinder
 
-/// The simulated backend through the public API, run the way a `.camera` scope runs it.
 @MainActor
 struct SimulatedCameraTests {
   @MainActor
@@ -138,8 +137,6 @@ struct SimulatedCameraTests {
     #expect(!camera.shutter.isEnabled)
   }
 
-  /// The press builds its request from the facts of the lens it sees; the lane carries the lens
-  /// switch ahead of the press, and the photo is taken on the lens the person chose.
   @Test func aPressRightAfterALensSwitchTakesThePhotoOnTheNewLens() async throws {
     let camera = Camera(
       photo: .jpeg(quality: 0.8),
@@ -159,8 +156,6 @@ struct SimulatedCameraTests {
     #expect(deliveries.photos.first?.pixelSize == CGSize(width: 3024, height: 4032))
   }
 
-  /// The engine reports which lens the connection kept; the camera follows it unless the person
-  /// has already chosen another lens meanwhile.
   @Test func aFailedLensSwitchRevertsToTheConnectedLensUnlessTheChoiceMovedOn() async throws {
     let camera = Camera(lenses: .physical(includingCrops: true), source: .simulated(CameraSimulation()))
     let run = Task { await camera.run() }
@@ -178,8 +173,6 @@ struct SimulatedCameraTests {
     #expect(camera.lens == ultraWide)
   }
 
-  /// A hardware press whose release never arrives (the scope left mid-press) must not own the
-  /// shutter into the next run.
   @Test func aPressDoesNotOutliveTheSessionItBeganIn() async throws {
     let camera = Camera(source: .simulated(CameraSimulation(processingDelay: .milliseconds(30))))
     var run = Task { await camera.run() }

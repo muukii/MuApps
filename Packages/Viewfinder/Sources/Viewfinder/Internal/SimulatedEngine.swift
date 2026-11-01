@@ -1,8 +1,5 @@
 import Foundation
 
-/// The camera with no hardware. Lenses come from the simulation, readings converge on the intent
-/// on a timer, readiness advances on timers, and each press delivers a photo rendered from the
-/// test pattern. A DNG is impossible here, so ProRAW options deliver their fallback format.
 @CaptureActor
 final class SimulatedEngine: CameraBackend {
   private let simulation: CameraSimulation
@@ -68,7 +65,6 @@ final class SimulatedEngine: CameraBackend {
     startReadingsLoop()
   }
 
-  /// Nothing to stop after a failed start, whose status stays `.unavailable`.
   private func stop() async {
     guard isRunning else { return }
     while photosInFlight > 0 {
@@ -109,7 +105,6 @@ final class SimulatedEngine: CameraBackend {
         )))
   }
 
-  /// A tapped subject "moves" after a while, the way a real scene change ends a focus tap.
   private func scheduleSubjectAreaChange(for focus: DeviceIntent.Focus) {
     subjectAreaTimer?.cancel()
     guard case .point = focus else { return }
@@ -151,7 +146,6 @@ final class SimulatedEngine: CameraBackend {
     let phase = TestPattern.phase()
     let delay = simulation.processingDelay
     let options = configuration.photo
-    // Like the hardware engine: a lens switch queued ahead of the press decides the photo's size.
     let photo = connected.device.photo
     let shot = request.shot.resolved(flashModes: photo.output.flashModes, offered: photo.resolutions, ceiling: photo.output.maxDimensions)
     Task { @CaptureActor [weak self, events] in
@@ -178,8 +172,6 @@ final class SimulatedEngine: CameraBackend {
   }
 }
 
-/// Readiness for the simulated camera: a press shows the shutter busy at once; the engine's
-/// timers bring it back.
 @MainActor
 final class SimulatedReadinessTracker: ReadinessTracking {
   private weak var camera: Camera?

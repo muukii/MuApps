@@ -1,9 +1,6 @@
 import AVFoundation
 
-/// One press's `AVCapturePhotoSettings`, built on the main actor from the facts the engine
-/// published for the connected device.
 enum PhotoSettingsBuilder {
-  /// The preview's long side, large enough for a crisp thumbnail on a 3× display.
   static let previewLongSide = 512
 
   @MainActor
@@ -61,8 +58,6 @@ enum PhotoSettingsBuilder {
     return settings
   }
 
-  /// Writes the flash and size of a shot resolved against the connected camera into the settings
-  /// about to reach the photo output.
   static func apply(_ shot: PhotoShot, to settings: AVCapturePhotoSettings) {
     settings.flashMode = shot.flash.avFlashMode
     if let dimensions = shot.dimensions {
@@ -70,7 +65,6 @@ enum PhotoSettingsBuilder {
     }
   }
 
-  /// A RAW's embedded thumbnail follows the photo's size, so it is updated with the size.
   private static func set(dimensions: PhotoResolution, on settings: AVCapturePhotoSettings) {
     settings.maxPhotoDimensions = CMVideoDimensions(width: Int32(dimensions.width), height: Int32(dimensions.height))
     #if os(iOS)

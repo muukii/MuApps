@@ -2,8 +2,7 @@ import AVFoundation
 
 /// Camera authorization, callable with no session.
 ///
-/// Journal's onboarding primes permission here. A `.camera(_:)` scope calls the same `request`
-/// when it starts, so a capture screen never has to.
+/// A `.camera(_:)` scope calls the same `request` when it starts, so a capture screen never has to.
 public enum CameraAuthorization {
   public enum Status: Sendable, Hashable {
     case notDetermined

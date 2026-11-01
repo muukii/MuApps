@@ -46,7 +46,6 @@ public struct Dial<Parameter: CameraParameter, Content: View>: View {
   private let pointsPerStop: CGFloat
   private let content: (DialState<Parameter>) -> Content
   @GestureState private var isScrubbing = false
-  /// The stop the current drag started from, and the stop it last snapped to (the haptic trigger).
   @State private var scrub: (origin: Int, current: Int)?
 
   /// Drives `keyPath` on the camera of the nearest `.camera` scope.
@@ -75,7 +74,6 @@ public struct Dial<Parameter: CameraParameter, Content: View>: View {
     self.content = content
   }
 
-  /// `nil` for a camera dial outside every scope, which then renders inert.
   private var binding: Binding<ManualControl<Parameter>>? {
     switch source {
     case .binding(let binding):
@@ -115,7 +113,6 @@ public struct Dial<Parameter: CameraParameter, Content: View>: View {
         if !isScrubbing { scrub = nil }
       }
       .sensoryFeedback(.selection, trigger: scrub?.current) { old, new in
-        // Only a stop crossed mid-drag, never the drag's start or end.
         old != nil && new != nil && old != new
       }
       .onAppear {
@@ -140,7 +137,6 @@ public struct Dial<Parameter: CameraParameter, Content: View>: View {
       }
   }
 
-  /// The index of the stop nearest the control's value on its perceptual scale.
   private static func nearestStop(to control: ManualControl<Parameter>, in stops: [Parameter]) -> Int {
     let position = control.position
     return stops.indices.min {

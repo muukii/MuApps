@@ -10,12 +10,8 @@ import AppKit
 
 /// The live video, and nothing else the library draws.
 ///
-/// An `AVCaptureVideoPreviewLayer` (UIKit `layerClass` on iOS, a sublayer synced in `layout()` on
-/// macOS). The library owns what every app copied by hand: the layer attaches only once the
-/// session is configured, so the horizon-level rotation applies from the first frame; the preview
-/// `RotationCoordinator` is rebuilt per connected device with its KVO hopping to the main actor;
-/// the angle is carried onto the new connection inside the input-swap transaction, so a lens
-/// switch or flip never flashes sideways; and front-camera mirroring follows `Mirroring`.
+/// The video stays level from its first frame and through lens switches. The front camera's
+/// preview is mirrored.
 ///
 /// `overlay` is laid out in the preview's own coordinate space and receives a proxy for
 /// converting between view points and device points.
@@ -105,8 +101,6 @@ public struct CameraPreviewProxy {
   }
 }
 
-/// The platform view the representable made, and a counter it bumps when the video moves inside
-/// it, so the overlay's proxy is rebuilt.
 @MainActor
 @Observable
 final class PreviewHost {
@@ -142,7 +136,6 @@ final class PreviewHostView: UIView {
     AVCaptureVideoPreviewLayer.self
   }
 
-  /// The view's own layer is the preview layer, which exists only after `super.init`.
   private(set) lazy var controller = PreviewLayerController(previewLayer: layer as! AVCaptureVideoPreviewLayer)
 
   override init(frame: CGRect) {
@@ -181,7 +174,6 @@ struct PreviewLayerView: NSViewRepresentable {
 final class PreviewHostView: NSView {
   let controller: PreviewLayerController
 
-  /// Top-left origin, like the SwiftUI overlay, so layer points and view points agree.
   override var isFlipped: Bool {
     true
   }

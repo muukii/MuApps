@@ -1,16 +1,8 @@
 import AVFoundation
 import ImageIO
 
-/// Receives one request's callbacks, writes the photo to the cache directory, and delivers in
-/// `didFinishCaptureFor`, the guaranteed last callback. It retains the camera, so a photo that
-/// began still delivers after the scope disappeared.
-///
-/// AVFoundation delivers one request's callbacks serially, so the state below is never touched
-/// by two callbacks at once.
 final class PhotoCaptureDelegate: NSObject, AVCapturePhotoCaptureDelegate {
-  /// Resolved against the connected camera.
   private let shot: PhotoShot
-  /// Of the settings handed to the photo output.
   private let uniqueID: Int64
   private let camera: Camera
   private let progress: @Sendable (Int64, CaptureProgress) -> Void
@@ -39,8 +31,6 @@ final class PhotoCaptureDelegate: NSObject, AVCapturePhotoCaptureDelegate {
       processingError = error
       return
     }
-    // Writing to disk right away keeps a 48 MP DNG (about 75 MB) out of memory while it waits
-    // for the app to move it.
     guard let data = photo.fileDataRepresentation() else {
       processingError = CaptureFailure.missingPhotoData
       return
@@ -103,7 +93,6 @@ final class PhotoCaptureDelegate: NSObject, AVCapturePhotoCaptureDelegate {
   }
 }
 
-/// Where a request is in the photo output, as the engine needs it.
 enum CaptureProgress: Sendable {
   /// `didCapturePhotoFor`: the exposure is done, so a session change no longer fails the request.
   case captured
@@ -160,7 +149,6 @@ final class HardwareReadinessTracker: ReadinessTracking, @unchecked Sendable {
   }
 }
 
-/// Relays the coordinator's readiness, delivered on the main queue, to the camera.
 @MainActor
 private final class ReadinessDelegate: NSObject, AVCapturePhotoOutputReadinessCoordinatorDelegate {
   private weak var camera: Camera?

@@ -1,8 +1,6 @@
 import SwiftUI
 import Viewfinder
 
-/// Journal's capture screen on Viewfinder: preview, flip, shutter, and status handling. Photos
-/// land in a thumbnail strip instead of Journal's callback.
 struct PhotoCaptureView: View {
   @State private var camera: Camera
   @State private var shots: [CapturedShot] = []

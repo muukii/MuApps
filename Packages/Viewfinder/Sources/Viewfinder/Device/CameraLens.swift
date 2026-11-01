@@ -18,11 +18,8 @@ public enum CameraPosition: Sendable, Hashable {
 
 /// One selectable camera, labeled the way the Camera app labels it.
 ///
-/// A lens is a physical camera or a center crop of one (Fil's 2× of a 48 MP main camera). The
-/// library never connects a virtual multi-camera device. It reads one only to place the physical
-/// cameras on the Camera app's zoom scale with `displayVideoZoomFactorMultiplier`, because full
-/// resolution ProRAW comes only from the physical camera and a RAW must come from the lens the
-/// person picked.
+/// A lens is a physical camera or a center crop of one. The library never connects a virtual
+/// multi-camera device, because full-resolution Apple ProRAW comes only from a physical camera.
 public struct CameraLens: Sendable, Hashable, Identifiable {
   public enum Kind: Sendable, Hashable {
     case ultraWide
@@ -32,8 +29,6 @@ public struct CameraLens: Sendable, Hashable, Identifiable {
   }
 
   public let id: String
-  /// The `AVCaptureDevice.uniqueID` of the physical camera. Equal to `id` except for a crop,
-  /// which shares its camera with the full-sensor lens.
   let deviceID: String
   public let position: CameraPosition
   public let kind: Kind
@@ -66,11 +61,11 @@ public struct LensSelection: Sendable, Hashable {
   let includesEveryPhysicalCamera: Bool
   let includesCrops: Bool
 
-  /// The wide camera at each position. Journal and Farg.
+  /// The wide camera at each position.
   public static let wide = LensSelection(includesEveryPhysicalCamera: false, includesCrops: false)
 
   /// Every physical camera, plus a 2× crop of a 40 MP or larger main camera when no physical
-  /// camera already sits at 2×. Fil.
+  /// camera already sits at 2×.
   public static func physical(includingCrops: Bool = true) -> LensSelection {
     LensSelection(includesEveryPhysicalCamera: true, includesCrops: includingCrops)
   }
@@ -78,7 +73,7 @@ public struct LensSelection: Sendable, Hashable {
 
 /// A point in the capture device's normalized space: (0, 0) is the top left of the unrotated
 /// sensor and (1, 1) the bottom right. Only `CameraPreviewProxy` converts between this and view
-/// points, so a view point can't reach the device by accident.
+/// points.
 public struct DevicePoint: Sendable, Hashable {
   public var x: Double
   public var y: Double

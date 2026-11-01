@@ -11,10 +11,8 @@ extension PhotoShot {
     return shot
   }
 
-  /// The shot against the camera connected at capture: the flash it asked for where the output
-  /// supports it (every output supports off), and its resolution preference among the sizes
-  /// that lens offers, under the output's ceiling. `capturePhoto` throws for a flash mode or a
-  /// size the connected camera doesn't have, so nothing from the press is trusted here.
+  /// `capturePhoto` throws for a flash mode or a size the connected camera doesn't have, so
+  /// nothing from the press is trusted here.
   func resolved(flashModes: Set<FlashMode>, offered: [PhotoResolution], ceiling: PhotoResolution?) -> PhotoShot {
     var shot = self
     shot.flash = flashModes.contains(flash) ? flash : .off

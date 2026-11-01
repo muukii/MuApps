@@ -65,7 +65,6 @@ public struct Kelvin: CameraParameter {
   public var rawValue: Double
   public init(_ rawValue: Double) { self.rawValue = rawValue }
   public static let scale = ParameterScale.reciprocal
-  /// The system presets: tungsten 3200, fluorescent 4000, daylight 5500, cloudy 6500, shade 7500.
   static let presets: [Double] = [3200, 4000, 5500, 6500, 7500]
 
   /// 10-mired steps across the range, rounded to the nearest 50 K and merged with the presets.
@@ -132,7 +131,6 @@ public struct ZoomFactor: CameraParameter {
   public static let scale = ParameterScale.logarithmic
   private static let anchors: [Double] = [0.5, 1, 2, 3, 5, 10, 15, 25]
 
-  /// The anchors with 1/6-stop steps between them, rounded to one decimal.
   private static let nominal: [Double] = {
     var values = anchors
     for (low, high) in zip(anchors, anchors.dropFirst()) {

@@ -1,6 +1,5 @@
 import AVFoundation
 
-/// The sliders Camera Control drives, so a changed intent can be written back to them.
 struct HardwareSliders {
   var iso: HardwareSlider?
   var shutterSpeed: HardwareSlider?
@@ -33,11 +32,6 @@ struct HardwareSlider {
 }
 
 extension CameraEngine {
-  /// Builds the `HardwareControl` entries for the connected device, when the hardware has Camera
-  /// Control. System sliders write the device themselves and report on the main actor, where the
-  /// camera adopts the value before the engine's applied intent takes it (a reconcile in between
-  /// writes the slider's own value, never an older one); the library's sliders act on the
-  /// session queue, write the device there, and hand the camera the value as intent.
   func installControls(on connection: DeviceConnection, rig: Rig) {
     #if os(iOS)
     let session = rig.session
@@ -183,8 +177,6 @@ extension CameraEngine {
   #endif
 
   #if os(iOS)
-  /// A library slider moved: the device takes the value now, and the camera adopts it as intent
-  /// without a reconcile, since the engine already applied it.
   private func hardwareControlDidSet(iso: ISO) {
     adoptExposure(intent.exposure.fixing(iso: iso))
   }
@@ -215,14 +207,10 @@ extension CameraEngine {
     events.yield(.adopt(.focus(next.focus)))
   }
 
-  /// What the device has now, for a slider's change to build on. Not the lane's latest intent:
-  /// a lens switch queued there must stay behind the captures it waits for.
   var deviceIntent: DeviceIntent {
     applied ?? intent
   }
 
-  /// Applies `next` as if the lane had delivered it, so `applied` already holds the value when
-  /// the camera's adopted intent arrives and no second write follows.
   private func applyAdopted(_ next: DeviceIntent) {
     reconcile(next, full: false)
   }
@@ -230,7 +218,6 @@ extension CameraEngine {
 }
 
 #if os(iOS)
-/// Camera Control's appearance, from the session queue to the camera.
 final class ControlsDelegate: NSObject, AVCaptureSessionControlsDelegate {
   private let events: AsyncStream<EngineEvent>.Continuation
   private let didBecomeActive: @Sendable () -> Void

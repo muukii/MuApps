@@ -1,9 +1,6 @@
 import Foundation
 
-/// The facts and physics of the camera with no hardware, as pure functions.
 enum SimulatedDevice {
-  /// The simulation's lenses, or an iPhone Pro set when it names none: 0.5×, 1×, a 2× crop,
-  /// 5×, and a front camera, run through the same discovery rules as hardware.
   static func lenses(for simulation: CameraSimulation, selection: LensSelection) -> [CameraLens] {
     guard simulation.lenses.isEmpty else { return simulation.lenses }
     let facts = [
@@ -44,7 +41,6 @@ enum SimulatedDevice {
     )
   }
 
-  /// Where every reading settles for an intent: its targets, or the automatic values.
   static func targets(for intent: DeviceIntent, lens: CameraLens, ranges: ControlRanges) -> DeviceReadings {
     var readings = DeviceReadings()
     readings.iso = intent.exposure.isoTarget?.clamped(to: ranges.iso) ?? ISO(100)
@@ -68,8 +64,6 @@ enum SimulatedDevice {
     return readings
   }
 
-  /// One tick toward `targets`: each reading closes a third of its distance and snaps when it
-  /// is close, so a settled device stops reporting.
   static func step(_ readings: DeviceReadings, toward targets: DeviceReadings) -> DeviceReadings {
     var next = readings
     next.iso = approach(readings.iso?.rawValue, targets.iso?.rawValue).map(ISO.init)

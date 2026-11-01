@@ -1,4 +1,3 @@
-/// What the engine does after `AVCaptureSession.runtimeErrorNotification`.
 enum RuntimeErrorPolicy {
   enum Response: Sendable, Hashable {
     /// Media services came back: the session is whole and only needs to run again, with the
@@ -12,8 +11,6 @@ enum RuntimeErrorPolicy {
   /// `AVError.mediaServicesWereReset`, which AVFoundation declares only for iOS.
   static let mediaServicesWereResetCode = -11819
 
-  /// - Parameter code: The `AVError.Code` raw value of the notification's error, `nil` when it
-  ///   carried none.
   static func response(toErrorCode code: Int?) -> Response {
     code == mediaServicesWereResetCode ? .restart : .report
   }

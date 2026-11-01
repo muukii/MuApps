@@ -14,7 +14,6 @@ let project = Project(
   targets: [
     .target(
       name: "ViewfinderLab",
-      // The Mac destination is a native app: AVFoundation capture runs there too.
       destinations: [.iPhone, .iPad, .mac],
       product: .app,
       bundleId: "app.muukii.viewfinderlab",
@@ -36,8 +35,6 @@ let project = Project(
       ],
       settings: .settings(
         base: .appTarget.merging([
-          // The app sandbox is on for every app target, so the Mac build needs the
-          // camera entitlement (com.apple.security.device.camera).
           "ENABLE_RESOURCE_ACCESS_CAMERA[sdk=macosx*]": "YES",
         ]),
         configurations: [

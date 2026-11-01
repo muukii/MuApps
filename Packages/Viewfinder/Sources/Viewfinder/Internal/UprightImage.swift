@@ -1,10 +1,7 @@
 import CoreGraphics
 import ImageIO
 
-/// Sensor-oriented pixels turned the way the orientation tag says, as every viewer shows them.
 enum UprightImage {
-  /// `image` rotated and mirrored per `orientation`, scaled so its long side is at most
-  /// `maxLongSide` pixels.
   static func make(_ image: CGImage, orientation: CGImagePropertyOrientation, maxLongSide: Int) -> CGImage? {
     let display = displaySize(width: image.width, height: image.height, orientation: orientation)
     let scale = min(1, Double(maxLongSide) / Double(max(display.width, display.height)))
@@ -28,7 +25,6 @@ enum UprightImage {
     return context.makeImage()
   }
 
-  /// Width and height swapped for a quarter turn.
   static func displaySize(width: Int, height: Int, orientation: CGImagePropertyOrientation) -> (width: Int, height: Int) {
     switch orientation {
     case .left, .leftMirrored, .right, .rightMirrored: (height, width)
@@ -36,8 +32,6 @@ enum UprightImage {
     }
   }
 
-  /// Maps the stored image's rect, origin at the bottom left, onto the display rect. A mirrored
-  /// orientation flips horizontally first, then turns the same way as its unmirrored twin.
   private static func transform(for orientation: CGImagePropertyOrientation, width: Double, height: Double) -> CGAffineTransform {
     let mirror = CGAffineTransform(translationX: width, y: 0).scaledBy(x: -1, y: 1)
     switch orientation {
@@ -62,7 +56,6 @@ enum UprightImage {
 }
 
 extension CGAffineTransform {
-  /// `mirror` applied to the image before this transform.
   fileprivate func withMirrorFirst(_ mirror: CGAffineTransform) -> CGAffineTransform {
     mirror.concatenating(self)
   }

@@ -22,7 +22,6 @@ extension ExposureProgram {
     }
   }
 
-  /// The same program with its targets inside the device's ranges.
   func clamped(iso isoRange: ClosedRange<ISO>, shutterSpeed speedRange: ClosedRange<ShutterSpeed>) -> ExposureProgram {
     switch self {
     case .automatic: .automatic
@@ -32,7 +31,6 @@ extension ExposureProgram {
     }
   }
 
-  /// The program Camera Control makes when it fixes the ISO: the shutter speed keeps its state.
   func fixing(iso: ISO) -> ExposureProgram {
     switch self {
     case .automatic, .isoPriority: .isoPriority(iso)
@@ -40,7 +38,6 @@ extension ExposureProgram {
     }
   }
 
-  /// The program Camera Control makes when it fixes the shutter speed: the ISO keeps its state.
   func fixing(shutterSpeed: ShutterSpeed) -> ExposureProgram {
     switch self {
     case .automatic, .shutterPriority: .shutterPriority(shutterSpeed)

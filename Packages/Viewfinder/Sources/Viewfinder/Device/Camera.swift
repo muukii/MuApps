@@ -19,8 +19,6 @@ import SwiftUI
 @Observable
 public final class Camera {
 
-  // MARK: State
-
   /// Starts as `.accessDenied` when access is already denied (read synchronously at init, which
   /// shows no UI), so a denied screen never flashes an empty preview first.
   public private(set) var status: CameraStatus
@@ -33,8 +31,6 @@ public final class Camera {
     let position = position
     return facts.lenses.filter { $0.position == position }
   }
-  /// Derived at every read from the press machine, readiness, the photos in flight, the capture
-  /// count, the status, and the scope's gate, so no stored copy can disagree.
   public var shutter: ShutterState {
     ShutterDerivation.state(
       status: status,
@@ -48,8 +44,6 @@ public final class Camera {
   public private(set) var hardwareControlsAppearance: HardwareControlsAppearance = .inactive
   /// A failure that didn't end the session. Set it to nil to dismiss.
   public var failure: CameraFailure?
-
-  // MARK: Intents
 
   /// The selected position. Setting it selects that position's default lens. On macOS, and
   /// whenever the requested position doesn't exist, the camera uses `.unspecified`.
@@ -273,16 +267,12 @@ public final class Camera {
     }
   }
 
-  // MARK: Actions
-
   /// Takes a photo from code when the shutter is ready: a self-timer, an App Intent, a keyboard
   /// shortcut. VoiceOver's action on `Shutter` is this same press. It is ignored while another
   /// source holds the shutter.
   public func activateShutter() {
     receive(.activate)
   }
-
-  // MARK: Initialization
 
   /// The camera a screen will use. Nothing runs until a `.camera(_:)` scope starts it.
   public init(
@@ -309,13 +299,7 @@ public final class Camera {
     }
   }
 
-  // MARK: Internals
-
-  /// Set by the scope. Hardware and on-screen presses both honor it.
   var allowsCapture: Bool = true
-  /// The newest delivery closure from the scope, `nil` for a preview-only scope. A photo that
-  /// began always delivers here, even after the scope disappeared: the in-flight work retains
-  /// the camera.
   @ObservationIgnored var deliver: (@MainActor (Photo) async -> Void)?
 
   @ObservationIgnored let previewSource = PreviewSource()
@@ -324,12 +308,9 @@ public final class Camera {
   @ObservationIgnored private let lane: CommandLane
   @ObservationIgnored private var readinessTracker: (any ReadinessTracking)?
   @ObservationIgnored private var engineTask: Task<Void, Never>?
-  /// Scopes running this camera right now; a quick dismiss and re-present overlap for a moment.
   @ObservationIgnored private var activeRuns = 0
-  /// `.start` was sent and no `.stop` since.
   @ObservationIgnored private var isStarted = false
 
-  /// Everything asked of the device. Only the setters above write it.
   private var intent: DeviceIntent
   private var facts = DeviceFacts()
   private var readings = DeviceReadings()
@@ -353,10 +334,6 @@ public final class Camera {
     lane.updateIntent(update)
   }
 
-  /// Runs the camera until the calling task is cancelled, then stops it. Only the scope calls
-  /// this. A second scope's run joins the first one: the session starts once, and stops when the
-  /// last scope's task is cancelled, so a quick dismiss and re-present converges on a running
-  /// session instead of racing start against stop.
   func run() async {
     if case .unavailable = status { return }
     activeRuns += 1
@@ -368,7 +345,6 @@ public final class Camera {
           machine = ShutterMachine.State()
           lane.send(.stop)
         } else if case .available(.starting) = status {
-          // Cancelled during the authorization prompt: no engine will report a stop.
           status = .available(.stopped)
         }
       }
@@ -400,9 +376,6 @@ public final class Camera {
     }
   }
 
-  /// Picks the backend from the source once and drains the lane on the session queue for the
-  /// camera's life. The engine holds the camera weakly; the lane's end (the camera's deinit) ends
-  /// the drain.
   private func startEngineIfNeeded() {
     guard engineTask == nil else { return }
     let (events, sink) = AsyncStream<EngineEvent>.makeStream(bufferingPolicy: .unbounded)
@@ -429,8 +402,6 @@ public final class Camera {
     switch event {
     case .status(let status):
       self.status = status
-      // A press can't outlive the session it began in: nothing else ends it once the source
-      // that holds it stops reporting.
       if case .available(.running) = status {} else { machine = ShutterMachine.State() }
     case .facts(let facts):
       self.facts = facts
@@ -490,12 +461,10 @@ public final class Camera {
     self.readiness = readiness
   }
 
-  /// `willCapturePhotoFor`: the exposure happened.
   func photoWillCapture() {
     captureCount += 1
   }
 
-  /// `didFinishCaptureFor`, the guaranteed last callback of a request.
   func photoDidFinish(_ result: Result<Photo, CameraFailure>) {
     photosInFlight = max(0, photosInFlight - 1)
     switch result {
@@ -507,7 +476,6 @@ public final class Camera {
     }
   }
 
-  /// A tracked request that never reached the photo output.
   func captureCouldNotStart(uniqueID: Int64, message: String) {
     readinessTracker?.stopTracking(uniqueID: uniqueID)
     photoDidFinish(.failure(CameraFailure(kind: .photoCapture, message: message)))
@@ -542,8 +510,6 @@ extension Camera {
       isMirrored: lens?.position == .front && configuration.mirroring == .matchesPreview,
       exposure: intent.exposure
     )
-    // The facts describe the connected camera. While a lens switch is queued, or done with its
-    // facts still on their way here, the tracked settings carry only what every camera accepts.
     let tracked = shot.forTracking(lensSwitchPending: lens?.id != connected.lensID)
     let settings = PhotoSettingsBuilder.settings(for: tracked, options: configuration.photo, output: connected.photo.output)
     configuration.photo.customizeSettings?(settings)

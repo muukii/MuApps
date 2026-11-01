@@ -7,8 +7,6 @@ struct ExposureDurationTests {
   private let min = CMTime(value: 1, timescale: 128_000)
   private let max = CMTime(value: 1, timescale: 3)
 
-  /// Nanoseconds can't represent 1/128000 s, and the conversion lands below it; the device
-  /// rejects that with `NSRangeException`.
   @Test func aLimitReadBackInSecondsNeverLeavesTheRange() {
     #expect(ExposureDuration.clamped(seconds: min.seconds, min: min, max: max) == min)
     let slowest = ExposureDuration.clamped(seconds: max.seconds, min: min, max: max)

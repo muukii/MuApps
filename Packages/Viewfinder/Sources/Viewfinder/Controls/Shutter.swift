@@ -2,13 +2,11 @@ import SwiftUI
 
 /// The shutter's behavior with your look.
 ///
-/// It tracks the press with a zero-distance drag gesture whose state resets on system
-/// cancellation, so a release always follows a press. Lifting outside the shutter cancels, as a
-/// button does, so a finger that slides away takes no photo. It feeds the same state machine as
-/// Camera Control and the volume buttons: the first source to press owns the press until it
-/// ends, and other sources are ignored meanwhile (a volume press can't fire a photo a touch is
-/// holding). It is a button for VoiceOver, Voice Control, and Switch Control, labeled "Take
-/// Photo". It plays a light impact at each exposure.
+/// Lifting outside the shutter cancels, as a button does, so a finger that slides away takes no
+/// photo. It feeds the same state machine as Camera Control and the volume buttons: the first
+/// source to press owns the press until it ends, and other sources are ignored meanwhile (a volume
+/// press can't fire a photo a touch is holding). It is a button for VoiceOver, Voice Control, and
+/// Switch Control, labeled "Take Photo". It plays a light impact at each exposure.
 ///
 /// Gate capture with `.camera(_:allowsCapture:)`, not `.disabled`, so hardware buttons follow
 /// the same rule. It presses the camera of the nearest `.camera` scope above it; outside every
@@ -17,7 +15,6 @@ public struct Shutter<Label: View>: View {
   @Environment(Camera.self) private var camera: Camera?
   private let label: (ShutterState) -> Label
   @GestureState private var isTouching = false
-  /// Set at the gesture's first change, so a touch presses once even as the finger moves.
   @State private var isTrackingTouch = false
   @State private var size: CGSize = .zero
 
@@ -59,7 +56,7 @@ public struct Shutter<Label: View>: View {
       }
       .onDisappear {
         // Leaving the hierarchy mid-touch ends the gesture with neither `onEnded` nor a state
-        // reset, and the touch would own the press for the camera's life.
+        // reset.
         isTrackingTouch = false
         camera?.receive(.cancel(.touch))
       }
