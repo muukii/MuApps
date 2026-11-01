@@ -7,8 +7,8 @@ final class DeviceReadingsMonitor {
 
   init(
     device: AVCaptureDevice,
-    publish: @escaping @Sendable (DeviceReadings) -> Void,
-    exposureOffsetDidChange: @escaping @Sendable (Float) -> Void
+    publish: @escaping @MainActor @Sendable (DeviceReadings) -> Void,
+    exposureOffsetDidChange: @escaping @CaptureActor @Sendable (Float) -> Void
   ) {
     coalescer = ReadingsCoalescer(publish: publish, exposureOffsetDidChange: exposureOffsetDidChange)
     let coalescer = coalescer
@@ -75,10 +75,10 @@ final class ReadingsCoalescer: Sendable {
   }
 
   private let state = Mutex(State())
-  private let publish: @Sendable (DeviceReadings) -> Void
-  private let exposureOffsetDidChange: @Sendable (Float) -> Void
+  private let publish: @MainActor @Sendable (DeviceReadings) -> Void
+  private let exposureOffsetDidChange: @CaptureActor @Sendable (Float) -> Void
 
-  init(publish: @escaping @Sendable (DeviceReadings) -> Void, exposureOffsetDidChange: @escaping @Sendable (Float) -> Void) {
+  init(publish: @escaping @MainActor @Sendable (DeviceReadings) -> Void, exposureOffsetDidChange: @escaping @CaptureActor @Sendable (Float) -> Void) {
     self.publish = publish
     self.exposureOffsetDidChange = exposureOffsetDidChange
   }
@@ -105,7 +105,7 @@ final class ReadingsCoalescer: Sendable {
       return state.pendingOffset == nil
     }
     guard shouldSchedule else { return }
-    Task { [self] in
+    Task { @CaptureActor [self] in
       let offset = state.withLock { state in
         defer { state.pendingOffset = nil }
         return state.pendingOffset

@@ -302,7 +302,7 @@ public final class Camera {
   var allowsCapture: Bool = true
   @ObservationIgnored var deliver: (@MainActor (Photo) async -> Void)?
 
-  @ObservationIgnored let previewSource = PreviewSource()
+  private(set) var previewContent: PreviewContent?
   @ObservationIgnored private let backend: BackendKind
   @ObservationIgnored private let configuration: EngineConfiguration
   @ObservationIgnored private let lane: CommandLane
@@ -332,6 +332,11 @@ public final class Camera {
   private func updateIntent(_ update: (inout DeviceIntent) -> Void) {
     update(&intent)
     lane.updateIntent(update)
+  }
+
+  private func adoptIntent(_ update: (inout DeviceIntent) -> Void) {
+    update(&intent)
+    lane.adoptIntent(update)
   }
 
   func run() async {
@@ -412,15 +417,13 @@ public final class Camera {
     case .readinessTracker(let tracker):
       readinessTracker = tracker
     case .preview(let content):
-      previewSource.content = content
+      previewContent = content
     case .hardwareControls(let appearance):
       hardwareControlsAppearance = appearance
     case .failure(let failure):
       self.failure = failure
     case .subjectAreaChanged:
-      if case .point = intent.focus {
-        updateIntent { $0.focus = .continuous }
-      }
+      focusPoint = nil
     case .adopt(let adoption):
       adopt(adoption)
     }
@@ -436,20 +439,15 @@ public final class Camera {
       guard intent.lensID == requested, let lens = facts.lenses.first(where: { $0.id == connected }) else { return }
       self.lens = lens
     case .exposure(let program):
-      intent.exposure = program
-      lane.adoptIntent { $0.exposure = program }
+      adoptIntent { $0.exposure = program }
     case .whiteBalance(let whiteBalance):
-      intent.whiteBalance = whiteBalance
-      lane.adoptIntent { $0.whiteBalance = whiteBalance }
+      adoptIntent { $0.whiteBalance = whiteBalance }
     case .focus(let focus):
-      intent.focus = focus
-      lane.adoptIntent { $0.focus = focus }
+      adoptIntent { $0.focus = focus }
     case .zoom(let zoom):
-      intent.zoom = zoom
-      lane.adoptIntent { $0.zoom = zoom }
+      adoptIntent { $0.zoom = zoom }
     case .bias(let bias):
-      intent.bias = bias
-      lane.adoptIntent { $0.bias = bias }
+      adoptIntent { $0.bias = bias }
     }
   }
 
@@ -466,7 +464,7 @@ public final class Camera {
   }
 
   func photoDidFinish(_ result: Result<Photo, CameraFailure>) {
-    photosInFlight = max(0, photosInFlight - 1)
+    photosInFlight -= 1
     switch result {
     case .success(let photo):
       guard let deliver else { return }

@@ -78,4 +78,6 @@ func reportMissingScope(_ part: String) {
   #endif
 }
 
+#if DEBUG
 @MainActor private var reportedMissingScopeParts: Set<String> = []
+#endif

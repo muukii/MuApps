@@ -108,7 +108,7 @@ extension CameraEngine {
         control = slider
       case .focus:
         guard facts.support.lensPositionLock else { continue }
-        let slider = AVCaptureSlider("Focus", symbolName: "scope", in: Float(0)...Float(1))
+        let slider = AVCaptureSlider("Focus", symbolName: "scope", in: 0...1)
         slider.setActionQueue(queue) { [weak self] value in
           Task { @CaptureActor in self?.hardwareControlDidSet(lensPosition: LensPosition(Double(value))) }
         }

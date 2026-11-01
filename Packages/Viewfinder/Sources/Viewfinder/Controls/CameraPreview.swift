@@ -31,7 +31,7 @@ public struct CameraPreview<Overlay: View>: View {
 
   public var body: some View {
     if let camera {
-      PreviewLayerView(content: camera.previewSource.content, gravity: gravity, host: host)
+      PreviewLayerView(content: camera.previewContent, gravity: gravity, host: host)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .overlay { overlay(proxy) }
     } else {

@@ -51,8 +51,8 @@ enum TestPattern {
     return context.makeImage()
   }
 
-  static func phase(at date: Date = .now) -> Double {
-    (date.timeIntervalSinceReferenceDate / 6).truncatingRemainder(dividingBy: 1)
+  static func phase() -> Double {
+    (Date.now.timeIntervalSinceReferenceDate / 6).truncatingRemainder(dividingBy: 1)
   }
 }
 
@@ -81,8 +81,8 @@ enum SimulatedPhoto {
   }
 
   private static func encode(_ image: CGImage, format: PhotoFormat, quality: Double) throws -> URL {
-    let (type, fileExtension): (UTType, String) = format == .jpeg ? (.jpeg, "jpg") : (.heic, "heic")
-    let url = try CapturedFileStore.makeURL(fileExtension: fileExtension)
+    let type: UTType = format == .jpeg ? .jpeg : .heic
+    let url = try CapturedFileStore.makeURL(fileExtension: format.fileExtension)
     guard let destination = CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil) else {
       throw EncodingError.destination
     }

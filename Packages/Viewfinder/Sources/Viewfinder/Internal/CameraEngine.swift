@@ -96,11 +96,11 @@ final class CameraEngine: CameraBackend {
 
   private func stop() async {
     isStarted = false
-    guard rig != nil else { return }
+    guard let rig else { return }
     while !inFlight.isEmpty {
       await withCheckedContinuation { stopWaiters.append($0) }
     }
-    if let rig, rig.session.isRunning {
+    if rig.session.isRunning {
       rig.session.stopRunning()
     }
     applied = nil
@@ -137,29 +137,27 @@ final class CameraEngine: CameraBackend {
 
     let session = AVCaptureSession()
     let photoOutput = AVCapturePhotoOutput()
-    session.beginConfiguration()
-    session.sessionPreset = .photo
-    guard session.canAddOutput(photoOutput) else {
-      session.commitConfiguration()
-      throw .cannotAddPhotoOutput
-    }
-    session.addOutput(photoOutput)
-    let input: AVCaptureDeviceInput
+    let rig: Rig
     do {
-      input = try AVCaptureDeviceInput(device: device)
-    } catch {
-      session.commitConfiguration()
-      throw .cannotAddInput(error.localizedDescription)
+      session.beginConfiguration()
+      defer { session.commitConfiguration() }
+      session.sessionPreset = .photo
+      guard session.canAddOutput(photoOutput) else { throw .cannotAddPhotoOutput }
+      session.addOutput(photoOutput)
+      let input: AVCaptureDeviceInput
+      do {
+        input = try AVCaptureDeviceInput(device: device)
+      } catch {
+        throw .cannotAddInput(error.localizedDescription)
+      }
+      guard session.canAddInput(input) else {
+        throw .cannotAddInput("The camera could not be connected to the capture session.")
+      }
+      session.addInput(input)
+      prepareOutput(photoOutput, for: device)
+      rig = Rig(session: session, photoOutput: photoOutput, devices: discovery.devices, facts: facts)
+      rig.connection = connect(lens, device: device, input: input, rig: rig)
     }
-    guard session.canAddInput(input) else {
-      session.commitConfiguration()
-      throw .cannotAddInput("The camera could not be connected to the capture session.")
-    }
-    session.addInput(input)
-    prepareOutput(photoOutput, for: device)
-    let rig = Rig(session: session, photoOutput: photoOutput, devices: discovery.devices, facts: facts)
-    rig.connection = connect(lens, device: device, input: input, rig: rig)
-    session.commitConfiguration()
 
     if let camera {
       events.yield(.readinessTracker(HardwareReadinessTracker(photoOutput: photoOutput, camera: camera)))

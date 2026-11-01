@@ -107,10 +107,10 @@ extension CameraEngine {
       readings = DeviceReadingsMonitor(
         device: device,
         publish: { [weak camera] readings in
-          Task { @MainActor in camera?.apply(readings: readings) }
+          camera?.apply(readings: readings)
         },
         exposureOffsetDidChange: { [weak self] offset in
-          Task { @CaptureActor in self?.steerExposure(offset: offset) }
+          self?.steerExposure(offset: offset)
         }
       )
     }
@@ -154,7 +154,7 @@ extension CameraEngine {
   private func applyExposure(_ intent: DeviceIntent, to device: AVCaptureDevice) {
     #if os(iOS)
     let format = device.activeFormat
-    let isoRange = Float(max(format.minISO, 1))...max(format.maxISO, format.minISO)
+    let isoRange = max(format.minISO, 1)...max(format.maxISO, format.minISO)
     func duration(_ speed: ShutterSpeed) -> CMTime {
       format.exposureDuration(seconds: speed.rawValue)
     }
@@ -298,17 +298,17 @@ extension CameraEngine {
     }
     do {
       try device.lockForConfiguration()
-      defer { device.unlockForConfiguration() }
-      isSteeringWriteInFlight = true
-      let generation = steeringGeneration
-      device.setExposureModeCustom(duration: duration, iso: iso) { [weak self] _ in
-        Task { @CaptureActor in
-          guard let self, self.steeringGeneration == generation else { return }
-          self.isSteeringWriteInFlight = false
-        }
-      }
     } catch {
-      isSteeringWriteInFlight = false
+      return
+    }
+    defer { device.unlockForConfiguration() }
+    isSteeringWriteInFlight = true
+    let generation = steeringGeneration
+    device.setExposureModeCustom(duration: duration, iso: iso) { [weak self] _ in
+      Task { @CaptureActor in
+        guard let self, self.steeringGeneration == generation else { return }
+        self.isSteeringWriteInFlight = false
+      }
     }
     #endif
   }
