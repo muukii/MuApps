@@ -1,5 +1,5 @@
 {
-  "originHash" : "6ec614f19e0f1c4ac59dc17cbe1b1635098cbec832a9e9e01568b95a7d5e0543",
+  "originHash" : "457106bdb5dd9912f169b46aa599390b35bf550ae49ab2d270d992aab2e0044d",
   "pins" : [
     {
       "identity" : "alamofire",
@@ -282,8 +282,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/alexeichhorn/YouTubeKit",
       "state" : {
-        "revision" : "65be95dbb1dbd749499e0638871568c823822276",
-        "version" : "0.4.8"
+        "revision" : "89854c93207ad0d2b3d78d6f1aea24595ca66552",
+        "version" : "0.4.10"
       }
     }
   ],
