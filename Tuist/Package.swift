@@ -72,7 +72,7 @@ let package = Package(
     ),
 
     // YouTube related
-    .package(url: "https://github.com/alexeichhorn/YouTubeKit", from: "0.4.8"),
+    .package(url: "https://github.com/alexeichhorn/YouTubeKit", from: "0.4.10"),
     .package(url: "https://github.com/apple/swift-algorithms", from: "1.2.1"),
 
     // UI components
