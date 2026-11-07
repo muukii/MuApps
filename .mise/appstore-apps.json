@@ -4,24 +4,28 @@
     {
       "name": "Verse",
       "scheme": "Verse",
+      "bundle_id": "app.muukii.verse",
       "project_path": "Apps/Verse/Project.swift",
       "platforms": ["iOS"]
     },
     {
       "name": "Journal",
       "scheme": "Tinycurve",
+      "bundle_id": "app.muukii.journal",
       "project_path": "Apps/Journal/Project.swift",
       "platforms": ["iOS", "macOS"]
     },
     {
       "name": "AmbientLight",
       "scheme": "AmbientLight",
+      "bundle_id": "app.muukii.ambientlight",
       "project_path": "Apps/AmbientLight/Project.swift",
       "platforms": ["iOS"]
     },
     {
       "name": "Färg",
       "scheme": "Farg",
+      "bundle_id": "app.muukii.farg",
       "project_path": "Apps/Farg/Project.swift",
       "platforms": ["iOS"]
     }

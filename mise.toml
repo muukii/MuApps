@@ -2,3 +2,4 @@
 actionlint = "1.7.12"
 tuist = "4.205"
 xcbeautify = "3.2.1"
+"github:rorkai/App-Store-Connect-CLI" = { version = "6.5.3", bin = "asc" }
