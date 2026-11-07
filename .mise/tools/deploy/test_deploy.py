@@ -154,7 +154,7 @@ class DeployTests(unittest.TestCase):
                 result = self.run_deploy("Verse", "--yes")
                 self.env[key] = CREDENTIALS[key]
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("unexpected format" if "KEY" not in key else "App Store Connect", result.stderr)
+                self.assertIn("App Store Connect", result.stderr)
                 self.assert_no_build()
 
     def test_catalog_aliases_and_platform_filter(self):

@@ -8,6 +8,7 @@ on:
       - .mise/tasks/deploy
       - .mise/tools/deploy/**
       - .mise/appstore-apps.json
+      - mise.toml
   push:
     branches: [main]
     paths:
@@ -16,6 +17,7 @@ on:
       - .mise/tasks/deploy
       - .mise/tools/deploy/**
       - .mise/appstore-apps.json
+      - mise.toml
 
 permissions:
   contents: read
@@ -28,6 +30,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Set up actionlint
+        uses: jdx/mise-action@v3
+        with:
+          install_args: actionlint
+      - name: Validate GitHub Actions workflows
+        run: actionlint -shellcheck= .github/workflows/*.yml
       - name: Check shell syntax
         run: bash -n .mise/tasks/deploy
       - name: Test deployment and entitlements without Apple credentials
