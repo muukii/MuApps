@@ -1,0 +1,34 @@
+name: Verify deployment tooling
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/deploy-appstoreconnect.yml
+      - .github/workflows/verify-deploy.yml
+      - .mise/tasks/deploy
+      - .mise/tools/deploy/**
+      - .mise/appstore-apps.json
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/deploy-appstoreconnect.yml
+      - .github/workflows/verify-deploy.yml
+      - .mise/tasks/deploy
+      - .mise/tools/deploy/**
+      - .mise/appstore-apps.json
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check shell syntax
+        run: bash -n .mise/tasks/deploy
+      - name: Test deployment and entitlements without Apple credentials
+        run: python3 -m unittest discover -s .mise/tools/deploy -v

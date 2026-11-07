@@ -20,7 +20,8 @@ Options:
   --yes          Skip the interactive upload confirmation
 
 Local credentials are read from 1Password references configured in
-.mise.local.toml.
+.mise.local.toml. CI can instead supply all three environment variables:
+MUAPPS_ASC_KEY_ID, MUAPPS_ASC_ISSUER_ID, and MUAPPS_ASC_PRIVATE_KEY (raw p8 PEM).
 
 Examples:
   mise deploy Verse --dry-run
@@ -47,7 +48,7 @@ validate_credential_values() {
   local private_key_content="$3"
 
   [[ "$key_id" =~ ^[A-Za-z0-9]{10}$ ]] || fail "The resolved App Store Connect Key ID has an unexpected format."
-  [[ "$issuer_id" =~ ^[A-Fa-f0-9-]{36}$ ]] || fail "The resolved App Store Connect Issuer ID has an unexpected format."
+  [[ "$issuer_id" =~ ^[A-Fa-f0-9]{8}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{12}$ ]] || fail "The resolved App Store Connect Issuer ID has an unexpected format."
   [[ "$private_key_content" == *"BEGIN PRIVATE KEY"* ]] || fail "The resolved App Store Connect private key is not a valid p8 PEM document."
 }
 
@@ -159,11 +160,6 @@ while IFS= read -r platform; do
 done < <(jq -r '.[]' <<<"$deployment_platforms_json")
 platform_summary="$(jq -r 'join(", ")' <<<"$deployment_platforms_json")"
 
-require_command op
-for reference_name in MUAPPS_ASC_KEY_ID_OP_REF MUAPPS_ASC_ISSUER_ID_OP_REF MUAPPS_ASC_PRIVATE_KEY_OP_REF; do
-  [[ -n "${!reference_name:-}" ]] || fail "Missing ${reference_name}. Copy .mise.local.toml.example to .mise.local.toml and configure it."
-done
-
 read_op_secret() {
   local reference="$1"
 
@@ -174,16 +170,26 @@ read_op_secret() {
   fi
 }
 
-write_op_secret() {
-  local reference="$1"
-  local output_path="$2"
-
-  if [[ -n "${MUAPPS_OP_ACCOUNT:-}" ]]; then
-    op read "$reference" --account "$MUAPPS_OP_ACCOUNT" --out-file "$output_path" >/dev/null
-  else
-    op read "$reference" --out-file "$output_path" >/dev/null
-  fi
-}
+if [[ -n "${MUAPPS_ASC_KEY_ID:-}${MUAPPS_ASC_ISSUER_ID:-}${MUAPPS_ASC_PRIVATE_KEY:-}" || "${GITHUB_ACTIONS:-}" == "true" ]]; then
+  for credential_name in MUAPPS_ASC_KEY_ID MUAPPS_ASC_ISSUER_ID MUAPPS_ASC_PRIVATE_KEY; do
+    [[ -n "${!credential_name:-}" ]] || fail "Missing ${credential_name}. Supply all three App Store Connect environment credentials."
+  done
+  credential_source="environment"
+  resolved_key_id="$MUAPPS_ASC_KEY_ID"
+  resolved_issuer_id="$MUAPPS_ASC_ISSUER_ID"
+  resolved_private_key="$MUAPPS_ASC_PRIVATE_KEY"
+else
+  require_command op
+  for reference_name in MUAPPS_ASC_KEY_ID_OP_REF MUAPPS_ASC_ISSUER_ID_OP_REF MUAPPS_ASC_PRIVATE_KEY_OP_REF; do
+    [[ -n "${!reference_name:-}" ]] || fail "Missing ${reference_name}. Copy .mise.local.toml.example to .mise.local.toml and configure it."
+  done
+  credential_source="1Password"
+  resolved_key_id="$(read_op_secret "$MUAPPS_ASC_KEY_ID_OP_REF")"
+  resolved_issuer_id="$(read_op_secret "$MUAPPS_ASC_ISSUER_ID_OP_REF")"
+  resolved_private_key="$(read_op_secret "$MUAPPS_ASC_PRIVATE_KEY_OP_REF")"
+fi
+unset MUAPPS_ASC_KEY_ID MUAPPS_ASC_ISSUER_ID MUAPPS_ASC_PRIVATE_KEY
+validate_credential_values "$resolved_key_id" "$resolved_issuer_id" "$resolved_private_key"
 
 current_xcode_version="$(xcodebuild -version | awk 'NR == 1 { print $2 }')"
 printf 'App: %s\n' "$distribution_name"
@@ -192,15 +198,10 @@ printf 'Project: %s\n' "$project_manifest"
 printf 'Platforms: %s\n' "$platform_summary"
 printf 'Configuration: %s\n' "$configuration"
 printf 'Xcode: %s\n' "$current_xcode_version"
-printf 'Credential source: 1Password\n'
+printf 'Credential source: %s\n' "$credential_source"
 
 if $is_dry_run; then
-  dry_run_key_id="$(read_op_secret "$MUAPPS_ASC_KEY_ID_OP_REF")"
-  dry_run_issuer_id="$(read_op_secret "$MUAPPS_ASC_ISSUER_ID_OP_REF")"
-  dry_run_private_key="$(read_op_secret "$MUAPPS_ASC_PRIVATE_KEY_OP_REF")"
-
-  validate_credential_values "$dry_run_key_id" "$dry_run_issuer_id" "$dry_run_private_key"
-  unset dry_run_private_key
+  unset resolved_private_key
   printf 'Dry run passed, including credential resolution. No archive was created and nothing was uploaded.\n'
   exit 0
 fi
@@ -231,6 +232,23 @@ export_options_path="$deploy_output_path/ExportOptions.plist"
 mkdir -p "$deploy_output_path"
 
 printf 'Deploy output: %s\n' "$deploy_output_path"
+
+private_key_directory="$(mktemp -d /private/tmp/MuApps-AppStoreKey.XXXXXX)"
+[[ "$private_key_directory" == /private/tmp/MuApps-AppStoreKey.* ]] || fail "Unexpected private-key temporary path."
+
+cleanup_private_key() {
+  if [[ -n "${private_key_directory:-}" && "$private_key_directory" == /private/tmp/MuApps-AppStoreKey.* ]]; then
+    rm -rf -- "$private_key_directory"
+  fi
+}
+trap cleanup_private_key EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+authentication_key_path="$private_key_directory/AuthKey_${resolved_key_id}.p8"
+(umask 077; printf '%s\n' "$resolved_private_key" > "$authentication_key_path")
+unset resolved_private_key
+
 tuist install
 TUIST_TINYCURVE_INCLUDE_REVEAL=false tuist generate --no-open
 
@@ -432,24 +450,6 @@ for platform in "${deployment_platforms[@]}"; do
 done
 
 printf 'All configured archives are ready; starting App Store Connect uploads.\n'
-
-private_key_directory="$(mktemp -d /private/tmp/MuApps-AppStoreKey.XXXXXX)"
-[[ "$private_key_directory" == /private/tmp/MuApps-AppStoreKey.* ]] || fail "Unexpected private-key temporary path."
-
-cleanup_private_key() {
-  if [[ -n "${private_key_directory:-}" && "$private_key_directory" == /private/tmp/MuApps-AppStoreKey.* ]]; then
-    rm -rf -- "$private_key_directory"
-  fi
-}
-trap cleanup_private_key EXIT INT TERM
-
-resolved_key_id="$(read_op_secret "$MUAPPS_ASC_KEY_ID_OP_REF")"
-resolved_issuer_id="$(read_op_secret "$MUAPPS_ASC_ISSUER_ID_OP_REF")"
-
-authentication_key_path="$private_key_directory/AuthKey_${resolved_key_id}.p8"
-write_op_secret "$MUAPPS_ASC_PRIVATE_KEY_OP_REF" "$authentication_key_path"
-chmod 600 "$authentication_key_path"
-validate_credential_values "$resolved_key_id" "$resolved_issuer_id" "$(<"$authentication_key_path")"
 
 plutil -create xml1 "$export_options_path"
 /usr/libexec/PlistBuddy -c "Add :method string app-store-connect" "$export_options_path"
