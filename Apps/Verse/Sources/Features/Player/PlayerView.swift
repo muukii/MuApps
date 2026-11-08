@@ -512,8 +512,10 @@ struct PlayerView: View {
       switch progress.state {
       case .pending:
         return .pending
-      case .downloading:
+      case .downloading, .downloadingAudio:
         return .downloading(progress.fractionCompleted)
+      case .assembling:
+        return .pending
       case .completed:
         return .completed
       case .failed, .cancelled:

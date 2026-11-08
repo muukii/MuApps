@@ -27,6 +27,40 @@ enum StreamSelectionStrategy {
 /// Shared between DownloadView and OnDeviceTranscribeViewModel.
 enum YouTubeStreamService {
 
+  /// A complete offline video: either one progressive stream or video plus AAC audio.
+  struct DownloadOption {
+
+    let video: YouTubeKit.Stream
+    let audio: YouTubeKit.Stream?
+
+  }
+
+  /// Keeps one best-bitrate option per resolution, with no transcoding required.
+  static func downloadOptions(from streams: [YouTubeKit.Stream]) -> [DownloadOption] {
+    let audio = streams.filter {
+      !$0.includesVideoTrack && $0.fileExtension == .m4a && $0.audioCodec == .mp4a
+    }.max { ($0.bitrate ?? 0) < ($1.bitrate ?? 0) }
+
+    var options = filterProgressiveMP4(streams).map { DownloadOption(video: $0, audio: nil) }
+    if let audio {
+      options += streams.filter {
+        !$0.includesAudioTrack && $0.fileExtension == .mp4 && $0.videoCodec == .avc1
+      }.map { DownloadOption(video: $0, audio: audio) }
+    }
+
+    var byResolution: [Int: DownloadOption] = [:]
+    for option in options {
+      guard let resolution = option.video.videoResolution else { continue }
+      if let existing = byResolution[resolution],
+        (existing.video.bitrate ?? 0) >= (option.video.bitrate ?? 0)
+      {
+        continue
+      }
+      byResolution[resolution] = option
+    }
+    return byResolution.sorted { $0.key > $1.key }.map(\.value)
+  }
+
   // MARK: - Stream Fetching
 
   /// Fetches all available streams for a video.

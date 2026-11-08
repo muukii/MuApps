@@ -26,6 +26,9 @@ final class DownloadStateEntity: TypedIdentifiable {
   /// Stream URL for downloading
   var streamURL: String
 
+  /// Separate AAC audio for adaptive video. Nil preserves legacy progressive jobs.
+  var audioStreamURL: String? = nil
+
   /// File extension (mp4, webm, etc.)
   var fileExtension: String
 
@@ -49,9 +52,10 @@ final class DownloadStateEntity: TypedIdentifiable {
 
   // MARK: - Initialization
 
-  init(streamURL: String, fileExtension: String) {
+  init(streamURL: String, fileExtension: String, audioStreamURL: String? = nil) {
     self.id = UUID()
     self.streamURL = streamURL
+    self.audioStreamURL = audioStreamURL
     self.fileExtension = fileExtension
     self.statusRawValue = Status.pending.rawValue
   }

@@ -323,7 +323,12 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - Open videos from playlist view; the player pushes onto the same navigation stack (back returns to the playlist, then Home)
 
 ### 6. Downloads and Offline Playback (Feature-Flagged)
-- Download progressive MP4 streams with quality selection
+- Select an available resolution, highest first, with one best-bitrate compatible option per resolution
+- Download either a progressive MP4 or separate H.264 MP4 video and AAC/M4A audio; separate tracks are combined into one MP4 without re-encoding
+- Available resolutions depend on the video's formats; AV1/VP9-only adaptive qualities are not offered
+- Show per-stage progress for video and audio downloads, then “Saving video...” while preparing the MP4; Cancel remains available through saving
+- Publish a local video only after all transfers and MP4 preparation succeed; failure or cancellation removes temporary files and leaves the video undownloaded
+- Interrupted jobs restart from their stored source URLs when the app reopens; expired or refused URLs fail with an error and can be retried from the quality picker
 - On iPhone and iPad, downloads run as background tasks with Live Activity progress; on Mac, they run one at a time in a foreground queue
 - Progress indicators in history and player
 - Local playback with source switching
