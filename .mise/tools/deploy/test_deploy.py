@@ -19,7 +19,7 @@ CREDENTIALS = {
     "MUAPPS_ASC_PRIVATE_KEY": PRIVATE_KEY,
 }
 MOCK = r'''#!/usr/bin/env python3
-import json, os, pathlib, stat, sys
+import json, os, pathlib, plistlib, stat, sys
 name = pathlib.Path(sys.argv[0]).name
 args = sys.argv[1:]
 root = pathlib.Path(os.environ["FIXTURE_ROOT"])
@@ -32,6 +32,47 @@ if name == "git":
 elif name == "op":
     print({"op://key": "TESTKEY123", "op://issuer": "12345678-1234-1234-1234-123456789abc",
            "op://private": "-----BEGIN PRIVATE KEY-----\nfixture-only\n-----END PRIVATE KEY-----"}[args[1]])
+elif name == "asc":
+    assert os.environ["ASC_KEY_ID"] == "TESTKEY123"
+    assert os.environ["ASC_ISSUER_ID"] == "12345678-1234-1234-1234-123456789abc"
+    assert os.environ["ASC_KEY_TYPE"] == "team"
+    assert os.environ["ASC_BYPASS_KEYCHAIN"] == "1"
+    assert "ASC_BEARER_TOKEN" not in os.environ and "ASC_PROFILE" not in os.environ
+    assert "MUAPPS_ASC_PRIVATE_KEY" not in os.environ
+    key = pathlib.Path(os.environ["ASC_PRIVATE_KEY_PATH"])
+    assert stat.S_IMODE(key.stat().st_mode) == 0o600
+    assert stat.S_IMODE(key.parent.stat().st_mode) == 0o700
+    assert pathlib.Path(os.environ["ASC_CONFIG_PATH"]).parent == key.parent
+    assert not pathlib.Path(os.environ["ASC_CONFIG_PATH"]).exists()
+    (root / "key-path").write_text(str(key))
+    assert args[-2:] == ["--output", "json"]
+    if os.environ.get("FIXTURE_FAIL") == "asc":
+        print("fixture-only secret diagnostic", file=sys.stderr)
+        sys.exit(1)
+    responses = json.loads((root / "asc-responses.json").read_text())
+    platform = args[args.index("--platform") + 1] if "--platform" in args else None
+    if args[:2] == ["apps", "list"]:
+        assert "--paginate" in args
+        bundle = args[args.index("--bundle-id") + 1]
+        response = responses.get("apps", {"data": [{"id": "123456789", "attributes": {"bundleId": bundle}}]})
+    elif args[:2] == ["versions", "list"]:
+        assert args[args.index("--app") + 1] == "123456789"
+        assert args[args.index("--state") + 1] == "PREPARE_FOR_SUBMISSION"
+        assert "--paginate" in args
+        response = responses["versions_" + platform]
+        if (root / "archived").exists():
+            change = os.environ.get("FIXTURE_ASC_CHANGED")
+            if change == "version": response["data"][0]["attributes"]["versionString"] = "99.0"
+            if change == "state": response["data"][0]["attributes"]["appStoreState"] = "IN_REVIEW"
+    elif args[:2] == ["builds", "next-build-number"]:
+        assert args[args.index("--app") + 1] == "123456789"
+        assert "--version" not in args and "--exclude-expired" not in args
+        response = responses["build_" + platform]
+        if (root / "archived").exists() and os.environ.get("FIXTURE_ASC_CHANGED") == "build":
+            response["nextBuildNumber"] = "99"
+    else:
+        raise AssertionError("Only read-only preflight commands may run")
+    print(response if isinstance(response, str) else json.dumps(response))
 elif name == "tuist":
     assert "MUAPPS_ASC_PRIVATE_KEY" not in os.environ
     keys = list(pathlib.Path("/private/tmp").glob("MuApps-AppStoreKey.*/AuthKey_TESTKEY123.p8"))
@@ -52,7 +93,20 @@ elif name == "xcodebuild":
         if os.environ.get("FIXTURE_FAIL") == "archive": sys.exit(1)
         target = args[args.index("-scheme") + 1]
         archive = pathlib.Path(args[args.index("-archivePath") + 1])
-        (archive / "Products/Applications" / (target + ".app")).mkdir(parents=True)
+        catalog = json.loads((root / ".mise/appstore-apps.json").read_text())
+        bundle = next(app["bundle_id"] for app in catalog["apps"] if app["scheme"] == target)
+        version = next(arg.split("=", 1)[1] for arg in args if arg.startswith("MARKETING_VERSION="))
+        build = next(arg.split("=", 1)[1] for arg in args if arg.startswith("CURRENT_PROJECT_VERSION="))
+        product = archive / "Products/Applications" / (target + ".app")
+        contents = product / "Contents" if args[args.index("-destination") + 1].endswith("macOS") else product
+        extension = contents / "PlugIns/FixtureWidget.appex"
+        for info_root, identifier, kind in ((contents, bundle, "app"), (extension, bundle + ".widget", "extension")):
+            info_root.mkdir(parents=True)
+            values = {"CFBundleIdentifier": identifier, "CFBundleShortVersionString": version, "CFBundleVersion": build}
+            if os.environ.get("FIXTURE_WRONG_VERSION") == kind: values["CFBundleVersion"] = "0"
+            if os.environ.get("FIXTURE_WRONG_VERSION") == "bundle": values["CFBundleIdentifier"] = "wrong.bundle"
+            (info_root / "Info.plist").write_bytes(plistlib.dumps(values))
+        (root / "archived").touch()
     elif "-exportArchive" in args:
         key = pathlib.Path(args[args.index("-authenticationKeyPath") + 1])
         assert key.exists()
@@ -72,13 +126,16 @@ class DeployTests(unittest.TestCase):
         self.script = self.root / "deploy"
         shutil.copy(ROOT / ".mise/tasks/deploy", self.script)
         (self.root / ".mise").mkdir()
+        helper = self.root / ".mise/tools/deploy/versioning.py"
+        helper.parent.mkdir(parents=True)
+        shutil.copy(ROOT / ".mise/tools/deploy/versioning.py", helper)
         catalog = json.loads((ROOT / ".mise/appstore-apps.json").read_text())
         (self.root / ".mise/appstore-apps.json").write_text(json.dumps(catalog))
         for app in catalog["apps"]:
             manifest = self.root / app["project_path"]
             manifest.parent.mkdir(parents=True, exist_ok=True)
             manifest.touch()
-        for name in ("git", "xcodebuild", "tuist", "xcbeautify", "codesign", "plutil"):
+        for name in ("git", "xcodebuild", "tuist", "xcbeautify", "codesign", "plutil", "asc"):
             executable = self.bin / name
             executable.write_text(MOCK)
             executable.chmod(0o755)
@@ -89,11 +146,22 @@ class DeployTests(unittest.TestCase):
                     if not key.startswith(("MUAPPS_", "GITHUB_", "FIXTURE_"))}
         self.env.update(CREDENTIALS, FIXTURE_ROOT=str(self.root),
                         PATH=f"{self.bin}:{os.environ['PATH']}")
+        self.responses = {}
+        for platform, version, build in (("IOS", "7.8.9", "42"), ("MAC_OS", "8.2.0", "81")):
+            self.responses["versions_" + platform] = {"data": [{"id": "version-" + platform, "attributes": {
+                "versionString": version, "platform": platform, "appStoreState": "PREPARE_FOR_SUBMISSION"}}]}
+            self.responses["build_" + platform] = {"nextBuildNumber": build}
+
+    def write_responses(self):
+        (self.root / "asc-responses.json").write_text(json.dumps(self.responses))
 
     def run_deploy(self, *args):
+        self.write_responses()
         result = subprocess.run(["/bin/bash", str(self.script), *args], cwd=self.root,
                                 env=self.env, capture_output=True, text=True)
-        self.assertNotIn(PRIVATE_KEY, result.stdout + result.stderr)
+        self.assertNotIn("fixture-only", result.stdout + result.stderr)
+        if (self.root / "key-path").exists():
+            self.assertFalse(Path((self.root / "key-path").read_text()).parent.exists())
         return result
 
     def calls(self):
@@ -106,11 +174,68 @@ class DeployTests(unittest.TestCase):
         self.assertFalse((self.root / "build").exists())
 
     def test_environment_dry_run_does_not_use_op_or_build(self):
+        self.env.update(ASC_BEARER_TOKEN="unrelated-token", ASC_PROFILE="other-account",
+                        ASC_CONFIG_PATH="/should/not/be/read", ASC_KEY_TYPE="individual",
+                        ASC_KEY_ID="OTHERKEY00", ASC_ISSUER_ID="other-issuer", ASC_BYPASS_KEYCHAIN="0")
         result = self.run_deploy("Verse", "--dry-run")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Credential source: environment", result.stdout)
+        self.assertIn("iOS: version 7.8.9, build 42", result.stdout)
         self.assert_no_build()
         self.assertFalse(any(name == "op" for name, _ in self.calls()))
+        self.assertEqual([args[:2] for name, args in self.calls() if name == "asc"],
+                         [["apps", "list"], ["versions", "list"], ["builds", "next-build-number"]])
+
+    def test_unavailable_mac_preparing_version_stops_all_platforms_before_build(self):
+        self.responses["versions_MAC_OS"] = {"data": []}
+        result = self.run_deploy("Journal", "--yes")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("macOS: expected exactly one PREPARE_FOR_SUBMISSION version; found 0", result.stderr)
+        self.assert_no_build()
+
+    def test_invalid_or_ambiguous_asc_data_stops_before_build(self):
+        prepared = self.responses["versions_IOS"]["data"][0]
+        cases = [
+            ("apps", {"data": []}, "exactly one App Store Connect app"),
+            ("apps", {"data": [{"id": "123", "attributes": {"bundleId": "wrong.app"}}]}, "matching the catalog"),
+            ("versions_IOS", {"data": [prepared, prepared]}, "found 2"),
+            ("versions_IOS", {"data": [{"attributes": {"platform": "IOS", "appStoreState": "IN_REVIEW"}}]}, "found 0"),
+            ("versions_IOS", {"data": [prepared], "links": {"next": "https://more.invalid"}}, "incomplete pagination"),
+            ("versions_IOS", "malformed JSON", "invalid JSON"),
+            ("versions_IOS", [], "unexpected response"),
+            ("versions_IOS", {"data": None}, "invalid resource collection"),
+            ("build_IOS", {"nextBuildNumber": "0"}, "invalid next build number"),
+            ("build_IOS", {"nextBuildNumber": "42; echo unsafe"}, "invalid next build number"),
+            ("build_IOS", {"nextBuildNumber": 42}, "invalid next build number"),
+        ]
+        for key, response, message in cases:
+            with self.subTest(key=key, response=response):
+                original = self.responses.get(key)
+                self.responses[key] = response
+                result = self.run_deploy("Verse", "--yes")
+                if original is None: del self.responses[key]
+                else: self.responses[key] = original
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+                self.assert_no_build()
+
+    def test_modern_state_and_initial_or_dotted_build_numbers(self):
+        attributes = self.responses["versions_IOS"]["data"][0]["attributes"]
+        del attributes["appStoreState"]
+        attributes["appVersionState"] = "PREPARE_FOR_SUBMISSION"
+        for build in ("1", "42.2"):
+            with self.subTest(build=build):
+                self.responses["build_IOS"] = {"nextBuildNumber": build}
+                result = self.run_deploy("Verse", "--dry-run")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(f"version 7.8.9, build {build}", result.stdout)
+
+    def test_asc_failure_stops_without_leaking_diagnostics(self):
+        self.env["FIXTURE_FAIL"] = "asc"
+        result = self.run_deploy("Verse", "--yes")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("asc apps list failed", result.stderr)
+        self.assert_no_build()
 
     def test_partial_credentials_fail_without_fallback(self):
         for key in CREDENTIALS:
@@ -198,6 +323,32 @@ class DeployTests(unittest.TestCase):
         self.assertFalse(key.parent.exists())
         options = next((self.root / "build").rglob("ExportOptions.plist"))
         self.assertEqual(plistlib.loads(options.read_bytes())["destination"], "upload")
+        self.assertFalse(plistlib.loads(options.read_bytes())["manageAppVersionAndBuildNumber"])
+        archives = [args for name, args in self.calls() if name == "xcodebuild" and args[0] == "archive"]
+        for args, version, build in zip(archives, ("7.8.9", "8.2.0"), ("42", "81")):
+            self.assertIn(f"MARKETING_VERSION={version}", args)
+            self.assertIn(f"CURRENT_PROJECT_VERSION={build}", args)
+        plan = json.loads(next((self.root / "build").rglob("version-plan.json")).read_text())
+        self.assertEqual(plan["platforms"]["macOS"]["version"], "8.2.0")
+
+    def test_archive_version_or_bundle_mismatch_prevents_upload(self):
+        for wrong in ("app", "extension", "bundle"):
+            with self.subTest(wrong=wrong):
+                self.env["FIXTURE_WRONG_VERSION"] = wrong
+                result = self.run_deploy("Verse", "--yes")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("does not match", result.stderr)
+                self.assertFalse(any(name == "xcodebuild" and "-exportArchive" in args for name, args in self.calls()))
+
+    def test_asc_version_state_or_build_changed_during_archive_prevents_upload(self):
+        for change in ("version", "state", "build"):
+            with self.subTest(change=change):
+                (self.root / "archived").unlink(missing_ok=True)
+                self.env["FIXTURE_ASC_CHANGED"] = change
+                result = self.run_deploy("Verse", "--yes")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("changed during archiving" if change != "state" else "found 0", result.stderr)
+                self.assertFalse(any(name == "xcodebuild" and "-exportArchive" in args for name, args in self.calls()))
 
     @unittest.skipUnless(sys.platform == "darwin", "Temporary key and export integration require macOS")
     def test_key_cleanup_on_install_archive_and_export_failure(self):

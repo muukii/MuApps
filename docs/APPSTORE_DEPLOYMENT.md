@@ -9,8 +9,10 @@ and choose **Run workflow**:
 1. Choose the branch and one app: Verse, Journal (Tinycurve), AmbientLight, or Färg.
 2. Leave **platform** at `all`, or select one configured platform. Only Journal
    currently configures native macOS; `all` deploys both its iOS and macOS builds.
-3. Run with **dry-run** checked first. This checks catalog selection and credential
-   presence/format, but does not contact Apple, build, or verify signing permissions.
+3. Ensure App Store Connect has a **Prepare for Submission** version for every
+   selected platform, then run with **dry-run** checked first. This contacts Apple
+   to resolve the app, its preparing version, and the next build number; it does
+   not build, upload, or verify signing/provisioning permissions.
 4. Uncheck **dry-run** and run again to archive and upload to App Store Connect.
 
 The workflow does not run on pushes, select every app, submit for App Review, or
@@ -38,21 +40,62 @@ resources needed by every app and extension. The team must permit cloud-managed
 distribution signing; the workflow does not import a distribution certificate or
 provisioning profiles. See Apple's [cloud-managed certificates documentation](https://developer.apple.com/help/account/certificates/cloud-managed-certificates/).
 An App Store Connect app record and its identifiers/capabilities must already be
-configured. Successful dry-run validation does not establish any of these permissions.
+configured. Successful dry-run validation establishes read access, not signing or
+upload permissions.
 
 The runner is `macos-26`, with Xcode 26.6 selected explicitly and Tuist/xcbeautify
-installed from `mise.toml`. Update the Xcode path alongside runner-image changes.
+and [ASC CLI](https://github.com/rorkai/App-Store-Connect-CLI) 6.5.3 installed from
+`mise.toml`. Update the Xcode path alongside runner-image changes.
 Submodules are checked out recursively. The task disables Tinycurve's Reveal SDK
-for distribution, builds Release archives, preserves target entitlements, and lets
-Xcode manage build numbering during upload. Archives are not published as artifacts.
+for distribution, builds Release archives, preserves target entitlements, and keeps
+the resolved version/build unchanged during Xcode export. Archives are not
+published as artifacts.
 The `.p8` file is created with owner-only permissions outside the checkout and
 removed on normal exit, errors, and handled termination signals.
+
+## Version and build-number selection
+
+Both dry-run and real deployment use read-only ASC CLI commands before generation
+or archiving:
+
+1. Resolve exactly one ASC app by the catalog's main application `bundle_id` using
+   `asc apps list --bundle-id ... --paginate --output json`.
+2. For each requested platform (`IOS` or `MAC_OS`), use
+   `asc versions list --app ... --platform ... --state PREPARE_FOR_SUBMISSION --paginate --output json`.
+   Exactly one matching version is required. No match, ambiguous results, API errors,
+   or malformed output stop **all** requested platforms before any build/upload.
+   Create or prepare the version in App Store Connect and retry; the task never
+   creates versions, bumps marketing versions, or changes store metadata.
+3. Use `asc builds next-build-number --app ... --platform ... --initial-build-number 1 --output json`.
+   This includes processed builds and in-flight uploads across **all versions** on
+   that platform, including expired builds. The first build is `1` when none exist;
+   a new marketing version does not reset the build number.
+
+The selected marketing version and build number are printed, then supplied as
+`MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` for the archive and build-settings
+queries. This overrides repository development versions without editing xcconfig
+files, and applies to embedded extensions too. AmbientLight also uses these build
+settings in its Info.plist while keeping its existing local defaults. Actual app
+and extension plist values and the app bundle ID are verified before signing.
+`manageAppVersionAndBuildNumber` is disabled so Xcode cannot renumber the upload.
+The non-secret `version-plan.json` is kept beside local archives.
+
+After all archives finish, the task re-reads ASC before starting any upload and
+stops if the selected version, state, or next build number changed. This is not an
+atomic reservation: external/local uploads can still race after the recheck.
+Same-app GitHub runs are serialized; avoid independent simultaneous uploads and
+rerun deployment to rebuild with fresh numbers after a conflict.
+
+ASC uses the same team key as Xcode, with keychain access bypassed and saved ASC
+profiles/configuration and bearer-token overrides isolated from the invocation.
+The key remains only in the restricted temporary directory, including for dry-run.
 
 ## Local invocation
 
 Existing 1Password setup remains supported through `.mise.local.toml.example`:
 
 ```sh
+mise install
 mise deploy Verse --dry-run
 mise deploy Journal
 mise deploy Tinycurve --platform macOS
