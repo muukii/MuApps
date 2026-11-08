@@ -18,12 +18,43 @@ struct LocalVideoPlayer: View {
   let controller: LocalVideoPlayerController
 
   var body: some View {
+    #if os(macOS)
+    MacLocalVideoPlayer(player: controller.player)
+    #else
     VideoPlayer(player: controller.player)
       .onAppear {
         print("[LocalVideoPlayer] VideoPlayer appeared, status: \(controller.playerStatus.rawValue)")
       }
+    #endif
   }
 }
+
+#if os(macOS)
+/// Hosts AVKit directly; the SwiftUI VideoPlayer overlay traps while constructing
+/// its generic AppKit superclass on macOS 27.0.1 with the current SDK.
+private struct MacLocalVideoPlayer: NSViewRepresentable {
+  let player: AVPlayer
+
+  func makeNSView(context: Context) -> AVPlayerView {
+    let view = AVPlayerView()
+    view.controlsStyle = .inline
+    // NowPlayingSession owns metadata and remote-command registration.
+    view.updatesNowPlayingInfoCenter = false
+    view.player = player
+    return view
+  }
+
+  func updateNSView(_ view: AVPlayerView, context: Context) {
+    if view.player !== player {
+      view.player = player
+    }
+  }
+
+  static func dismantleNSView(_ view: AVPlayerView, coordinator: ()) {
+    view.player = nil
+  }
+}
+#endif
 
 // MARK: - LocalVideoPlayerController
 

@@ -39,7 +39,7 @@ final class NowPlayingSession {
   }
 
   /// Interval shown on the Lock Screen skip buttons.
-  static let skipInterval: TimeInterval = 10
+  nonisolated static let skipInterval: TimeInterval = 10
 
   // MARK: - Properties
 
@@ -72,7 +72,7 @@ final class NowPlayingSession {
       }
 
       center.skipBackwardCommand.preferredIntervals = [NSNumber(value: Self.skipInterval)]
-      let backwardToken = center.skipBackwardCommand.addTarget { event in
+      let backwardToken = center.skipBackwardCommand.addTarget { @Sendable event in
         let interval = (event as? MPSkipIntervalCommandEvent)?.interval ?? Self.skipInterval
         Task { @MainActor in
           handlers.onSkipBackward(interval)
@@ -82,7 +82,7 @@ final class NowPlayingSession {
       commandTargets.append((center.skipBackwardCommand, backwardToken))
 
       center.skipForwardCommand.preferredIntervals = [NSNumber(value: Self.skipInterval)]
-      let forwardToken = center.skipForwardCommand.addTarget { event in
+      let forwardToken = center.skipForwardCommand.addTarget { @Sendable event in
         let interval = (event as? MPSkipIntervalCommandEvent)?.interval ?? Self.skipInterval
         Task { @MainActor in
           handlers.onSkipForward(interval)
@@ -91,7 +91,7 @@ final class NowPlayingSession {
       }
       commandTargets.append((center.skipForwardCommand, forwardToken))
 
-      let seekToken = center.changePlaybackPositionCommand.addTarget { event in
+      let seekToken = center.changePlaybackPositionCommand.addTarget { @Sendable event in
         guard let event = event as? MPChangePlaybackPositionCommandEvent else {
           return .commandFailed
         }
@@ -163,7 +163,7 @@ final class NowPlayingSession {
     to command: MPRemoteCommand,
     action: @escaping @MainActor @Sendable () -> Void
   ) {
-    let token = command.addTarget { _ in
+    let token = command.addTarget { @Sendable _ in
       Task { @MainActor in
         action()
       }
@@ -184,7 +184,9 @@ final class NowPlayingSession {
 
       guard let self, self.isActive, !Task.isCancelled else { return }
 
-      let artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+      // MediaPlayer requests artwork on its own queue. Do not inherit MainActor
+      // isolation from this task for a callback that only reads the image.
+      let artwork = MPMediaItemArtwork(boundsSize: image.size) { @Sendable _ in image }
       var info = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
       info[MPMediaItemPropertyArtwork] = artwork
       MPNowPlayingInfoCenter.default().nowPlayingInfo = info

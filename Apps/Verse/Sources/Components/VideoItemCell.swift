@@ -121,7 +121,7 @@ struct VideoItemCell: View {
   private var downloadStatusBadge: some View {
     if let progress = downloadProgress {
       switch progress.state {
-      case .pending, .downloading:
+      case .pending, .downloading, .downloadingAudio:
         ZStack {
           Circle()
             .fill(.ultraThinMaterial)
@@ -130,6 +130,10 @@ struct VideoItemCell: View {
             .frame(width: 20, height: 20)
         }
         .padding(4)
+
+      case .assembling:
+        ProgressView()
+          .padding(4)
 
       case .completed:
         Image(systemName: "checkmark.circle.fill")
@@ -165,6 +169,14 @@ struct VideoItemCell: View {
         .foregroundStyle(.secondary)
     case .downloading:
       Text("Downloading \(Int(progress.fractionCompleted * 100))%")
+        .font(.caption2)
+        .foregroundStyle(.blue)
+    case .downloadingAudio:
+      Text("Downloading audio \(Int(progress.fractionCompleted * 100))%")
+        .font(.caption2)
+        .foregroundStyle(.blue)
+    case .assembling:
+      Text("Saving video...")
         .font(.caption2)
         .foregroundStyle(.blue)
     case .completed:

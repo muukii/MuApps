@@ -20,7 +20,9 @@ struct DownloadView: View {
   @State private var isLoadingStreams: Bool = false
   @State private var streamError: (any Error)?
 
-  @State private var selectedStream: YouTubeKit.Stream?
+  @State private var selectedOption: YouTubeStreamService.DownloadOption?
+  @State private var queueError: String?
+  @State private var isQueuing = false
 
   @State private var transcriptionState: TranscriptionService.TranscriptionState = .idle
 
@@ -53,10 +55,14 @@ struct DownloadView: View {
     switch progress.state {
     case .pending, .downloading:
       return .downloading(progress.fractionCompleted)
+    case .downloadingAudio:
+      return .downloadingAudio(progress.fractionCompleted)
+    case .assembling:
+      return .assembling
     case .completed:
       return .completed
     case .failed:
-      return .failed("Download failed")
+      return .failed(progress.errorMessage ?? "Download failed")
     case .cancelled:
       return .failed("Download cancelled")
     }
@@ -65,14 +71,15 @@ struct DownloadView: View {
   enum ViewDownloadState: Equatable {
     case idle
     case downloading(Double)
+    case downloadingAudio(Double)
+    case assembling
     case completed
     case alreadyDownloaded
     case failed(String)
   }
 
-  /// Only show progressive MP4 streams (AVPlayer compatible)
-  private var availableStreams: [YouTubeKit.Stream] {
-    YouTubeStreamService.filterProgressiveMP4(streams)
+  private var availableOptions: [YouTubeStreamService.DownloadOption] {
+    YouTubeStreamService.downloadOptions(from: streams)
   }
 
   var body: some View {
@@ -116,6 +123,14 @@ struct DownloadView: View {
     .task {
       await loadStreams()
     }
+    .alert("Download Failed", isPresented: Binding(
+      get: { queueError != nil },
+      set: { if !$0 { queueError = nil } }
+    )) {
+      Button("OK", role: .cancel) { queueError = nil }
+    } message: {
+      Text(queueError ?? "")
+    }
   }
 
   // MARK: - Quality Selection Section
@@ -130,15 +145,15 @@ struct DownloadView: View {
         loadingView
       } else if let error = streamError {
         errorView(error: error)
-      } else if availableStreams.isEmpty {
+      } else if availableOptions.isEmpty {
         emptyView
       } else {
         VStack(spacing: 8) {
-          ForEach(availableStreams, id: \.url) { stream in
+          ForEach(availableOptions, id: \.video.url) { option in
             QualityOptionRow(
-              stream: stream,
-              isSelected: selectedStream?.url == stream.url,
-              onSelect: { selectedStream = stream }
+              stream: option.video,
+              isSelected: selectedOption?.video.url == option.video.url,
+              onSelect: { selectedOption = option }
             )
           }
         }
@@ -200,12 +215,12 @@ struct DownloadView: View {
       case .idle:
         EmptyView()
 
-      case .downloading(let progress):
+      case .downloading(let progress), .downloadingAudio(let progress):
         VStack(spacing: 8) {
           ProgressView(value: progress)
             .tint(.blue)
           HStack {
-            Text("Downloading...")
+            Text(downloadStageTitle)
               .font(.subheadline)
               .foregroundStyle(.secondary)
             Spacer()
@@ -226,6 +241,16 @@ struct DownloadView: View {
         .padding(16)
         .background(Color.secondaryGroupedBackground)
         .clipShape(RoundedRectangle(cornerRadius: 12))
+
+      case .assembling:
+        VStack(spacing: 12) {
+          ProgressView()
+          Text("Saving video...")
+            .font(.subheadline)
+          Button("Cancel", role: .cancel) { cancelDownload() }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(16)
 
       case .completed, .alreadyDownloaded:
         HStack(spacing: 12) {
@@ -356,6 +381,15 @@ struct DownloadView: View {
     }
   }
 
+  private var downloadStageTitle: String {
+    switch downloadState {
+    case .downloadingAudio:
+      return "Downloading audio..."
+    default:
+      return "Downloading video..."
+    }
+  }
+
   // MARK: - Download Button
 
   private var downloadButton: some View {
@@ -385,11 +419,14 @@ struct DownloadView: View {
   }
 
   private var downloadButtonTitle: String {
+    if isQueuing { return "Preparing download..." }
     switch downloadState {
     case .idle:
       return "Download"
-    case .downloading:
+    case .downloading, .downloadingAudio:
       return "Downloading..."
+    case .assembling:
+      return "Saving video..."
     case .completed, .alreadyDownloaded:
       return "Downloaded"
     case .failed:
@@ -398,11 +435,11 @@ struct DownloadView: View {
   }
 
   private var canDownload: Bool {
-    guard selectedStream != nil else { return false }
+    guard selectedOption != nil, !isQueuing else { return false }
     switch downloadState {
     case .idle, .failed:
       return true
-    case .downloading, .completed, .alreadyDownloaded:
+    case .downloading, .downloadingAudio, .assembling, .completed, .alreadyDownloaded:
       return false
     }
   }
@@ -413,6 +450,7 @@ struct DownloadView: View {
     isLoadingStreams = true
     streamError = nil
     streams = []
+    selectedOption = nil
 
     do {
       // Use shared YouTubeStreamService for fetching
@@ -423,13 +461,7 @@ struct DownloadView: View {
         streams = fetchedStreams
         isLoadingStreams = false
 
-        // Auto-select highest quality progressive mp4
-        if let best = YouTubeStreamService.selectStream(
-          from: streams,
-          strategy: .highest
-        ) {
-          selectedStream = best
-        }
+        selectedOption = availableOptions.first
       }
     } catch {
       await MainActor.run {
@@ -440,20 +472,32 @@ struct DownloadView: View {
   }
 
   private func startDownload() async {
-    guard let stream = selectedStream else { return }
+    guard var option = selectedOption, !isQueuing else { return }
+    isQueuing = true
+    defer { isQueuing = false }
 
     do {
+      if case .failed = downloadState {
+        // Signed URLs expire. Retry the chosen resolution using fresh extraction results.
+        let resolution = option.video.videoResolution
+        streams = try await YouTubeStreamService.fetchStreams(videoID: videoID)
+        guard let refreshed = availableOptions.first(where: { $0.video.videoResolution == resolution }) else {
+          throw DownloadError.qualityUnavailable
+        }
+        option = refreshed
+        selectedOption = refreshed
+      }
       // Queue download with DownloadManager
       try await downloadManager.queueDownload(
         videoID: videoID,
-        stream: stream
+        option: option
       )
 
       // Note: Progress is automatically shown in Live Activity by BGContinuedProcessingTask
       // The UI will update reactively from downloadManager.activeDownloads
     } catch {
       // Show error (DownloadManager handles state internally)
-      print("Failed to queue download: \(error)")
+      queueError = error.localizedDescription
     }
   }
 
