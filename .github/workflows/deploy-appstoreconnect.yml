@@ -23,7 +23,7 @@ on:
           - iOS
           - macOS
       dry-run:
-        description: Read ASC preparing versions and next build numbers without archiving or uploading
+        description: Preview ASC versions and build numbers without creating versions, archiving, or uploading
         required: true
         default: true
         type: boolean

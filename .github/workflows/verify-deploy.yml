@@ -43,6 +43,7 @@ jobs:
           asc version
           asc apps list --help
           asc versions list --help
+          asc versions create --help
           asc builds next-build-number --help
       - name: Validate GitHub Actions workflows
         run: actionlint -shellcheck= .github/workflows/*.yml
