@@ -9,11 +9,12 @@ and choose **Run workflow**:
 1. Choose the branch and one app: Verse, Journal (Tinycurve), AmbientLight, or Färg.
 2. Leave **platform** at `all`, or select one configured platform. Only Journal
    currently configures native macOS; `all` deploys both its iOS and macOS builds.
-3. Ensure App Store Connect has a **Prepare for Submission** version for every
-   selected platform, then run with **dry-run** checked first. This contacts Apple
-   to resolve the app, its preparing version, and the next build number; it does
-   not build, upload, or verify signing/provisioning permissions.
-4. Uncheck **dry-run** and run again to archive and upload to App Store Connect.
+3. Run with **dry-run** checked first. This contacts Apple to resolve the app,
+   select its preparing or next version, and obtain the next build number. It
+   reports any version that would be created without changing App Store Connect,
+   building, uploading, or verifying signing/provisioning permissions.
+4. Uncheck **dry-run** and run again to create missing preparing versions, archive,
+   and upload to App Store Connect.
 
 The workflow does not run on pushes, select every app, submit for App Review, or
 publish a public release. Same-app runs queue rather than interrupt an upload.
@@ -55,21 +56,33 @@ removed on normal exit, errors, and handled termination signals.
 
 ## Version and build-number selection
 
-Both dry-run and real deployment use read-only ASC CLI commands before generation
-or archiving:
+Both dry-run and real deployment start with a read-only ASC plan:
 
 1. Resolve exactly one ASC app by the catalog's main application `bundle_id` using
    `asc apps list --bundle-id ... --paginate --output json`.
 2. For each requested platform (`IOS` or `MAC_OS`), use
-   `asc versions list --app ... --platform ... --state PREPARE_FOR_SUBMISSION --paginate --output json`.
-   Exactly one matching version is required. No match, ambiguous results, API errors,
-   or malformed output stop **all** requested platforms before any build/upload.
-   Create or prepare the version in App Store Connect and retry; the task never
-   creates versions, bumps marketing versions, or changes store metadata.
+   `asc versions list --app ... --platform ... --paginate --output json`.
+   Reuse the single **Prepare for Submission** version when present. Otherwise,
+   select the highest numeric version on that platform and increment its last
+   component (`1.2.3` → `1.2.4`, `1.9` → `1.10`); use `1.0.0` when no versions
+   exist. Version comparison is numeric, not lexical or based on response order.
+   Ambiguous preparing versions, API errors, or malformed output stop **all**
+   requested platforms before any build/upload.
 3. Use `asc builds next-build-number --app ... --platform ... --initial-build-number 1 --output json`.
    This includes processed builds and in-flight uploads across **all versions** on
    that platform, including expired builds. The first build is `1` when none exist;
    a new marketing version does not reset the build number.
+
+On real deployment only, after confirmation (or `--yes`), the task revalidates the
+entire plan and creates missing versions with
+`asc versions create --app ... --platform ... --version ... --release-type MANUAL --output json`.
+It re-reads ASC to verify each created version is preparing and the selected
+version/build numbers remain unchanged before starting generation or archiving.
+Creation errors stop deployment; they do not fall back to another version. Apple
+must allow a new version in the app's current lifecycle state, and the key must
+have version-creation permission. Creation does not copy/edit existing store
+metadata, submit for review, or publish a release. If a later platform or build
+fails, an already-created version is retained and reused on retry.
 
 The selected marketing version and build number are printed, then supplied as
 `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` for the archive and build-settings
@@ -81,7 +94,8 @@ and extension plist values and the app bundle ID are verified before signing.
 The non-secret `version-plan.json` is kept beside local archives.
 
 After all archives finish, the task re-reads ASC before starting any upload and
-stops if the selected version, state, or next build number changed. This is not an
+stops if the selected version, state, or next build number changed. This recheck
+never creates a version. This is not an
 atomic reservation: external/local uploads can still race after the recheck.
 Same-app GitHub runs are serialized; avoid independent simultaneous uploads and
 rerun deployment to rebuild with fresh numbers after a conflict.

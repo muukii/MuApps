@@ -15,7 +15,7 @@ Connect. Valid app names, schemes, and platforms come from
 
 Options:
   --platform     Upload only one configured platform (iOS or macOS)
-  --dry-run      Read ASC preparing versions/build numbers without archiving or uploading
+  --dry-run      Preview ASC versions/build numbers without creating, archiving, or uploading
   --allow-dirty  Permit a real deploy from a dirty Git worktree
   --yes          Skip the interactive upload confirmation
 
@@ -248,9 +248,10 @@ resolve_version_plan() {
 version_plan="$(resolve_version_plan)"
 printf 'App Store Connect app: %s\n' "$(jq -r '.app_id' <<<"$version_plan")"
 jq -r '.platforms | to_entries[] | "\(.key): version \(.value.version), build \(.value.build)"' <<<"$version_plan"
+jq -r '.platforms | to_entries[] | select(.value.version_id == null) | "\(.key): will create App Store Connect version \(.value.version)"' <<<"$version_plan"
 
 if $is_dry_run; then
-  printf 'Dry run passed, including read-only ASC version/build preflight. No archive was created and nothing was uploaded.\n'
+  printf 'Dry run passed, including read-only ASC version/build preflight. No version or archive was created and nothing was uploaded.\n'
   exit 0
 fi
 
@@ -259,6 +260,13 @@ if ! $is_confirmation_skipped; then
     "$distribution_name" "$platform_summary" "$(git rev-parse --short HEAD)"
   read -r confirmation
   [[ "$confirmation" == "y" || "$confirmation" == "Y" ]] || fail "Deployment cancelled."
+fi
+
+if jq -e '.platforms | any(.version_id == null)' <<<"$version_plan" >/dev/null; then
+  printf '%s\n' "$version_plan" > "$private_key_directory/version-plan.json"
+  version_plan="$(ASC_KEY_ID="$resolved_key_id" ASC_ISSUER_ID="$resolved_issuer_id" \
+    ASC_PRIVATE_KEY_PATH="$authentication_key_path" \
+    python3 .mise/tools/deploy/versioning.py create-missing --plan "$private_key_directory/version-plan.json")"
 fi
 
 deploy_timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
