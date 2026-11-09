@@ -1,3 +1,4 @@
+import VerseLibrary
 //
 //  AddToPlaylistSheet.swift
 //  YouTubeSubtitle
@@ -109,7 +110,7 @@ struct AddToPlaylistSheet: View {
   // MARK: - Actions
 
   private func addToPlaylist(_ playlist: Playlist) {
-    let addedCount = (try? historyService.addVideos(videos, to: playlist)) ?? 0
+    let addedCount = (try? historyService.content.addVideos(videos, to: playlist)) ?? 0
     if addedCount > 0 {
       dismiss()
     }
@@ -117,7 +118,7 @@ struct AddToPlaylistSheet: View {
   }
 
   private func containsAllVideos(in playlist: Playlist) -> Bool {
-    !videos.isEmpty && videos.allSatisfy { historyService.isVideo($0, in: playlist) }
+    !videos.isEmpty && videos.allSatisfy { historyService.content.isVideo($0, in: playlist) }
   }
 }
 

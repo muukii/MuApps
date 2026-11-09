@@ -1,3 +1,4 @@
+import VerseLibrary
 //
 //  PlaybackControls.swift
 //  YouTubeSubtitle
@@ -699,13 +700,14 @@ extension PlayerControls {
 
   import SwiftData
   #Preview {
-    let container = try! ModelContainer(
-      for: VideoItem.self,
-      configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+    let library = try! VerseLibraryRuntime(
+      rootURL: URL.temporaryDirectory.appendingPathComponent(UUID().uuidString),
+      inMemory: true, syncEnabled: false
     )
+    let container = library.modelContainer
     let downloadManager = DownloadManager(modelContainer: container)
     let historyService = VideoItemService(
-      modelContext: container.mainContext,
+      content: library.content,
       downloadManager: downloadManager
     )
 

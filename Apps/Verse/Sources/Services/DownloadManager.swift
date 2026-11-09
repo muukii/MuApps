@@ -1,3 +1,4 @@
+import VerseLibrary
 //
 //  DownloadManager.swift
 //  YouTubeSubtitle
@@ -566,13 +567,16 @@ final class DownloadManager: Sendable {
       guard let videoURL = URL(string: entity.streamURL) else {
         throw DownloadError.invalidURL
       }
+      let fileExtension = entity.fileExtension
+      let audioStreamURL = entity.audioStreamURL
+      let videoID = item.videoID
       entity.status = .downloading
       try context.save()
       try FileManager.default.createDirectory(at: stagingDirectory, withIntermediateDirectories: true)
 
       let videoFile = try await downloadFile(
         from: videoURL,
-        destinationURL: stagingDirectory.appendingPathComponent("video.\(entity.fileExtension)"),
+        destinationURL: stagingDirectory.appendingPathComponent("video.\(fileExtension)"),
         itemID: itemID,
         bgTask: bgTask,
         checkExpired: checkExpired,
@@ -580,7 +584,7 @@ final class DownloadManager: Sendable {
       )
 
       let completedFile: URL
-      if let audioURLString = entity.audioStreamURL {
+      if let audioURLString = audioStreamURL {
         guard let audioURL = URL(string: audioURLString) else { throw DownloadError.invalidURL }
         let audioFile = try await downloadFile(
           from: audioURL,
@@ -602,18 +606,23 @@ final class DownloadManager: Sendable {
 
       try Task.checkCancellation()
       if checkExpired() { throw DownloadError.taskExpired }
+      // A remote deletion may arrive while the network task is suspended.
+      let publishContext = ModelContext(modelContainer)
+      guard let currentItem = try publishContext.fetch(descriptor).first,
+        let currentState = currentItem.downloadState
+      else { throw DownloadError.videoItemNotFound }
       // Publish only a complete file, with a unique name so a failed run cannot replace saved media.
       let destination = URL.documentsDirectory.appendingPathComponent(
-        "\(item.videoID.rawValue)_\(UUID().uuidString).\(entity.fileExtension)"
+        "\(videoID.rawValue)_\(UUID().uuidString).\(fileExtension)"
       )
       try FileManager.default.moveItem(at: completedFile, to: destination)
       do {
-        item.downloadedFileName = destination.lastPathComponent
-        context.delete(entity)
-        item.downloadState = nil
-        try context.save()
+        currentItem.downloadedFileURL = destination
+        publishContext.delete(currentState)
+        currentItem.downloadState = nil
+        try publishContext.save()
       } catch {
-        context.rollback()
+        publishContext.rollback()
         try? FileManager.default.removeItem(at: destination)
         throw error
       }

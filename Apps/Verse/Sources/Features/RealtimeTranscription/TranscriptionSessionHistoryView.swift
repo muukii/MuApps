@@ -1,3 +1,4 @@
+import VerseLibrary
 //
 //  TranscriptionSessionHistoryView.swift
 //  YouTubeSubtitle
@@ -10,7 +11,7 @@ import SwiftUI
 
 /// View displaying the history of transcription sessions
 struct TranscriptionSessionHistoryView: View {
-  @Environment(\.modelContext) private var modelContext
+  @Environment(TranscriptionSessionService.self) private var sessionService
   @Environment(\.dismiss) private var dismiss
   @Query(sort: \TranscriptionSession.createdAt, order: .reverse)
   private var sessions: [TranscriptionSession]
@@ -92,7 +93,7 @@ struct TranscriptionSessionHistoryView: View {
   // MARK: - Actions
 
   private func deleteSession(_ session: TranscriptionSession) {
-    let service = TranscriptionSessionService(modelContext: modelContext)
+    let service = sessionService
     do {
       try service.deleteSession(session)
     } catch {
@@ -162,7 +163,7 @@ private struct SessionRowView: View {
 
 struct TranscriptionSessionDetailView: View {
   @Environment(\.dismiss) private var dismiss
-  @Environment(\.modelContext) private var modelContext
+  @Environment(TranscriptionSessionService.self) private var sessionService
 
   let session: TranscriptionSession
   @Environment(\.openURL) private var openURL
@@ -294,7 +295,7 @@ struct TranscriptionSessionDetailView: View {
   }
 
   private func saveTitle() {
-    let service = TranscriptionSessionService(modelContext: modelContext)
+    let service = sessionService
     do {
       try service.updateTitle(session, title: editedTitle.isEmpty ? nil : editedTitle)
     } catch {

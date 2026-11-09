@@ -17,7 +17,8 @@ let appInfoPlist: InfoPlist = .extendingDefault(with: [
     "This app uses the microphone for real-time speech transcription.",
   "NSSpeechRecognitionUsageDescription":
     "This app uses speech recognition to convert your voice to text.",
-  "UIBackgroundModes": .array(["audio", "processing", "fetch"]),
+  "UIBackgroundModes": .array(["audio", "processing", "fetch", "remote-notification"]),
+  "VerseCloudKitEnvironment": "$(VERSE_CLOUDKIT_ENVIRONMENT)",
   "UILaunchScreen": .dictionary([:]),
   // iPhone stays portrait-only. iPad declares every orientation so the app
   // participates in Split View, Slide Over, and Stage Manager resizing.
@@ -73,6 +74,8 @@ let project = Project(
       dependencies: [
         // Internal target
         .target(name: "Components"),
+        .target(name: "VerseLibrary"),
+        .external(name: "CloudKitDataStack"),
         .project(target: "MuComponents", path: "../../Shared"),
 
         // External SPM dependencies
@@ -93,14 +96,40 @@ let project = Project(
           "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": "Support/Verse-macOS.entitlements",
           "ENABLE_RESOURCE_ACCESS_AUDIO_INPUT[sdk=macosx*]": "YES",
           "ENABLE_USER_SELECTED_FILES[sdk=macosx*]": "readwrite",
+          "VERSE_CLOUDKIT_ENVIRONMENT[sdk=iphonesimulator*]": "Development",
         ]),
         configurations: [
-          .debug(name: "Debug", xcconfig: "xcconfig/Version.xcconfig"),
-          .release(name: "Release", xcconfig: "xcconfig/Version.xcconfig"),
+          .debug(name: "Debug", settings: ["VERSE_CLOUDKIT_ENVIRONMENT": "Development", "VERSE_APS_ENVIRONMENT": "development"], xcconfig: "xcconfig/Version.xcconfig"),
+          .release(name: "Release", settings: ["VERSE_CLOUDKIT_ENVIRONMENT": "Production", "VERSE_APS_ENVIRONMENT": "production"], xcconfig: "xcconfig/Version.xcconfig"),
         ]
       )
     ),
 
+    .target(
+      name: "VerseLibrary",
+      destinations: verseAppDestinations,
+      product: .staticFramework,
+      bundleId: "app.muukii.verse.Library",
+      deploymentTargets: verseDeploymentTargets,
+      infoPlist: .default,
+      buildableFolders: ["Library"],
+      dependencies: [
+        .external(name: "CloudKitData"),
+        .external(name: "CloudKitDataStack"),
+        .external(name: "TypedIdentifier"),
+      ],
+      settings: .settings(base: .frameworkTarget)
+    ),
+    .target(
+      name: "VerseLibraryTests",
+      destinations: verseAppDestinations,
+      product: .unitTests,
+      bundleId: "app.muukii.verse.LibraryTests",
+      deploymentTargets: verseDeploymentTargets,
+      infoPlist: .default,
+      buildableFolders: ["Tests/VerseLibraryTests"],
+      dependencies: [.target(name: "VerseLibrary")]
+    ),
     // MARK: - Components Framework Target
     .target(
       name: "Components",
@@ -159,6 +188,12 @@ let project = Project(
     ),
   ],
   schemes: [
+    .scheme(
+      name: "VerseLibrary",
+      shared: true,
+      buildAction: .buildAction(targets: ["VerseLibrary"]),
+      testAction: .targets([.testableTarget(target: "VerseLibraryTests")])
+    ),
     .scheme(
       name: "VerseUITests",
       shared: true,

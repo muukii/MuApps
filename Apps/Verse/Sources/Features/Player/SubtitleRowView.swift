@@ -1,3 +1,4 @@
+import VerseLibrary
 //
 //  SubtitleRowView.swift
 //  YouTubeSubtitle

@@ -1,3 +1,4 @@
+import VerseLibrary
 //
 //  YouTubeStreamService.swift
 //  YouTubeSubtitle

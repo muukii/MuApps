@@ -1,3 +1,4 @@
+import VerseLibrary
 import Testing
 
 @testable import Verse

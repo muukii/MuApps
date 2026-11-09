@@ -13,46 +13,46 @@ import TypedIdentifier
 /// This entity exists only during download (pending or downloading).
 /// When download completes, fails, or is cancelled, this entity is deleted.
 @Model
-final class DownloadStateEntity: TypedIdentifiable {
+public final class DownloadStateEntity: TypedIdentifiable {
 
-  typealias TypedIdentifierRawValue = UUID
+  public typealias TypedIdentifierRawValue = UUID
 
-  var typedID: TypedIdentifier<DownloadStateEntity> {
+  public var typedID: TypedIdentifier<DownloadStateEntity> {
     .init(id)
   }
 
-  var id: UUID
+  public var id: UUID
 
   /// Stream URL for downloading
-  var streamURL: String
+  public var streamURL: String
 
   /// Separate AAC audio for adaptive video. Nil preserves legacy progressive jobs.
-  var audioStreamURL: String? = nil
+  public var audioStreamURL: String? = nil
 
   /// File extension (mp4, webm, etc.)
-  var fileExtension: String
+  public var fileExtension: String
 
   /// Status: "pending" or "downloading"
-  var statusRawValue: String
+  public var statusRawValue: String
 
   /// Inverse relationship to VideoItem
-  var videoItem: VideoItem?
+  public var videoItem: VideoItem?
 
   // MARK: - Status Enum
 
-  enum Status: String {
+  public enum Status: String {
     case pending
     case downloading
   }
 
-  var status: Status {
+  public var status: Status {
     get { Status(rawValue: statusRawValue) ?? .pending }
     set { statusRawValue = newValue.rawValue }
   }
 
   // MARK: - Initialization
 
-  init(streamURL: String, fileExtension: String, audioStreamURL: String? = nil) {
+  public init(streamURL: String, fileExtension: String, audioStreamURL: String? = nil) {
     self.id = UUID()
     self.streamURL = streamURL
     self.audioStreamURL = audioStreamURL

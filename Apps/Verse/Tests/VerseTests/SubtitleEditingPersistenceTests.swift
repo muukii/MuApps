@@ -1,3 +1,4 @@
+import VerseLibrary
 import Foundation
 import SwiftData
 import Testing
@@ -9,22 +10,11 @@ import Testing
 struct SubtitleEditingPersistenceTests {
   @Test
   func editedTranscriptPersistsAndMergedBookmarksAreDeduplicated() throws {
-    let container = try ModelContainer(
-      for: VideoItem.self,
-      DownloadStateEntity.self,
-      TranscriptionSession.self,
-      TranscriptionEntry.self,
-      Playlist.self,
-      PlaylistEntry.self,
-      SubtitleBookmark.self,
-      configurations: ModelConfiguration(isStoredInMemoryOnly: true)
-    )
-    let context = container.mainContext
-    let downloadManager = DownloadManager(modelContainer: container)
-    let service = VideoItemService(
-      modelContext: context,
-      downloadManager: downloadManager
-    )
+    let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let library = try VerseLibraryRuntime(rootURL: root, inMemory: true, syncEnabled: false)
+    let container = library.modelContainer
+    let service = library.content
 
     let firstCue = Subtitle.Cue(
       id: 1,
@@ -38,19 +28,13 @@ struct SubtitleEditingPersistenceTests {
       endTime: 4,
       text: "Second"
     )
-    let item = VideoItem(
-      videoID: "subtitle-edit-test",
-      url: "https://example.com/video"
+    let item = try service.upsertYouTube(
+      videoID: "subtitle-edit-test", url: "https://example.com/video",
+      title: nil, author: nil, thumbnailURL: nil
     )
-    item.cachedSubtitles = Subtitle([firstCue, secondCue])
-    context.insert(item)
-
-    let firstBookmark = SubtitleBookmark(cue: firstCue, video: item)
-    let secondBookmark = SubtitleBookmark(cue: secondCue, video: item)
-    item.subtitleBookmarks = [firstBookmark, secondBookmark]
-    context.insert(firstBookmark)
-    context.insert(secondBookmark)
-    try context.save()
+    try service.updateCachedSubtitles(videoID: item.videoID, subtitles: Subtitle([firstCue, secondCue]))
+    try service.toggleSubtitleBookmark(video: item, cue: firstCue)
+    try service.toggleSubtitleBookmark(video: item, cue: secondCue)
 
     let edited = try SubtitleEditor.merge(
       try #require(item.cachedSubtitles),

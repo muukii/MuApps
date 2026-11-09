@@ -141,7 +141,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - In-app YouTube browser with "Open with Subtitles" action
 - Import one or more audio or video files from Files (multi-select supported)
   - Validate that each selected file contains playable audio or video
-  - Copy each imported file into app-managed Documents storage for persistent access
+  - Copy each imported file into the app-managed library for persistent access and private iCloud transfer
   - Each imported file becomes its own history item; a batch is inserted at the top sorted alphabetically by filename (locale-aware), regardless of selection order
   - Importing a single file opens it in the local player; importing multiple files stays on the Home list
   - Files that fail validation or copying are skipped; one alert lists each failed file name with its reason while the remaining files still import
@@ -180,7 +180,10 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 ### 2. Subtitles
 
 #### 2.1 Retrieval and Caching
-- Cached subtitles stored locally per history item
+- Subtitles are saved as a separate document per history item and synchronized through private iCloud assets
+- Imported subtitles are saved before replacing the visible transcript; exports are derived from that saved document
+- Incoming subtitle updates refresh the open player. An asynchronous transcription result cannot replace a newer local or remote revision
+- While a known transcript or imported original is awaiting its iCloud asset, the player shows a waiting state instead of generating replacement content
 - Auto-generate subtitles on load with on-device transcription when enabled and no suitable cached subtitles exist; a transcript that has been manually chunk-edited is never replaced automatically
 - On-device transcription (SpeechAnalyzer) can enhance cached/imported subtitles with word timing data
 - Manual subtitle import from files (SRT, VTT, SBV, CSV, LRC, TTML)
@@ -385,6 +388,8 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - On Mac, the window title is the media title
 
 ### Settings (SettingsView)
+- iCloud Library: transport status, pending changes and media transfers, error details, and Sync Now. Available means transport is available, not that another device has converged
+- After an Apple Account change, synchronization stays paused until the user explicitly chooses Keep Library and Use This Account. This retains local data and allows pending changes to be sent to the current account; signing out keeps the library available offline
 - Language: AI Response Language picker (System / English / Japanese)
 - Data: Clear History (with confirmation dialog)
 - On iPhone and iPad, Settings is a sheet from Home; on Mac, it is the app's Settings window
@@ -408,12 +413,20 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - Selecting a history item pushes the player onto the navigation stack with a zoom transition from the tapped thumbnail
 
 ## Data and Storage
-- SwiftData local storage only (no cloud sync)
-- Cached subtitles stored in history items
-- Subtitle bookmarks stored per history item (cascade-deleted with the item)
-- Downloaded videos and imported audio/video files stored in Documents
+- Personal synchronization across the user's iPhone, iPad, and Mac through the private database of `iCloud.app.muukii.verse`, in one `VerseLibrary-v1` zone. No CKShare, shared database, or Tinycurve domain data
+- `VerseLibrary` owns models, authored commands, assets, and runtime composition; it reuses `CloudKitData` / `CloudKitDataStack` without a second sync engine. SwiftData's built-in CloudKit mirroring is disabled
+- History metadata/manual ordering, playlists/entries, subtitle bookmarks, saved live-transcription sessions/entries, transcripts, playback position, and imported media originals are synchronized. Transcript and playback records are independent of video metadata
+- Download jobs, progress, temporary stream URLs, local paths, and YouTube media caches remain device-local
+- Authored content changes and their durable outbox entries commit in one transaction, including explicit deletion intents for child records. Offline changes remain queued across restarts
+- Reopening a YouTube video updates its deterministic content identity in place and preserves playlists, bookmarks, subtitles, and local downloads
+- Imported originals and transcript JSON use package-owned CKAsset staging/retry. Removing a downloaded YouTube cache does not remove content on other devices; deleting history removes its synchronized children and imported original remotely
+- Manual ordering uses stable identity as a tie-breaker when devices independently choose the same position. Concurrent changes to the same record use the shared stack's local-pending-wins policy; there is no field-level or collaborative transcript merge
+- CloudKit starts at launch, refreshes on foreground activation/notifications, and can be refreshed from Settings. iCloud availability is independent of offline local editing
+- Storage starts fresh in the versioned Application Support library directory. Old Verse data is not migrated or restored; Development and Production have separate local stores. A failure opening the new store displays Library Unavailable and never automatically deletes the store
+- YouTube downloaded caches remain in Documents; imported originals are stored under the versioned library's Media directory
 - Imported Files URLs are used only while copying; persistent playback uses the app-managed copy
 - Subtitle import/export via Files
+- Provisioning must enable this container, CloudKit and Push Notifications for the Verse bundle on both platforms. Production schema deployment, signed device-to-device transfers, account changes, background pushes, quotas, and large-media behavior require live Apple-account verification before shipping
 
 ## Limitations
 - Channel/author names may be unavailable (metadata limitation)
@@ -424,7 +437,6 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - Explanations require leaving the app for ChatGPT (browser or ChatGPT app); there is no offline or in-app explanation
 
 ## Future Enhancements
-- CloudKit sync for history and playlists
 - Subtitle language selection and multi-language support
 - Subtitle filtering
 - Improved channel/author metadata

@@ -1,3 +1,4 @@
+import VerseLibrary
 //
 //  SubtitleManagementView.swift
 //  YouTubeSubtitle
@@ -172,6 +173,7 @@ struct SubtitleManagementView: View {
 
       do {
         let subtitles = try SubtitleAdapter.decode(from: url)
+        try historyService.content.updateCachedSubtitles(videoID: videoID, subtitles: subtitles)
         onSubtitlesImported(subtitles)
       } catch {
         errorMessage = error.localizedDescription
@@ -190,12 +192,12 @@ struct SubtitleManagementView: View {
     Task {
       do {
         // Find the history item
-        guard let historyItem = try historyService.findItem(videoID: videoID) else {
-          throw VideoItemError.itemNotFound
+        guard let historyItem = try historyService.content.findItem(videoID: videoID) else {
+          throw VerseLibraryError.itemNotFound
         }
 
         // Delete local video using service
-        try historyService.deleteLocalVideo(for: historyItem)
+        try historyService.content.deleteLocalVideo(for: historyItem)
 
         // Switch to YouTube playback if currently on local
         await MainActor.run {

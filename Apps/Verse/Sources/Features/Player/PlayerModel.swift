@@ -1,3 +1,4 @@
+import VerseLibrary
 //
 //  PlayerModel.swift
 //  YouTubeSubtitle

@@ -1,3 +1,4 @@
+import VerseLibrary
 import Foundation
 import SwiftData
 import Testing
@@ -72,6 +73,7 @@ struct DownloadRecoveryTests {
     try ModelContainer(
       for: VideoItem.self, DownloadStateEntity.self, TranscriptionSession.self,
       TranscriptionEntry.self, Playlist.self, PlaylistEntry.self, SubtitleBookmark.self,
+      TranscriptDocument.self, PlaybackProgress.self,
       configurations: ModelConfiguration(isStoredInMemoryOnly: true)
     )
   }
