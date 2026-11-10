@@ -60,8 +60,23 @@ jobs:
           MUAPPS_ASC_KEY_ID: ${{ secrets.ASC_TEAM_KEY_ID }}
           MUAPPS_ASC_ISSUER_ID: ${{ secrets.ASC_TEAM_ISSUER_ID }}
           MUAPPS_ASC_PRIVATE_KEY: ${{ secrets.ASC_TEAM_KEY_CONTENT }}
+          MUAPPS_SWIFT_PACKAGE_READ_TOKEN: ${{ secrets.SWIFT_PACKAGE_READ_TOKEN }}
         run: |
           set -euo pipefail
+          if [[ "$DEPLOY_DRY_RUN" != "true" ]]; then
+            if [[ -z "$MUAPPS_SWIFT_PACKAGE_READ_TOKEN" ]]; then
+              echo "Set SWIFT_PACKAGE_READ_TOKEN with Contents: read access to VergeGroup/swift-cloud-kit-stack. See docs/APPSTORE_DEPLOYMENT.md." >&2
+              exit 1
+            fi
+            encoded_token="$(printf 'x-access-token:%s' "$MUAPPS_SWIFT_PACKAGE_READ_TOKEN" | base64 | tr -d '\n')"
+            printf '::add-mask::%s\n' "$encoded_token"
+            export GIT_CONFIG_COUNT=1
+            export GIT_CONFIG_KEY_0=http.https://github.com/VergeGroup/swift-cloud-kit-stack.extraheader
+            export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $encoded_token"
+            export GIT_TERMINAL_PROMPT=0
+            unset encoded_token
+          fi
+          unset MUAPPS_SWIFT_PACKAGE_READ_TOKEN
           args=("$DEPLOY_APP" --yes)
           if [[ "$DEPLOY_PLATFORM" != "all" ]]; then
             args+=(--platform "$DEPLOY_PLATFORM")

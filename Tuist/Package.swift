@@ -95,7 +95,10 @@ let package = Package(
     .package(url: "https://github.com/siteline/swiftui-introspect", "1.3.0"..<"27.0.0"),
     .package(url: "https://github.com/dmrschmidt/DSWaveformImage", from: "14.2.2"),
     .package(url: "https://github.com/muukii/swift-macro-hex-color", from: "0.1.1"),
-    .package(path: "../Packages/CloudKitData"),
+    .package(
+      url: "https://github.com/VergeGroup/swift-cloud-kit-stack",
+      revision: "75f890436de523c1622afbc557183e91bbf49623"
+    ),
 
     // State management and utilities
     .package(url: "https://github.com/VergeGroup/swift-typed-identifier", from: "2.0.4"),

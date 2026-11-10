@@ -1,8 +1,8 @@
 # SwiftData + CloudKit Data Stack 設計仕様
 
 - Status: Implemented in source — Tinycurve runtime cutover complete; external release gates pending
-- Last updated: 2026-08-30
-- Scope: reusable persistence / sync foundation
+- Last updated: 2026-11-11
+- Scope: reusable persistence / sync foundation; external package integration
 - Initial consumer: Tinycurve `JournalVault`
 
 この文書は、SwiftDataをlocal persistence、CloudKitをremote transportとして使う
@@ -21,6 +21,28 @@ app-ownedな7 record modelと2 local-only modelを1つの`VaultDataSchema`へ登
 offlineの両方を`VaultCloudDataRuntimeFactory`から同じstack setupで構成する。Primitive field、
 relationship、`file` asset slotのkeyはmodel sourceで明示される。旧wrapper／mapper／engine、
 app-owned outbox／sync metadata model、`CloudKitSupport` packageはtarget graphから削除済みである。
+
+## External package ownership
+
+Library source、unit tests、standalone consumer sample、CIはprivate repository
+[`VergeGroup/swift-cloud-kit-stack`](https://github.com/VergeGroup/swift-cloud-kit-stack)
+へ移動し、Apache License 2.0で管理する。利用契約は同repoの
+[`Documentation/Integration.md`](https://github.com/VergeGroup/swift-cloud-kit-stack/blob/main/Documentation/Integration.md)
+を参照する。この文書はMuApps側のarchitectureとintegrationの記録として残す。
+
+`Tuist/Package.swift`はreview済みcommitへ固定する。開発者とCIはprivate repoへのread accessが
+必要になる。ローカルpackageのコピーを併存させず、library変更は外部repoでreviewしてから
+MuAppsのpinを更新し、`tuist install`と`tuist generate`を実行する。
+
+この切り出しでは`CloudKitData`／`CloudKitDataMacros`／`CloudKitDataStack`のmodule名、public API、
+SwiftData system model、wire key、schema fingerprint、engine-state encodingを変更しない。
+既存storeのreset、CloudKit zoneの作り直し、subscription ID変更は行わない。
+VerseとTinycurveのmodel、account/conflict policy、routing、sharing、filesystem管理はMuAppsに残る。
+UIやuser-facing behaviorの変更はないため、app product specificationの変更は不要。
+
+更新時はstandalone libraryのtestsに加え、MuAppsの`VerseLibrary`／`JournalVault` testsを
+iOS/macOSで実行する。旧packageで保存したcontentとoutboxを新packageで再読込し、wire fingerprintも
+維持されることを確認する。署名付き実機でのprivate/shared同期とProduction確認は引き続きrelease gate。
 
 ## Tracking
 
@@ -140,7 +162,7 @@ user-visible statusのsource of truthにはしない。
 package構成は次の3 targetに分ける。
 
 ```text
-Packages/CloudKitData/
+swift-cloud-kit-stack/  # external repository
   Package.swift
   Sources/
     CloudKitData/

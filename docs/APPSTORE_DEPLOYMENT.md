@@ -54,6 +54,32 @@ published as artifacts.
 The `.p8` file is created with owner-only permissions outside the checkout and
 removed on normal exit, errors, and handled termination signals.
 
+### Private Swift package access
+
+Non-dry-run deployments also need the repository Secret
+`SWIFT_PACKAGE_READ_TOKEN` to resolve
+[`VergeGroup/swift-cloud-kit-stack`](https://github.com/VergeGroup/swift-cloud-kit-stack).
+The checkout's `GITHUB_TOKEN` cannot read a different private repository.
+
+1. Create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new)
+   with **VergeGroup** as the resource owner, select only
+   **swift-cloud-kit-stack**, and grant **Contents: Read-only**. Obtain any
+   organization approval required before using the token, and set an expiration.
+2. In [MuApps Actions Secrets](https://github.com/muukii/MuApps/settings/secrets/actions),
+   choose **New repository secret**, name it `SWIFT_PACKAGE_READ_TOKEN`, and paste
+   the token. Renew this Secret before the token expires.
+
+The workflow fails before invoking `mise deploy` if this token is missing.
+It masks the encoded credential and passes it through process-local Git settings
+scoped to the dependency URL. It does not persist credentials in Git config,
+manifests, or artifacts. A dry run does not fetch dependencies and does not require
+the token; it therefore does not verify private-package access.
+
+Local builds use the developer's existing Git credential helper with access to
+the private repository; no new local deployment variable is required. Confirm
+access with `git ls-remote https://github.com/VergeGroup/swift-cloud-kit-stack`,
+then run `mise exec -- tuist install`. Never put a token in the package URL.
+
 ## Version and build-number selection
 
 Both dry-run and real deployment start with a read-only ASC plan:

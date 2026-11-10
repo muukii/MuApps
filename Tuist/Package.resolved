@@ -1,5 +1,5 @@
 {
-  "originHash" : "457106bdb5dd9912f169b46aa599390b35bf550ae49ab2d270d992aab2e0044d",
+  "originHash" : "850b607f919611c3fab3a55fc8baf3cab3f54d663c0517b4990c4c966e4e8651",
   "pins" : [
     {
       "identity" : "alamofire",
@@ -61,6 +61,14 @@
       "state" : {
         "revision" : "87e50f483c54e6efd60e885f7f5aa946cee68023",
         "version" : "1.2.1"
+      }
+    },
+    {
+      "identity" : "swift-cloud-kit-stack",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/VergeGroup/swift-cloud-kit-stack",
+      "state" : {
+        "revision" : "75f890436de523c1622afbc557183e91bbf49623"
       }
     },
     {
