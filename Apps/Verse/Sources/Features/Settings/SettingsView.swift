@@ -18,6 +18,7 @@ enum Settings {
     var body: some SwiftUI.View {
       NavigationStack {
         Form {
+          LibrarySyncSection()
           languageSection
           transcriptionSection
           dataManagementSection
@@ -49,7 +50,7 @@ enum Settings {
           }
           Button("Cancel", role: .cancel) {}
         } message: {
-          Text("Are you sure you want to clear all history? This will remove all watched videos and cannot be undone.")
+          Text("This removes all videos, imported originals, subtitles, and their playlist entries from your library on every synced device. This cannot be undone.")
         }
       }
     }
@@ -149,7 +150,7 @@ enum Settings {
       } header: {
         Text("Data")
       } footer: {
-        Text("Remove all watched videos from history. This cannot be undone.")
+        Text("Remove all content from history on every synced device. This cannot be undone.")
       }
     }
   }

@@ -1,3 +1,4 @@
+import VerseLibrary
 //
 //  URLInputSheet.swift
 //  YouTubeSubtitle

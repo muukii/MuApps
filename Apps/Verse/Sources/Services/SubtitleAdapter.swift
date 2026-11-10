@@ -1,3 +1,4 @@
+import VerseLibrary
 //
 //  SubtitleAdapter.swift
 //  YouTubeSubtitle

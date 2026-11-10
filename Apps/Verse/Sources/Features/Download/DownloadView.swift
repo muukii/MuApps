@@ -1,3 +1,4 @@
+import VerseLibrary
 //
 //  DownloadView.swift
 //  YouTubeSubtitle
@@ -10,6 +11,7 @@ import SwiftUI
 import YouTubeKit
 
 struct DownloadView: View {
+  @Environment(VideoItemService.self) private var historyService
   let videoID: YouTubeContentID
 
   @Environment(\.dismiss) private var dismiss
@@ -515,14 +517,7 @@ struct DownloadView: View {
         }
       }
 
-      // Save transcription result to VideoItem
-      let videoIDRaw = videoID.rawValue
-      let descriptor = FetchDescriptor<VideoItem>(
-        predicate: #Predicate { $0._videoID == videoIDRaw }
-      )
-      if let item = try? modelContext.fetch(descriptor).first {
-        item.cachedSubtitles = subtitles
-      }
+      try historyService.content.updateCachedSubtitles(videoID: videoID, subtitles: subtitles)
     } catch {
       await MainActor.run {
         transcriptionState = .failed(error.localizedDescription)

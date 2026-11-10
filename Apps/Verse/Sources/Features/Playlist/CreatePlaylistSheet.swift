@@ -1,3 +1,4 @@
+import VerseLibrary
 //
 //  CreatePlaylistSheet.swift
 //  YouTubeSubtitle
@@ -53,7 +54,7 @@ struct CreatePlaylistSheet: View {
     let trimmedName = name.trimmingCharacters(in: .whitespaces)
     guard !trimmedName.isEmpty else { return }
 
-    try? historyService.createPlaylist(name: trimmedName)
+    try? historyService.content.createPlaylist(name: trimmedName)
     dismiss()
   }
 }

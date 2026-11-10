@@ -1,3 +1,4 @@
+import VerseLibrary
 import SwiftUI
 
 // MARK: - VideoItemCell

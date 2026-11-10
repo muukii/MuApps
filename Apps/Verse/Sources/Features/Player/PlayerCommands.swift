@@ -1,3 +1,4 @@
+import VerseLibrary
 //
 //  PlayerCommands.swift
 //  Verse

@@ -1,3 +1,4 @@
+import VerseLibrary
 //
 //  PlaylistDetailView.swift
 //  YouTubeSubtitle
@@ -46,7 +47,7 @@ struct PlaylistDetailView: View {
       Button("Cancel", role: .cancel) {}
       Button("Save") {
         if !newName.isEmpty {
-          try? historyService.updatePlaylist(playlist, name: newName)
+          try? historyService.content.updatePlaylist(playlist, name: newName)
         }
       }
     }
@@ -77,7 +78,7 @@ struct PlaylistDetailView: View {
         // context menu as well; on Mac, rows reorder by dragging.
         .contextMenu {
           Button(role: .destructive) {
-            try? historyService.removeVideo(video, from: playlist)
+            try? historyService.content.removeVideo(video, from: playlist)
           } label: {
             Label("Remove from Playlist", systemImage: "minus.circle")
           }
@@ -94,12 +95,12 @@ struct PlaylistDetailView: View {
   private func deleteVideos(at offsets: IndexSet) {
     let videosToRemove = offsets.map { sortedVideos[$0] }
     for video in videosToRemove {
-      try? historyService.removeVideo(video, from: playlist)
+      try? historyService.content.removeVideo(video, from: playlist)
     }
   }
 
   private func moveVideos(from source: IndexSet, to destination: Int) {
-    try? historyService.reorderVideos(in: playlist, from: source, to: destination)
+    try? historyService.content.reorderVideos(in: playlist, from: source, to: destination)
   }
 }
 

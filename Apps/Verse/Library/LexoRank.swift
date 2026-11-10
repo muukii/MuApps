@@ -10,7 +10,7 @@ import Foundation
 
 /// Lexicographic ranking utility for string-based ordering.
 /// Uses character range 'a'-'z' for simple, human-readable keys.
-enum LexoRank {
+public enum LexoRank {
 
   // MARK: - Constants
 
@@ -25,17 +25,17 @@ enum LexoRank {
   // MARK: - Public API
 
   /// Generate initial order key for first item
-  static func initial() -> String {
+  public static func initial() -> String {
     String(midChar)
   }
 
   /// Generate a key that sorts before the given key
-  static func before(_ key: String) -> String {
+  public static func before(_ key: String) -> String {
     between(nil, key)
   }
 
   /// Generate a key that sorts after the given key
-  static func after(_ key: String) -> String {
+  public static func after(_ key: String) -> String {
     between(key, nil)
   }
 
@@ -44,7 +44,7 @@ enum LexoRank {
   ///   - before: Key that should sort before the result (nil = beginning of list)
   ///   - after: Key that should sort after the result (nil = end of list)
   /// - Returns: A new key that sorts between the two
-  static func between(_ before: String?, _ after: String?) -> String {
+  public static func between(_ before: String?, _ after: String?) -> String {
     // Handle edge cases
     if before == nil && after == nil {
       return initial()
@@ -64,12 +64,12 @@ enum LexoRank {
   /// Check if rebalancing is needed: keys getting too long, or duplicate keys
   /// left behind by the earlier `generateBefore` bug that returned "am" for
   /// any key starting with 'a' (existing stores can carry those duplicates).
-  static func needsRebalancing(_ keys: [String], threshold: Int = 50) -> Bool {
+  public static func needsRebalancing(_ keys: [String], threshold: Int = 50) -> Bool {
     keys.contains { $0.count > threshold } || Set(keys).count != keys.count
   }
 
   /// Generate evenly distributed keys for rebalancing
-  static func distributeKeys(count: Int) -> [String] {
+  public static func distributeKeys(count: Int) -> [String] {
     guard count > 0 else { return [] }
     guard count > 1 else { return [initial()] }
 
@@ -190,7 +190,7 @@ enum LexoRank {
   }
 
   private static func simpleDistribution(count: Int) -> [String] {
-    let range = Int(maxCharValue - minCharValue) // 25
+    let range = Int(maxCharValue - minCharValue)  // 25
     let step = range / (count + 1)
 
     var keys: [String] = []

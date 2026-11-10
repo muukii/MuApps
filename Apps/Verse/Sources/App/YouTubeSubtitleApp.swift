@@ -1,107 +1,110 @@
-//
-//  YouTubeSubtitleApp.swift
-//  YouTubeSubtitle
-//
-//  Created by Hiroshi Kimura on 2025/11/30.
-//
-
 import SwiftData
 import SwiftUI
 import TipKit
+import VerseLibrary
 
 @main
 struct YouTubeSubtitleApp: App {
 
-  let modelContainer: ModelContainer
-  let downloadManager: DownloadManager
-  /// Shared by every scene; on macOS the Settings window needs it as well.
-  let historyService: VideoItemService
+  @Environment(\.scenePhase) private var scenePhase
+  #if os(iOS)
+    @UIApplicationDelegateAdaptor(VerseAppDelegate.self) private var appDelegate
+  #else
+    @NSApplicationDelegateAdaptor(VerseAppDelegate.self) private var appDelegate
+  #endif
+
+  private let startup: Result<VerseAppServices, any Error>
 
   init() {
-    // Configure audio session for video playback (allows audio in silent mode)
     _ = AudioSessionManager.shared
-
-    // Configure ModelContainer with all schemas
-    let schema = Schema([
-      VideoItem.self,
-      DownloadStateEntity.self,
-      TranscriptionSession.self,
-      TranscriptionEntry.self,
-      Playlist.self,
-      PlaylistEntry.self,
-      SubtitleBookmark.self,
-    ])
-
-    do {
-      modelContainer = try ModelContainer(for: schema)
-      self.downloadManager = DownloadManager(modelContainer: modelContainer)
-    } catch {
-      // Migration failed - delete existing database and retry
-      print("ModelContainer creation failed: \(error). Deleting database and retrying...")
-      Self.deleteSwiftDataStore()
-      
-      do {
-        modelContainer = try ModelContainer(for: schema)
-        self.downloadManager = DownloadManager(modelContainer: modelContainer)
-      } catch {
-        fatalError("Failed to create ModelContainer after database reset: \(error)")
-      }
-    }
-
-    historyService = VideoItemService(
-      modelContext: modelContainer.mainContext,
-      downloadManager: downloadManager
-    )
-  }
-
-  /// Delete SwiftData SQLite files to reset the database
-  private static func deleteSwiftDataStore() {
-    let fileManager = FileManager.default
-    guard let appSupportURL = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
-      return
-    }
-
-    // SwiftData stores files with "default.store" prefix
-    let storeFiles = ["default.store", "default.store-shm", "default.store-wal"]
-
-    for fileName in storeFiles {
-      let fileURL = appSupportURL.appendingPathComponent(fileName)
-      try? fileManager.removeItem(at: fileURL)
-    }
+    startup = Result { try VerseAppServices() }
   }
 
   var body: some Scene {
     WindowGroup {
-      ContentView()
-        #if os(macOS)
-        .frame(minWidth: 480, minHeight: 600)
-        #endif
-        .task {
-          // Configure TipKit
-          try? Tips.configure([
-            .displayFrequency(.immediate)
-          ])
-          await downloadManager.restorePendingDownloads()
-        }
+      switch startup {
+      case .success(let services):
+        ContentView()
+          #if os(macOS)
+            .frame(minWidth: 480, minHeight: 600)
+          #endif
+          .modelContainer(services.library.modelContainer)
+          .environment(services.downloads)
+          .environment(services.history)
+          .environment(services.library)
+          .environment(services.library.sessions)
+          .task {
+            appDelegate.library = services.library
+            appDelegate.registerForRemoteNotifications()
+            try? Tips.configure([.displayFrequency(.immediate)])
+            await services.start()
+          }
+          .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await services.library.refresh() } }
+          }
+      case .failure(let error):
+        startupFailure(error)
+      }
     }
     .defaultSize(width: 900, height: 760)
-    .modelContainer(modelContainer)
-    .environment(downloadManager)
-    .environment(historyService)
     .commands {
       LibraryCommands()
       PlayerCommands()
     }
 
     #if os(macOS)
-    // Qualified because the app's settings screens live in `enum Settings`.
-    SwiftUI.Settings {
-      SettingsView()
-        .frame(width: 520, height: 560)
-    }
-    .modelContainer(modelContainer)
-    .environment(downloadManager)
-    .environment(historyService)
+      SwiftUI.Settings {
+        switch startup {
+        case .success(let services):
+          SettingsView()
+            .frame(width: 520, height: 560)
+            .modelContainer(services.library.modelContainer)
+            .environment(services.downloads)
+            .environment(services.history)
+            .environment(services.library)
+            .environment(services.library.sessions)
+        case .failure(let error):
+          startupFailure(error)
+        }
+      }
     #endif
+  }
+
+  private func startupFailure(_ error: any Error) -> some View {
+    ContentUnavailableView {
+      Label("Library Unavailable", systemImage: "externaldrive.badge.exclamationmark")
+    } description: {
+      Text("Verse could not open its library. No data was deleted.\n\(error.localizedDescription)")
+    }
+  }
+}
+
+@MainActor
+private final class VerseAppServices {
+  let library: VerseLibraryRuntime
+  let downloads: DownloadManager
+  let history: VideoItemService
+  private var hasStarted = false
+
+  init() throws {
+    let testing = NSClassFromString("XCTestCase") != nil
+    let environment =
+      Bundle.main.object(forInfoDictionaryKey: "VerseCloudKitEnvironment") as? String
+      ?? "Development"
+    let root = URL.applicationSupportDirectory
+      .appendingPathComponent("VerseLibrary-v1", isDirectory: true)
+      .appendingPathComponent(testing ? "Tests" : environment, isDirectory: true)
+    library = try VerseLibraryRuntime(rootURL: root, inMemory: testing, syncEnabled: !testing)
+    downloads = DownloadManager(modelContainer: library.modelContainer)
+    history = VideoItemService(content: library.content, downloadManager: downloads)
+  }
+
+  func start() async {
+    guard !hasStarted else {
+      return
+    }
+    hasStarted = true
+    await downloads.restorePendingDownloads()
+    await library.refresh()
   }
 }

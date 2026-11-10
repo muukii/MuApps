@@ -1,3 +1,8 @@
+import CloudKitDataStack
+import Foundation
+import Observation
+import SwiftData
+
 //
 //  TranscriptionSessionService.swift
 //  YouTubeSubtitle
@@ -5,55 +10,53 @@
 //  Created by Claude on 2025/12/14.
 //
 
-import Foundation
-import SwiftData
-
 /// Service for managing transcription sessions with CRUD operations.
 @Observable
 @MainActor
-final class TranscriptionSessionService {
+public final class TranscriptionSessionService {
 
-  private let modelContext: ModelContext
+  private let store: CloudDataStore
+  private var modelContext: ModelContext { store.modelContainer.mainContext }
 
-  init(modelContext: ModelContext) {
-    self.modelContext = modelContext
+  init(store: CloudDataStore) {
+    self.store = store
   }
 
   // MARK: - Create
 
   /// Create a new transcription session.
   @discardableResult
-  func createSession(title: String? = nil) throws -> TranscriptionSession {
-    let session = TranscriptionSession(title: title)
-    modelContext.insert(session)
-    try modelContext.save()
-    return session
+  public func createSession(title: String? = nil) throws -> TranscriptionSession {
+    try store.transaction { transaction in
+      let session = TranscriptionSession(title: title)
+      try transaction.insert(session)
+      return session
+    }
   }
 
   /// Add an entry to an existing session.
   @discardableResult
-  func addEntry(
+  public func addEntry(
     to session: TranscriptionSession,
     text: String,
     timestamp: Date = Date(),
     wordTimings: [Subtitle.WordTiming] = []
   ) throws -> TranscriptionEntry {
-    let entry = TranscriptionEntry(
-      text: text,
-      timestamp: timestamp,
-      wordTimings: wordTimings
-    )
-    entry.session = session
-    session.addEntry(entry)
-    modelContext.insert(entry)
-    try modelContext.save()
-    return entry
+    try store.transaction { transaction in
+      let entry = TranscriptionEntry(text: text, timestamp: timestamp, wordTimings: wordTimings)
+      entry.session = session
+      entry.sessionRecordName = session.id.uuidString
+      session.updatedAt = Date()
+      try transaction.insert(entry)
+      try transaction.synchronize(session)
+      return entry
+    }
   }
 
   // MARK: - Read
 
   /// Fetch all sessions sorted by creation date (newest first).
-  func fetchAll() throws -> [TranscriptionSession] {
+  public func fetchAll() throws -> [TranscriptionSession] {
     let descriptor = FetchDescriptor<TranscriptionSession>(
       sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
     )
@@ -61,7 +64,7 @@ final class TranscriptionSessionService {
   }
 
   /// Fetch sessions with pagination.
-  func fetchAll(limit: Int, offset: Int = 0) throws -> [TranscriptionSession] {
+  public func fetchAll(limit: Int, offset: Int = 0) throws -> [TranscriptionSession] {
     var descriptor = FetchDescriptor<TranscriptionSession>(
       sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
     )
@@ -71,7 +74,7 @@ final class TranscriptionSessionService {
   }
 
   /// Fetch a single session by ID.
-  func fetchSession(byID id: UUID) throws -> TranscriptionSession? {
+  public func fetchSession(byID id: UUID) throws -> TranscriptionSession? {
     let descriptor = FetchDescriptor<TranscriptionSession>(
       predicate: #Predicate { $0.id == id }
     )
@@ -79,7 +82,7 @@ final class TranscriptionSessionService {
   }
 
   /// Search sessions by title or content.
-  func search(query: String) throws -> [TranscriptionSession] {
+  public func search(query: String) throws -> [TranscriptionSession] {
     guard !query.isEmpty else { return try fetchAll() }
 
     let lowercaseQuery = query.lowercased()
@@ -100,7 +103,7 @@ final class TranscriptionSessionService {
   }
 
   /// Get total count of sessions.
-  func count() throws -> Int {
+  public func count() throws -> Int {
     let descriptor = FetchDescriptor<TranscriptionSession>()
     return try modelContext.fetchCount(descriptor)
   }
@@ -108,62 +111,69 @@ final class TranscriptionSessionService {
   // MARK: - Update
 
   /// Update a session's title.
-  func updateTitle(_ session: TranscriptionSession, title: String?) throws {
-    session.title = title
-    session.updatedAt = Date()
-    try modelContext.save()
+  public func updateTitle(_ session: TranscriptionSession, title: String?) throws {
+    try store.transaction { transaction in
+      session.title = title
+      session.updatedAt = Date()
+      try transaction.synchronize(session)
+    }
   }
 
   /// Update a session's duration.
-  func updateDuration(_ session: TranscriptionSession, duration: TimeInterval) throws {
-    session.updateDuration(duration)
-    try modelContext.save()
+  public func updateDuration(_ session: TranscriptionSession, duration: TimeInterval) throws {
+    try store.transaction { transaction in
+      session.updateDuration(duration)
+      try transaction.synchronize(session)
+    }
   }
 
   /// Finalize a session (set final duration and save).
-  func finalizeSession(_ session: TranscriptionSession, duration: TimeInterval) throws {
-    session.updateDuration(duration)
-    try modelContext.save()
+  public func finalizeSession(_ session: TranscriptionSession, duration: TimeInterval) throws {
+    try updateDuration(session, duration: duration)
   }
 
   // MARK: - Delete
 
-  /// Delete a single session (entries are cascade deleted).
-  func deleteSession(_ session: TranscriptionSession) throws {
-    modelContext.delete(session)
-    try modelContext.save()
+  /// Deletes the session and enqueues deletion for every entry.
+  public func deleteSession(_ session: TranscriptionSession) throws {
+    try deleteSessions([session])
   }
 
   /// Delete multiple sessions.
-  func deleteSessions(_ sessions: [TranscriptionSession]) throws {
-    for session in sessions {
-      modelContext.delete(session)
+  public func deleteSessions(_ sessions: [TranscriptionSession]) throws {
+    try store.transaction { transaction in
+      for session in sessions {
+        let name = session.id.uuidString
+        for entry in try modelContext.fetch(
+          FetchDescriptor<TranscriptionEntry>(
+            predicate: #Predicate { $0.sessionRecordName == name }
+          )
+        ) { try transaction.deleteFromLibrary(entry) }
+        try transaction.deleteFromLibrary(session)
+      }
     }
-    try modelContext.save()
   }
 
   /// Delete all sessions.
-  func deleteAll() throws {
-    let sessions = try fetchAll()
-    for session in sessions {
-      modelContext.delete(session)
-    }
-    try modelContext.save()
+  public func deleteAll() throws {
+    try deleteSessions(fetchAll())
   }
 
   /// Delete a single entry from a session.
-  func deleteEntry(_ entry: TranscriptionEntry) throws {
-    if let session = entry.session {
-      session.updatedAt = Date()
+  public func deleteEntry(_ entry: TranscriptionEntry) throws {
+    try store.transaction { transaction in
+      if let session = entry.session {
+        session.updatedAt = Date()
+        try transaction.synchronize(session)
+      }
+      try transaction.deleteFromLibrary(entry)
     }
-    modelContext.delete(entry)
-    try modelContext.save()
   }
 
   // MARK: - Statistics
 
   /// Get statistics about transcription sessions.
-  func statistics() throws -> SessionStatistics {
+  public func statistics() throws -> SessionStatistics {
     let sessions = try fetchAll()
     let totalDuration = sessions.reduce(0) { $0 + $1.duration }
     let totalEntries = sessions.reduce(0) { $0 + $1.entries.count }
@@ -179,12 +189,12 @@ final class TranscriptionSessionService {
 // MARK: - Statistics
 
 extension TranscriptionSessionService {
-  struct SessionStatistics: Sendable {
-    let sessionCount: Int
-    let totalDuration: TimeInterval
-    let totalEntries: Int
+  public struct SessionStatistics: Sendable {
+    public let sessionCount: Int
+    public let totalDuration: TimeInterval
+    public let totalEntries: Int
 
-    var formattedDuration: String {
+    public var formattedDuration: String {
       let hours = Int(totalDuration) / 3600
       let minutes = (Int(totalDuration) % 3600) / 60
       let seconds = Int(totalDuration) % 60

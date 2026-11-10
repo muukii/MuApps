@@ -1,3 +1,4 @@
+import VerseLibrary
 //
 //  RealtimeTranscriptionView.swift
 //  YouTubeSubtitle
@@ -13,7 +14,7 @@ import Speech
 
 /// Sample view demonstrating real-time microphone transcription using SpeechAnalyzer (iOS 26+)
 struct RealtimeTranscriptionView: View {
-  @Environment(\.modelContext) private var modelContext
+  @Environment(TranscriptionSessionService.self) private var sessionService
   @Environment(\.openURL) private var openURL
   @State private var viewModel: RealtimeTranscriptionViewModel?
   @State private var showSessionHistory = false
@@ -41,7 +42,7 @@ struct RealtimeTranscriptionView: View {
     }
     .task {
       if viewModel == nil {
-        let service = TranscriptionSessionService(modelContext: modelContext)
+        let service = sessionService
         viewModel = RealtimeTranscriptionViewModel(sessionService: service)
       }
       await viewModel?.prepareIfNeeded()

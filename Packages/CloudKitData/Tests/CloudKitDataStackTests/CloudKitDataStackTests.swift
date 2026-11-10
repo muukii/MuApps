@@ -227,6 +227,26 @@ private func makeAssetStore(
 @Suite(.serialized)
 struct CloudKitDataStackTests {
   @Test
+  func transportFailuresExposeTheirRecoveryMessage() {
+    let summary = CloudDataErrorSummary(
+      category: .account,
+      operation: "read account status",
+      message: "No iCloud account is signed in."
+    )
+    let failure: any Error = CloudDataTransportOperationError.failed(summary)
+    #expect(failure.localizedDescription == summary.message)
+
+    let confirmation: any Error =
+      CloudDataTransportOperationError.accountChangeRequiresResolution(
+        .signIn(current: .init(rawValue: "account"))
+      )
+    #expect(
+      confirmation.localizedDescription
+        == "Confirm this iCloud account before syncing the local library."
+    )
+  }
+
+  @Test
   func delegateTransportEventsDetachContextAndPreserveFIFO() async {
     let recorder = SuspendedTransportEventRecorder()
     let dispatcher = CloudDataTransportEventDispatcher(
@@ -1776,6 +1796,42 @@ struct CloudKitDataStackTests {
         descriptor: CardEdge.cloudModelRegistration.descriptor
       ) == edgeSnapshot
     )
+  }
+
+  @Test
+  @MainActor
+  func resolvedAccountChangeRestoresTransportStatus() throws {
+    let stack = try makeStack(location: .inMemory)
+    let observation = stack.observation
+    let change = CloudDataAccountChange.signIn(current: .init(rawValue: "account"))
+    let error = CloudDataErrorSummary(
+      category: .account,
+      operation: "read account status",
+      message: "Confirm this iCloud account.",
+      databaseScope: .private
+    )
+    observation.record(error)
+    observation.markAccountChangeRequiresResolution(change, error: error)
+
+    // Ordinary account-status callbacks must not bypass the consumer's confirmation.
+    observation.markTransportAvailable()
+    #expect(observation.transportAvailability == .accountChangeRequiresResolution(change))
+
+    observation.markAccountChangeResolved()
+    #expect(observation.transportAvailability == .starting)
+    #expect(observation.latestError == nil)
+    #expect(observation.databaseStates[.private]?.latestError == nil)
+    observation.markTransportAvailable()
+    #expect(observation.transportAvailability == .available)
+
+    let retryError = CloudDataErrorSummary(
+      category: .transport,
+      operation: "reseed outbox",
+      message: "Retry failed."
+    )
+    observation.markTransportDegraded(retryError)
+    observation.markTransportAvailable()
+    #expect(observation.transportAvailability == .degraded(retryError))
   }
 
   @Test

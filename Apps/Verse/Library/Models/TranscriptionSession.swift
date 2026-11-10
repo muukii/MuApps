@@ -1,3 +1,8 @@
+import CloudKitData
+import Foundation
+import SwiftData
+import TypedIdentifier
+
 //
 //  TranscriptionSession.swift
 //  YouTubeSubtitle
@@ -5,49 +10,52 @@
 //  Created by Claude on 2025/12/14.
 //
 
-import Foundation
-import SwiftData
-import TypedIdentifier
-
 // MARK: - Transcription Session
 
 /// Represents a real-time transcription recording session.
 /// Each session contains multiple transcription entries captured during recording.
 @Model
-final class TranscriptionSession: TypedIdentifiable {
+@CloudSynced(recordType: "VerseTranscriptionSession", zoneDomain: "verse-library")
+public final class TranscriptionSession: TypedIdentifiable {
 
-  typealias TypedIdentifierRawValue = UUID
+  public typealias TypedIdentifierRawValue = UUID
 
-  var typedID: TypedIdentifier<TranscriptionSession> {
+  public var typedID: TypedIdentifier<TranscriptionSession> {
     .init(id)
   }
 
   // MARK: - Core Properties
 
-  var id: UUID
+  @Attribute(.unique)
+  @CloudRecordName
+  public internal(set) var id: UUID
 
   /// User-defined title for the session (optional)
-  var title: String?
+  @CloudField("title")
+  public internal(set) var title: String?
 
   /// Timestamp when the session was created
-  var createdAt: Date
+  @CloudField("createdAt")
+  public internal(set) var createdAt: Date
 
   /// Timestamp when the session was last updated
-  var updatedAt: Date
+  @CloudField("updatedAt")
+  public internal(set) var updatedAt: Date
 
   /// Total duration of the session in seconds
-  var duration: TimeInterval
+  @CloudField("duration")
+  public internal(set) var duration: Double
 
   // MARK: - Relationships
 
-  /// All transcription entries in this session (cascade delete)
-  @Relationship(deleteRule: .cascade, inverse: \TranscriptionEntry.session)
-  var entries: [TranscriptionEntry]
+  /// Entries are deleted with explicit sync intents by the session service.
+  @Relationship(inverse: \TranscriptionEntry.session)
+  public internal(set) var entries: [TranscriptionEntry] = []
 
   // MARK: - Computed Properties
 
   /// Combined plain text of all entries
-  var fullText: String {
+  public var fullText: String {
     entries
       .sorted { $0.timestamp < $1.timestamp }
       .map { $0.text }
@@ -55,12 +63,12 @@ final class TranscriptionSession: TypedIdentifiable {
   }
 
   /// Number of entries in this session
-  var entryCount: Int {
+  public var entryCount: Int {
     entries.count
   }
 
   /// Display title (user title or auto-generated)
-  var displayTitle: String {
+  public var displayTitle: String {
     if let title, !title.isEmpty {
       return title
     }
@@ -72,7 +80,7 @@ final class TranscriptionSession: TypedIdentifiable {
 
   // MARK: - Initialization
 
-  init(title: String? = nil) {
+  public init(title: String? = nil) {
     self.id = UUID()
     self.title = title
     self.createdAt = Date()
@@ -82,12 +90,6 @@ final class TranscriptionSession: TypedIdentifiable {
   }
 
   // MARK: - Update Helpers
-
-  /// Adds a new entry to this session
-  func addEntry(_ entry: TranscriptionEntry) {
-    entries.append(entry)
-    updatedAt = Date()
-  }
 
   /// Updates the session duration
   func updateDuration(_ newDuration: TimeInterval) {
@@ -101,36 +103,51 @@ final class TranscriptionSession: TypedIdentifiable {
 /// Represents a single transcription segment within a session.
 /// Contains the transcribed text and optional word-level timing information.
 @Model
-final class TranscriptionEntry: TypedIdentifiable {
+@CloudSynced(recordType: "VerseTranscriptionEntry", zoneDomain: "verse-library")
+public final class TranscriptionEntry: TypedIdentifiable {
 
-  typealias TypedIdentifierRawValue = UUID
+  public typealias TypedIdentifierRawValue = UUID
 
-  var typedID: TypedIdentifier<TranscriptionEntry> {
+  public var typedID: TypedIdentifier<TranscriptionEntry> {
     .init(id)
   }
 
   // MARK: - Core Properties
 
-  var id: UUID
+  @Attribute(.unique)
+  @CloudRecordName
+  public internal(set) var id: UUID
 
   /// The transcribed plain text
-  var text: String
+  @CloudField("text")
+  public internal(set) var text: String
 
   /// Timestamp when this entry was captured
-  var timestamp: Date
+  @CloudField("timestamp")
+  public internal(set) var timestamp: Date
 
   /// Word timing data stored as JSON (for playback synchronization)
-  var wordTimingsData: Data?
+  @CloudField("wordTimingsData")
+  public internal(set) var wordTimingsData: Data?
 
   // MARK: - Relationships
 
   /// The parent session
-  var session: TranscriptionSession?
+  @CloudRelationship(
+    "sessionID",
+    target: TranscriptionSession.self,
+    local: \TranscriptionEntry.session,
+    requirement: .optional
+  )
+  var sessionRecordName: String? = nil
+
+  @Relationship
+  public internal(set) var session: TranscriptionSession? = nil
 
   // MARK: - Computed Properties
 
   /// Decoded word timings from stored JSON
-  var wordTimings: [Subtitle.WordTiming] {
+  public var wordTimings: [Subtitle.WordTiming] {
     get {
       guard let data = wordTimingsData else { return [] }
       return (try? JSONDecoder().decode([Subtitle.WordTiming].self, from: data)) ?? []
@@ -141,7 +158,7 @@ final class TranscriptionEntry: TypedIdentifiable {
   }
 
   /// Formatted timestamp for display
-  var formattedTime: String {
+  public var formattedTime: String {
     let formatter = DateFormatter()
     formatter.timeStyle = .medium
     return formatter.string(from: timestamp)
@@ -149,18 +166,10 @@ final class TranscriptionEntry: TypedIdentifiable {
 
   // MARK: - Initialization
 
-  init(text: String, timestamp: Date = Date(), wordTimings: [Subtitle.WordTiming] = []) {
+  public init(text: String, timestamp: Date = Date(), wordTimings: [Subtitle.WordTiming] = []) {
     self.id = UUID()
     self.text = text
     self.timestamp = timestamp
     self.wordTimingsData = try? JSONEncoder().encode(wordTimings)
   }
-}
-
-// MARK: - TranscriptionDisplayable Conformance
-
-extension TranscriptionEntry: TranscriptionDisplayable {
-  var displayText: String { text }
-  var displayWordTimings: [Subtitle.WordTiming]? { wordTimings.isEmpty ? nil : wordTimings }
-  var displayFormattedTime: String { formattedTime }
 }

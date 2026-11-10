@@ -1,3 +1,4 @@
+import VerseLibrary
 //
 //  SubtitleEditor.swift
 //  Verse
