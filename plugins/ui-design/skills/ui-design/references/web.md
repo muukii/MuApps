@@ -12,7 +12,8 @@ and measuring, so prefer it over instinct.
   targets, values off the 4pt grid, values off the spacing scale (`--scale 4,8,12,…`), nested
   radii that are not concentric, console errors, frame rate, optional screenshots (`--out dir`).
 - `scripts/check_interrupt.js <url-or-file> --open <css> --target <css> …` — the four
-  interruption tests. Pass `--other`, `--reopen` and `--drag` to enable all four.
+  interruption tests. Pass `--other` and `--drag` to enable all four, and `--touch` to repeat
+  them with touch input at phone size.
 
 Both scripts need Playwright (`require('playwright')`). If it is missing, do the checks by
 hand and say so in the report. Mark every debug surface (dials, readouts, contact sheet) with
@@ -102,7 +103,13 @@ untouched so page scrolling stays native. Apply the delta directly, then snap af
   open. Release both the moment closing starts, so the page takes input during the close.
   Use `scrollbar-gutter: stable` on the root so locking scroll does not shift the layout.
 - A tap on the sheet itself while it is closing should reopen it: the card under it is hidden
-  and cannot be tapped.
+  and cannot be tapped. Handle that on the sheet container with pointer events, not with
+  `click` handlers on its controls.
+- **The moment the target becomes "closed", make the sheet's content non-interactive**
+  (`pointer-events: none` or `inert` on the inner wrapper). Otherwise the fading controls stay
+  tappable on top of the shrinking sheet: a tap meant to reopen moves a slider or starts a
+  timer instead, and with touch a tap on a range input fires no `click` at all, so the reopen
+  is lost and rapid taps end in the wrong state.
 - Move focus into the sheet on open and back to the card on close. Escape closes.
 
 ## Performance
@@ -130,6 +137,18 @@ untouched so page scrolling stays native. Apply the delta directly, then snap af
 - An absolutely positioned decorative layer paints above normal-flow content. Give its parent
   `isolation: isolate` and the layer `z-index: -1`.
 - `prefers-reduced-motion`: start paused, drop ripples, use critically damped springs.
+
+## Test with touch, not only a mouse
+
+A transition can pass every test with a mouse and fail with a finger. For anything meant for
+phones, run `check_interrupt.js` a second time with `--touch` (phone viewport, touch taps), and
+try it on a real device when one is available. Report which input types were tested.
+
+## Scripts you write during the work
+
+Build and check scripts that you hand over must run on the user's machine. Do not reference
+the skill's install path from them; inline `ui-kit.js` into the page, and take file paths as
+arguments or relative to the script.
 
 ## Debug surface placement
 

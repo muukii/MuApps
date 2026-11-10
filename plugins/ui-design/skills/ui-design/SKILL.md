@@ -98,8 +98,10 @@ loudest control is "record", one of the two is wrong.
 
 ### 2. Structure in layers
 
-Inventory the content, weight it, and disclose it one layer at a time: layer 0 shows only the
-One Thing and at most three entry points; details live one tap away. Order by importance, top to
+Inventory the content, weight it, and disclose it one layer at a time: the first viewport shows
+only the One Thing and at most three entry points, the chapters below unfold everything in the
+brief in the open, and tap-away layers hold depth beyond that. Layers are for depth, not for
+hiding the main content: a tidy page that feels thin is a failure. Order by importance, top to
 bottom, because attention falls off with scroll depth. Nothing critical goes behind a tab,
 because most people never open the second tab. Let people use the thing before asking them to
 sign up.

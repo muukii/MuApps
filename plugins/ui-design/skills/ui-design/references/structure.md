@@ -48,6 +48,25 @@ Procedure:
 4. Compress to a **top three**. Present features as three tappable things, each opening its own
    detail. If the list cannot be cut to three, report that as the problem; do not show seven.
 
+## Layers add depth; they do not hide the brief
+
+Layered disclosure is easy to over-apply. A page that tucks its main content into sheets looks
+tidy in the first viewport and thin everywhere else, and loses to a plain page that simply shows
+everything.
+
+- **Everything the brief states is visible by scrolling.** List the facts and features the user
+  gave you. Each one must be findable on the page without opening anything. Layer 0 is the
+  first viewport; the chapters below it unfold the brief, in order, in the open.
+- **A sheet or detail view holds depth beyond the brief:** settings, long explanations, the
+  full version of something the chapter already shows. It is never the only place a fact
+  lives.
+- **Show, do not describe.** If a chapter is about adjusting colour, put the working control in
+  the chapter. Three short text columns that mention a feature are a description of a page, not
+  a page.
+- **Quiet is not empty.** Chapters that are not the showstopper are calm, but they carry the
+  same art direction (the same colour world, the same imagery, the same care) from the hero to
+  the footer. A strong hero above plain boxes of text reads as an unfinished page.
+
 ## Anti-patterns
 
 - **Important content behind tabs.** Most people never open the second tab, so treat tab
@@ -69,6 +88,7 @@ deliberately quiet. A screen where every part shouts has no One Thing.
 
 - No section contradicts the One Thing sentence.
 - Layer 0 alone communicates the value.
-- Nothing that must be seen sits behind a tab or a collapsed section.
+- Every fact in the brief is visible on the page without opening anything.
+- Nothing that must be seen sits behind a tab, a sheet or a collapsed section.
 - Chapter order equals navigation importance order.
 - Every remaining element can be justified in one sentence. If it cannot, remove it.

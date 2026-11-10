@@ -6,16 +6,17 @@
  *     --open   "<css of the trigger that opens it>" \
  *     --target "<css of the element that animates (the sheet, the panel)>" \
  *     [--close  "key:Escape" | "<css of a close control>"]     default key:Escape
- *     [--reopen "<css to activate while it is closing>"]        default: same as --open
+ *     [--reopen "<css to activate while it is closing>"]        default: tap where --open was, as a user would
  *     [--other  "<css of a second trigger>"]                    enables test 1
  *     [--drag   "<css to press>" --drag-by "0,240"]             enables test 3 (dx,dy in px)
  *     [--mid 160] [--width 1280] [--height 800]
+ *     [--touch true]     phone viewport (390x844) and touch taps instead of mouse clicks; test 3 is skipped
  *
  * Tests:
  *   1 interrupt tap   open A, start closing, activate another trigger: it must respond before the close finishes
  *   2 reverse         start closing, activate open again: the target turns around without vanishing or jumping
  *   3 drag reversal   press and drag, then drag back: the target follows the pointer in both directions
- *   4 rapid taps      alternate open/close 20 times fast: the end state is settled, closed, and stays that way
+ *   4 rapid taps      alternate open/close 20 times fast, then 21 times: the end state matches the last tap and stays
  *
  * It records the target's rect on every animation frame and reports the largest isolated
  * single-frame jump (a frame whose movement is several times its neighbours'). These are
@@ -37,9 +38,11 @@ function args(argv) {
   let chromium;
   try { ({ chromium } = require('playwright')); } catch (e) { console.error('Playwright is not installed. Run the four tests by hand (see references/motion.md).'); process.exit(2); }
   const url = /^https?:|^file:/.test(a._[0]) ? a._[0] : 'file://' + path.resolve(a._[0]);
-  const mid = Number(a.mid || 160), closeSpec = a.close || 'key:Escape', reopen = a.reopen || a.open;
+  const mid = Number(a.mid || 160), closeSpec = a.close || 'key:Escape', touch = !!a.touch && a.touch !== 'false';
   const browser = await chromium.launch();
-  const page = await (await browser.newContext({ viewport: { width: Number(a.width || 1280), height: Number(a.height || 800) } })).newPage();
+  const viewport = { width: Number(a.width || (touch ? 390 : 1280)), height: Number(a.height || (touch ? 844 : 800)) };
+  const page = await (await browser.newContext(touch ? { viewport, hasTouch: true, isMobile: true } : { viewport })).newPage();
+  const tap = (x, y) => (touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await page.goto(url); await page.waitForTimeout(700);
 
@@ -67,9 +70,10 @@ function args(argv) {
     return null;
   }, [sel, tries]);
   const act = async (spec, tries) => {
+    if (Array.isArray(spec)) { await tap(spec[0], spec[1]); return true; }   /* fixed point: tap there whatever is on top */
     if (spec.startsWith('key:')) { await page.keyboard.press(spec.slice(4)); return true; }
     const p = await pointIn(spec, tries); if (!p) return false;
-    await page.mouse.click(p[0], p[1]); return true;
+    await tap(p[0], p[1]); return true;
   };
   const settle = async (max = 2500) => { let prev = JSON.stringify(await rect()), still = 0;
     for (let t = 0; t < max; t += 60) { await wait(60); const cur = JSON.stringify(await rect()); still = cur === prev ? still + 1 : 0; prev = cur; if (still >= 4) return true; } return false; };
@@ -85,7 +89,10 @@ function args(argv) {
   const reset = async () => { if (await rect() && area(await rect()) > closedArea * 1.2 + 4) { await act(closeSpec); } await settle(); };
 
   const closed = await rect(); const closedArea = area(closed);
-  if (!(await act(a.open))) { console.error('could not activate --open'); process.exit(2); }
+  const openPoint = await pointIn(a.open);
+  if (!openPoint) { console.error('could not activate --open'); process.exit(2); }
+  const reopen = a.reopen || openPoint;   /* by default, tap where the trigger was: that is what a user does */
+  await act(openPoint);
   await settle(); const open = await rect(); const openArea = area(open);
   if (!open || openArea <= closedArea * 1.2) { console.error('--target did not become visibly larger after --open; check the selectors'); process.exit(2); }
   const isOpen = r => area(r) > closedArea + (openArea - closedArea) * 0.85;
@@ -119,7 +126,7 @@ function args(argv) {
   }
 
   /* 3 drag reversal */
-  if (a.drag) {
+  if (a.drag && !touch) {
     const [dx, dy] = (a['drag-by'] || '0,240').split(',').map(Number);
     if (!isOpen(await rect())) { await act(a.open); await settle(); }
     const p = await pointIn(a.drag);
@@ -141,18 +148,21 @@ function args(argv) {
       else say(3, 'drag reversal', 'pass', 'followed the pointer out and back while held');
       await reset();
     }
-  } else say(3, 'drag reversal', 'skipped', 'pass --drag (and --drag-by) to run');
+  } else say(3, 'drag reversal', 'skipped', touch ? 'not run in touch mode; run once without --touch' : 'pass --drag (and --drag-by) to run');
 
   /* 4 rapid taps */
   {
     await reset();
-    for (let i = 0; i < 20; i++) { if (i % 2 === 0) { (await act(a.open, 1)) || (await act(reopen, 1)); } else await act(closeSpec, 1); await wait(30); }
-    const settled = await settle(4000); const r1 = await rect(); await wait(1200); const r2 = await rect();
-    const stable = JSON.stringify(r1) === JSON.stringify(r2);
-    if (!settled) say(4, 'rapid taps', 'FAIL', 'still moving 4s after the last tap (queued animations?)');
-    else if (!stable) say(4, 'rapid taps', 'FAIL', 'moved again after settling (something replayed later)');
-    else if (!isClosed(r2)) say(4, 'rapid taps', 'FAIL', 'the last action was close, but the target is not closed');
-    else say(4, 'rapid taps', 'pass', '20 alternating taps at 30ms ended closed and stayed still');
+    const hammer = async n => { for (let i = 0; i < n; i++) { if (i % 2 === 0) await act(reopen, 1); else await act(closeSpec, 1); await wait(30); }
+      const settled = await settle(4000); const r1 = await rect(); await wait(1200); const r2 = await rect();
+      return { settled, stable: JSON.stringify(r1) === JSON.stringify(r2), end: r2 }; };
+    const even = await hammer(20);
+    let odd = null; if (even.settled && even.stable && isClosed(even.end)) odd = await hammer(21);
+    if (!even.settled || (odd && !odd.settled)) say(4, 'rapid taps', 'FAIL', 'still moving 4s after the last tap (queued animations?)');
+    else if (!even.stable || (odd && !odd.stable)) say(4, 'rapid taps', 'FAIL', 'moved again after settling (something replayed later)');
+    else if (!isClosed(even.end)) say(4, 'rapid taps', 'FAIL', '20 taps ending in close, but the target is not closed');
+    else if (!isOpen(odd.end)) say(4, 'rapid taps', 'FAIL', '21 taps ending in open, but the target is not open (the last tap was lost)');
+    else say(4, 'rapid taps', 'pass', '20 taps ended closed and 21 taps ended open, each matching the last tap, and stayed still');
   }
 
   if (errors.length) { failed = true; console.log('uncaught errors:', errors.slice(0, 5)); }

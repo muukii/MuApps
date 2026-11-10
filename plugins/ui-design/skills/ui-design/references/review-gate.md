@@ -27,6 +27,10 @@ double padding, both themes defined, hit targets).
   `scripts/check_page.js` (overflow, type sizes per viewport, small hit targets, console
   errors, frame rate) and `scripts/check_interrupt.js` (the four tests). In SwiftUI, count
   distinct font styles on screen and run the four tests by hand with slow animations.
+- For item 4 on anything used on phones, test with touch input at phone width as well as with a
+  mouse (`check_interrupt.js --touch`). A mouse-only pass is not a pass.
+- A pass in your own table is a claim, not evidence. Each pass names how it was measured; an
+  item that was not measured is marked "not verified", never "pass".
 - Take a screenshot at phone width and at desktop width, in light and dark, and look at them.
   A check script cannot see that two colours are too close.
 - For item 1, describe what you see first in the screenshot before reading the code. If your
