@@ -346,7 +346,7 @@ public enum CloudDataStackSetupError: Error, Sendable, Equatable {
 }
 
 /// Errors returned by explicit transport commands.
-public enum CloudDataTransportOperationError: Error, Sendable, Equatable {
+public enum CloudDataTransportOperationError: LocalizedError, Sendable, Equatable {
   /// The stack intentionally uses the offline transport.
   case offline
 
@@ -358,4 +358,25 @@ public enum CloudDataTransportOperationError: Error, Sendable, Equatable {
 
   /// The command failed after being translated out of CloudKit SDK types.
   case failed(CloudDataErrorSummary)
+
+  /// Preserves actionable transport details when a consumer displays `localizedDescription`.
+  public var errorDescription: String? {
+    switch self {
+    case .offline:
+      "iCloud synchronization is disabled for this library."
+    case .notStarted:
+      "iCloud synchronization has not started yet."
+    case .accountChangeRequiresResolution(let change):
+      switch change {
+      case .signIn:
+        "Confirm this iCloud account before syncing the local library."
+      case .signOut:
+        "Sign in to iCloud to resume syncing. Your local library remains available."
+      case .switchAccounts:
+        "Confirm the new iCloud account before syncing the local library."
+      }
+    case .failed(let summary):
+      summary.message
+    }
+  }
 }

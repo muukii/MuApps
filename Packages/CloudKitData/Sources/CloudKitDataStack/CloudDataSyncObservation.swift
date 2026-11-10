@@ -252,6 +252,19 @@ public final class CloudDataSyncObservation {
     transportAvailability = .starting
   }
 
+  /// Starts a new transport attempt after the consumer durably authorizes the account.
+  func markAccountChangeResolved() {
+    transportAvailability = .starting
+    if case .account? = latestError?.category {
+      latestError = nil
+    }
+    for scope in Array(databaseStates.keys) {
+      if case .account? = databaseStates[scope]?.latestError?.category {
+        databaseStates[scope]?.latestError = nil
+      }
+    }
+  }
+
   func markTransportAvailable() {
     switch transportAvailability {
     case .starting, .accountUnavailable:

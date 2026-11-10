@@ -205,6 +205,7 @@ actor CloudKitTransportCoordinator: CKSyncEngineDelegate {
     unresolvedAccountChange = nil
     transportStartupFailure = nil
     blockedStatePersistenceScopes.removeAll()
+    await observation.markAccountChangeResolved()
     initializeEngines(usePersistedState: false)
     await reseedPendingChanges(resetStaging: true)
     await observation.markTransportAvailable()
