@@ -1,3 +1,4 @@
+import VerseLibrary
 //
 //  HomeView.swift
 //  YouTubeSubtitle
@@ -42,7 +43,7 @@ struct HomeView: View {
   @Environment(\.modelContext) private var modelContext
   @Environment(VideoItemService.self) private var historyService
   @Environment(DownloadManager.self) private var downloadManager
-  @Query(sort: \VideoItem.sortOrder) private var allHistory: [VideoItem]
+  @Query(sort: [SortDescriptor(\VideoItem.sortOrder), SortDescriptor(\VideoItem.id)]) private var allHistory: [VideoItem]
   @Query(sort: \Playlist.updatedAt, order: .reverse) private var playlists: [Playlist]
 
   @State private var selectedVideoItemID: VideoItem.TypedID?
@@ -200,7 +201,7 @@ struct HomeView: View {
     }
     .task {
       // Initialize sort orders for existing items (migration)
-      try? historyService.initializeSortOrders()
+      try? historyService.content.initializeSortOrders()
     }
   }
 
@@ -403,7 +404,7 @@ struct HomeView: View {
             .buttonStyle(.plain)
             .contextMenu {
               Button(role: .destructive) {
-                try? historyService.deletePlaylist(playlist)
+                try? historyService.content.deletePlaylist(playlist)
               } label: {
                 Label("Delete Playlist", systemImage: "trash")
               }
@@ -663,7 +664,7 @@ struct HomeView: View {
 
   private func moveHistoryItems(from source: IndexSet, to destination: Int) {
     guard let sourceIndex = source.first else { return }
-    try? historyService.moveHistoryItem(from: sourceIndex, to: destination)
+    try? historyService.content.moveHistoryItem(from: sourceIndex, to: destination)
   }
 
   private func presentAddToPlaylist(for selectedIDs: Set<VideoItem.TypedID>) {

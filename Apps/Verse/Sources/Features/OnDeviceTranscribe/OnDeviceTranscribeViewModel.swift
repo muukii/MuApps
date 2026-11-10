@@ -1,3 +1,4 @@
+import VerseLibrary
 //
 //  OnDeviceTranscribeViewModel.swift
 //  YouTubeSubtitle

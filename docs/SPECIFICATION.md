@@ -13,9 +13,12 @@
 - Share review and posting keep one copy of equivalent HTTP(S) URLs, comparing scheme/host case, default ports, and empty root paths while retaining the first original URL. Paths, queries, and fragments that identify different destinations remain separate. See `Apps/Journal/docs/SPECIFICATION.md` for the comparison boundary.
 
 ## App Store Connect Deployment
-- `mise deploy <app>` is the canonical archive and App Store Connect upload command. It requires one explicit app, validates the catalog and Git state before archiving, blocks dirty-worktree uploads by default, and supports `--dry-run` for a mutation-free configuration check. It deploys every platform configured for that app; `--platform iOS|macOS` narrows an invocation to one configured platform for a partial retry.
-- Verse, Journal/Tinycurve, AmbientLight, and Färg are listed in `.mise/appstore-apps.json` with the Apple Developer Team ID, scheme, project path, and non-empty platform list. Tinycurve deploys iOS and native macOS builds; the other listed apps deploy iOS only.
-- Local deploys resolve the App Store Connect Key ID, Issuer ID, and private key document from 1Password references in the gitignored `.mise.local.toml`. The private key exists only in a restricted temporary directory during export and is removed when the command exits.
+- `mise deploy <app>` is the canonical archive and App Store Connect upload command. It requires one explicit app, validates the catalog and Git state before archiving, blocks dirty-worktree uploads by default, and supports `--dry-run` for a mutation-free, authenticated Apple API preflight (no archive/upload). It deploys every platform configured for that app; `--platform iOS|macOS` narrows an invocation to one configured platform for a partial retry.
+- Verse, Journal/Tinycurve, AmbientLight, and Färg are listed in `.mise/appstore-apps.json` with the Apple Developer Team ID, scheme, main app bundle ID, project path, and non-empty platform list. Tinycurve deploys iOS and native macOS builds; the other listed apps deploy iOS only.
+- Before any generation/archive, pinned ASC CLI 6.5.3 resolves the app by bundle ID and requires exactly one `PREPARE_FOR_SUBMISSION` version per selected platform. Missing/ambiguous versions or failed API responses stop the whole invocation; no store version is created automatically. The preparing version becomes `MARKETING_VERSION`; ASC's next build number across that platform's processed builds and in-flight uploads becomes `CURRENT_PROJECT_VERSION`, starting at 1 only when no builds exist.
+- These numbers override development defaults for the archive and embedded extensions without modifying source version files. The archived app's bundle ID and all app/extension version values must match the plan; Xcode export renumbering is disabled. After all archives complete, version/state/build selection is rechecked before any upload, and changes abort the invocation. This does not reserve a number against external concurrent uploads.
+- Local deploys resolve the App Store Connect Key ID, Issuer ID, and private key document from 1Password references in the gitignored `.mise.local.toml`. CI supplies `MUAPPS_ASC_KEY_ID`, `MUAPPS_ASC_ISSUER_ID`, and `MUAPPS_ASC_PRIVATE_KEY` (raw p8 PEM) together; partial environment credentials fail rather than falling back to 1Password. GitHub Actions always requires environment credentials. Credentials are validated before archiving, never printed, and the private key file is restricted to a temporary directory removed when the command exits.
+- The `Deploy to App Store Connect` GitHub Actions workflow is manual-only and calls the same `mise deploy` task. It requires one catalog app, supports all of that app's platforms or an explicit platform retry, and defaults to a non-uploading dry run. It uses the existing `ASC_TEAM_KEY_ID`, `ASC_TEAM_ISSUER_ID`, and `ASC_TEAM_KEY_CONTENT` repository Secrets. Uploads of the same app are serialized across branches and platforms; no App Store review submission or public release is performed. See `docs/APPSTORE_DEPLOYMENT.md` for setup and operation.
 - The deploy task installs Tuist dependencies, generates the workspace, and finishes every requested platform archive before beginning uploads. It signs each archived app and nested extension with its discovered platform entitlements, then exports and uploads each platform sequentially through Xcode's App Store Connect authentication options. The uploads are not atomic; after a partial failure, rerun only the failed platform with `--platform`.
 - Before signing, entitlement placeholders are resolved from each target's effective build settings for the selected configuration and platform. Missing settings, unresolved placeholders, and invalid APNs environment values stop the deployment. The signed archive must retain every resolved entitlement before upload can begin; distribution-profile processing and installed-build Push delivery require separate verification.
 
@@ -140,7 +143,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
   - Drops are accepted anywhere on Home (the empty state or the Playlists / History list) on iPad and Mac, and on iPhone through cross-app drag; the Player and Playlist screens do not accept drops
   - Only audio and video files are accepted; drops are refused while an import is in progress and, on iPhone and iPad, while Edit mode is active
   - Validate that each selected file contains playable audio or video
-  - Copy each imported file into app-managed Documents storage for persistent access
+  - Copy each imported file into the app-managed library for persistent access and private iCloud transfer
   - Each imported file becomes its own history item; a batch is inserted at the top sorted alphabetically by filename (locale-aware), regardless of selection order
   - Importing a single file opens it in the local player; importing multiple files stays on the Home list
   - Files that fail validation or copying are skipped; one alert lists each failed file name with its reason while the remaining files still import
@@ -179,7 +182,10 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 ### 2. Subtitles
 
 #### 2.1 Retrieval and Caching
-- Cached subtitles stored locally per history item
+- Subtitles are saved as a separate document per history item and synchronized through private iCloud assets
+- Imported subtitles are saved before replacing the visible transcript; exports are derived from that saved document
+- Incoming subtitle updates refresh the open player. An asynchronous transcription result cannot replace a newer local or remote revision
+- While a known transcript or imported original is awaiting its iCloud asset, the player shows a waiting state instead of generating replacement content
 - Auto-generate subtitles on load with on-device transcription when enabled and no suitable cached subtitles exist; a transcript that has been manually chunk-edited is never replaced automatically
 - On-device transcription (SpeechAnalyzer) can enhance cached/imported subtitles with word timing data
 - Manual subtitle import from files (SRT, VTT, SBV, CSV, LRC, TTML)
@@ -322,7 +328,12 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - Open videos from playlist view; the player pushes onto the same navigation stack (back returns to the playlist, then Home)
 
 ### 6. Downloads and Offline Playback (Feature-Flagged)
-- Download progressive MP4 streams with quality selection
+- Select an available resolution, highest first, with one best-bitrate compatible option per resolution
+- Download either a progressive MP4 or separate H.264 MP4 video and AAC/M4A audio; separate tracks are combined into one MP4 without re-encoding
+- Available resolutions depend on the video's formats; AV1/VP9-only adaptive qualities are not offered
+- Show per-stage progress for video and audio downloads, then “Saving video...” while preparing the MP4; Cancel remains available through saving
+- Publish a local video only after all transfers and MP4 preparation succeed; failure or cancellation removes temporary files and leaves the video undownloaded
+- Interrupted jobs restart from their stored source URLs when the app reopens; expired or refused URLs fail with an error and can be retried from the quality picker
 - On iPhone and iPad, downloads run as background tasks with Live Activity progress; on Mac, they run one at a time in a foreground queue
 - Progress indicators in history and player
 - Local playback with source switching
@@ -380,6 +391,8 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - On Mac, the window title is the media title
 
 ### Settings (SettingsView)
+- iCloud Library: transport status, pending changes and media transfers, error details, and Sync Now. Available means transport is available, not that another device has converged
+- After an Apple Account change, synchronization stays paused until the user explicitly chooses Keep Library and Use This Account. This retains local data and allows pending changes to be sent to the current account; signing out keeps the library available offline
 - Language: AI Response Language picker (System / English / Japanese)
 - Data: Clear History (with confirmation dialog)
 - On iPhone and iPad, Settings is a sheet from Home; on Mac, it is the app's Settings window
@@ -403,13 +416,21 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - Selecting a history item pushes the player onto the navigation stack with a zoom transition from the tapped thumbnail
 
 ## Data and Storage
-- SwiftData local storage only (no cloud sync)
-- Cached subtitles stored in history items
-- Subtitle bookmarks stored per history item (cascade-deleted with the item)
-- Downloaded videos and imported audio/video files stored in Documents
+- Personal synchronization across the user's iPhone, iPad, and Mac through the private database of `iCloud.app.muukii.verse`, in one `VerseLibrary-v1` zone. No CKShare, shared database, or Tinycurve domain data
+- `VerseLibrary` owns models, authored commands, assets, and runtime composition; it reuses `CloudKitData` / `CloudKitDataStack` without a second sync engine. SwiftData's built-in CloudKit mirroring is disabled
+- History metadata/manual ordering, playlists/entries, subtitle bookmarks, saved live-transcription sessions/entries, transcripts, playback position, and imported media originals are synchronized. Transcript and playback records are independent of video metadata
+- Download jobs, progress, temporary stream URLs, local paths, and YouTube media caches remain device-local
+- Authored content changes and their durable outbox entries commit in one transaction, including explicit deletion intents for child records. Offline changes remain queued across restarts
+- Reopening a YouTube video updates its deterministic content identity in place and preserves playlists, bookmarks, subtitles, and local downloads
+- Imported originals and transcript JSON use package-owned CKAsset staging/retry. Removing a downloaded YouTube cache does not remove content on other devices; deleting history removes its synchronized children and imported original remotely
+- Manual ordering uses stable identity as a tie-breaker when devices independently choose the same position. Concurrent changes to the same record use the shared stack's local-pending-wins policy; there is no field-level or collaborative transcript merge
+- CloudKit starts at launch, refreshes on foreground activation/notifications, and can be refreshed from Settings. iCloud availability is independent of offline local editing
+- Storage starts fresh in the versioned Application Support library directory. Old Verse data is not migrated or restored; Development and Production have separate local stores. A failure opening the new store displays Library Unavailable and never automatically deletes the store
+- YouTube downloaded caches remain in Documents; imported originals are stored under the versioned library's Media directory
 - Imported Files URLs are used only while copying; persistent playback uses the app-managed copy
-- Dropped files are staged as a temporary copy and moved into app-managed storage; the original file is never modified
+- Dropped files are staged as a temporary copy, copied into the versioned library's Media directory like Files imports, and the staged copy is then removed; the original file is never modified
 - Subtitle import/export via Files
+- Provisioning must enable this container, CloudKit and Push Notifications for the Verse bundle on both platforms. Production schema deployment, signed device-to-device transfers, account changes, background pushes, quotas, and large-media behavior require live Apple-account verification before shipping
 
 ## Limitations
 - Channel/author names may be unavailable (metadata limitation)
@@ -419,7 +440,6 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - Explanations require leaving the app for ChatGPT (browser or ChatGPT app); there is no offline or in-app explanation
 
 ## Future Enhancements
-- CloudKit sync for history and playlists
 - Subtitle language selection and multi-language support
 - Subtitle filtering
 - Improved channel/author metadata
@@ -692,71 +712,3 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
 - Minimum deployment target follows the MuApps shared iOS app target.
 - Bundle identifier: `app.muukii.ambientlight`.
 - User-facing display name: Calm Light.
-
----
-
-# Tone - Product Specification
-
-## Overview
-
-Tone is a SwiftUI iPhone app for English shadowing practice. Users import audio and subtitles, play subtitle-aligned chunks, record their own voice over the source audio, and review vocabulary-style cards.
-
-## Core Features
-
-### Shadowing Library
-- Stores imported learning items in SwiftData.
-- Supports local audio/subtitle import and YouTube-based import/download flows.
-- Shows a library of audio items with title editing, deletion, and tag-based organization.
-- Includes bundled preview audio and subtitle content for simulator/demo use.
-
-### Player
-- Plays audio with synchronized subtitle chunks.
-- Supports current-chunk tracking, pinning ranges, and reviewing pinned sections.
-- Provides playback controls for play/pause, seeking, speed changes, looping, and A-B style focused practice.
-- Offers configurable subtitle/chunk font size from settings.
-
-### Recording Practice
-- Records the user's microphone while source audio is playing.
-- Replays recordings aligned with the main audio timeline for pronunciation comparison.
-- Uses a dedicated audio session manager to switch between playback and recording modes.
-- Cleans up temporary recording files on app launch.
-
-### Transcription
-- Transcribes imported audio with Apple's on-device SpeechAnalyzer/Speech Recognition APIs.
-- Downloads and prepares Apple speech recognition assets when required by the system.
-- Supports background transcription progress tracking and optional user notifications.
-- Includes an OpenAI transcription service path for API-key-backed workflows.
-- Registers the `app.muukii.tone.transcription` background task identifier.
-
-### Vocabulary and Cards
-- Provides Anki-style vocabulary review screens.
-- Imports Anki JSON data.
-- Shows card stacks, card detail/edit views, tag detail screens, and generated example sentence support through the OpenAI service.
-
-### Live Activity
-- Includes a WidgetKit Live Activity extension for player controls/status.
-- Uses the `group.app.muukii.tone` app group for sharing activity state between the app and extension.
-
-## Screen Layout
-
-### Main Tab View
-- Library tab for imported audio items and transcription progress.
-- Player tab/full-player presentation for active shadowing playback.
-- Anki/vocabulary areas for card review and imported vocabulary content.
-- Settings screen for background transcription notifications and subtitle font size.
-
-### Import Views
-- Audio import supports selecting local audio and subtitle files.
-- Audio and subtitle import flow creates new learning items.
-- YouTube import/download screens provide a URL-based path into the same shadowing library.
-
-## Data and Storage
-- SwiftData stores items, segments, pins, and tags using the current V3 schema.
-- Audio files are stored locally in the app container.
-- CloudKit entitlements and container identifiers are configured, but the current SwiftData configuration uses local storage.
-- Preview content is included as development assets for simulator use.
-
-## Platform and Integrations
-- Target platform: iPhone.
-- Minimum deployment target follows the MuApps shared iOS app target.
-- Uses microphone access, background audio/processing, Live Activities, CloudKit entitlement configuration, and app groups.

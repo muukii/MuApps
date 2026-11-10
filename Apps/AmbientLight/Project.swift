@@ -3,8 +3,8 @@ import ProjectDescriptionHelpers
 
 let ambientLightInfoPlist: InfoPlist = .extendingDefault(with: [
   "CFBundleDisplayName": "Calm Light",
-  "CFBundleShortVersionString": "1.0",
-  "CFBundleVersion": "11",
+  "CFBundleShortVersionString": "$(MARKETING_VERSION)",
+  "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)",
   "ITSAppUsesNonExemptEncryption": false,
   "LSApplicationCategoryType": "public.app-category.lifestyle",
   "UIApplicationSupportsIndirectInputEvents": true,
@@ -28,7 +28,10 @@ let project = Project(
   name: "AmbientLight",
   organizationName: AppConstants.organizationName,
   settings: .settings(
-    base: .base,
+    base: .base.merging([
+      "MARKETING_VERSION": "1.0",
+      "CURRENT_PROJECT_VERSION": "11",
+    ]),
     configurations: [
       .debug(name: "Debug"),
       .release(name: "Release"),

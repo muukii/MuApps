@@ -1,3 +1,4 @@
+import VerseLibrary
 //
 //  SelectableSubtitleTextView.swift
 //  YouTubeSubtitle

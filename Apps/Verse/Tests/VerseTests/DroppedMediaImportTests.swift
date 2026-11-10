@@ -4,6 +4,7 @@ import Foundation
 import SwiftData
 import Testing
 import TypedIdentifier
+import VerseLibrary
 
 @testable import Verse
 
@@ -36,16 +37,16 @@ struct DroppedMediaImportTests {
     #expect(!FileManager.default.fileExists(atPath: stagedFileURL.deletingLastPathComponent().path))
   }
 
-  @Test("Moves a staged file into managed storage and titles it by file name")
+  @Test("Copies a staged file into the library and titles it by file name")
   func importsStagedFile() async throws {
     let service = try makeService()
+    defer { service.removeFiles() }
     let fixture = try MediaFixture(audioFileNamed: "Interview.caf")
     defer { fixture.cleanUp() }
 
     let itemID = try await service.importMedia(fromStagedFile: fixture.fileURL)
     let item = try #require(try service.modelContext.fetch(FetchDescriptor<VideoItem>()).first)
     let storedFileURL = try #require(item.downloadedFileURL)
-    defer { try? FileManager.default.removeItem(at: storedFileURL) }
 
     #expect(item.typedID == itemID)
     #expect(item.title == "Interview")
@@ -53,12 +54,14 @@ struct DroppedMediaImportTests {
     #expect(item.importedMediaKind == .audio)
     #expect(storedFileURL.pathExtension == "caf")
     #expect(FileManager.default.fileExists(atPath: storedFileURL.path))
-    #expect(!FileManager.default.fileExists(atPath: fixture.fileURL.path))
+    // The caller owns the staged copy and discards it after the import.
+    #expect(FileManager.default.fileExists(atPath: fixture.fileURL.path))
   }
 
   @Test("Leaves an unplayable staged file in place and inserts nothing")
   func rejectsUnplayableStagedFile() async throws {
     let service = try makeService()
+    defer { service.removeFiles() }
     let fixture = try MediaFixture(fileNamed: "Broken.mp3", contents: Data("not audio".utf8))
     defer { fixture.cleanUp() }
 
@@ -71,34 +74,32 @@ struct DroppedMediaImportTests {
   }
 
   private func makeService() throws -> ServiceUnderTest {
-    let container = try ModelContainer(
-      for: VideoItem.self,
-      DownloadStateEntity.self,
-      TranscriptionSession.self,
-      TranscriptionEntry.self,
-      Playlist.self,
-      PlaylistEntry.self,
-      SubtitleBookmark.self,
-      configurations: ModelConfiguration(isStoredInMemoryOnly: true)
-    )
-    return ServiceUnderTest(container: container)
+    try ServiceUnderTest()
   }
 }
 
-/// Keeps the in-memory container alive for as long as its service is used.
+/// Keeps an in-memory library alive for as long as its service is used.
 @MainActor
 private struct ServiceUnderTest {
-  let container: ModelContainer
+  let rootURL: URL
+  let library: VerseLibraryRuntime
   let service: VideoItemService
 
-  var modelContext: ModelContext { container.mainContext }
+  var modelContext: ModelContext { library.modelContainer.mainContext }
 
-  init(container: ModelContainer) {
-    self.container = container
-    self.service = VideoItemService(
-      modelContext: container.mainContext,
-      downloadManager: DownloadManager(modelContainer: container)
+  init() throws {
+    rootURL = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    library = try VerseLibraryRuntime(rootURL: rootURL, inMemory: true, syncEnabled: false)
+    service = VideoItemService(
+      content: library.content,
+      downloadManager: DownloadManager(modelContainer: library.modelContainer)
     )
+  }
+
+  /// Removes the library's media files, which live on disk even for an
+  /// in-memory store.
+  func removeFiles() {
+    try? FileManager.default.removeItem(at: rootURL)
   }
 
   func importMedia(fromStagedFile stagedFileURL: URL) async throws -> VideoItem.TypedID {

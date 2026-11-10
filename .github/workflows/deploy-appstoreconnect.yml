@@ -1,0 +1,72 @@
+name: Deploy to App Store Connect
+run-name: App Store Connect — ${{ inputs.app }} / ${{ inputs.platform }} / dry-run=${{ inputs.dry-run }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: App to deploy (Journal is Tinycurve)
+        required: true
+        type: choice
+        options:
+          - Verse
+          - Journal
+          - AmbientLight
+          - Färg
+      platform:
+        description: Configured platforms to upload (macOS is Journal only)
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - iOS
+          - macOS
+      dry-run:
+        description: Preview ASC versions and build numbers without creating versions, archiving, or uploading
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: appstoreconnect-${{ inputs.app }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: macos-26
+    timeout-minutes: 120
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Set up mise
+        uses: jdx/mise-action@v3
+
+      - name: Validate or deploy
+        shell: bash
+        env:
+          DEPLOY_APP: ${{ inputs.app }}
+          DEPLOY_PLATFORM: ${{ inputs.platform }}
+          DEPLOY_DRY_RUN: ${{ inputs.dry-run }}
+          MUAPPS_ASC_KEY_ID: ${{ secrets.ASC_TEAM_KEY_ID }}
+          MUAPPS_ASC_ISSUER_ID: ${{ secrets.ASC_TEAM_ISSUER_ID }}
+          MUAPPS_ASC_PRIVATE_KEY: ${{ secrets.ASC_TEAM_KEY_CONTENT }}
+        run: |
+          set -euo pipefail
+          args=("$DEPLOY_APP" --yes)
+          if [[ "$DEPLOY_PLATFORM" != "all" ]]; then
+            args+=(--platform "$DEPLOY_PLATFORM")
+          fi
+          if [[ "$DEPLOY_DRY_RUN" == "true" ]]; then
+            args+=(--dry-run)
+          fi
+          mise deploy "${args[@]}"

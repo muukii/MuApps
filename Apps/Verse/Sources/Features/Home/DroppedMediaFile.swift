@@ -26,9 +26,9 @@ nonisolated struct DroppedMediaFile: Sendable {
   /// than silently dropped — and cannot keep its siblings from importing.
   let stagedFile: Result<URL, any Error>
 
-  /// Removes the staging directory. Call after the import attempt: a
-  /// successful import has already moved the file out, a failed one leaves it
-  /// behind.
+  /// Removes the staging directory. Call after every import attempt: the
+  /// library copies the staged file into its store, so the staged copy is
+  /// left behind whether or not the import succeeded.
   func discardStagedFile() {
     guard case .success(let stagedFileURL) = stagedFile else { return }
     try? FileManager.default.removeItem(at: stagedFileURL.deletingLastPathComponent())
@@ -82,7 +82,7 @@ nonisolated struct DroppedMediaFile: Sendable {
       try? fileManager.removeItem(at: stagingDirectoryURL)
       return DroppedMediaFile(
         fileName: sourceURL.lastPathComponent,
-        stagedFile: .failure(VideoItemError.fileCopyFailed(error))
+        stagedFile: .failure(error)
       )
     }
   }

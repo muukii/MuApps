@@ -15,12 +15,13 @@ Connect. Valid app names, schemes, and platforms come from
 
 Options:
   --platform     Upload only one configured platform (iOS or macOS)
-  --dry-run      Validate configuration without archiving or uploading
+  --dry-run      Preview ASC versions/build numbers without creating, archiving, or uploading
   --allow-dirty  Permit a real deploy from a dirty Git worktree
   --yes          Skip the interactive upload confirmation
 
 Local credentials are read from 1Password references configured in
-.mise.local.toml.
+.mise.local.toml. CI can instead supply all three environment variables:
+MUAPPS_ASC_KEY_ID, MUAPPS_ASC_ISSUER_ID, and MUAPPS_ASC_PRIVATE_KEY (raw p8 PEM).
 
 Examples:
   mise deploy Verse --dry-run
@@ -47,7 +48,7 @@ validate_credential_values() {
   local private_key_content="$3"
 
   [[ "$key_id" =~ ^[A-Za-z0-9]{10}$ ]] || fail "The resolved App Store Connect Key ID has an unexpected format."
-  [[ "$issuer_id" =~ ^[A-Fa-f0-9-]{36}$ ]] || fail "The resolved App Store Connect Issuer ID has an unexpected format."
+  [[ "$issuer_id" =~ ^[A-Fa-f0-9]{8}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{12}$ ]] || fail "The resolved App Store Connect Issuer ID has an unexpected format."
   [[ "$private_key_content" == *"BEGIN PRIVATE KEY"* ]] || fail "The resolved App Store Connect private key is not a valid p8 PEM document."
 }
 
@@ -111,6 +112,7 @@ require_command xcbeautify
 require_command codesign
 require_command plutil
 require_command python3
+require_command asc
 
 repository_root="$(git rev-parse --show-toplevel)"
 cd "$repository_root"
@@ -128,6 +130,9 @@ fi
 distribution_name="$(jq -r '.name' <<<"$app_config")"
 scheme="$(jq -r '.scheme' <<<"$app_config")"
 project_manifest="$(jq -r '.project_path' <<<"$app_config")"
+if ! bundle_id="$(jq -er '.bundle_id | select(type == "string" and test("^[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$"))' <<<"$app_config")"; then
+  fail "${distribution_name} must configure its app bundle_id for App Store Connect lookup."
+fi
 team_id="$(jq -r '.team_id' "$app_catalog")"
 configuration="${MUAPPS_DEPLOY_CONFIGURATION:-Release}"
 provided_entitlements_path="${MUAPPS_DEPLOY_ENTITLEMENTS_PATH:-}"
@@ -159,11 +164,6 @@ while IFS= read -r platform; do
 done < <(jq -r '.[]' <<<"$deployment_platforms_json")
 platform_summary="$(jq -r 'join(", ")' <<<"$deployment_platforms_json")"
 
-require_command op
-for reference_name in MUAPPS_ASC_KEY_ID_OP_REF MUAPPS_ASC_ISSUER_ID_OP_REF MUAPPS_ASC_PRIVATE_KEY_OP_REF; do
-  [[ -n "${!reference_name:-}" ]] || fail "Missing ${reference_name}. Copy .mise.local.toml.example to .mise.local.toml and configure it."
-done
-
 read_op_secret() {
   local reference="$1"
 
@@ -174,16 +174,26 @@ read_op_secret() {
   fi
 }
 
-write_op_secret() {
-  local reference="$1"
-  local output_path="$2"
-
-  if [[ -n "${MUAPPS_OP_ACCOUNT:-}" ]]; then
-    op read "$reference" --account "$MUAPPS_OP_ACCOUNT" --out-file "$output_path" >/dev/null
-  else
-    op read "$reference" --out-file "$output_path" >/dev/null
-  fi
-}
+if [[ -n "${MUAPPS_ASC_KEY_ID:-}${MUAPPS_ASC_ISSUER_ID:-}${MUAPPS_ASC_PRIVATE_KEY:-}" || "${GITHUB_ACTIONS:-}" == "true" ]]; then
+  for credential_name in MUAPPS_ASC_KEY_ID MUAPPS_ASC_ISSUER_ID MUAPPS_ASC_PRIVATE_KEY; do
+    [[ -n "${!credential_name:-}" ]] || fail "Missing ${credential_name}. Supply all three App Store Connect environment credentials."
+  done
+  credential_source="environment"
+  resolved_key_id="$MUAPPS_ASC_KEY_ID"
+  resolved_issuer_id="$MUAPPS_ASC_ISSUER_ID"
+  resolved_private_key="$MUAPPS_ASC_PRIVATE_KEY"
+else
+  require_command op
+  for reference_name in MUAPPS_ASC_KEY_ID_OP_REF MUAPPS_ASC_ISSUER_ID_OP_REF MUAPPS_ASC_PRIVATE_KEY_OP_REF; do
+    [[ -n "${!reference_name:-}" ]] || fail "Missing ${reference_name}. Copy .mise.local.toml.example to .mise.local.toml and configure it."
+  done
+  credential_source="1Password"
+  resolved_key_id="$(read_op_secret "$MUAPPS_ASC_KEY_ID_OP_REF")"
+  resolved_issuer_id="$(read_op_secret "$MUAPPS_ASC_ISSUER_ID_OP_REF")"
+  resolved_private_key="$(read_op_secret "$MUAPPS_ASC_PRIVATE_KEY_OP_REF")"
+fi
+unset MUAPPS_ASC_KEY_ID MUAPPS_ASC_ISSUER_ID MUAPPS_ASC_PRIVATE_KEY
+validate_credential_values "$resolved_key_id" "$resolved_issuer_id" "$resolved_private_key"
 
 current_xcode_version="$(xcodebuild -version | awk 'NR == 1 { print $2 }')"
 printf 'App: %s\n' "$distribution_name"
@@ -192,45 +202,81 @@ printf 'Project: %s\n' "$project_manifest"
 printf 'Platforms: %s\n' "$platform_summary"
 printf 'Configuration: %s\n' "$configuration"
 printf 'Xcode: %s\n' "$current_xcode_version"
-printf 'Credential source: 1Password\n'
+printf 'Credential source: %s\n' "$credential_source"
+
+if ! $is_dry_run; then
+  worktree_status="$(git status --porcelain=v1)"
+  if [[ -n "$worktree_status" ]] && ! $is_dirty_allowed; then
+    printf '%s\n' "$worktree_status" >&2
+    fail "The worktree is dirty. Commit/stash changes or pass --allow-dirty deliberately."
+  fi
+  if [[ -n "$worktree_status" ]]; then
+    printf 'warning: deploying from a dirty worktree because --allow-dirty was supplied.\n' >&2
+  fi
+  if ! $is_confirmation_skipped; then
+    [[ -t 0 ]] || fail "A real deploy requires an interactive terminal or --yes."
+  fi
+fi
+
+private_key_directory="$(mktemp -d /private/tmp/MuApps-AppStoreKey.XXXXXX)"
+[[ "$private_key_directory" == /private/tmp/MuApps-AppStoreKey.* ]] || fail "Unexpected private-key temporary path."
+
+cleanup_private_key() {
+  if [[ -n "${private_key_directory:-}" && "$private_key_directory" == /private/tmp/MuApps-AppStoreKey.* ]]; then
+    rm -rf -- "$private_key_directory"
+  fi
+}
+trap cleanup_private_key EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+authentication_key_path="$private_key_directory/AuthKey_${resolved_key_id}.p8"
+(umask 077; printf '%s\n' "$resolved_private_key" > "$authentication_key_path")
+unset resolved_private_key
+
+resolve_version_plan() {
+  local platform_args=()
+  local platform
+  for platform in "${deployment_platforms[@]}"; do
+    platform_args+=(--platform "$platform")
+  done
+  ASC_KEY_ID="$resolved_key_id" ASC_ISSUER_ID="$resolved_issuer_id" \
+    ASC_PRIVATE_KEY_PATH="$authentication_key_path" \
+    python3 .mise/tools/deploy/versioning.py plan --bundle-id "$bundle_id" "${platform_args[@]}"
+}
+
+version_plan="$(resolve_version_plan)"
+printf 'App Store Connect app: %s\n' "$(jq -r '.app_id' <<<"$version_plan")"
+jq -r '.platforms | to_entries[] | "\(.key): version \(.value.version), build \(.value.build)"' <<<"$version_plan"
+jq -r '.platforms | to_entries[] | select(.value.version_id == null) | "\(.key): will create App Store Connect version \(.value.version)"' <<<"$version_plan"
 
 if $is_dry_run; then
-  dry_run_key_id="$(read_op_secret "$MUAPPS_ASC_KEY_ID_OP_REF")"
-  dry_run_issuer_id="$(read_op_secret "$MUAPPS_ASC_ISSUER_ID_OP_REF")"
-  dry_run_private_key="$(read_op_secret "$MUAPPS_ASC_PRIVATE_KEY_OP_REF")"
-
-  validate_credential_values "$dry_run_key_id" "$dry_run_issuer_id" "$dry_run_private_key"
-  unset dry_run_private_key
-  printf 'Dry run passed, including credential resolution. No archive was created and nothing was uploaded.\n'
+  printf 'Dry run passed, including read-only ASC version/build preflight. No version or archive was created and nothing was uploaded.\n'
   exit 0
 fi
 
-worktree_status="$(git status --porcelain=v1)"
-if [[ -n "$worktree_status" ]] && ! $is_dirty_allowed; then
-  printf '%s\n' "$worktree_status" >&2
-  fail "The worktree is dirty. Commit/stash changes or pass --allow-dirty deliberately."
-fi
-
-if [[ -n "$worktree_status" ]]; then
-  printf 'warning: deploying from a dirty worktree because --allow-dirty was supplied.\n' >&2
-fi
-
 if ! $is_confirmation_skipped; then
-  [[ -t 0 ]] || fail "A real deploy requires an interactive terminal or --yes."
-  printf 'Upload %s (%s) from commit %s to App Store Connect? [y/N] ' \
+  printf 'Upload %s (%s) with the versions above from commit %s to App Store Connect? [y/N] ' \
     "$distribution_name" "$platform_summary" "$(git rev-parse --short HEAD)"
   read -r confirmation
   [[ "$confirmation" == "y" || "$confirmation" == "Y" ]] || fail "Deployment cancelled."
+fi
+
+if jq -e '.platforms | any(.version_id == null)' <<<"$version_plan" >/dev/null; then
+  printf '%s\n' "$version_plan" > "$private_key_directory/version-plan.json"
+  version_plan="$(ASC_KEY_ID="$resolved_key_id" ASC_ISSUER_ID="$resolved_issuer_id" \
+    ASC_PRIVATE_KEY_PATH="$authentication_key_path" \
+    python3 .mise/tools/deploy/versioning.py create-missing --plan "$private_key_directory/version-plan.json")"
 fi
 
 deploy_timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
 deploy_output_root="${MUAPPS_DEPLOY_OUTPUT_ROOT:-$repository_root/build/appstoreconnect}"
 deploy_output_path="$deploy_output_root/${scheme}-${deploy_timestamp}-$$"
 export_options_path="$deploy_output_path/ExportOptions.plist"
-
 mkdir -p "$deploy_output_path"
-
+printf '%s\n' "$version_plan" > "$deploy_output_path/version-plan.json"
 printf 'Deploy output: %s\n' "$deploy_output_path"
+
 tuist install
 TUIST_TINYCURVE_INCLUDE_REVEAL=false tuist generate --no-open
 
@@ -291,6 +337,7 @@ sign_product() {
         -configuration "$configuration" \
         -sdk "$signing_sdk" \
         -skipMacroValidation \
+        "${version_build_settings[@]}" \
         CODE_SIGN_STYLE=Manual \
         CODE_SIGN_IDENTITY="" \
         CODE_SIGNING_REQUIRED=NO \
@@ -393,6 +440,9 @@ for platform in "${deployment_platforms[@]}"; do
   platform_output_path="$deploy_output_path/$platform"
   archive_path="$platform_output_path/${scheme}.xcarchive"
   destination="$(archive_destination "$platform")"
+  deployment_version="$(jq -r --arg platform "$platform" '.platforms[$platform].version' <<<"$version_plan")"
+  deployment_build="$(jq -r --arg platform "$platform" '.platforms[$platform].build' <<<"$version_plan")"
+  version_build_settings=("MARKETING_VERSION=$deployment_version" "CURRENT_PROJECT_VERSION=$deployment_build")
 
   mkdir -p "$platform_output_path"
   signing_settings_path="$platform_output_path/signing"
@@ -403,6 +453,7 @@ for platform in "${deployment_platforms[@]}"; do
     -configuration "$configuration" \
     -destination "$destination" \
     -skipMacroValidation \
+    "${version_build_settings[@]}" \
     CODE_SIGN_STYLE=Manual \
     CODE_SIGN_IDENTITY="" \
     CODE_SIGNING_REQUIRED=NO \
@@ -422,34 +473,22 @@ for platform in "${deployment_platforms[@]}"; do
     -destination "$destination" \
     -archivePath "$archive_path" \
     -skipMacroValidation \
+    "${version_build_settings[@]}" \
     CODE_SIGN_STYLE=Manual \
     CODE_SIGN_IDENTITY="" \
     CODE_SIGNING_REQUIRED=NO \
     CODE_SIGNING_ALLOWED=NO \
     | xcbeautify
 
+  python3 .mise/tools/deploy/versioning.py verify \
+    --product "$archive_path/Products/Applications/${scheme}.app" \
+    --bundle-id "$bundle_id" --version "$deployment_version" --build "$deployment_build"
   sign_archive "$platform" "$archive_path"
 done
 
+latest_version_plan="$(resolve_version_plan)"
+[[ "$latest_version_plan" == "$version_plan" ]] || fail "ASC version/build selection changed during archiving. Rerun deployment to build a fresh plan."
 printf 'All configured archives are ready; starting App Store Connect uploads.\n'
-
-private_key_directory="$(mktemp -d /private/tmp/MuApps-AppStoreKey.XXXXXX)"
-[[ "$private_key_directory" == /private/tmp/MuApps-AppStoreKey.* ]] || fail "Unexpected private-key temporary path."
-
-cleanup_private_key() {
-  if [[ -n "${private_key_directory:-}" && "$private_key_directory" == /private/tmp/MuApps-AppStoreKey.* ]]; then
-    rm -rf -- "$private_key_directory"
-  fi
-}
-trap cleanup_private_key EXIT INT TERM
-
-resolved_key_id="$(read_op_secret "$MUAPPS_ASC_KEY_ID_OP_REF")"
-resolved_issuer_id="$(read_op_secret "$MUAPPS_ASC_ISSUER_ID_OP_REF")"
-
-authentication_key_path="$private_key_directory/AuthKey_${resolved_key_id}.p8"
-write_op_secret "$MUAPPS_ASC_PRIVATE_KEY_OP_REF" "$authentication_key_path"
-chmod 600 "$authentication_key_path"
-validate_credential_values "$resolved_key_id" "$resolved_issuer_id" "$(<"$authentication_key_path")"
 
 plutil -create xml1 "$export_options_path"
 /usr/libexec/PlistBuddy -c "Add :method string app-store-connect" "$export_options_path"
@@ -459,7 +498,7 @@ plutil -create xml1 "$export_options_path"
 /usr/libexec/PlistBuddy -c "Add :iCloudContainerEnvironment string Production" "$export_options_path"
 /usr/libexec/PlistBuddy -c "Add :uploadSymbols bool true" "$export_options_path"
 /usr/libexec/PlistBuddy -c "Add :uploadBitcode bool false" "$export_options_path"
-/usr/libexec/PlistBuddy -c "Add :manageAppVersionAndBuildNumber bool true" "$export_options_path"
+/usr/libexec/PlistBuddy -c "Add :manageAppVersionAndBuildNumber bool false" "$export_options_path"
 
 for platform in "${deployment_platforms[@]}"; do
   platform_output_path="$deploy_output_path/$platform"

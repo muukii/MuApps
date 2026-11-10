@@ -1,3 +1,4 @@
+import VerseLibrary
 import Foundation
 @preconcurrency import YouTubeKit
 

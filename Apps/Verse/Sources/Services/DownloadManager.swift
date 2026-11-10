@@ -1,3 +1,4 @@
+import VerseLibrary
 //
 //  DownloadManager.swift
 //  YouTubeSubtitle
@@ -20,6 +21,8 @@ import YouTubeKit
 enum DownloadState: String, Sendable {
   case pending
   case downloading
+  case downloadingAudio
+  case assembling
   case completed
   case failed
   case cancelled
@@ -33,12 +36,15 @@ struct DownloadProgress: Sendable {
   let videoTitle: String?
   var fractionCompleted: Double
   var state: DownloadState
+  var errorMessage: String? = nil
 }
 
 // MARK: - Download Error
 
 enum DownloadError: LocalizedError {
   case invalidURL
+  case alreadyQueued
+  case qualityUnavailable
   case taskExpired
   case noData
   case fileWriteFailed(any Error)
@@ -50,6 +56,10 @@ enum DownloadError: LocalizedError {
 
   var errorDescription: String? {
     switch self {
+    case .alreadyQueued:
+      return "This video already has a download in progress or a saved file."
+    case .qualityUnavailable:
+      return "The selected quality is no longer available. Reopen Download to choose another quality."
     case .invalidURL:
       return "Invalid download URL"
     case .taskExpired:
@@ -195,7 +205,7 @@ final class DownloadManager: Sendable {
   private var activeTask: BGContinuedProcessingTask?
   #endif
   private let modelContainer: ModelContainer
-  private var downloadTasks: [TypedIdentifier<VideoItem>: Task<Void, Never>] = [:]
+  private var downloadTasks: [TypedIdentifier<VideoItem>: Task<Bool, Never>] = [:]
   private var urlSessionTasks: [TypedIdentifier<VideoItem>: URLSessionDownloadTask] = [:]
   private var isTaskRegistered = false
 
@@ -214,7 +224,7 @@ final class DownloadManager: Sendable {
   @discardableResult
   func queueDownload(
     videoID: YouTubeContentID,
-    stream: YouTubeKit.Stream
+    option: YouTubeStreamService.DownloadOption
   ) async throws -> TypedIdentifier<VideoItem> {
 
     // Fetch VideoItem
@@ -227,10 +237,15 @@ final class DownloadManager: Sendable {
       throw DownloadError.videoItemNotFound
     }
 
+    guard item.downloadState == nil, !item.isDownloaded, downloadTasks[item.typedID] == nil else {
+      throw DownloadError.alreadyQueued
+    }
+
     // Create DownloadStateEntity and attach to VideoItem
     let entity = DownloadStateEntity(
-      streamURL: stream.url.absoluteString,
-      fileExtension: stream.fileExtension.rawValue
+      streamURL: option.video.url.absoluteString,
+      fileExtension: option.video.fileExtension.rawValue,
+      audioStreamURL: option.audio?.url.absoluteString
     )
     item.downloadState = entity
     context.insert(entity)
@@ -270,22 +285,18 @@ final class DownloadManager: Sendable {
 
   /// Cancel a specific download.
   func cancelDownload(itemID: TypedIdentifier<VideoItem>) {
-    // Cancel the URLSession download task
-    urlSessionTasks[itemID]?.cancel()
-    urlSessionTasks[itemID] = nil
-
-    // Cancel the Swift Task
-    downloadTasks[itemID]?.cancel()
-    downloadTasks[itemID] = nil
-
-    // Delete DownloadStateEntity
-    Task {
-      await deleteDownloadState(itemID: itemID)
+    if let task = downloadTasks[itemID] {
+      // Keep ownership until cleanup finishes; a retry cannot race the old task.
+      task.cancel()
+      urlSessionTasks[itemID]?.cancel()
+    } else {
+      deleteDownloadState(itemID: itemID)
+      activeDownloads.removeValue(forKey: itemID)
+      pendingItemIDs.removeAll { $0 == itemID }
     }
-
-    // Remove from active downloads
-    activeDownloads.removeValue(forKey: itemID)
-    pendingItemIDs.removeAll { $0 == itemID }
+    #if os(iOS)
+    scheduler.cancel(taskRequestWithIdentifier: Self.taskIdentifier + ".\(itemID.raw.uuidString)")
+    #endif
   }
 
   /// Cancel all downloads for a specific video ID.
@@ -401,19 +412,19 @@ final class DownloadManager: Sendable {
     let pendingItems = items.filter { $0.downloadState != nil }
 
     for item in pendingItems {
-      guard let downloadState = item.downloadState else { continue }
+      guard let downloadState = item.downloadState, activeDownloads[item.typedID] == nil else { continue }
 
       activeDownloads[item.typedID] = DownloadProgress(
         itemID: item.typedID,
         videoID: item.videoID,
         videoTitle: item.title,
         fractionCompleted: 0,
-        state: downloadState.status == .pending ? .pending : .downloading
+        state: .pending
       )
 
-      if downloadState.status == .pending {
-        pendingItemIDs.append(item.typedID)
-      }
+      // Transfers and exports are transient; interrupted jobs restart from their source URLs.
+      downloadState.status = .pending
+      pendingItemIDs.append(item.typedID)
     }
 
     #if os(iOS)
@@ -442,7 +453,10 @@ final class DownloadManager: Sendable {
 
   /// Handle the background task for a specific download.
   private func handleBackgroundTask(_ task: BGContinuedProcessingTask, itemID: TypedIdentifier<VideoItem>) async {
-    // Track active task
+    guard pendingItemIDs.contains(itemID), downloadTasks[itemID] == nil else {
+      task.setTaskCompleted(success: false)
+      return
+    }
     activeTask = task
 
     // Set up expiration handler
@@ -461,11 +475,11 @@ final class DownloadManager: Sendable {
     startDownload(itemID: itemID, bgTask: task, checkExpired: { wasExpired })
 
     // Wait for download to complete
-    await downloadTasks[itemID]?.value
+    let succeeded = await downloadTasks[itemID]?.value ?? false
 
     // Cleanup
     activeTask = nil
-    task.setTaskCompleted(success: true)
+    task.setTaskCompleted(success: succeeded)
 
     // Remove from pending
     pendingItemIDs.removeAll { $0 == itemID }
@@ -509,9 +523,10 @@ final class DownloadManager: Sendable {
     bgTask: BackgroundDownloadTask?,
     checkExpired: @escaping () -> Bool = { false }
   ) {
+    guard downloadTasks[itemID] == nil, pendingItemIDs.contains(itemID) else { return }
     let downloadTask = Task { [weak self] in
-      guard let self else { return }
-      await self.performDownload(
+      guard let self else { return false }
+      return await self.performDownload(
         itemID: itemID,
         bgTask: bgTask,
         checkExpired: checkExpired
@@ -525,100 +540,118 @@ final class DownloadManager: Sendable {
     itemID: TypedIdentifier<VideoItem>,
     bgTask: BackgroundDownloadTask?,
     checkExpired: @escaping () -> Bool
-  ) async {
-
-    // Fetch item
+  ) async -> Bool {
     let context = ModelContext(modelContainer)
     let rawID = itemID.raw
-    let descriptor = FetchDescriptor<VideoItem>(
-      predicate: #Predicate { $0.id == rawID }
-    )
-    guard let item = try? context.fetch(descriptor).first else { return }
-
-    // Get download state entity
-    guard let downloadStateEntity = item.downloadState else {
-      await markFailed(itemID: itemID, context: context)
-      return
-    }
-
-    // Update state to downloading
-    downloadStateEntity.status = .downloading
-    try? context.save()
-    updateProgress(itemID: itemID, fraction: 0, state: .downloading)
-
-    // Parse URL
-    guard let url = URL(string: downloadStateEntity.streamURL) else {
-      await markFailed(itemID: itemID, context: context)
-      return
-    }
-
-    let fileExtension = downloadStateEntity.fileExtension
-
-    do {
-      // Download with progress using URLSessionDownloadTask
-      let destinationURL = try await downloadFile(
-        from: url,
-        videoID: item.videoID,
-        fileExtension: fileExtension,
-        itemID: itemID,
-        bgTask: bgTask,
-        checkExpired: checkExpired
-      )
-
-      // Mark as completed
-      item.downloadedFileName = destinationURL.lastPathComponent
-
-      // Delete DownloadStateEntity (download complete)
-      if let entity = item.downloadState {
-        context.delete(entity)
-      }
-      item.downloadState = nil
-
-      try? context.save()
-
-      // Update progress to 100% before removing
-      updateProgress(itemID: itemID, fraction: 1.0, state: .completed)
-
-      // Remove from active downloads - UI will now use item.downloadedFileName
-      activeDownloads.removeValue(forKey: itemID)
+    let descriptor = FetchDescriptor<VideoItem>(predicate: #Predicate { $0.id == rawID })
+    let stagingDirectory = FileManager.default.temporaryDirectory
+      .appendingPathComponent("VerseDownload-\(UUID().uuidString)", isDirectory: true)
+    defer {
+      try? FileManager.default.removeItem(at: stagingDirectory)
+      urlSessionTasks[itemID] = nil
+      downloadTasks[itemID] = nil
       pendingItemIDs.removeAll { $0 == itemID }
-      downloadTasks.removeValue(forKey: itemID)
-
-      // Process next in queue (only for foreground downloads)
-      if bgTask == nil, let nextID = pendingItemIDs.first {
+      if bgTask == nil, downloadTasks.isEmpty, let nextID = pendingItemIDs.first {
         startDownload(itemID: nextID, bgTask: nil)
       }
+    }
 
-    } catch is CancellationError {
-      // Delete DownloadStateEntity (cancelled)
-      if let entity = item.downloadState {
-        context.delete(entity)
+    do {
+      try Task.checkCancellation()
+      guard let item = try context.fetch(descriptor).first else {
+        throw DownloadError.videoItemNotFound
       }
-      item.downloadState = nil
-      try? context.save()
+      guard let entity = item.downloadState else {
+        throw DownloadError.downloadStateNotFound
+      }
+      guard let videoURL = URL(string: entity.streamURL) else {
+        throw DownloadError.invalidURL
+      }
+      let fileExtension = entity.fileExtension
+      let audioStreamURL = entity.audioStreamURL
+      let videoID = item.videoID
+      entity.status = .downloading
+      try context.save()
+      try FileManager.default.createDirectory(at: stagingDirectory, withIntermediateDirectories: true)
 
+      let videoFile = try await downloadFile(
+        from: videoURL,
+        destinationURL: stagingDirectory.appendingPathComponent("video.\(fileExtension)"),
+        itemID: itemID,
+        bgTask: bgTask,
+        checkExpired: checkExpired,
+        state: .downloading
+      )
+
+      let completedFile: URL
+      if let audioURLString = audioStreamURL {
+        guard let audioURL = URL(string: audioURLString) else { throw DownloadError.invalidURL }
+        let audioFile = try await downloadFile(
+          from: audioURL,
+          destinationURL: stagingDirectory.appendingPathComponent("audio.m4a"),
+          itemID: itemID,
+          bgTask: bgTask,
+          checkExpired: checkExpired,
+          state: .downloadingAudio
+        )
+        updateProgress(itemID: itemID, fraction: 0, state: .assembling)
+        #if os(iOS)
+        bgTask?.updateTitle("Saving video", subtitle: "Preparing MP4...")
+        #endif
+        completedFile = stagingDirectory.appendingPathComponent("assembled.mp4")
+        try await MP4Assembler.assemble(video: videoFile, audio: audioFile, output: completedFile)
+      } else {
+        completedFile = videoFile
+      }
+
+      try Task.checkCancellation()
+      if checkExpired() { throw DownloadError.taskExpired }
+      // A remote deletion may arrive while the network task is suspended.
+      let publishContext = ModelContext(modelContainer)
+      guard let currentItem = try publishContext.fetch(descriptor).first,
+        let currentState = currentItem.downloadState
+      else { throw DownloadError.videoItemNotFound }
+      // Publish only a complete file, with a unique name so a failed run cannot replace saved media.
+      let destination = URL.documentsDirectory.appendingPathComponent(
+        "\(videoID.rawValue)_\(UUID().uuidString).\(fileExtension)"
+      )
+      try FileManager.default.moveItem(at: completedFile, to: destination)
+      do {
+        currentItem.downloadedFileURL = destination
+        publishContext.delete(currentState)
+        currentItem.downloadState = nil
+        try publishContext.save()
+      } catch {
+        publishContext.rollback()
+        try? FileManager.default.removeItem(at: destination)
+        throw error
+      }
       activeDownloads.removeValue(forKey: itemID)
-      downloadTasks.removeValue(forKey: itemID)
-
+      return true
     } catch {
-      await markFailed(itemID: itemID, context: context)
-      downloadTasks.removeValue(forKey: itemID)
+      if Task.isCancelled {
+        deleteDownloadState(itemID: itemID)
+        activeDownloads.removeValue(forKey: itemID)
+      } else {
+        await markFailed(itemID: itemID, context: context)
+        activeDownloads[itemID]?.errorMessage = error.localizedDescription
+      }
+      return false
     }
   }
 
   /// Download file using URLSessionDownloadTask (efficient, runs in background).
   private func downloadFile(
     from url: URL,
-    videoID: YouTubeContentID,
-    fileExtension: String,
+    destinationURL: URL,
     itemID: TypedIdentifier<VideoItem>,
     bgTask: BackgroundDownloadTask?,
-    checkExpired: @escaping () -> Bool
+    checkExpired: @escaping () -> Bool,
+    state: DownloadState
   ) async throws -> URL {
-
-    // Prepare destination file path
-    let fileName = "\(videoID).\(fileExtension)"
-    let destinationURL = URL.documentsDirectory.appendingPathComponent(fileName)
+    try Task.checkCancellation()
+    if checkExpired() { throw DownloadError.taskExpired }
+    updateProgress(itemID: itemID, fraction: 0, state: state)
 
     // Create AsyncStream for delegate events
     // Pass destinationURL to delegate so it can move file immediately in callback
@@ -640,52 +673,67 @@ final class DownloadManager: Sendable {
     // Start download task
     let downloadTask = session.downloadTask(with: url)
     urlSessionTasks[itemID] = downloadTask
+    defer {
+      session.invalidateAndCancel()
+      urlSessionTasks[itemID] = nil
+    }
     downloadTask.resume()
 
     // Track for progress throttling
     var lastProgressUpdate = Date()
     var finalURL: URL?
 
-    // Process events from delegate
-    for await event in eventStream {
-      // Check for cancellation or expiration
-      try Task.checkCancellation()
-      if checkExpired() {
-        downloadTask.cancel()
-        throw DownloadError.taskExpired
-      }
-
-      switch event {
-      case .progress(let update):
-        // Throttle progress updates to avoid excessive main thread work
-        let now = Date()
-        if now.timeIntervalSince(lastProgressUpdate) >= 0.3 {
-          lastProgressUpdate = now
-
-          let fraction = update.fractionCompleted
-
-          #if os(iOS)
-          // Update Live Activity progress (if BGTask)
-          if let bgTask {
-            bgTask.progress.completedUnitCount = Int64(fraction * 100)
-            bgTask.updateTitle("Downloading video", subtitle: "\(Int(fraction * 100))%")
-          }
-          #endif
-
-          // Update observable state on main thread
-          updateProgress(itemID: itemID, fraction: fraction, state: .downloading)
+    // A stalled transfer must also stop promptly when its owning task is cancelled.
+    try await withTaskCancellationHandler {
+      for await event in eventStream {
+        // Check for cancellation or expiration
+        try Task.checkCancellation()
+        if checkExpired() {
+          downloadTask.cancel()
+          throw DownloadError.taskExpired
         }
 
-      case .completed(let movedURL):
-        // File was already moved to destination in delegate callback
-        finalURL = movedURL
+        switch event {
+        case .progress(let update):
+          // Throttle progress updates to avoid excessive main thread work
+          let now = Date()
+          if now.timeIntervalSince(lastProgressUpdate) >= 0.3 {
+            lastProgressUpdate = now
 
-      case .failed(let error):
-        urlSessionTasks[itemID] = nil
-        session.invalidateAndCancel()
-        throw error
+            let fraction = update.fractionCompleted
+
+            #if os(iOS)
+            // Update Live Activity progress (if BGTask)
+            if let bgTask {
+              bgTask.progress.completedUnitCount = Int64(fraction * 100)
+              switch state {
+              case .downloadingAudio:
+                bgTask.updateTitle("Downloading audio", subtitle: "\(Int(fraction * 100))%")
+              default:
+                bgTask.updateTitle("Downloading video", subtitle: "\(Int(fraction * 100))%")
+              }
+            }
+            #endif
+
+            // Update observable state on main thread
+            updateProgress(itemID: itemID, fraction: fraction, state: state)
+          }
+
+        case .completed(let movedURL):
+          // File was already moved to destination in delegate callback
+          finalURL = movedURL
+
+        case .failed(let error):
+          urlSessionTasks[itemID] = nil
+          session.invalidateAndCancel()
+          throw error
+        }
       }
+
+    } onCancel: {
+      downloadTask.cancel()
     }
+    try Task.checkCancellation()
 
     // Clean up
     urlSessionTasks[itemID] = nil
@@ -729,7 +777,7 @@ final class DownloadManager: Sendable {
     pendingItemIDs.removeAll { $0 == itemID }
   }
 
-  private func deleteDownloadState(itemID: TypedIdentifier<VideoItem>) async {
+  private func deleteDownloadState(itemID: TypedIdentifier<VideoItem>) {
     let context = ModelContext(modelContainer)
     let rawID = itemID.raw
     let descriptor = FetchDescriptor<VideoItem>(
