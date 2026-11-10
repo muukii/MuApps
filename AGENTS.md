@@ -6,6 +6,11 @@ Use @PROJECT_MANAGEMENT.md for project-wide Notion specification, task, and
 decision tracking. It defines the shared Notion databases, the Notion/Git
 specification contract, Task status rules, and the completion gate.
 
+Use `docs/UI_INSTRUCTION.md` for UI design and implementation work: screens,
+layout, information design, motion, and interaction. Read it before starting
+any UI task and follow its phase order, MUST/NEVER rules, and review gate. It is
+not imported automatically, so open it explicitly.
+
 ## Session Management
 
 - Add the App name to the session title.
