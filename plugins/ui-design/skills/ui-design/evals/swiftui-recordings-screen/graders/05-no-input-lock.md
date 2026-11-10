@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-No view is disabled or has hit testing turned off while an animation runs, and no tap is ignored until an animation completes.
+No control is disabled, and no hit testing is turned off, merely to wait for an animation to finish, and recording rows stay tappable while a recording is in progress.
