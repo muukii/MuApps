@@ -1,0 +1,35 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "ui-design",
+  "version": "0.1.0",
+  "description": "Design and build UI with a constraints-first, prototype-first process: One Thing, layered structure, constraint sheet, legal variations on a contact sheet, interruptible prototypes, tuning dials and a review gate.",
+  "author": {
+    "name": "muukii",
+    "url": "https://github.com/muukii"
+  },
+  "homepage": "https://github.com/muukii/MuApps/tree/main/plugins/ui-design",
+  "repository": "https://github.com/muukii/MuApps",
+  "keywords": [
+    "design",
+    "ui",
+    "constraints",
+    "prototype",
+    "motion",
+    "swiftui",
+    "web"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "UI Design",
+        "shortDescription": "Constraints-first UI design: contact sheets, interruptible prototypes, dials",
+        "longDescription": "Design and build UI with a constraints-first, prototype-first process: One Thing, layered structure, constraint sheet, legal variations on a contact sheet, interruptible prototypes, tuning dials and a review gate.",
+        "developerName": "muukii",
+        "category": "Design",
+        "capabilities": [
+          "Generate"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Weekend Trails</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #f4f5f2; color: #1c1f1a; }
+  .page { max-width: 1040px; margin: 0 auto; padding: 48px 24px; }
+  h1 { font-size: 40px; line-height: 44px; margin: 0 0 8px; }
+  .lede { font-size: 18px; line-height: 28px; margin: 0 0 32px; color: #4f564a; max-width: 40em; }
+  .trails { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; }
+  .trail { background: #fff; border-radius: 24px; padding: 12px; }
+  .trail img, .trail .photo { display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: 24px; }
+  .trail h2 { font-size: 18px; line-height: 28px; margin: 12px 4px 0; }
+  .trail p { font-size: 18px; line-height: 28px; margin: 0 4px 4px; color: #4f564a; }
+  .meta { font-size: 12px; line-height: 16px; margin: 4px 4px 8px; color: #6b7265; letter-spacing: .04em; text-transform: uppercase; }
+  @media (max-width: 760px) { .trails { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+  <main class="page">
+    <h1>Three trails for this weekend</h1>
+    <p class="lede">All three start within an hour of the city, have a train station at the trailhead, and can be finished before dark in October.</p>
+    <div class="trails">
+      <article class="trail">
+        <div class="photo" style="background:linear-gradient(160deg,#7fa66a,#d9c98a)"></div>
+        <p class="meta">9 km · 3 h · easy</p>
+        <h2>Cedar Ridge Loop</h2>
+        <p>A shaded ridge walk with one long view over the reservoir.</p>
+      </article>
+      <article class="trail">
+        <div class="photo" style="background:linear-gradient(160deg,#5f8fb0,#c9dbe6)"></div>
+        <p class="meta">14 km · 5 h · moderate</p>
+        <h2>Twin Lakes Traverse</h2>
+        <p>Two alpine lakes joined by a rocky saddle. Bring a wind layer.</p>
+      </article>
+      <article class="trail">
+        <div class="photo" style="background:linear-gradient(160deg,#b9774f,#edc79a)"></div>
+        <p class="meta">6 km · 2 h · easy</p>
+        <h2>Old Quarry Path</h2>
+        <p>Flat, wide and good for small children. Ends at a tea house.</p>
+      </article>
+    </div>
+  </main>
+</body>
+</html>

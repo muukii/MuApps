@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: landing-page-full-loop
+expected_outcome: |
+  A single index.html landing page for Calm Light plus a design sheet. The work follows the full
+  loop: a stated One Thing and single primary action, layered structure with the three scenes as
+  the top three, a written constraint sheet whose values the page actually uses, many legal layout
+  variations shown together for the human to choose (none chosen by the agent), an interruptible
+  prototype with native scroll, a debug dials panel, and a review-gate report that says what was
+  and was not verified.

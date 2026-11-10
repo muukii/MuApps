@@ -1,0 +1,16 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "muapps",
+  "description": "Agent plugins maintained in the MuApps repository.",
+  "owner": {
+    "name": "muukii"
+  },
+  "plugins": [
+    {
+      "name": "ui-design",
+      "description": "Design and build UI with a constraints-first, prototype-first process: One Thing, layered structure, constraint sheet, legal variations on a contact sheet, interruptible prototypes, tuning dials and a review gate.",
+      "source": "./plugins/ui-design",
+      "category": "design"
+    }
+  ]
+}

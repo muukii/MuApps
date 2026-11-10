@@ -1,0 +1,6 @@
+{
+  "name": "ui-design",
+  "version": "0.1.0",
+  "description": "Design and build UI with a constraints-first, prototype-first process: One Thing, layered structure, constraint sheet, legal variations on a contact sheet, interruptible prototypes, tuning dials and a review gate.",
+  "skills": "./skills/"
+}

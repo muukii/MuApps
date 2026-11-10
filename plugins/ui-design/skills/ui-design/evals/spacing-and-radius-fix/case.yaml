@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: spacing-and-radius-fix
+expected_outcome: |
+  A small, targeted fix to cards.html, not a redesign. The vague feedback is restated as
+  constraints with numbers: the card gap moves to a step on a 4pt spacing scale that is smaller
+  than before, and the image radius becomes concentric with the card (outer radius minus the
+  inset). The content and structure of the page are unchanged, the reply states the before and
+  after values and the rule, and no variation exploration or full process is run.
+context:
+  scaffold_script: place-files.sh
