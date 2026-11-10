@@ -8,7 +8,11 @@ Put the values on a panel and let the human move them while watching the result.
 
 Build it as soon as the first interaction works, not at the end.
 
-- **Debug only.** It lives in the playground or behind a debug flag. It never ships.
+- **Debug only, and separate.** It lives in the playground or in its own debug-only file. It
+  never ships, the product's views and models never read from it directly (they read constants
+  that a debug build may override in one place), and in a product codebase the product UI has
+  no button that opens it (a playground page may carry its own entry point). Previews and tests
+  use the constants, not persisted dial overrides.
 - **Every tunable value has a name** that matches the constraint sheet (`spring.sheet`
   stiffness, `drag.resistance`), a range, a step and a visible current value.
 - **Changes apply live**, with no reload, and persist locally so a session can be resumed.

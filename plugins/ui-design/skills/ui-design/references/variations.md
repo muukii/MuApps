@@ -5,8 +5,15 @@ out so a human can scan and compare them in seconds. The quality of the decision
 many real alternatives were on the table, so three hand-made options is not enough, and one
 option per screen cannot be compared at all.
 
-Use this step when the layout is genuinely open (a new screen, a hero, a card design). Skip it
-for a fix, or when the project already dictates the layout.
+Use this step when the layout is the open question: an exploration, or a deliverable where the
+user asked to see options. Skip it for a fix, when the project or the platform already dictates
+the layout, and when the user asked for a finished screen: there, choose the standard layout
+and deliver it.
+
+**Keep the machinery out of the product.** The variant type, the enumerator, the rules and the
+contact sheet belong to the playground or to a separate debug-only file. Once a variant is
+picked, the product code contains that one layout, written plainly, with no variant parameter
+and no branching left behind.
 
 ## Procedure
 

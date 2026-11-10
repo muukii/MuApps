@@ -102,6 +102,15 @@ Points that matter:
 - A custom drag inside a scroll view competes with the scroll gesture. Give it a minimum
   distance, restrict it to the other axis, or attach it to a dedicated handle.
 
+## Standard components first
+
+`List`, `NavigationStack`, `.sheet`, `.swipeActions`, `ContentUnavailableView` and the system
+controls carry behaviour that takes real work to rebuild: swipe to delete, edit mode, selection,
+keyboard and pointer support, accessibility, and correct Dynamic Type layout. Start from them.
+Replacing `List` with `ScrollView` + `LazyVStack` to get a custom row animation gives all of
+that up; do it only when the user will feel the gain, and state what was lost. A screen built
+from standard parts with tokens and good springs usually beats a custom one.
+
 ## Whole targets
 
 A row or card that opens something is a `Button` or `NavigationLink` wrapping the whole view,
@@ -159,8 +168,11 @@ struct DialsPanel: View {
 
 - Read motion values through one accessor that returns the dial in debug builds and the
   constant in release builds, so no dial code ships.
-- Present the panel from a debug-only entry point: a hidden gesture, the shake gesture, or a
-  toolbar item compiled only in debug.
+- Keep the dials type and the panel in their own file, entirely inside `#if DEBUG`. Models and
+  business logic never read a dial; only the motion and layout accessors do.
+- Present the panel from a debug-only entry point that is not part of the screen's own UI: the
+  shake gesture, a hidden long press, or a dedicated `#Preview`. Do not persist overrides that
+  silently change what other previews and builds show.
 - Structure toggles: draw the column grid in an `.overlay`, outline hit areas with a debug
   modifier that strokes `contentShape`, and show a small text overlay with the interaction's
   state, progress and velocity.

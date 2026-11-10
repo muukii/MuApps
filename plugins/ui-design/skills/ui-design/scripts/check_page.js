@@ -3,6 +3,7 @@
  * check_page.js — measurable review-gate checks for a web prototype (needs Playwright).
  *
  *   node check_page.js <url-or-html-file> [--widths 390,1280] [--min-target 40] [--out <dir>]
+ *                       [--scale 4,8,12,16,24,32,48,64,96]
  *
  * Per width it reports:
  *   - console errors and uncaught exceptions                      (hard failure)
@@ -10,6 +11,8 @@
  *   - distinct text sizes visible in the first viewport, limit 3  (hard failure)
  *   - interactive targets smaller than --min-target               (listed)
  *   - padding / gap / radius values that are not multiples of 4   (listed)
+ *   - padding / gap values that are not on --scale, when given     (listed)
+ *   - nested radii that are not concentric (inner = outer - inset) (listed)
  *   - frames per second while idle (headless software rendering is slow; compare, do not trust)
  * With --out it also saves light and dark screenshots to look at.
  *
@@ -36,6 +39,7 @@ function args(argv) {
   const url = /^https?:|^file:/.test(a._[0]) ? a._[0] : 'file://' + path.resolve(a._[0]);
   const widths = (a.widths || '390,1280').split(',').map(Number);
   const minTarget = Number(a['min-target'] || 40);
+  const scale = a.scale ? a.scale.split(',').map(Number) : null;
   if (a.out) fs.mkdirSync(a.out, { recursive: true });
   const browser = await chromium.launch();
   const report = { url, results: [] };
@@ -50,11 +54,12 @@ function args(argv) {
     page.on('pageerror', e => errors.push('uncaught: ' + e.message));
     await page.goto(url);
     await page.waitForTimeout(800);
-    const r = await page.evaluate(minT => {
+    const r = await page.evaluate(([minT, scale]) => {
       const skip = el => !!el.closest('[data-debug]');
       const visible = el => { const s = getComputedStyle(el); const b = el.getBoundingClientRect();
         return s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity > 0.05 && b.width > 0 && b.height > 0; };
-      const sizes = {}, offGrid = {}, small = [];
+      const sizes = {}, offGrid = {}, small = [], offScale = {}, radii = [];
+      const tag = el => el.tagName.toLowerCase() + (el.id ? '#' + el.id : el.className && typeof el.className === 'string' ? '.' + el.className.split(' ')[0] : '');
       for (const el of document.body.querySelectorAll('*')) {
         if (skip(el) || !visible(el)) continue;
         const b = el.getBoundingClientRect(), s = getComputedStyle(el);
@@ -66,17 +71,34 @@ function args(argv) {
           'borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomLeftRadius', 'borderBottomRightRadius']) {
           const m = /^(-?[\d.]+)px$/.exec(s[p]); if (!m) continue;
           const v = parseFloat(m[1]);
+          if (scale && v > 0 && v < 400 && !/Radius/.test(p) && !scale.includes(Math.round(v * 100) / 100)) {
+            const key = p.replace(/Top|Right|Bottom|Left/g, '') + ' ' + v + 'px'; offScale[key] = offScale[key] || tag(el);
+          }
           if (v > 0 && v < 400 && Math.abs(v / 4 - Math.round(v / 4)) > 0.01) {
             const key = p.replace(/Top|Right|Bottom|Left/g, '') + ' ' + v + 'px';
             offGrid[key] = offGrid[key] || (el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.split(' ')[0] : ''));
+          }
+        }
+        /* concentric radii: a rounded box tucked into the corner of a rounded ancestor should use outer - inset */
+        const rin = parseFloat(s.borderTopLeftRadius);
+        if (rin > 0 && rin < 400 && radii.length < 12) {
+          let anc = el.parentElement;
+          while (anc && !(parseFloat(getComputedStyle(anc).borderTopLeftRadius) > 0)) anc = anc.parentElement;
+          if (anc && !skip(anc)) {
+            const rout = parseFloat(getComputedStyle(anc).borderTopLeftRadius), ab = anc.getBoundingClientRect();
+            const dx = b.left - ab.left, dy = b.top - ab.top;
+            if (rout < 400 && dx > 0.5 && dy > 0.5 && Math.abs(dx - dy) <= 1 && dx < rout) {
+              const want = Math.max(0, rout - dx);
+              if (Math.abs(rin - want) > 1) radii.push(`${tag(el)} has radius ${rin} inside ${tag(anc)} (radius ${rout}, inset ${Math.round(dx * 10) / 10}): expected ${Math.round(want * 10) / 10}`);
+            }
           }
         }
         if (el.matches('a[href],button,input,select,textarea,[role=button],[role=slider],[role=tab],[tabindex]:not([tabindex="-1"])')) {
           if (b.width < minT || b.height < minT) small.push(`${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''} ${Math.round(b.width)}×${Math.round(b.height)} "${(el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 24)}"`);
         }
       }
-      return { overflow: document.scrollingElement.scrollWidth - document.documentElement.clientWidth, sizes, offGrid, small };
-    }, minTarget);
+      return { overflow: document.scrollingElement.scrollWidth - document.documentElement.clientWidth, sizes, offGrid, small, offScale, radii: [...new Set(radii)] };
+    }, [minTarget, scale]);
     const fps = await page.evaluate(() => new Promise(res => { let n = 0; const t0 = performance.now();
       const f = () => { n++; if (performance.now() - t0 < 1500) requestAnimationFrame(f); else res(Math.round(n / 1.5)); }; requestAnimationFrame(f); }));
     if (a.out) {
@@ -87,7 +109,7 @@ function args(argv) {
     await ctx.close();
     const sizeList = Object.keys(r.sizes).sort((x, y) => parseFloat(y) - parseFloat(x));
     const res = { width, consoleErrors: errors, overflowPx: Math.max(0, r.overflow), textSizesInFirstViewport: sizeList,
-      textSizeExamples: Object.fromEntries(sizeList.map(k => [k, r.sizes[k][0]])), smallTargets: r.small.slice(0, 12), offGridValues: r.offGrid, idleFps: fps };
+      textSizeExamples: Object.fromEntries(sizeList.map(k => [k, r.sizes[k][0]])), smallTargets: r.small.slice(0, 12), offGridValues: r.offGrid, offScaleValues: r.offScale, nonConcentricRadii: r.radii, idleFps: fps };
     report.results.push(res);
     const fails = [];
     if (errors.length) fails.push(`${errors.length} console error(s)`);
@@ -99,6 +121,8 @@ function args(argv) {
     console.log(`   targets under ${minTarget}px: ${res.smallTargets.length ? '\n     ' + res.smallTargets.join('\n     ') : 'none'}`);
     const og = Object.entries(r.offGrid);
     console.log(`   values off the 4pt grid: ${og.length ? og.slice(0, 12).map(([k, v]) => `${k} (${v})`).join(', ') : 'none'}`);
+    if (scale) { const os = Object.entries(r.offScale); console.log(`   values off the spacing scale: ${os.length ? os.slice(0, 12).map(([k, v]) => `${k} (${v})`).join(', ') : 'none'}`); }
+    console.log(`   nested radii not concentric: ${r.radii.length ? '\n     ' + r.radii.join('\n     ') : 'none'}`);
     console.log(`   idle fps: ${fps}`);
     if (errors.length) console.log('   errors:\n     ' + errors.slice(0, 6).join('\n     '));
   }

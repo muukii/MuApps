@@ -9,7 +9,8 @@ and measuring, so prefer it over instinct.
   `enumerateVariants`, `createDials`. Load it with a script tag, or paste it inline when the
   deliverable must be a single file. Read the header comment for usage.
 - `scripts/check_page.js <url-or-file>` — overflow, text sizes per viewport, small hit
-  targets, off-grid values, console errors, frame rate, optional screenshots (`--out dir`).
+  targets, values off the 4pt grid, values off the spacing scale (`--scale 4,8,12,…`), nested
+  radii that are not concentric, console errors, frame rate, optional screenshots (`--out dir`).
 - `scripts/check_interrupt.js <url-or-file> --open <css> --target <css> …` — the four
   interruption tests. Pass `--other`, `--reopen` and `--drag` to enable all four.
 

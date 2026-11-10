@@ -33,18 +33,39 @@ rank them, and do not present quantity as quality.
 
 ## Size the work before starting
 
-Running the whole process for a padding fix wastes the user's time. Pick the smallest path that
-fits the request:
+The process exists to make the result better, not bigger. Running all of it for a padding fix, or
+handing back a layout explorer when someone asked for a screen, wastes the user's time. First ask
+what is being asked for: **a deliverable** (code that goes into a product) or **an exploration**
+(the design itself is the open question). Then pick the smallest path that fits:
 
 | Request | Path |
 | --- | --- |
-| A fix or tweak ("the gap is too big", "this animation feels slow") | Restate it as a constraint with a number, change the value on the sheet (create a minimal sheet if none exists), verify the review-gate items the change touches. |
-| One component or one interaction | Steps 3, 4, 6, 7 and the relevant gate items. Skip variations unless the layout is in question. |
-| A screen, page or flow | All eight steps. |
+| A fix or tweak ("the gap is too big", "this animation feels slow") | Restate it as a constraint with a number, change the value, and say before → after and the rule in the reply. Use the project's tokens if it has them; do not introduce a token system, a design sheet file or new tooling for a two-value change. Verify only what you touched. |
+| One component or one interaction | Steps 3 (only the values this component needs), 4, 6, and two or three dials from step 7. Check the gate items it touches. |
+| A screen for a product ("build the settings screen", a code deliverable) | Steps 1 to 4, 6 and 8. **Decide the layout yourself** from the platform's standard patterns and deliver one finished screen. Run step 5 only if the user asks for options or says the layout is undecided. Add dials only if tuning is expected, in a separate debug-only file. |
+| An exploration: a new product page, a prototype, "design this", "explore layouts" | All eight steps. |
 | A review of existing UI | Step 8 only, then propose fixes as constraints. |
 
 If the project already has tokens, a theme file or a design system, those are the constraint
 sheet. Read them first and extend them; never run a second system beside them.
+
+### Keep the deliverable the deliverable
+
+- **Process artefacts stay out of the product.** Variation machinery, contact sheets, dials and
+  overlays live in the playground or in separate debug-only files. The shipped view takes no
+  `variant` parameter, reads no value from a dial, and has no debug entry point in its own UI.
+- **A code request gets one decided layout.** "The human decides" covers questions the human
+  has opened, not a way to return unfinished work. If you were asked for a screen, choose, and
+  note the choice as a one-line assumption.
+- **Standard components first.** Use the platform's list, navigation, sheet and controls. Replace
+  one only for a reason the user will feel, and say what was given up (a custom list loses
+  swipe actions and edit mode).
+- **The writing scales with the work.** A fix: two sentences in the reply. A component: a short
+  section in the reply. A screen: a design sheet of about a page. An exploration: the full
+  sheet.
+- **Check the proportion before handing back.** If the supporting material is larger than the
+  thing that was asked for, or the work took several times longer than building it directly
+  would, cut the material.
 
 ## Working with the human
 
@@ -52,10 +73,12 @@ Three decisions belong to the human: the One Thing, which variation to build, an
 "feel" values. Ask when asking is cheap and someone is there to answer. Put the proposal in the
 question (a drafted One Thing sentence, a recommended option) so one reply settles it.
 
-When nobody can answer (a background run, or the user said to just build it), do not stall and do
-not silently decide either. Write the decision down as an **assumption**, keep the alternatives
-reachable (an unranked baseline plus the contact sheet, default dial values plus the dials), and
-say in the final report which choices are still open.
+When nobody can answer (a background run, or the user said to just build it), do not stall.
+
+- **For a deliverable:** make the decision, and record it as a one-line **assumption** in the
+  report. The user asked for a finished thing; give them one they can accept or correct.
+- **For an exploration:** keep the choice open. Build on an unranked baseline, leave the contact
+  sheet and the dials reachable, and say in the report which choices are still the human's.
 
 ## The loop
 
@@ -68,7 +91,9 @@ so the human reads one document, not seven.
 Write one sentence: "What the user takes away from this screen is ___." Name the **single
 primary action**. Every element must serve that sentence or become a candidate for removal. Two
 buttons of equal visual strength in one viewport means the hierarchy has not been decided yet.
-For an app screen (not marketing), the One Thing is the job the screen does.
+For an app screen (not marketing), the One Thing is the job the screen does. The primary action
+must be the action that sentence implies; if the sentence says "find a recording" and the
+loudest control is "record", one of the two is wrong.
 → `references/structure.md`
 
 ### 2. Structure in layers
@@ -100,7 +125,8 @@ the interruption arrows cannot be drawn, the interaction is not understood well 
 
 ### 5. Variations inside the legal space
 
-When the layout is open, do not design three options by hand. Name the **levers** (what may
+This step is for explorations, and for deliverables only when the user asks for options. When
+the layout is open, do not design three options by hand. Name the **levers** (what may
 vary: position, span, alignment, type step, arrangement, background treatment) and what is
 **fixed** (the material, the grid, the type scale). Write the legality **rules** as checks,
 enumerate every combination, discard the illegal ones with their reasons, and show every legal
@@ -155,12 +181,16 @@ the task, get a second diagnosis).
 
 ## What to hand back
 
-- The prototype, runnable or viewable.
-- The design sheet: One Thing and primary action, layer structure, constraint sheet, state
-  sketch, variation levers and rules with the pick (or "open") and its reason, final dial
-  values, review-gate result.
-- A short report: what was built, which decisions are still the human's, which gate items were
-  verified and how, and what was not tested.
+Scale this to the path chosen above.
+
+- The thing that was asked for, runnable or viewable, with nothing in it that the user would
+  have to delete before using it.
+- For a screen or an exploration, the design sheet: One Thing and primary action, layer
+  structure, constraint sheet, state sketch, and the review-gate result. For an exploration it
+  also holds the variation levers and rules, the pick (or "open") with its reason, and the
+  final dial values.
+- A short report: what was built, the assumptions made, which gate items were verified and how,
+  and what was not tested. For a fix, this is the whole written output.
 
 ## Reference files
 
