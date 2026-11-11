@@ -40,8 +40,31 @@
 - システム所有のコントロールやSheetを、この式のためだけに置き換えない。
   適用外の理由を明示し、適用対象は描画とリサイズでも確認する。
 
-この追記は制約の更新のみ。既存4案の角丸を適合済みとは扱わず、
-形状調整・採用時にこの制約への適合を必ず確認する。
+### 4案への適用
+
+外形を `.containerShape` で定義し、内側はSwiftUIの `ConcentricRectangle`
+（`.rect(corners: .concentric)`）で実際の配置から導出する。内側半径は別管理しない。
+比較用の見出しは面の外に出し、無関係な大きい角丸カードで各案を囲まない。
+
+| 対象 | 外形 | 輪郭間の均等な間隔 | 内側の角丸 |
+| --- | --- | --- | --- |
+| Focus | 32ptの角丸矩形 | 8pt | 24pt |
+| Rail | Capsule | 4pt | Capsuleの実際の半径 − 4pt |
+| Studio | 32ptの角丸矩形 | 4pt | 28pt |
+| Split | Capsule | 8pt | Capsuleの実際の半径 − 8pt |
+| A–Bエディタ | 24ptの角丸矩形 | 4pt | 20pt |
+
+Rail / Splitは横並びが収まらない場合、またはアクセシビリティ文字サイズの場合に、
+縦組みの32pt角丸矩形に切り替える。間隔は維持し、内側は28pt / 24ptに追従する。
+Focus / Studioの選択中の補助操作も外形に追従する。外形の角から離れた角の最小半径は、
+同じ外側半径から面の間隔と内容余白を引いて導出し、独立した固定値にはしない。
+
+Light / Darkの比較画像（1040pt・2倍）は2080×1942px。
+macOSの `ImageRenderer` で、各案の320pt / 393pt、通常 / `accessibility3`、
+Light / Dark、初期状態 / A–B展開・各補助操作選択中の64条件を描画し、
+提案幅を超えないことを確認した。狭幅の各案とA–Bエディタも目視確認した。
+これは環境値による組み替えを含むmacOS上の静的確認で、
+iOS上の実際の文字拡大・操作・VoiceOverの検証を代替しない。
 
 ## 4つの仮説
 
@@ -63,7 +86,8 @@ Xcodeで `Components/PlaybackControlDesigns.swift` のPreviewを開く。
 - `Verse · All playback designs`：比較ページ。「試す」から字幕文脈付きの個別画面へ。
 - `Verse · 01 Focus` 〜 `Verse · 04 Split`：それぞれ同じ字幕文脈、画面下部への配置。
 - `Verse · Dark`：4案のDark比較。
-- `Verse · Accessibility`：Focusの大きい文字。
+- `Verse · Accessibility`：4案のアクセシビリティ文字サイズ設定。
+- `Verse · A–B`：FocusのA–B展開・補助操作選択中。
 
 比較画像はSwiftUIの `ImageRenderer` で同じ比較ビューを描画したもの。
 画像の生成・コンパイル成功はSimulatorでの操作検証とは区別する。

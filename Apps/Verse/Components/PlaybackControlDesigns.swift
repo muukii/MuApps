@@ -110,11 +110,11 @@
               .foregroundStyle(.secondary)
 
             PlaybackDesignPanel(design: design)
-              .frame(maxWidth: .infinity, minHeight: 280)
+              .frame(maxWidth: .infinity, alignment: .top)
           }
-          .padding(20)
+          .padding(.horizontal, 4)
+          .padding(.vertical, 16)
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-          .background(.primary.opacity(0.035), in: .rect(cornerRadius: 32))
         }
       }
     }
@@ -241,9 +241,10 @@
   private struct PlaybackDesignPanel: View {
 
     private let design: PlaybackDesign
+    private let panelShape = RoundedRectangle(cornerRadius: 32)
 
-    @State private var playback = PlaybackDesignFixture()
-    @State private var isEditingRepeat = false
+    @State private var playback: PlaybackDesignFixture
+    @State private var isEditingRepeat: Bool
     @State private var isSelectingRate = false
     @State private var outerBackward: SeekMode = .cue
     @State private var innerBackward: SeekMode = .seconds(3)
@@ -254,8 +255,29 @@
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
 
-    init(design: PlaybackDesign) {
+    private var surfaceInset: CGFloat {
+      switch design {
+      case .rail, .studio: 4
+      case .focus, .split: 8
+      }
+    }
+
+    private var contentInset: CGFloat {
+      design == .studio ? 20 : 16
+    }
+
+    private var utilityCornerRadius: CGFloat {
+      max(0, panelShape.cornerSize.width - surfaceInset - contentInset)
+    }
+
+    init(
+      design: PlaybackDesign,
+      playback: PlaybackDesignFixture = .init(),
+      isEditingRepeat: Bool = false
+    ) {
       self.design = design
+      self._playback = .init(initialValue: playback)
+      self._isEditingRepeat = .init(initialValue: isEditingRepeat)
     }
 
     var body: some View {
@@ -268,17 +290,18 @@
             Divider().padding(.vertical, 4)
             utilities
           }
-          .padding(20)
-          .background(.background, in: .rect(cornerRadius: 30))
-          .overlay { RoundedRectangle(cornerRadius: 30).strokeBorder(.primary.opacity(0.06)) }
+          .padding(contentInset)
+          .background(.background, in: .rect(corners: .concentric))
+          .padding(surfaceInset)
+          .background(.primary.opacity(0.07), in: panelShape)
+          .overlay { panelShape.strokeBorder(.primary.opacity(0.06)) }
+          .containerShape(panelShape)
           .shadow(color: .black.opacity(0.06), radius: 20, y: 8)
 
         case .rail:
           VStack(spacing: 12) {
             timeline
             transport
-              .padding(6)
-              .background(.primary.opacity(0.06), in: .capsule)
             utilities
           }
           .padding(.horizontal, 8)
@@ -302,18 +325,17 @@
               .padding(.top, 10)
               .overlay(alignment: .top) { Rectangle().fill(.white.opacity(0.12)).frame(height: 1) }
           }
-          .padding(20)
-          .background(Color(white: 0.09), in: .rect(cornerRadius: 26))
+          .padding(contentInset)
+          .background(Color(white: 0.14), in: .rect(corners: .concentric))
+          .padding(surfaceInset)
+          .background(Color(white: 0.06), in: panelShape)
+          .containerShape(panelShape)
           .environment(\.colorScheme, .dark)
 
         case .split:
           VStack(spacing: 16) {
             timeline.padding(.horizontal, 12)
             transport
-              .padding(10)
-              .background(.background, in: .capsule)
-              .overlay { Capsule().strokeBorder(.primary.opacity(0.08)) }
-              .shadow(color: .black.opacity(0.05), radius: 12, y: 5)
             utilities
           }
         }
@@ -393,20 +415,43 @@
     @ViewBuilder
     private var transport: some View {
       if dynamicTypeSize.isAccessibilitySize {
-        stackedTransport
+        transportFrame(stackedTransport, shape: panelShape)
       } else {
         ViewThatFits(in: .horizontal) {
-          HStack(spacing: design == .rail ? 0 : 4) {
-            seekButton(forward: false, mode: $outerBackward)
-            seekButton(forward: false, mode: $innerBackward)
-            Spacer(minLength: 0)
-            playButton
-            Spacer(minLength: 0)
-            seekButton(forward: true, mode: $innerForward)
-            seekButton(forward: true, mode: $outerForward)
-          }
-          stackedTransport
+          transportFrame(horizontalTransport, shape: .capsule)
+          transportFrame(stackedTransport, shape: panelShape)
         }
+      }
+    }
+
+    private var horizontalTransport: some View {
+      HStack(spacing: design == .rail ? 0 : 4) {
+        seekButton(forward: false, mode: $outerBackward)
+        seekButton(forward: false, mode: $innerBackward)
+        Spacer(minLength: 0)
+        playButton
+        Spacer(minLength: 0)
+        seekButton(forward: true, mode: $innerForward)
+        seekButton(forward: true, mode: $outerForward)
+      }
+    }
+
+    @ViewBuilder
+    private func transportFrame(
+      _ content: some View,
+      shape: some RoundedRectangularShape
+    ) -> some View {
+      if design == .rail || design == .split {
+        content
+          .padding(8)
+          .background(.background, in: .rect(corners: .concentric))
+          .padding(surfaceInset)
+          .background(.primary.opacity(0.065), in: shape)
+          .overlay { shape.strokeBorder(.primary.opacity(0.06)) }
+          .containerShape(shape)
+          .shadow(color: .black.opacity(design == .split ? 0.05 : 0), radius: 12, y: 5)
+      } else {
+        content
       }
     }
 
@@ -532,14 +577,21 @@
         .frame(maxWidth: .infinity, minHeight: 44)
         .background {
           if design == .split || active {
-            Capsule().fill(active ? Color.red.opacity(0.1) : Color.primary.opacity(0.055))
+            if design == .focus || design == .studio {
+              ConcentricRectangle(corners: .concentric(minimum: .fixed(utilityCornerRadius)))
+                .fill(Color.red.opacity(0.1))
+            } else {
+              Capsule().fill(active ? Color.red.opacity(0.1) : Color.primary.opacity(0.055))
+            }
           }
         }
         .contentShape(.rect)
     }
 
     private var repeatEditor: some View {
-      VStack(alignment: .leading, spacing: 12) {
+      let shape = RoundedRectangle(cornerRadius: 24)
+
+      return VStack(alignment: .leading, spacing: 12) {
         HStack {
           Text("A–Bリピート").font(.headline)
           Spacer(minLength: 0)
@@ -569,7 +621,10 @@
           .foregroundStyle(.secondary)
       }
       .padding(16)
-      .background(.primary.opacity(0.04), in: .rect(cornerRadius: 20))
+      .background(.background, in: .rect(corners: .concentric))
+      .padding(4)
+      .background(.primary.opacity(0.065), in: shape)
+      .containerShape(shape)
       .transition(.opacity)
     }
 
@@ -654,7 +709,16 @@
   }
 
   #Preview("Verse · Accessibility") {
-    PlaybackDesignStage(design: .focus)
+    PlaybackControlDesigns()
       .environment(\.dynamicTypeSize, .accessibility3)
+  }
+
+  #Preview("Verse · A–B") {
+    PlaybackDesignPanel(
+      design: .focus,
+      playback: .init(rate: 1.25, isLooping: true, repeatStart: 123, repeatEnd: 158),
+      isEditingRepeat: true
+    )
+    .padding(16)
   }
 #endif
