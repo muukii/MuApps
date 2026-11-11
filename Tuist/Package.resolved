@@ -1,5 +1,5 @@
 {
-  "originHash" : "850b607f919611c3fab3a55fc8baf3cab3f54d663c0517b4990c4c966e4e8651",
+  "originHash" : "289fcb1876c5994adeeb96f6bc0a4c7461d9b8cbe9e034782eb18810c04a401b",
   "pins" : [
     {
       "identity" : "alamofire",
@@ -68,7 +68,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/VergeGroup/swift-cloud-kit-stack",
       "state" : {
-        "revision" : "75f890436de523c1622afbc557183e91bbf49623"
+        "revision" : "12ac3311a82608b30d07b318262950f61d42c80d"
       }
     },
     {
