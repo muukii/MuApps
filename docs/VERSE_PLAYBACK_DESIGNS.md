@@ -52,6 +52,34 @@ Xcodeで `Components/PlaybackControlDesigns.swift` のPreviewを開く。
 採用時は `PlayerModel` への接続、実際の字幕・動画・リングスライダー、
 iPhone/iPad/macOSのリサイズ、VoiceOver、各操作、Reduce Motionを別途検証する。
 
+## 比較画像の再生成
+
+macOS 26以降と、フルXcode 26以降（`xcode-select` または `DEVELOPER_DIR` で選択）が必要。
+リポジトリのチェックアウトから実行する。Tuist生成、パッケージ取得、Simulator起動は不要。
+
+```sh
+mise render-verse-playback
+
+# 任意の出力先（相対パスはリポジトリルート基準）
+mise render-verse-playback "/path/to/design exports"
+```
+
+既定の出力先はGit管理外の `.tmp/verse-playback-designs/`。
+
+- `verse-playback-light.png` / `verse-playback-dark.png`：実際の比較Viewから生成。
+- `render-info.txt`：描画条件、画像サイズ、macOS / Xcode / Swift / SDK、
+  Gitコミット、View・書き出しプログラム・miseタスクのSHA-256を記録。
+
+幅1040pt・2倍解像度、Locale `ja_JP`、Dynamic Type `large`、左から右の配置に固定する。
+書き出しプログラムは `.mise/tools/render-verse-playback/RenderVersePlaybackDesigns.swift`。
+比較Viewと一緒に `-D DEBUG` でコンパイルし、画像専用にUIを複製しない。
+一時実行ファイルは終了時に削除し、再実行時は出力先の上記3ファイルだけを上書きする。
+任意の出力先を指定した場合は、必要に応じてGit管理外の場所を選ぶ。
+
+macOS 26.6.2 / Xcode 26.6 / Swift 6.3.3 / arm64で検証。
+フォントやOS・SDKの違いによるピクセル差はあり得るため、完全な画像一致の保証ではない。
+このコマンドはmacOSで描画するもので、iOS実表示・操作の検証を代替しない。
+
 ## 仕様の扱い
 
 出荷される機能や外観は変えないため、`docs/SPECIFICATION.md` の製品仕様は変更しない。
