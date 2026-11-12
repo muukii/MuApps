@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+#MISE description="Export the Verse playback design comparison as Light/Dark PNGs"
+#MISE raw_args=true
+
+set -euo pipefail
+
+print_usage() {
+  cat <<'EOF'
+Usage: mise render-verse-playback [output-directory]
+
+Exports the actual SwiftUI comparison view, not Simulator screenshots.
+Requires macOS 26+ and full Xcode 26+ selected by xcode-select / DEVELOPER_DIR.
+No Tuist generation, package install, or Simulator is needed.
+
+Defaults to .tmp/verse-playback-designs/ relative to the repository root.
+Writes verse-playback-light.png, verse-playback-dark.png, and render-info.txt.
+Re-running replaces these three files; other files are left alone.
+
+Examples:
+  mise render-verse-playback
+  mise render-verse-playback "/path/to/design exports"
+EOF
+}
+
+if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
+  print_usage
+  exit 0
+fi
+
+if [[ "$#" -gt 1 || "${1:-}" == -* ]]; then
+  print_usage >&2
+  exit 2
+fi
+
+if [[ "$(uname -s)" != "Darwin" ]]; then
+  printf 'This renderer requires macOS 26+ and Xcode 26+.\n' >&2
+  exit 1
+fi
+
+macos_version="$(sw_vers -productVersion)"
+if (( ${macos_version%%.*} < 26 )); then
+  printf 'This renderer requires macOS 26+ (found %s).\n' "$macos_version" >&2
+  exit 1
+fi
+
+task_directory="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+repository_root="$(cd -- "$task_directory/../.." && pwd)"
+cd "$repository_root"
+
+output_directory="${1:-.tmp/verse-playback-designs}"
+view_source="Apps/Verse/Components/PlaybackControlDesigns.swift"
+renderer_source=".mise/tools/render-verse-playback/RenderVersePlaybackDesigns.swift"
+target="$(uname -m)-apple-macos26.0"
+sdk="$(xcrun --sdk macosx --show-sdk-path)"
+build_directory="$(mktemp -d "${TMPDIR:-/tmp}/verse-playback-render.XXXXXX")"
+trap 'rm -rf "$build_directory"' EXIT
+
+xcrun --sdk macosx swiftc \
+  -swift-version 6 -D DEBUG -warnings-as-errors \
+  -target "$target" -sdk "$sdk" \
+  "$view_source" "$renderer_source" \
+  -o "$build_directory/render-verse-playback"
+
+"$build_directory/render-verse-playback" "$output_directory"
+
+{
+  printf '\nCompilation target: %s\n' "$target"
+  printf 'Git commit: %s\n' "$(git rev-parse HEAD)"
+  printf 'Selected developer directory: %s\n' "$(xcode-select -p)"
+  printf 'DEVELOPER_DIR override: %s\n' "${DEVELOPER_DIR:-none}"
+  sw_vers
+  xcodebuild -version
+  xcrun --sdk macosx swiftc --version 2>&1
+  printf 'macOS SDK version: %s\n' "$(xcrun --sdk macosx --show-sdk-version)"
+  printf '\nSource SHA-256:\n'
+  shasum -a 256 "$view_source" "$renderer_source" .mise/tasks/render-verse-playback
+} >> "$output_directory/render-info.txt"
+
+printf 'Render conditions: %s/render-info.txt\n' "$output_directory"
