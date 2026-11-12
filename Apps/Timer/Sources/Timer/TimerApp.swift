@@ -16,7 +16,9 @@ struct TimerApp: App {
 
 }
 
-private final class NotificationDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+private final class NotificationDelegate: NSObject, UIApplicationDelegate,
+  UNUserNotificationCenterDelegate
+{
 
   func application(
     _ application: UIApplication,

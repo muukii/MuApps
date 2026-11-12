@@ -217,7 +217,7 @@ struct TimerDial: View {
             .stroke(TimerStyle.track, lineWidth: lineWidth)
             .padding(inset)
           Circle()
-            .trim(from: 0, to: progress)
+            .trim(from: 1 - progress, to: 1)
             .stroke(TimerStyle.accent, style: .init(lineWidth: lineWidth, lineCap: .round))
             .rotationEffect(.degrees(-90))
             .padding(inset)

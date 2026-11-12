@@ -60,7 +60,8 @@ struct TimerSession: Codable, Equatable {
 
   mutating func setDuration(seconds: Int) {
     guard canSetDuration else { return }
-    duration = TimeInterval(min(Self.durationRange.upperBound, max(Self.durationRange.lowerBound, seconds)))
+    duration = TimeInterval(
+      min(Self.durationRange.upperBound, max(Self.durationRange.lowerBound, seconds)))
     phase = .ready
   }
 
@@ -121,7 +122,7 @@ struct TimerSession: Codable, Equatable {
 
 extension TimeInterval {
 
-  var timerText: String {
+  nonisolated var timerText: String {
     let seconds = max(0, Int(ceil(self)))
     if seconds >= 3600 {
       return String(format: "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
