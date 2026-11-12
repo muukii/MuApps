@@ -18,6 +18,8 @@ import Translation
 /// This isolates model observation so only this view re-renders when model.currentTime changes,
 /// preventing unnecessary re-renders of the parent PlayerView.
 struct SubtitleListViewContainer: View {
+  @AppStorage("subtitleLayout") private var layout: SubtitleListView.Layout = .vertical
+
   let model: PlayerModel
   let cues: [Subtitle.Cue]
   let isLoading: Bool
@@ -34,6 +36,7 @@ struct SubtitleListViewContainer: View {
       isLoading: isLoading,
       error: error,
       bookmarkedCueIDs: bookmarkedCueIDs,
+      layout: $layout,
       isTrackingEnabled: $isTrackingEnabled,
       onAction: onAction
     )
@@ -43,6 +46,12 @@ struct SubtitleListViewContainer: View {
 // MARK: - Subtitle List View
 
 struct SubtitleListView: View {
+
+  enum Layout: String {
+    case vertical
+    case horizontal
+  }
+
   let cues: [Subtitle.Cue]
   let currentTime: CurrentTime
   let currentCueID: Subtitle.Cue.ID?
@@ -50,6 +59,7 @@ struct SubtitleListView: View {
   let error: String?
   /// IDs of bookmarked cues in the current transcript, used to mark rows
   let bookmarkedCueIDs: Set<Subtitle.Cue.ID>
+  @Binding var layout: Layout
   /// Owned by the presenter so jumps (search, bookmarks) can re-enable tracking
   @Binding var isTrackingEnabled: Bool
   let onAction: (SubtitleAction) -> Void
@@ -64,28 +74,43 @@ struct SubtitleListView: View {
       } else if cues.isEmpty {
         emptyView
       } else {
-        subtitleList
-          .overlay(alignment: .bottomTrailing) {
+        VStack(spacing: 0) {
+          HStack(spacing: 12) {
+            Picker("Subtitle Layout", selection: $layout) {
+              Text("List").tag(Layout.vertical)
+              Text("Horizontal").tag(Layout.horizontal)
+            }
+            .pickerStyle(.segmented)
+            .frame(maxWidth: 320)
+            .accessibilityIdentifier("subtitleLayoutPicker")
+
+            Spacer(minLength: 0)
+
             trackingButton
           }
+          .padding(.horizontal, 12)
+          .padding(.vertical, 8)
+
+          subtitleList
+        }
       }
     }
-
   }
-  
+
   private var trackingButton: some View {
     Button {
       isTrackingEnabled.toggle()
     } label: {
-      Image(
-        systemName: "arrow.up.left.circle"
-      )
-      .font(.system(size: 28))
-      .foregroundStyle(isTrackingEnabled ? .primary : .secondary)
+      Label("Follow Current Subtitle", systemImage: "arrow.up.left.circle")
+        .labelStyle(.iconOnly)
+        .font(.system(size: 24))
+        .foregroundStyle(isTrackingEnabled ? .primary : .secondary)
+        .frame(width: 36, height: 36)
     }
     .buttonStyle(.glassProminent)
-    .frame(width: 48, height: 48)
-    .padding(12)
+    .accessibilityIdentifier("subtitleTrackingButton")
+    .accessibilityValue(isTrackingEnabled ? "On" : "Off")
+    .help("Follow Current Subtitle")
   }
 
   // MARK: - Error View
@@ -121,6 +146,7 @@ struct SubtitleListView: View {
   private var subtitleList: some View {
     ScrollViewReader { proxy in
       SubtitleScrollContent(
+        layout: layout,
         cues: cues,
         currentTime: currentTime,
         currentCueID: currentCueID,
@@ -137,7 +163,7 @@ struct SubtitleListView: View {
           isTrackingEnabled = false
         }
       }
-      .onChange(of: currentCueID) { _, newID in
+      .onChange(of: currentCueID, initial: true) { _, newID in
         guard let newID, isTrackingEnabled else { return }
         withAnimation(.bouncy) {
           proxy.scrollTo(newID, anchor: .center)
@@ -149,6 +175,7 @@ struct SubtitleListView: View {
           proxy.scrollTo(currentCueID, anchor: .center)
         }
       }
+      .id(layout)
     }
   }
 }
@@ -179,6 +206,7 @@ enum SubtitleAction {
 /// Since currentCueID only changes when the subtitle changes (every few seconds),
 /// this prevents re-renders every 500ms when currentTime updates.
 private struct SubtitleScrollContent: View {
+  let layout: SubtitleListView.Layout
   let cues: [Subtitle.Cue]
   let currentTime: CurrentTime
   let currentCueID: Subtitle.Cue.ID?
@@ -187,46 +215,43 @@ private struct SubtitleScrollContent: View {
   var onSelectionChanged: ((Bool) -> Void)?
 
   var body: some View {
+    switch layout {
+    case .vertical:
+      verticalList
+    case .horizontal:
+      horizontalTimeline
+    }
+  }
+
+  private var horizontalTimeline: some View {
+    ScrollView(.horizontal) {
+      LazyHStack(alignment: .top, spacing: 12) {
+        ForEach(cues.enumerated(), id: \.element.id) { index, cue in
+          row(at: index, cue: cue)
+            .containerRelativeFrame(.horizontal) { width, _ in
+              min(max(width - 48, 0), 420)
+            }
+            .id(cue.id)
+        }
+      }
+      .scrollTargetLayout()
+      .padding(.vertical, 8)
+    }
+    .contentMargins(.horizontal, 16, for: .scrollContent)
+    .scrollTargetBehavior(.viewAligned)
+    .scrollEdgeEffect(
+      edges: [.leading, .trailing],
+      length: SubtitleScrollEdgeMask.length,
+      threshold: SubtitleScrollEdgeMask.threshold,
+      animation: SubtitleScrollEdgeMask.animation
+    )
+    .accessibilityIdentifier("horizontalSubtitles")
+  }
+
+  private var verticalList: some View {
     List {
       ForEach(cues.enumerated(), id: \.element.id) { index, cue in
-        SubtitleRowView(
-          cue: cue,
-          currentTime: currentTime,
-          isCurrent: cue.id == currentCueID,
-          isBookmarked: bookmarkedCueIDs.contains(cue.id),
-          canMergeWithPrevious: index > 0,
-          canMergeWithNext: index < cues.count - 1,
-          onAction: { action in
-            switch action {
-            case .tap:
-              onAction(.tap(time: cue.startTime))
-            case .setRepeatA:
-              onAction(.setRepeatA(time: cue.startTime))
-            case .setRepeatB:
-              onAction(.setRepeatB(time: cue.endTime))
-            case .setRepeatRange:
-              // Use next cue's startTime as end to handle overlapping cues
-              let endTime = cues[safe: index + 1]?.startTime ?? cue.endTime
-              onAction(.setRepeatRange(startTime: cue.startTime, endTime: endTime))
-            case .askChatGPT:
-              onAction(.askChatGPT(cue: cue))
-            case .translate:
-              onAction(.translate(cue: cue))
-            case .askChatGPTSelection(let selectedText):
-              onSelectionChanged?(true)
-              onAction(.askChatGPTSelection(text: selectedText, context: cue.decodedText))
-            case .toggleBookmark:
-              onAction(.toggleBookmark(cue: cue))
-            case .mergeWithPrevious:
-              onAction(.merge(cueID: cue.id, direction: .previous))
-            case .mergeWithNext:
-              onAction(.merge(cueID: cue.id, direction: .next))
-            case .split(let selection):
-              onSelectionChanged?(true)
-              onAction(.split(cueID: cue.id, selection: selection))
-            }
-          }
-        )
+        row(at: index, cue: cue)
         .listRowInsets(EdgeInsets(top: 3, leading: 12, bottom: 3, trailing: 12))
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
@@ -267,6 +292,49 @@ private struct SubtitleScrollContent: View {
       threshold: SubtitleScrollEdgeMask.threshold,
       animation: SubtitleScrollEdgeMask.animation
     )
+    .accessibilityIdentifier("verticalSubtitles")
+  }
+
+  private func row(at index: Int, cue: Subtitle.Cue) -> some View {
+    SubtitleRowView(
+      cue: cue,
+      currentTime: currentTime,
+      isCurrent: cue.id == currentCueID,
+      isBookmarked: bookmarkedCueIDs.contains(cue.id),
+      canMergeWithPrevious: index > 0,
+      canMergeWithNext: index < cues.count - 1,
+      style: layout == .horizontal ? .card : .row,
+      onAction: { action in
+        switch action {
+        case .tap:
+          onAction(.tap(time: cue.startTime))
+        case .setRepeatA:
+          onAction(.setRepeatA(time: cue.startTime))
+        case .setRepeatB:
+          onAction(.setRepeatB(time: cue.endTime))
+        case .setRepeatRange:
+          // Use next cue's startTime as end to handle overlapping cues
+          let endTime = cues[safe: index + 1]?.startTime ?? cue.endTime
+          onAction(.setRepeatRange(startTime: cue.startTime, endTime: endTime))
+        case .askChatGPT:
+          onAction(.askChatGPT(cue: cue))
+        case .translate:
+          onAction(.translate(cue: cue))
+        case .askChatGPTSelection(let selectedText):
+          onSelectionChanged?(true)
+          onAction(.askChatGPTSelection(text: selectedText, context: cue.decodedText))
+        case .toggleBookmark:
+          onAction(.toggleBookmark(cue: cue))
+        case .mergeWithPrevious:
+          onAction(.merge(cueID: cue.id, direction: .previous))
+        case .mergeWithNext:
+          onAction(.merge(cueID: cue.id, direction: .next))
+        case .split(let selection):
+          onSelectionChanged?(true)
+          onAction(.split(cueID: cue.id, selection: selection))
+        }
+      }
+    )
   }
 }
 
@@ -282,49 +350,58 @@ extension Array {
 // MARK: - HTML Decoding Extension
 
 #Preview("Subtitle List") {
-  struct PreviewWrapper: View {
-    let currentTime: CurrentTime = {
-      let time = CurrentTime()
-      time.value = 4
-      return time
-    }()
+  SubtitleListPreview(layout: .vertical)
+}
 
-    @State private var isTrackingEnabled: Bool = true
+#Preview("Horizontal Subtitles") {
+  SubtitleListPreview(layout: .horizontal)
+}
 
-    var body: some View {
-      SubtitleListView(
-        cues: [
-          Subtitle.Cue(
-            id: 1,
-            startTime: 0,
-            endTime: 3,
-            text: "Hello, world!",
-            wordTimings: nil
-          ),
-          Subtitle.Cue(
-            id: 2,
-            startTime: 3,
-            endTime: 6,
-            text: "This is a test subtitle.",
-            wordTimings: nil
-          ),
-          Subtitle.Cue(
-            id: 3,
-            startTime: 6,
-            endTime: 9,
-            text: "Testing the subtitle list view.",
-            wordTimings: nil
-          ),
-        ],
-        currentTime: currentTime,
-        currentCueID: nil,
-        isLoading: false,
-        error: nil,
-        bookmarkedCueIDs: [2],
-        isTrackingEnabled: $isTrackingEnabled,
-        onAction: { _ in }
-      )
-    }
+private struct SubtitleListPreview: View {
+
+  let currentTime: CurrentTime = {
+    let time = CurrentTime()
+    time.value = 4
+    return time
+  }()
+
+  @State private var isTrackingEnabled: Bool = true
+  @State var layout: SubtitleListView.Layout
+
+  var body: some View {
+    SubtitleListView(
+      cues: [
+        Subtitle.Cue(
+          id: 1,
+          startTime: 0,
+          endTime: 3,
+          text: "Hello, world!",
+          wordTimings: nil
+        ),
+        Subtitle.Cue(
+          id: 2,
+          startTime: 3,
+          endTime: 6,
+          text: "This is a longer subtitle that wraps within a readable card, rather than stretching to match the duration of the spoken sentence.",
+          wordTimings: nil
+        ),
+        Subtitle.Cue(
+          id: 3,
+          startTime: 6,
+          endTime: 9,
+          text: "Testing the subtitle list view.",
+          wordTimings: nil
+        ),
+      ],
+      currentTime: currentTime,
+      currentCueID: 2,
+      isLoading: false,
+      error: nil,
+      bookmarkedCueIDs: [2],
+      layout: $layout,
+      isTrackingEnabled: $isTrackingEnabled,
+      onAction: { _ in }
+    )
   }
-  return PreviewWrapper()
+
 }

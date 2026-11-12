@@ -19,6 +19,11 @@ import UIKit
 
 struct SubtitleRowView: View {
 
+  enum Style {
+    case row
+    case card
+  }
+
   enum Action {
     case tap
     case setRepeatA
@@ -40,6 +45,7 @@ struct SubtitleRowView: View {
   let isBookmarked: Bool
   let canMergeWithPrevious: Bool
   let canMergeWithNext: Bool
+  var style: Style = .row
   let onAction: (Action) -> Void
 
   /// Computed highlight time - only reads currentTime.value when this row is current
@@ -49,6 +55,58 @@ struct SubtitleRowView: View {
   }
 
   var body: some View {
+    Group {
+      switch style {
+      case .row:
+        row
+      case .card:
+        card
+      }
+    }
+    .animation(.snappy, value: isCurrent)
+    .foregroundStyle(.tint)
+  }
+
+  private var card: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      HStack {
+        Button {
+          onAction(.tap)
+        } label: {
+          Label(formatTime(cue.startTime), systemImage: "play.fill")
+            .font(.caption.monospacedDigit())
+            .padding(.vertical, 8)
+            .padding(.horizontal, 10)
+            .background(.quinary, in: .capsule)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Play subtitle at \(formatTime(cue.startTime))")
+
+        Spacer(minLength: 0)
+
+        if isBookmarked {
+          Image(systemName: "bookmark.fill")
+            .accessibilityLabel("Bookmarked")
+        }
+
+        menu
+      }
+
+      ScrollView(.vertical) {
+        subtitleText
+      }
+    }
+    .padding(16)
+    .frame(maxHeight: .infinity, alignment: .top)
+    .background(.tint.opacity(isCurrent ? 0.12 : 0.04), in: .rect(cornerRadius: 16))
+    .overlay {
+      RoundedRectangle(cornerRadius: 16)
+        .strokeBorder(.tint.opacity(isCurrent ? 0.6 : 0.12), lineWidth: 1)
+    }
+    .accessibilityIdentifier("subtitleCard-\(cue.id)")
+  }
+
+  private var row: some View {
     VStack(spacing: 4) {
 
       HStack(alignment: .top, spacing: 8) {
@@ -71,39 +129,39 @@ struct SubtitleRowView: View {
         }
         .buttonStyle(.plain)
 
-        // Text content with selection and word tap support
-        SelectableSubtitleTextView(
-          content: .init(
-            text: cue.decodedText,
-            wordTimings: cue.wordTimings,
-            startTime: cue.startTime,
-            endTime: cue.endTime
-          ),
-          highlightTime: highlightTime,
-          font: .systemFont(ofSize: 18, weight: .bold, width: .standard),
-          textColor: .appAccent,
-          playedTextColor: .appAccent,
-          unplayedTextColor: .appAccent.withAlphaComponent(0.4),
-          lineSpacing: 10,
-          playbackTime: currentTime.value,
-          onAskChatGPT: { selectedText in
-            onAction(.askChatGPTSelection(selectedText))
-          },
-          onSplit: { selection in
-            onAction(.split(selection))
-          }
-        )
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        subtitleText
 
         menu
       }
       .padding(.bottom, 10)
       .padding(.horizontal, 8)
     }
-    .id(cue.id)
-    .animation(.snappy, value: isCurrent)
-    .foregroundStyle(.tint)
+  }
+
+  private var subtitleText: some View {
+    SelectableSubtitleTextView(
+      content: .init(
+        text: cue.decodedText,
+        wordTimings: cue.wordTimings,
+        startTime: cue.startTime,
+        endTime: cue.endTime
+      ),
+      highlightTime: highlightTime,
+      font: .systemFont(ofSize: 18, weight: .bold, width: .standard),
+      textColor: .appAccent,
+      playedTextColor: .appAccent,
+      unplayedTextColor: .appAccent.withAlphaComponent(0.4),
+      lineSpacing: 10,
+      playbackTime: currentTime.value,
+      onAskChatGPT: { selectedText in
+        onAction(.askChatGPTSelection(selectedText))
+      },
+      onSplit: { selection in
+        onAction(.split(selection))
+      }
+    )
+    .fixedSize(horizontal: false, vertical: true)
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 
   private var menu: some View {

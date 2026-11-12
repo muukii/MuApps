@@ -190,21 +190,25 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - Manual subtitle import from files (SRT, VTT, SBV, CSV, LRC, TTML)
 
 #### 2.2 Display
-- List of cues with timestamps
-- Top and bottom edge fades mask scrollable subtitle content when more content is available offscreen
+- The subtitle header offers a `List` / `Horizontal` layout switch. List is the default; the selection is remembered locally across videos and app launches
+- List stacks cues vertically. Horizontal places cues in chronological order as readable-width cards, not scaled to cue duration and without time-proportional gaps
+- Horizontal cards adapt to the reader width (up to 420 pt), wrap text, and allow vertical scrolling inside a card so long cues remain readable in short windows
+- Each horizontal card has a timestamp/play button to seek and the same cue menu and selectable, word-highlighted text as the list. The current card has an accent-tinted background and border; bookmarked cards show a bookmark marker
+- Top/bottom edge fades in List and leading/trailing edge fades in Horizontal indicate offscreen content
 - Current cue highlight
 - Word-level highlight when timing data is available (transcription)
 
 #### 2.3 Navigation and Tracking
 - Tap timestamp to seek
 - Auto-scroll tracking enabled by default
-- Tracking toggle (arrow-up-left icon):
+- Tracking toggle (arrow-up-left icon beside the layout switch):
   - Auto-disables on manual scroll or text selection
   - Tap to re-enable and jump to current cue
 - Jumping from search results or the bookmark list re-enables tracking so the subtitle display follows the new position
+- Both layouts center the current cue while tracking; switching layouts follows the current cue only when tracking is enabled
 
 #### 2.4 Subtitle Actions
-- Swipe actions:
+- Swipe actions (List only; Horizontal exposes the same actions in each card's menu):
   - Translate, Bookmark (leading)
   - Ask ChatGPT (trailing) — opens the default browser with the explanation prompt pre-filled in a temporary chat (surrounding cues included as context)
 - Context menu per cue:
