@@ -47,6 +47,9 @@ final class PlaybackGraph {
     if !engine.isRunning {
       try engine.start()
     }
+    guard engine.isRunning else {
+      throw AudioTimeline.Failure.engineNotRunning
+    }
     let latency = players.map { $0.node.outputPresentationLatency }.max() ?? 0
     let renderHostTime = mach_absolute_time() + AVAudioTime.hostTime(forSeconds: 0.1)
     schedule(
@@ -84,7 +87,7 @@ final class PlaybackGraph {
       } else {
         time = startTime
       }
-      player.start(position: position, loop: loop, at: time)
+      player.start(position: position, rate: rate, loop: loop, at: time)
     }
     if loop == nil {
       let buffer = AVAudioPCMBuffer(pcmFormat: endFormat, frameCapacity: 1)!
@@ -107,6 +110,18 @@ final class PlaybackGraph {
       }
       endPlayer.play(at: time)
     }
+  }
+
+  func renderOffline(
+    _ frameCount: AVAudioFrameCount,
+    to buffer: AVAudioPCMBuffer
+  ) throws -> AVAudioEngineManualRenderingStatus {
+    // Offline pulls can outrun asynchronous completion delivery. Refill from the render clock.
+    let elapsed = Double(engine.manualRenderingSampleTime) / engine.manualRenderingFormat.sampleRate
+    for player in players {
+      player.scheduleAhead(elapsed: elapsed)
+    }
+    return try engine.renderOffline(frameCount, to: buffer)
   }
 
   func stopPlayers() {
@@ -143,6 +158,7 @@ private final class ClipPlayer: @unchecked Sendable {
   private var generation = UUID()
   private var nextCycle = 0
   private var origin: TimeInterval = 0
+  private var rate: Double = 1
   private var loop: Range<TimeInterval>?
 
   init(clip: AudioTimeline.Clip, track: AudioTimeline.Track, duration: TimeInterval) throws {
@@ -161,23 +177,36 @@ private final class ClipPlayer: @unchecked Sendable {
     else {
       throw AudioTimeline.Failure.invalidAudioFile(clip.url)
     }
-    node.volume = track.isMuted ? 0 : track.volume
+    if track.isMuted {
+      node.volume = 0
+    } else {
+      node.volume = track.volume
+    }
   }
 
-  func start(position: TimeInterval, loop: Range<TimeInterval>?, at time: AVAudioTime) {
+  func start(position: TimeInterval, rate: Double, loop: Range<TimeInterval>?, at time: AVAudioTime) {
     queue.sync {
       generation = UUID()
       origin = position
+      self.rate = rate
       self.loop = loop
       nextCycle = 0
-      schedule(window: position..<max(position, loop?.upperBound ?? clip.end), offset: 0, repeating: false)
+      schedule(window: position..<max(position, loop?.upperBound ?? clip.end), offset: 0, cycle: nil)
       if loop != nil {
         // Keep three complete cycles queued; callbacks replenish the queue before they are heard.
-        for _ in 0..<3 {
-          scheduleNextCycle()
-        }
+        scheduleCycles(through: 2)
       }
       node.play(at: time)
+    }
+  }
+
+  func scheduleAhead(elapsed: TimeInterval) {
+    queue.sync {
+      guard let loop else {
+        return
+      }
+      let completed = Int(floor((elapsed * rate - (loop.upperBound - origin)) / (loop.upperBound - loop.lowerBound)))
+      scheduleCycles(through: max(2, completed + 3))
     }
   }
 
@@ -195,16 +224,19 @@ private final class ClipPlayer: @unchecked Sendable {
     }
   }
 
-  private func scheduleNextCycle() {
+  private func scheduleCycles(through lastCycle: Int) {
     guard let loop else {
       return
     }
-    let offset = loop.upperBound - origin + Double(nextCycle) * (loop.upperBound - loop.lowerBound)
-    nextCycle += 1
-    schedule(window: loop, offset: offset, repeating: true)
+    while nextCycle <= lastCycle {
+      let cycle = nextCycle
+      let offset = loop.upperBound - origin + Double(cycle) * (loop.upperBound - loop.lowerBound)
+      nextCycle += 1
+      schedule(window: loop, offset: offset, cycle: cycle)
+    }
   }
 
-  private func schedule(window: Range<TimeInterval>, offset: TimeInterval, repeating: Bool) {
+  private func schedule(window: Range<TimeInterval>, offset: TimeInterval, cycle: Int?) {
     let start = max(window.lowerBound, clip.position)
     let end = min(window.upperBound, clip.end)
     guard end > start else {
@@ -227,14 +259,14 @@ private final class ClipPlayer: @unchecked Sendable {
       at: AVAudioTime(sampleTime: max(0, sampleTime), atRate: sampleRate),
       completionCallbackType: .dataRendered
     ) { [weak self] _ in
-      guard repeating, let self else {
+      guard let cycle, let self else {
         return
       }
       self.queue.async { [weak self] in
         guard let self, self.generation == generation else {
           return
         }
-        self.scheduleNextCycle()
+        self.scheduleCycles(through: cycle + 3)
       }
     }
   }

@@ -15,7 +15,7 @@ struct RecordingTests {
     let capture = try RecordingCapture(url: url, format: format)
     capture.setClock(.init(hostTime: host(100), start: 10, rate: 0.5, loop: nil, end: 30))
     capture.consume(try buffer(frames: 4_000, value: 0.25), at: .init(hostTime: host(100)))
-    capture.setClock(nil)
+    capture.setClock(nil, at: host(104))
     capture.consume(try buffer(frames: 2_000, value: 0.5), at: .init(hostTime: host(104)))
     capture.setClock(.init(hostTime: host(110), start: 20, rate: 1, loop: nil, end: 30))
     capture.consume(try buffer(frames: 2_000, value: 0.75), at: .init(hostTime: host(110)))
@@ -32,6 +32,23 @@ struct RecordingTests {
     try file.read(into: saved)
     #expect(saved.floatChannelData![0][0] == 0.25)
     #expect(saved.floatChannelData![0][4_000] == 0.75)
+  }
+
+  @Test
+  func delayedInputKeepsBothMappingsAcrossPauseAndSeek() throws {
+    let url = URL.temporaryDirectory.appendingPathComponent("\(UUID()).caf")
+    defer { try? FileManager.default.removeItem(at: url) }
+    let capture = try RecordingCapture(url: url, format: format)
+    capture.setClock(.init(hostTime: host(100), start: 10, rate: 0.5, loop: nil, end: 30))
+    capture.setClock(nil, at: host(101))
+    capture.setClock(.init(hostTime: host(102), start: 20, rate: 1, loop: nil, end: 30))
+    capture.consume(try buffer(frames: 2_000, value: 0.25), at: .init(hostTime: host(100.5)))
+    let clips = try capture.finish()
+    #expect(clips.map(\.position) == [10.25, 20])
+    #expect(clips.map(\.sourceStart) == [0, 0.5])
+    #expect(clips.map(\.sourceDuration) == [0.5, 0.5])
+    #expect(clips.map(\.timelineRate) == [0.5, 1])
+    #expect(try AVAudioFile(forReading: url).length == 1_000)
   }
 
   @Test

@@ -3,18 +3,19 @@ import Foundation
 import Testing
 @testable import AudioTimeline
 
-@Suite(.serialized) @MainActor
+@Suite(.serialized)
+@MainActor
 struct PlaybackTests {
 
   @Test
-  func mixesOverlappingClipsAndRespectsTrackVolume() async throws {
+  func mixesOverlappingClipsAndRespectsTrackVolume() throws {
     let url = try makeFile(duration: 1, value: 0.25)
     defer { try? FileManager.default.removeItem(at: url) }
     let document = AudioTimeline.Document(tracks: [
       .init(name: "Original", clips: [.init(url: url, sourceDuration: 0.3, position: 0.1)]),
       .init(name: "Voice", volume: 0.5, clips: [.init(url: url, sourceDuration: 0.3, position: 0.3)]),
     ])
-    let output = try await render(document, seconds: 0.8)
+    let output = try render(document, seconds: 0.8)
     #expect(abs(average(output, at: 0.22) - 0.25) < 0.03)
     #expect(abs(average(output, at: 0.35) - 0.375) < 0.03)
     #expect(abs(average(output, at: 0.50) - 0.125) < 0.03)
@@ -22,7 +23,7 @@ struct PlaybackTests {
   }
 
   @Test
-  func seekingPastOneClipStillSchedulesLaterClips() async throws {
+  func seekingPastOneClipStillSchedulesLaterClips() throws {
     let url = try makeFile(duration: 1, value: 0.25)
     defer { try? FileManager.default.removeItem(at: url) }
     let document = AudioTimeline.Document(tracks: [
@@ -31,14 +32,14 @@ struct PlaybackTests {
         .init(url: url, sourceDuration: 0.3, position: 1),
       ]),
     ])
-    let output = try await render(document, position: 0.8, seconds: 0.7)
+    let output = try render(document, position: 0.8, seconds: 0.7)
     #expect(abs(average(output, at: 0.08)) < 0.001)
     #expect(abs(average(output, at: 0.35) - 0.25) < 0.03)
     #expect(abs(average(output, at: 0.62)) < 0.001)
   }
 
   @Test
-  func loopClipsOutsideTheRangeRemainSilent() async throws {
+  func loopClipsOutsideTheRangeRemainSilent() throws {
     let url = try makeFile(duration: 1, value: 0.25)
     defer { try? FileManager.default.removeItem(at: url) }
     let document = AudioTimeline.Document(tracks: [
@@ -47,9 +48,9 @@ struct PlaybackTests {
         .init(url: url, sourceDuration: 0.1, position: 0.8),
       ]),
     ])
-    let output = try await render(document, loop: 0..<0.3, seconds: 2.65)
+    let output = try render(document, loop: 0..<0.3, seconds: 2.65)
     for time in [0.15, 0.45, 0.75, 1.35, 1.95, 2.55] {
-      #expect(abs(average(output, at: time) - 0.25) < 0.03)
+      #expect(abs(average(output, at: time) - 0.25) < 0.03, "Loop audio at \(time)s")
     }
     for time in [0.05, 0.25, 0.35, 0.55, 0.65, 1.25, 2.05, 2.35] {
       #expect(abs(average(output, at: time)) < 0.01)
@@ -69,7 +70,7 @@ struct PlaybackTests {
   }
 
   @Test
-  func slowCapturedAudioOccupiesItsTimelineDurationAtNormalPlaybackRate() async throws {
+  func slowCapturedAudioOccupiesItsTimelineDurationAtNormalPlaybackRate() throws {
     let url = try makeFile(duration: 1, value: 0.25, frequency: 440)
     defer { try? FileManager.default.removeItem(at: url) }
     let document = AudioTimeline.Document(tracks: [
@@ -77,7 +78,7 @@ struct PlaybackTests {
         .init(url: url, sourceDuration: 0.8, position: 0.1, timelineRate: 0.5),
       ]),
     ])
-    let output = try await render(document, seconds: 0.9)
+    let output = try render(document, seconds: 0.9)
     let active = output[12_000..<16_800]
     let energy = sqrt(active.reduce(0) { $0 + $1 * $1 } / Float(active.count))
     #expect(energy > 0.1)
@@ -110,7 +111,7 @@ struct PlaybackTests {
     rate: Double = 1,
     loop: Range<Double>? = nil,
     seconds: Double
-  ) async throws -> [Float] {
+  ) throws -> [Float] {
     let engine = AVAudioEngine()
     let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
     try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 512)
@@ -124,10 +125,8 @@ struct PlaybackTests {
     var result: [Float] = []
     var retries = 0
     while result.count < target {
-      // Let native completion delivery and the scheduling queues run between render batches.
-      await Task.yield()
       let count = AVAudioFrameCount(min(512, target - result.count))
-      switch try graph.engine.renderOffline(count, to: buffer) {
+      switch try graph.renderOffline(count, to: buffer) {
       case .success:
         result.append(contentsOf: UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength)))
         retries = 0

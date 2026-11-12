@@ -18,6 +18,7 @@ public final class AudioTimeline {
     case notPlaying
     case recordingInProgress
     case unavailableInput
+    case engineNotRunning
     case missingInputTimestamp
   }
 
@@ -164,7 +165,11 @@ public final class AudioTimeline {
     }
     document.tracks[index].volume = volume
     document.tracks[index].isMuted = isMuted
-    graph.setVolume(isMuted ? 0 : volume, trackID: trackID)
+    if isMuted {
+      graph.setVolume(0, trackID: trackID)
+    } else {
+      graph.setVolume(volume, trackID: trackID)
+    }
   }
 
   /// Appends mapped regions to an existing track when stopped. Never monitors the mic to output.

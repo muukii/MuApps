@@ -6,6 +6,8 @@ set -euo pipefail
 repository_root="$(git rev-parse --show-toplevel)"
 package_path="$repository_root/Packages/AudioTimeline"
 
+swift --version
+xcodebuild -version
 swift test --package-path "$package_path"
 swift build --package-path "$package_path" --configuration release
 swift build --package-path "$package_path" \

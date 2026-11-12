@@ -22,7 +22,7 @@ try timeline.setRate(1)
 try timeline.seek(to: 10)
 ```
 
-The host grants microphone permission, configures full-duplex audio, supplies a **new** `.caf` URL in an existing directory, and uses headphones. On iOS, configure and activate `AVAudioSession` before playback; the package never changes that process-wide session. On macOS, the host needs its microphone usage description and audio-input entitlement when sandboxed.
+Create and control the timeline on MainActor. The host grants microphone permission, configures full-duplex audio, supplies a **new** `.caf` URL in an existing directory, and uses headphones. On iOS, configure and activate `AVAudioSession` before playback; the package never changes that process-wide session. On macOS, the host needs its microphone usage description and audio-input entitlement when sandboxed.
 
 ```swift
 // Save the document alongside its audio files; the package never deletes them.
