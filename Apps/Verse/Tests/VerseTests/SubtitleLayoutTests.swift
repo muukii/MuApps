@@ -15,7 +15,7 @@ struct SubtitleLayoutTests {
     CGSize(width: 390, height: 180),
     CGSize(width: 960, height: 480),
   ])
-  func horizontalCardsKeepReadableWidthsAndScrollableText(size: CGSize) async throws {
+  func horizontalTextStaysOnOneLineWithoutNestedScrolling(size: CGSize) async throws {
     let window = try host(layout: .horizontal, size: size)
     defer { window.isHidden = true }
     try await settle(window)
@@ -24,18 +24,56 @@ struct SubtitleLayoutTests {
     let horizontal = try #require(scrollViews(in: window).first {
       $0.isScrollEnabled && $0.contentSize.width > $0.bounds.width + 1
     })
-    let cardReaders = scrollViews(in: horizontal).filter {
-      $0 !== horizontal && !($0 is UITextView)
+    let textViews = scrollViews(in: horizontal).compactMap { $0 as? UITextView }
+    #expect(textViews.count >= 2)
+    #expect(textViews.contains { $0.bounds.width > size.width })
+    #expect(textViews.contains { $0.bounds.width < size.width })
+    #expect(!scrollViews(in: horizontal).contains { $0 !== horizontal && $0.isScrollEnabled })
+    #expect(horizontal.contentSize.height <= horizontal.bounds.height + 1)
+
+    let firstLine = try #require(textViews.first).convert(.zero, to: window).y
+    for textView in textViews {
+      #expect(textView.textContainer.maximumNumberOfLines == 1)
+      #expect(!textView.text.unicodeScalars.contains { CharacterSet.newlines.contains($0) })
+      #expect(abs(textView.convert(.zero, to: window).y - firstLine) < 1)
+      #expect(textView.bounds.height < 40)
+
+      var lineCount = 0
+      let glyphs = NSRange(location: 0, length: textView.layoutManager.numberOfGlyphs)
+      textView.layoutManager.enumerateLineFragments(forGlyphRange: glyphs) { _, _, _, _, _ in
+        lineCount += 1
+      }
+      #expect(lineCount == 1)
+      #expect(textView.layoutManager.glyphRange(for: textView.textContainer) == glyphs)
     }
-    #expect(!cardReaders.isEmpty)
-    for reader in cardReaders {
-      #expect(reader.bounds.width > 0)
-      #expect(reader.bounds.width < size.width)
-      #expect(reader.bounds.width <= 420)
-      #expect(reader.bounds.height > 0)
-      #expect(abs(reader.bounds.width - cardReaders[0].bounds.width) < 1)
-    }
-    #expect(cardReaders.contains { $0.contentSize.height > $0.bounds.height + 1 })
+
+    let multiline = try #require(textViews.first { $0.text.hasPrefix("Cue 2:") })
+    #expect(multiline.text == longSubtitle.components(separatedBy: .newlines).joined(separator: " "))
+    #expect(multiline.text.utf16.count == longSubtitle.utf16.count)
+  }
+
+  @Test
+  func horizontalReaderCanReachTheEndOfALongCue() async throws {
+    let window = try host(layout: .horizontal, size: .init(width: 390, height: 180))
+    defer { window.isHidden = true }
+    try await settle(window)
+
+    let horizontal = try #require(scrollViews(in: window).first {
+      $0.isScrollEnabled && $0.contentSize.width > $0.bounds.width + 1
+    })
+    let textView = try #require(scrollViews(in: horizontal).compactMap { $0 as? UITextView }.first {
+      $0.text.hasPrefix("Cue 2:")
+    })
+    let textFrame = textView.convert(textView.bounds, to: horizontal)
+    horizontal.setContentOffset(
+      .init(x: textFrame.maxX - horizontal.bounds.width + 16, y: 0), animated: false
+    )
+    try await settle(window)
+
+    let lastGlyph = NSRange(location: textView.layoutManager.numberOfGlyphs - 1, length: 1)
+    let lastCharacter = textView.layoutManager.boundingRect(forGlyphRange: lastGlyph, in: textView.textContainer)
+      .offsetBy(dx: textView.textContainerInset.left, dy: textView.textContainerInset.top)
+    #expect(horizontal.convert(horizontal.bounds, to: window).contains(textView.convert(lastCharacter, to: window)))
   }
 
   @Test
@@ -63,6 +101,12 @@ struct SubtitleLayoutTests {
       $0.isScrollEnabled && $0.contentSize.width > $0.bounds.width + 1
     })
     #expect(horizontal.contentOffset.x > horizontal.bounds.width)
+    let currentText = try #require(scrollViews(in: horizontal).compactMap { $0 as? UITextView }.first {
+      $0.text.hasPrefix("Cue 6:")
+    })
+    let leading = currentText.convert(.zero, to: window).x
+    #expect(leading >= 0)
+    #expect(leading < 40)
   }
 
   @Test
@@ -114,7 +158,7 @@ struct SubtitleLayoutTests {
         id: index,
         startTime: Double(index * 100),
         endTime: Double(index * 100) + Double(index),
-        text: String(repeating: "A long subtitle that wraps and remains readable. ", count: 40),
+        text: index == 2 ? longSubtitle : "Cue \(index): " + String(repeating: "A subtitle to read. ", count: index),
         wordTimings: nil
       )
     }
@@ -138,6 +182,12 @@ struct SubtitleLayoutTests {
     window.rootViewController = controller
     window.isHidden = false
     return window
+  }
+
+  private var longSubtitle: String {
+    "Cue 2: A subtitle\nwith explicit\r\nline breaks\u{2028}and paragraphs\u{2029}"
+      + String(repeating: "Long text continues horizontally without wrapping. ", count: 40)
+      + "SUNFLOWER"
   }
 
   private func settle(_ window: UIWindow) async throws {

@@ -21,7 +21,7 @@ struct SubtitleRowView: View {
 
   enum Style {
     case row
-    case card
+    case inline
   }
 
   enum Action {
@@ -60,56 +60,35 @@ struct SubtitleRowView: View {
       switch style {
       case .row:
         row
-      case .card:
-        card
+      case .inline:
+        inline
       }
     }
     .animation(.snappy, value: isCurrent)
     .foregroundStyle(.tint)
   }
 
-  private var card: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      HStack {
-        Button {
-          onAction(.tap)
-        } label: {
-          Label(formatTime(cue.startTime), systemImage: "play.fill")
-            .font(.caption.monospacedDigit())
-            .padding(.vertical, 8)
-            .padding(.horizontal, 10)
-            .background(.quinary, in: .capsule)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Play subtitle at \(formatTime(cue.startTime))")
-
-        Spacer(minLength: 0)
-
-        if isBookmarked {
-          Image(systemName: "bookmark.fill")
-            .accessibilityLabel("Bookmarked")
+  private var inline: some View {
+    HStack(spacing: 8) {
+      subtitleText
+        .overlay(alignment: .bottom) {
+          if isCurrent {
+            Rectangle()
+              .fill(.tint)
+              .frame(height: 2)
+          }
         }
 
-        menu
+      if isBookmarked {
+        Image(systemName: "bookmark.fill")
+          .font(.caption)
+          .accessibilityLabel("Bookmarked")
       }
 
-      ScrollView(.vertical) {
-        subtitleText
-      }
-      .onScrollPhaseChange { _, phase in
-        if phase == .interacting {
-          onAction(.pauseTracking)
-        }
-      }
+      menu
     }
-    .padding(16)
-    .frame(maxHeight: .infinity, alignment: .top)
-    .background(.tint.opacity(isCurrent ? 0.12 : 0.04), in: .rect(cornerRadius: 16))
-    .overlay {
-      RoundedRectangle(cornerRadius: 16)
-        .strokeBorder(.tint.opacity(isCurrent ? 0.6 : 0.12), lineWidth: 1)
-    }
-    .accessibilityIdentifier("subtitleCard-\(cue.id)")
+    .fixedSize()
+    .accessibilityIdentifier("subtitleInline-\(cue.id)")
   }
 
   private var row: some View {
@@ -145,7 +124,12 @@ struct SubtitleRowView: View {
   }
 
   private var subtitleText: some View {
-    SelectableSubtitleTextView(
+    let isSingleLine: Bool = switch style {
+    case .row: false
+    case .inline: true
+    }
+
+    return SelectableSubtitleTextView(
       content: .init(
         text: cue.decodedText,
         wordTimings: cue.wordTimings,
@@ -158,6 +142,7 @@ struct SubtitleRowView: View {
       playedTextColor: .appAccent,
       unplayedTextColor: .appAccent.withAlphaComponent(0.4),
       lineSpacing: 10,
+      isSingleLine: isSingleLine,
       playbackTime: currentTime.value,
       onSelectionChanged: { selection in
         if selection != nil {
@@ -171,13 +156,26 @@ struct SubtitleRowView: View {
         onAction(.split(selection))
       }
     )
-    .fixedSize(horizontal: false, vertical: true)
+    .fixedSize(horizontal: isSingleLine, vertical: true)
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 
   private var menu: some View {
     // Menu button for actions
     Menu {
+      switch style {
+      case .row:
+        EmptyView()
+      case .inline:
+        Button {
+          onAction(.tap)
+        } label: {
+          Label("Play from \(formatTime(cue.startTime))", systemImage: "play.fill")
+        }
+
+        Divider()
+      }
+
       Button {
         onAction(.toggleBookmark)
       } label: {

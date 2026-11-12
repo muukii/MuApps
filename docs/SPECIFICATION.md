@@ -191,24 +191,24 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 
 #### 2.2 Display
 - The subtitle header offers a `List` / `Horizontal` layout switch. List is the default; the selection is remembered locally across videos and app launches
-- List stacks cues vertically. Horizontal places cues in chronological order as readable-width cards, not scaled to cue duration and without time-proportional gaps
-- Horizontal cards adapt to the reader width (up to 420 pt), wrap text, and allow vertical scrolling inside a card so long cues remain readable in short windows
-- Each horizontal card has a timestamp/play button to seek and the same cue menu and selectable, word-highlighted text as the list. The current card has an accent-tinted background and border; bookmarked cards show a bookmark marker
+- List stacks cues vertically. Horizontal places subtitle text in chronological order on a single, horizontally scrolling line, without cards, wrapping, duration-scaled widths, or time-proportional gaps
+- Each cue uses its full text width; long cues continue offscreen and can be freely scrolled to the end without snapping or nested vertical scrolling. Source line breaks are displayed as spaces without changing the source subtitle or selection offsets
+- Horizontal keeps selectable, word-highlighted text and a cue menu beside each text segment. The menu includes `Play from [timestamp]` to seek and the same cue actions as List. The current cue is underlined; bookmarked cues show a bookmark marker
 - Top/bottom edge fades in List and leading/trailing edge fades in Horizontal indicate offscreen content
 - Current cue highlight
 - Word-level highlight when timing data is available (transcription)
 
 #### 2.3 Navigation and Tracking
-- Tap timestamp to seek
+- Tap timestamp to seek in List; use `Play from [timestamp]` in the cue menu in Horizontal
 - Auto-scroll tracking enabled by default
 - Tracking toggle (arrow-up-left icon beside the layout switch):
   - Auto-disables on manual scroll or text selection
   - Tap to re-enable and jump to current cue
 - Jumping from search results or the bookmark list re-enables tracking so the subtitle display follows the new position
-- Both layouts center the current cue while tracking; switching layouts follows the current cue only when tracking is enabled
+- List centers the current cue while tracking. Horizontal brings the start of the current cue to the leading edge so long single-line cues are readable from their beginning. Switching layouts follows the current cue only when tracking is enabled
 
 #### 2.4 Subtitle Actions
-- Swipe actions (List only; Horizontal exposes the same actions in each card's menu):
+- Swipe actions (List only; Horizontal exposes the same actions in each cue's menu):
   - Translate, Bookmark (leading)
   - Ask ChatGPT (trailing) — opens the default browser with the explanation prompt pre-filled in a temporary chat (surrounding cues included as context)
 - Context menu per cue:

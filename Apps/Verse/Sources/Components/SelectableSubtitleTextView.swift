@@ -84,6 +84,8 @@ struct SelectableSubtitleTextView {
   /// Line spacing between lines of text.
   var lineSpacing: CGFloat
 
+  var isSingleLine: Bool
+
   /// Current playback time in seconds. Used to determine past/future when highlightTime is nil.
   var playbackTime: Double?
 
@@ -107,6 +109,7 @@ struct SelectableSubtitleTextView {
     playedTextColor: PlatformColor = .primaryText,
     unplayedTextColor: PlatformColor = .secondaryText,
     lineSpacing: CGFloat = 0,
+    isSingleLine: Bool = false,
     playbackTime: Double? = nil,
     onSelectionChanged: ((String?) -> Void)? = nil,
     onAskChatGPT: ((String) -> Void)? = nil,
@@ -119,6 +122,7 @@ struct SelectableSubtitleTextView {
     self.playedTextColor = playedTextColor
     self.unplayedTextColor = unplayedTextColor
     self.lineSpacing = lineSpacing
+    self.isSingleLine = isSingleLine
     self.playbackTime = playbackTime
     self.onSelectionChanged = onSelectionChanged
     self.onAskChatGPT = onAskChatGPT
@@ -130,7 +134,10 @@ struct SelectableSubtitleTextView {
 
   /// Builds the complete attributed string with karaoke-style coloring
   private func buildAttributedString(wordRanges: [WordRange]) -> NSAttributedString {
-    let displayText = content.displayText
+    // Keep UTF-16 offsets intact for selection-based splitting and word timings.
+    let displayText = isSingleLine
+      ? content.displayText.components(separatedBy: .newlines).joined(separator: " ")
+      : content.displayText
 
     let paragraphStyle = NSMutableParagraphStyle()
     paragraphStyle.lineSpacing = lineSpacing
@@ -320,6 +327,9 @@ extension SelectableSubtitleTextView: UIViewRepresentable {
   func updateUIView(_ textView: UITextView, context: Context) {
     let coordinator = context.coordinator
 
+    textView.textContainer.maximumNumberOfLines = isSingleLine ? 1 : 0
+    textView.textContainer.lineBreakMode = isSingleLine ? .byClipping : .byWordWrapping
+
     coordinator.onSelectionChanged = self.onSelectionChanged
     coordinator.onAskChatGPT = self.onAskChatGPT
     coordinator.onSplit = self.onSplit
@@ -339,6 +349,14 @@ extension SelectableSubtitleTextView: UIViewRepresentable {
     uiView textView: UITextView,
     context: Context
   ) -> CGSize? {
+    if isSingleLine {
+      let size = textView.attributedText.size()
+      let inset = textView.textContainerInset
+      return CGSize(
+        width: ceil(size.width) + inset.left + inset.right,
+        height: ceil(size.height) + inset.top + inset.bottom
+      )
+    }
     let width = proposal.width ?? UIView.layoutFittingExpandedSize.width
     let size = textView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
     return CGSize(width: width, height: size.height)
@@ -521,6 +539,8 @@ extension SelectableSubtitleTextView: NSViewRepresentable {
 
   func updateNSView(_ textView: NSTextView, context: Context) {
     let coordinator = context.coordinator
+    textView.textContainer?.maximumNumberOfLines = isSingleLine ? 1 : 0
+    textView.textContainer?.lineBreakMode = isSingleLine ? .byClipping : .byWordWrapping
     coordinator.onSelectionChanged = onSelectionChanged
     coordinator.onAskChatGPT = onAskChatGPT
     coordinator.onSplit = onSplit
@@ -547,6 +567,10 @@ extension SelectableSubtitleTextView: NSViewRepresentable {
   ) -> CGSize? {
     let inset = textView.textContainerInset
     let text = textView.attributedString()
+    if isSingleLine {
+      let size = text.size()
+      return CGSize(width: ceil(size.width) + inset.width * 2, height: ceil(size.height) + inset.height * 2)
+    }
     let width: CGFloat
     if let proposedWidth = proposal.width, proposedWidth.isFinite {
       width = proposedWidth

@@ -50,6 +50,15 @@ struct SubtitleListView: View {
   enum Layout: String {
     case vertical
     case horizontal
+
+    fileprivate var scrollAnchor: UnitPoint {
+      switch self {
+      case .vertical:
+        .center
+      case .horizontal:
+        .leading
+      }
+    }
   }
 
   let cues: [Subtitle.Cue]
@@ -164,13 +173,13 @@ struct SubtitleListView: View {
       .onChange(of: currentCueID, initial: true) { _, newID in
         guard let newID, isTrackingEnabled else { return }
         withAnimation(.bouncy) {
-          proxy.scrollTo(newID, anchor: .center)
+          proxy.scrollTo(newID, anchor: layout.scrollAnchor)
         }
       }
       .onChange(of: isTrackingEnabled) { _, isEnabled in
         guard isEnabled, let currentCueID else { return }
         withAnimation(.bouncy) {
-          proxy.scrollTo(currentCueID, anchor: .center)
+          proxy.scrollTo(currentCueID, anchor: layout.scrollAnchor)
         }
       }
       .id(layout)
@@ -217,26 +226,22 @@ private struct SubtitleScrollContent: View {
     case .vertical:
       verticalList
     case .horizontal:
-      horizontalTimeline
+      horizontalLine
     }
   }
 
-  private var horizontalTimeline: some View {
+  private var horizontalLine: some View {
     ScrollView(.horizontal) {
-      LazyHStack(alignment: .top, spacing: 12) {
+      LazyHStack(spacing: 16) {
         ForEach(cues.enumerated(), id: \.element.id) { index, cue in
           row(at: index, cue: cue)
-            .containerRelativeFrame(.horizontal) { width, _ in
-              min(max(width - 48, 0), 420)
-            }
             .id(cue.id)
         }
       }
-      .scrollTargetLayout()
-      .padding(.vertical, 8)
+      .padding(.vertical, 16)
+      .frame(maxHeight: .infinity, alignment: .top)
     }
     .contentMargins(.horizontal, 16, for: .scrollContent)
-    .scrollTargetBehavior(.viewAligned)
     .scrollEdgeEffect(
       edges: [.leading, .trailing],
       length: SubtitleScrollEdgeMask.length,
@@ -301,7 +306,7 @@ private struct SubtitleScrollContent: View {
       isBookmarked: bookmarkedCueIDs.contains(cue.id),
       canMergeWithPrevious: index > 0,
       canMergeWithNext: index < cues.count - 1,
-      style: layout == .horizontal ? .card : .row,
+      style: layout == .horizontal ? .inline : .row,
       onAction: { action in
         switch action {
         case .tap:
@@ -382,7 +387,7 @@ private struct SubtitleListPreview: View {
           id: 2,
           startTime: 3,
           endTime: 6,
-          text: "This is a longer subtitle that wraps within a readable card, rather than stretching to match the duration of the spoken sentence.",
+          text: "This is a longer subtitle that stays on one line and continues horizontally without wrapping or being cut off.",
           wordTimings: nil
         ),
         Subtitle.Cue(
