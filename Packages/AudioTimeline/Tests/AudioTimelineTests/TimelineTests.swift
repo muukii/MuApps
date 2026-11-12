@@ -1,5 +1,7 @@
 import AVFAudio
 import Foundation
+import Observation
+import os
 import Testing
 @testable import AudioTimeline
 
@@ -75,6 +77,39 @@ struct TimelineTests {
 
   private func host(_ seconds: Double) -> UInt64 {
     AVAudioTime.hostTime(forSeconds: seconds)
+  }
+
+  @Test @MainActor
+  func pausedSeeksNotifyObserversAndSuspendPreservesTransport() throws {
+    let url = URL.temporaryDirectory.appendingPathComponent("\(UUID()).caf")
+    defer { try? FileManager.default.removeItem(at: url) }
+    do {
+      let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
+      let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 48_000)!
+      buffer.frameLength = buffer.frameCapacity
+      try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer)
+    }
+    let document = AudioTimeline.Document(tracks: [.init(name: "Source", clips: [
+      .init(url: url, sourceDuration: 1),
+    ])])
+    let timeline = try AudioTimeline(document: document)
+    let notified = OSAllocatedUnfairLock(initialState: false)
+    withObservationTracking {
+      _ = timeline.position
+    } onChange: {
+      notified.withLock { $0 = true }
+    }
+    try timeline.seek(to: 0.5)
+    #expect(notified.withLock { $0 })
+    try timeline.setRate(0.75)
+    try timeline.setLoop(0.1..<0.9)
+    try timeline.suspend()
+    #expect(timeline.position == 0.5)
+    #expect(timeline.rate == 0.75)
+    #expect(timeline.loopRange == 0.1..<0.9)
+    #expect(timeline.document == document)
+    #expect(!timeline.isPlaying)
+    #expect(!timeline.isRecording)
   }
 
 }

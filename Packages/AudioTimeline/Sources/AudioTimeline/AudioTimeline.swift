@@ -42,7 +42,7 @@ public final class AudioTimeline {
   @ObservationIgnored private var clock: TimelineClock?
   @ObservationIgnored private var capture: RecordingCapture?
   @ObservationIgnored private var recordingTrackID: UUID?
-  @ObservationIgnored private var pausedPosition: TimeInterval = 0
+  private var pausedPosition: TimeInterval = 0
   @ObservationIgnored private var configurationObserver: NSObjectProtocol?
   @ObservationIgnored private var observationID = UUID()
   @ObservationIgnored private var generation = UUID()
@@ -106,6 +106,16 @@ public final class AudioTimeline {
     isPlaying = false
     generation = UUID()
     graph.stopPlayers()
+  }
+
+  /// Finalizes capture and releases audio I/O before the host deactivates its audio session.
+  /// Preserves the paused position, rate, loop, and document for the next play.
+  public func suspend() throws {
+    pause()
+    defer { graph.engine.stop() }
+    if isRecording {
+      try stopRecording()
+    }
   }
 
   public func seek(to position: TimeInterval) throws {

@@ -1,6 +1,6 @@
 # AudioTimeline technical contract
 
-`Packages/AudioTimeline` is a standalone Swift 6.2 package for iOS 17+ and macOS 14+. It implements the local-audio scope recovered from Tone, without depending on Verse, SwiftData, StateGraph, or SwiftUI. Applications do not consume the package yet; this change does not add a Verse feature.
+`Packages/AudioTimeline` is a standalone Swift 6.2 package for iOS 17+ and macOS 14+. It implements the local-audio scope recovered from Tone, without depending on Verse, SwiftData, StateGraph, or SwiftUI. `Experiments/AudioTimelinePlayground` consumes it as a local Tuist dependency to exercise playback, recording and document persistence; it adds no Verse feature. Run `mise audio-timeline-playground` to generate and open the workspace.
 
 ## Ownership
 
@@ -29,6 +29,7 @@ Playback starts at a shared future host time. Per-node downstream presentation-l
 ## Transport and recording lifecycle
 
 - `play` is idempotent; playing from the document end restarts at zero. `pause` freezes position and stops all scheduled player work. Repeated pauses do not advance time.
+- `suspend` pauses, finalizes active capture and stops engine I/O, retaining position/rate/loop/document. The host calls it before deactivating its audio session. Unlike pause, it disarms recording; the next play restarts I/O. Paused position changes participate in Swift Observation; running position still needs display-cycle sampling.
 - `seek`, rate changes, and changing the loop suspend the current capture region, reschedule players, then resume capture at the new clock. The scheduling lead-in is excluded from recording. Seeking to the document end pauses there.
 - `startRecording` requires active playback, an existing destination track, and a new CAF path in an existing directory. It rejects overwrite attempts. The input format must be available before installing the tap; microphone input is never connected to the playback mixer.
 - Capture writes to one PCM CAF under a writer lock shared with transport commands. Paused samples are discarded. Closed transport windows are retained until delayed tap buffers arrive, so a buffer spanning a pause/seek/rate change uses each window's original mapping. Input discontinuities make new placement regions rather than stretching old metadata. The callback writes the input file synchronously; this is not a hard realtime, zero-allocation recorder. Buffer duration and disk behavior must be profiled on supported devices before shipping.

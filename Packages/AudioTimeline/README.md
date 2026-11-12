@@ -1,5 +1,9 @@
 # AudioTimeline
 
+Try the iPhone/iPad app with `mise audio-timeline-playground` from the repository
+root. See [the playground guide](../../Experiments/AudioTimelinePlayground/README.md)
+for recording, track placement, looping and saving/restoring a session.
+
 Local-file multitrack playback and microphone recording on one timeline. An independent Swift package with no app or UI dependencies.
 
 ```swift

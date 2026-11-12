@@ -56,6 +56,8 @@ let packageSettings = PackageSettings(
 let package = Package(
   name: "MuApps",
   dependencies: [
+    .package(path: "../Packages/AudioTimeline"),
+
     // Image and video feature-graph rendering
     .package(path: "../submodules/Brightroom"),
 

@@ -26,9 +26,31 @@
 ## Local Build Coverage
 - `mise test` is the canonical local verification command. It installs Tuist dependencies, generates the workspace, builds the generated `MuApps-Workspace` scheme for testing, and runs every workspace unit-test bundle on an iOS Simulator.
 - Tinycurve UI tests are not executed by the basic local gate by default; `MUAPPS_TEST_SKIP_UI_TESTS=false` executes them. The Simulator destination and xcresult path are also overridable through environment variables.
-- Active experiments are CodexPet, ColorPlayground, HearAugment, HelloWorld, SafariReactor, and TabLab.
+- Active experiments are AudioTimelinePlayground, CodexPet, ColorPlayground, HearAugment, HelloWorld, SafariReactor, and TabLab.
 - Experiments are not included in App Store Connect deployment.
 - Archived experiments remain under `Experiments/` but are omitted from the root workspace.
+
+---
+
+# AudioTimeline Playground - Experiment Specification
+
+## Overview
+
+An iPhone/iPad experiment for exercising the independent local-file AudioTimeline package. Launch restores the saved session, or generates a 16-second, 120 BPM reference melody and an empty microphone track. No network or Verse integration is required. It is registered in the Tuist workspace and local build gate, outside release distribution.
+
+## Controls
+
+- Transport shows seconds, proportional clip lanes and a red playhead. Play/pause, rewind, seek and 0.5×–2× rate controls remain available during a take. Scrubbing commits one seek on release.
+- Repeat range loops within the document, with a minimum length of 100 ms. Turn it off to edit the start/end sliders. Invalid ranges produce an error.
+- Import audio copies a local file into a new track. Add recording track creates an empty track and selects it as the recording destination. Each track has volume/mute and removal controls. Tapping a clip opens its placement and source-mapping inspector; placement can be adjusted in 0.25-second steps. Document edits pause playback and require the current take to be finished first.
+- Record over audio requests microphone permission, starts/resumes playback and records into the selected track. A red REC/ARMED indicator distinguishes active and paused capture. The alignment control applies a manual offset to the next take. Finish take pauses, finalizes mapped clip regions and saves the session. Use headphones; microphone input is not monitored.
+
+## Persistence and lifecycle
+
+- Save session writes document JSON and keeps caller-owned media in the app's Files folder. Relative filenames are resolved against that folder on restoration, including after a container path change. Restore saved session and Load 16-second demo confirm before replacing edits. Restore is paused at zero, at 1× with looping off.
+- Startup/restore errors preserve the snapshot and current document. A failed initial restore cannot automatically overwrite it with an empty document. Removing clips/tracks or loading the demo does not automatically delete media; retained files can be inspected in Files.
+- Backgrounding, audio interruption and active device disconnection finalize capture, pause the transport, release engine I/O, save and deactivate the host audio session. Resume is explicit. Pending microphone permission work is cancelled on background; inactive permission dialogs do not cancel it.
+- The app reports file, permission, input and engine errors. Real-device microphone timing, Bluetooth and route/interruption recovery need hardware verification; Simulator unit tests do not establish them.
 
 ---
 

@@ -45,6 +45,7 @@ but they do not belong in release distribution configuration.
 
 Current active experiments:
 
+- `AudioTimelinePlayground`
 - `CodexPet`
 - `ColorPlayground`
 - `HearAugment`
