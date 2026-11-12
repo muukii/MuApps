@@ -232,7 +232,8 @@ private struct SubtitleScrollContent: View {
 
   private var horizontalLine: some View {
     ScrollView(.horizontal) {
-      LazyHStack(spacing: 16) {
+      // Lazy width estimates shift the scroll offset as long cues move offscreen.
+      HStack(spacing: 16) {
         ForEach(cues.enumerated(), id: \.element.id) { index, cue in
           row(at: index, cue: cue)
             .id(cue.id)

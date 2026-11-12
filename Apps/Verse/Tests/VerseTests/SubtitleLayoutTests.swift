@@ -77,6 +77,52 @@ struct SubtitleLayoutTests {
   }
 
   @Test
+  func horizontalReaderKeepsGeometryStableWhileScrollingPastLongCues() async throws {
+    var isTrackingEnabled = true
+    let cues = (1...8).map { index in
+      Subtitle.Cue(
+        id: index,
+        startTime: Double(index * 10),
+        endTime: Double((index + 1) * 10),
+        text: index == 4
+          ? "Long subtitle: " + String(repeating: "Keep reading the same uninterrupted line. ", count: 16) + "END"
+          : "Cue \(index): " + String(repeating: "Short text. ", count: index),
+        wordTimings: nil
+      )
+    }
+    let window = try host(
+      layout: .horizontal,
+      size: .init(width: 390, height: 180),
+      cues: cues,
+      currentCueID: 4,
+      isTrackingEnabled: .init(
+        get: { isTrackingEnabled },
+        set: { isTrackingEnabled = $0 }
+      )
+    )
+    defer { window.isHidden = true }
+    try await settle(window)
+    isTrackingEnabled = false
+
+    let horizontal = try #require(scrollViews(in: window).first {
+      $0.isScrollEnabled && $0.contentSize.width > $0.bounds.width + 1
+    })
+    let initialWidth = horizontal.contentSize.width
+    let initialOffset = horizontal.contentOffset.x
+    let endOffset = initialWidth - horizontal.bounds.width + horizontal.adjustedContentInset.right
+
+    for target in stride(from: initialOffset, through: endOffset, by: 150) {
+      horizontal.setContentOffset(.init(x: target, y: 0), animated: false)
+      window.layoutIfNeeded()
+      try await Task.sleep(for: .milliseconds(50))
+      window.layoutIfNeeded()
+      try #require(abs(horizontal.contentSize.width - initialWidth) < 1)
+      try #require(abs(horizontal.contentOffset.x - target) < 1)
+    }
+    #expect(!isTrackingEnabled)
+  }
+
+  @Test
   func verticalListStillScrollsVertically() async throws {
     let window = try host(layout: .vertical, size: .init(width: 390, height: 300))
     defer { window.isHidden = true }
@@ -150,15 +196,17 @@ struct SubtitleLayoutTests {
   private func host(
     layout: SubtitleListView.Layout,
     size: CGSize,
+    cues: [Subtitle.Cue]? = nil,
     currentCueID: Subtitle.Cue.ID? = nil,
     isTrackingEnabled: Binding<Bool> = .constant(true)
   ) throws -> UIWindow {
-    let cues = (1...8).map { index in
-      Subtitle.Cue(
+    let cues: [Subtitle.Cue] = cues ?? (1...8).map { index in
+      let text = index == 2 ? longSubtitle : "Cue \(index): " + String(repeating: "A subtitle to read. ", count: index)
+      return Subtitle.Cue(
         id: index,
         startTime: Double(index * 100),
         endTime: Double(index * 100) + Double(index),
-        text: index == 2 ? longSubtitle : "Cue \(index): " + String(repeating: "A subtitle to read. ", count: index),
+        text: text,
         wordTimings: nil
       )
     }
