@@ -22,7 +22,8 @@ struct PlaygroundView: View {
           ProgressView("Preparing audio…")
         }
       }
-      .navigationTitle("Audio Timeline")
+      .background(TimelineStyle.background.ignoresSafeArea())
+      .toolbar(.hidden, for: .navigationBar)
       .task {
         guard session == nil else { return }
         do {
@@ -34,47 +35,43 @@ struct PlaygroundView: View {
         }
       }
       .onChange(of: scenePhase) { _, phase in
-        switch phase {
-        case .background:
+        if phase == .background {
           session?.suspend()
-        case .active, .inactive:
-          break
-        @unknown default:
-          break
         }
       }
       .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { notification in
         if let value = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
-          let type = AVAudioSession.InterruptionType(rawValue: value)
+          AVAudioSession.InterruptionType(rawValue: value) == .began
         {
-          switch type {
-          case .began:
-            session?.suspend()
-          case .ended:
-            break
-          @unknown default:
-            break
-          }
+          session?.suspend()
         }
       }
       .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { notification in
         if let value = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
-          let reason = AVAudioSession.RouteChangeReason(rawValue: value)
+          AVAudioSession.RouteChangeReason(rawValue: value) == .oldDeviceUnavailable
         {
-          switch reason {
-          case .oldDeviceUnavailable:
-            session?.suspend()
-          default:
-            break
-          }
+          session?.suspend()
         }
       }
     }
+    .tint(TimelineStyle.accent)
+    .preferredColorScheme(.dark)
   }
 
   private struct SessionView: View {
 
+    private enum Panel: String, Identifiable {
+
+      case mix = "Track mix"
+      case loop = "Loop range"
+      case recording = "Recording settings"
+
+      var id: String { rawValue }
+
+    }
+
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Bindable private var session: PlaygroundSession
     @State private var isImporting = false
     @State private var requestsRecording = false
@@ -85,87 +82,117 @@ struct PlaygroundView: View {
     @State private var loopEnd = 4.0
     @State private var alignmentMilliseconds = 0.0
     @State private var editedClip: AudioTimeline.Clip?
+    @State private var selectedClipID: UUID?
+    @State private var panel: Panel?
+    @State private var pendingClip: AudioTimeline.Clip?
 
     private var timeline: AudioTimeline { session.timeline }
+    private var isEditingLocked: Bool { timeline.isRecording || requestsRecording }
 
     init(session: PlaygroundSession) {
       self.session = session
     }
 
     var body: some View {
-      Form {
-        transport
-        loop
+      ScrollView {
+        VStack(alignment: .leading, spacing: 32) {
+          header
 
-        Section {
-          Picker("Record into", selection: $session.recordingTrackID) {
-            Text("Select a track").tag(UUID?.none)
+          VStack(alignment: .leading, spacing: 16) {
+            HStack {
+              Text("Timeline")
+                .font(.body.weight(.semibold))
 
-            ForEach(timeline.document.tracks) { track in
-              Text(track.name).tag(Optional(track.id))
+              Spacer()
+
+              Text("\(timeline.document.tracks.count) TRACKS")
+                .font(.caption.weight(.medium))
+                .tracking(2)
+                .foregroundStyle(TimelineStyle.secondary)
+            }
+
+            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !timeline.isPlaying)) { _ in
+              TimelineCanvas(
+                document: timeline.document,
+                position: scrubPosition ?? timeline.position,
+                selectedClipID: selectedClipID,
+                recordingTrackID: session.recordingTrackID,
+                isRecording: timeline.isRecording,
+                isEditingLocked: isEditingLocked,
+                onSelectClip: { clip in
+                  selectedClipID = clip.id
+                  editedClip = clip
+                },
+                onSelectTrack: { id in
+                  session.recordingTrackID = id
+                  panel = .recording
+                },
+                onMute: { track in
+                  session.perform {
+                    try timeline.setVolume(track.volume, isMuted: !track.isMuted, trackID: track.id)
+                  }
+                }
+              )
             }
           }
-          .disabled(timeline.isRecording || requestsRecording)
 
-          Stepper("Alignment: \(alignmentMilliseconds, specifier: "%.0f") ms", value: $alignmentMilliseconds, in: -500...500, step: 10)
-            .disabled(timeline.isRecording || requestsRecording)
+          transport
 
-          Button {
-            if timeline.isRecording {
-              session.perform { try session.finishRecording() }
-            } else {
-              requestsRecording = true
-            }
-          } label: {
-            Label(
-              timeline.isRecording ? "Finish take" : "Record over audio",
-              systemImage: timeline.isRecording ? "stop.circle.fill" : "record.circle"
-            )
-            .foregroundStyle(.red)
-          }
-          .disabled(requestsRecording || timeline.document.duration == 0 || session.recordingTrackID == nil)
-        } header: {
-          Text("Microphone")
-        } footer: {
-          Text("Use headphones to avoid recording the reference through the speaker. Positive alignment places your voice later. Pause suspends capture; Finish take adds its regions to the track and saves.")
+          Text(session.status)
+            .font(.caption)
+            .foregroundStyle(TimelineStyle.secondary)
+            .frame(maxWidth: .infinity)
         }
-
-        ForEach(timeline.document.tracks) { track in
-          trackSection(track)
-        }
-
-        Section {
-          Button("Import audio", systemImage: "square.and.arrow.down") { isImporting = true }
-
-          Button("Add recording track", systemImage: "plus") {
-            session.perform { try session.addTrack() }
-          }
-        }
-        .disabled(timeline.isRecording || requestsRecording)
-
-        Section {
-          Button("Save session", systemImage: "internaldrive") {
-            session.perform { try session.save() }
-          }
-          .disabled(!session.hasLoadedSession)
-
-          Button("Restore saved session", systemImage: "arrow.counterclockwise") { isConfirmingRestore = true }
-
-          Button("Load 16-second demo", systemImage: "music.note") { isConfirmingDemo = true }
-        } header: {
-          Text("Session")
-        } footer: {
-          Text("\(session.status). Files and document.json are kept in this app’s Files folder. Save keeps track edits; Restore reloads the snapshot paused at zero. Backgrounding also saves. Media files are never automatically deleted.")
-        }
-        .disabled(timeline.isRecording || requestsRecording)
+        .padding(.horizontal, 16)
+        .padding(.top, 24)
+        .padding(.bottom, 24)
+        .frame(maxWidth: 960)
+        .frame(maxWidth: .infinity)
       }
-      .fileImporter(isPresented: $isImporting, allowedContentTypes: [.audio]) { result in
-        session.perform { try session.importAudio(from: result.get()) }
+      .safeAreaInset(edge: .bottom, spacing: 0) {
+        toolDock
+      }
+      .sheet(item: $panel, onDismiss: {
+        if let pendingClip {
+          self.pendingClip = nil
+          editedClip = pendingClip
+        }
+      }) { panel in
+        NavigationStack {
+          Group {
+            switch panel {
+            case .mix:
+              mixPanel
+            case .loop:
+              loopPanel
+            case .recording:
+              recordingPanel
+            }
+          }
+          .scrollContentBackground(.hidden)
+          .background(TimelineStyle.background)
+          .navigationTitle(panel.rawValue)
+          .navigationBarTitleDisplayMode(.inline)
+          .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+              Button("Done") { self.panel = nil }
+            }
+          }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
       }
       .sheet(item: $editedClip) { clip in
         ClipEditor(clip: clip) { position in
           session.perform { try session.moveClip(clip.id, to: position) }
+        } onRemove: {
+          session.perform { try session.removeClip(clip.id) }
         }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+      }
+      .fileImporter(isPresented: $isImporting, allowedContentTypes: [.audio]) { result in
+        session.perform { try session.importAudio(from: result.get()) }
       }
       .confirmationDialog("Reload the saved session? Unsaved edits will be replaced.", isPresented: $isConfirmingRestore, titleVisibility: .visible) {
         Button("Restore saved session") {
@@ -195,14 +222,9 @@ struct PlaygroundView: View {
         }
       }
       .onChange(of: scenePhase) { _, phase in
-        switch phase {
-        case .background:
+        if phase == .background {
           requestsRecording = false
           scrubPosition = nil
-        case .active, .inactive:
-          break
-        @unknown default:
-          break
         }
       }
       .onChange(of: timeline.document.duration, initial: true) { _, duration in
@@ -210,29 +232,75 @@ struct PlaygroundView: View {
         loopEnd = timeline.loopRange?.upperBound ?? min(max(0.1, loopEnd), duration)
         scrubPosition = nil
       }
+      .onChange(of: timeline.document.tracks.flatMap(\.clips).map(\.id), initial: true) { _, ids in
+        if !ids.contains(where: { $0 == selectedClipID }) {
+          selectedClipID = ids.first
+        }
+      }
+    }
+
+    private var header: some View {
+      HStack(alignment: .center, spacing: 16) {
+        VStack(alignment: .leading, spacing: 8) {
+          Text("LOCAL AUDIO LAB")
+            .font(.caption.weight(.medium))
+            .tracking(2)
+            .foregroundStyle(TimelineStyle.secondary)
+
+          Text("Audio Timeline")
+            .font(.title2.weight(.semibold))
+        }
+
+        Spacer(minLength: 8)
+
+        Menu {
+          Button("Restore saved session", systemImage: "arrow.counterclockwise") {
+            isConfirmingRestore = true
+          }
+
+          Button("Load 16-second demo", systemImage: "music.note") {
+            isConfirmingDemo = true
+          }
+        } label: {
+          Image(systemName: "ellipsis")
+            .font(.body.weight(.semibold))
+            .frame(width: 48, height: 48)
+            .background(TimelineStyle.surface, in: .circle)
+        }
+        .accessibilityLabel("Session actions")
+        .disabled(isEditingLocked)
+      }
+      .foregroundStyle(TimelineStyle.text)
     }
 
     private var transport: some View {
-      Section {
+      VStack(spacing: 16) {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !timeline.isPlaying)) { _ in
-          VStack(spacing: 16) {
-            HStack(alignment: .firstTextBaseline) {
-              Text(scrubPosition ?? timeline.position, format: .number.precision(.fractionLength(2)))
-                .font(.system(.largeTitle, design: .monospaced, weight: .medium))
+          VStack(spacing: 12) {
+            let layout = dynamicTypeSize.isAccessibilitySize
+              ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+              : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
 
-              Text("/ \(timeline.document.duration, specifier: "%.2f") s")
-                .foregroundStyle(.secondary)
+            layout {
+              Text(TimelineStyle.time(scrubPosition ?? timeline.position))
+                .font(.title2.weight(.medium).monospacedDigit())
+                .foregroundStyle(TimelineStyle.text)
+                .accessibilityLabel("Current time")
 
-              Spacer()
+              Text("/ \(TimelineStyle.time(timeline.document.duration))")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(TimelineStyle.secondary)
+
+              if !dynamicTypeSize.isAccessibilitySize {
+                Spacer()
+              }
 
               if timeline.isRecording {
                 Label(timeline.isPlaying ? "REC" : "ARMED", systemImage: "circle.fill")
-                  .font(.caption.bold())
-                  .foregroundStyle(.red)
+                  .font(.caption.weight(.semibold))
+                  .foregroundStyle(TimelineStyle.recording)
               }
             }
-
-            TrackLanes(document: timeline.document, position: scrubPosition ?? timeline.position)
 
             Slider(value: Binding(
               get: { scrubPosition ?? timeline.position },
@@ -246,198 +314,272 @@ struct PlaygroundView: View {
               }
             }
             .accessibilityLabel("Timeline position")
-
-            if let error = timeline.recordingError {
-              Text("Audio error: \(String(describing: error)). Finish the take; its file is retained in Files.")
-                .font(.caption)
-                .foregroundStyle(.red)
-            }
           }
         }
 
-        HStack {
-          Button("Rewind", systemImage: "backward.end.fill") {
+        HStack(spacing: 24) {
+          Button {
             session.perform { try timeline.seek(to: timeline.loopRange?.lowerBound ?? 0) }
+          } label: {
+            Image(systemName: "backward.end.fill")
+              .frame(width: 48, height: 48)
           }
+          .accessibilityLabel("Rewind")
 
-          Spacer()
-
-          Button(timeline.isPlaying ? "Pause" : "Play", systemImage: timeline.isPlaying ? "pause.fill" : "play.fill") {
+          Button {
             session.perform { try session.togglePlayback() }
+          } label: {
+            Image(systemName: timeline.isPlaying ? "pause.fill" : "play.fill")
+              .font(.title2.weight(.semibold))
+              .frame(width: 64, height: 64)
+              .foregroundStyle(TimelineStyle.background)
+              .background(TimelineStyle.accent, in: .circle)
           }
-          .buttonStyle(.borderedProminent)
+          .accessibilityLabel(timeline.isPlaying ? "Pause" : "Play")
 
-          Spacer()
-        }
-
-        Picker("Playback rate", selection: Binding(
-          get: { timeline.rate },
-          set: { rate in session.perform { try timeline.setRate(rate) } }
-        )) {
-          ForEach([0.5, 0.75, 1, 1.25, 1.5, 2], id: \.self) { rate in
-            Text("\(rate, specifier: "%.2g")×").tag(rate)
+          Menu {
+            Picker("Playback rate", selection: Binding(
+              get: { timeline.rate },
+              set: { rate in session.perform { try timeline.setRate(rate) } }
+            )) {
+              ForEach([0.5, 0.75, 1, 1.25, 1.5, 2], id: \.self) { rate in
+                Text("\(rate, specifier: "%.2g")×").tag(rate)
+              }
+            }
+          } label: {
+            Text("\(timeline.rate, specifier: "%.2g")×")
+              .font(.body.weight(.medium).monospacedDigit())
+              .frame(minWidth: 48, minHeight: 48)
           }
+          .accessibilityLabel("Playback rate, \(timeline.rate, specifier: "%.2g") times")
         }
-      } header: {
-        Text("Local audio playground")
-      } footer: {
-        Text("Try recording at 0.75×, seek or loop during the take, then listen at 1×. Clip regions retain their source-to-timeline mapping.")
+        .buttonStyle(.plain)
+        .foregroundStyle(TimelineStyle.text)
+
+        Button {
+          panel = .recording
+        } label: {
+          Label(
+            session.recordingTrackID.flatMap { id in
+              timeline.document.tracks.first { $0.id == id }?.name
+            }.map { "Record into \($0)" } ?? "Choose a recording track",
+            systemImage: "mic"
+          )
+          .font(.caption)
+          .foregroundStyle(TimelineStyle.secondary)
+          .frame(minHeight: 44)
+        }
+        .buttonStyle(.plain)
+        .disabled(isEditingLocked)
+
+        if let error = timeline.recordingError {
+          Text("Audio error: \(String(describing: error)). Finish the take; its file is retained in Files.")
+            .font(.caption)
+            .foregroundStyle(TimelineStyle.recording)
+        }
       }
       .disabled(timeline.document.duration == 0 || requestsRecording)
     }
 
-    private var loop: some View {
-      Section("Loop") {
-        Toggle("Repeat range", isOn: Binding(
-          get: { timeline.loopRange != nil },
-          set: { enabled in
-            session.perform {
-              if enabled {
-                let end = min(loopEnd, timeline.document.duration)
-                let start = min(loopStart, max(0, end - 0.1))
-                try timeline.setLoop(start..<end)
-                loopStart = start
-                loopEnd = end
-              } else {
-                try timeline.setLoop(nil)
-              }
+    private var toolDock: some View {
+      HStack(spacing: 8) {
+        HStack(spacing: 0) {
+          Menu {
+            Button("Import audio", systemImage: "square.and.arrow.down") {
+              isImporting = true
+            }
+
+            Button("Add recording track", systemImage: "mic.badge.plus") {
+              session.perform { try session.addTrack() }
+            }
+          } label: {
+            dockLabel("Add", symbol: "plus")
+          }
+          .disabled(isEditingLocked)
+
+          Button { panel = .mix } label: {
+            dockLabel("Mix", symbol: "slider.horizontal.3")
+          }
+
+          Button { panel = .loop } label: {
+            dockLabel("Loop", symbol: "repeat", isActive: timeline.loopRange != nil)
+              .foregroundStyle(timeline.loopRange == nil ? TimelineStyle.text : TimelineStyle.accent)
+          }
+          .disabled(timeline.document.duration < 0.1 || requestsRecording)
+
+          Button {
+            if timeline.isRecording {
+              session.perform { try session.finishRecording() }
+            } else {
+              requestsRecording = true
+            }
+          } label: {
+            dockLabel(
+              timeline.isRecording ? "Finish" : "Record",
+              symbol: timeline.isRecording ? "stop.circle" : "mic",
+              isActive: timeline.isRecording
+            )
+            .foregroundStyle(timeline.isRecording ? TimelineStyle.recording : TimelineStyle.text)
+          }
+          .accessibilityLabel(timeline.isRecording ? "Finish take" : "Record over audio")
+          .disabled(requestsRecording || timeline.document.duration == 0 || session.recordingTrackID == nil)
+        }
+        .padding(8)
+        .background(TimelineStyle.dock, in: .rect(cornerRadius: 24))
+
+        Button {
+          session.perform { try session.save() }
+        } label: {
+          VStack(spacing: 4) {
+            Image(systemName: "square.and.arrow.down")
+              .font(.body)
+
+            if !dynamicTypeSize.isAccessibilitySize {
+              Text("Save")
+                .font(.caption)
             }
           }
-        ))
-
-        LabeledContent("Start") {
-          Text("\(loopStart, specifier: "%.2f") s")
+          .frame(width: 64, height: 64)
+          .foregroundStyle(TimelineStyle.accent)
+          .background(TimelineStyle.surface, in: .rect(cornerRadius: 16))
         }
+        .accessibilityLabel("Save session")
+        .disabled(isEditingLocked || !session.hasLoadedSession)
+      }
+      .buttonStyle(.plain)
+      .foregroundStyle(TimelineStyle.text)
+      .padding(.horizontal, 16)
+      .padding(.top, 12)
+      .padding(.bottom, 8)
+      .frame(maxWidth: 560)
+      .frame(maxWidth: .infinity)
+      .background(TimelineStyle.background)
+    }
 
-        Slider(value: $loopStart, in: 0...max(0.1, timeline.document.duration))
-          .accessibilityLabel("Loop start")
-          .disabled(timeline.loopRange != nil)
+    private func dockLabel(_ title: String, symbol: String, isActive: Bool = false) -> some View {
+      VStack(spacing: 8) {
+        Image(systemName: symbol)
+          .font(.body)
 
-        LabeledContent("End") {
-          Text("\(loopEnd, specifier: "%.2f") s")
-        }
-
-        Slider(value: $loopEnd, in: 0...max(0.1, timeline.document.duration))
-          .accessibilityLabel("Loop end")
-          .disabled(timeline.loopRange != nil)
-
-        if timeline.loopRange != nil {
-          Text("Turn Repeat range off to edit its boundaries.")
+        if !dynamicTypeSize.isAccessibilitySize {
+          Text(title)
             .font(.caption)
-            .foregroundStyle(.secondary)
+        }
+      }
+      .frame(maxWidth: .infinity, minHeight: 48)
+      .padding(.vertical, 8)
+      .background(isActive ? TimelineStyle.surface : .clear, in: .rect(cornerRadius: 16))
+      .contentShape(.rect)
+      .accessibilityLabel(title)
+    }
+
+    private var mixPanel: some View {
+      Form {
+        ForEach(timeline.document.tracks) { track in
+          Section(track.name) {
+            Toggle("Mute", isOn: Binding(
+              get: { timeline.document.tracks.first { $0.id == track.id }?.isMuted ?? track.isMuted },
+              set: { muted in
+                session.perform {
+                  try timeline.setVolume(track.volume, isMuted: muted, trackID: track.id)
+                }
+              }
+            ))
+
+            Slider(value: Binding(
+              get: { Double(timeline.document.tracks.first { $0.id == track.id }?.volume ?? track.volume) },
+              set: { value in
+                session.perform {
+                  let muted = timeline.document.tracks.first { $0.id == track.id }?.isMuted ?? track.isMuted
+                  try timeline.setVolume(Float(value), isMuted: muted, trackID: track.id)
+                }
+              }
+            ), in: 0...1) {
+              Text("\(track.name) volume")
+            }
+            .accessibilityLabel("\(track.name) volume")
+
+            ForEach(Array(track.clips.enumerated()), id: \.element.id) { index, clip in
+              Button {
+                panel = nil
+                selectedClipID = clip.id
+                // Open the inspector after the mix presentation is dismissed.
+                pendingClip = clip
+              } label: {
+                LabeledContent("Clip \(index + 1)") {
+                  Text("\(clip.position, specifier: "%.2f")–\(clip.end, specifier: "%.2f") s")
+                    .monospacedDigit()
+                }
+              }
+              .disabled(isEditingLocked)
+            }
+
+            Button("Remove track", role: .destructive) {
+              session.perform { try session.removeTrack(track.id) }
+            }
+            .disabled(isEditingLocked)
+          }
+        }
+      }
+    }
+
+    private var loopPanel: some View {
+      Form {
+        Section {
+          Toggle("Repeat range", isOn: Binding(
+            get: { timeline.loopRange != nil },
+            set: { enabled in
+              session.perform {
+                if enabled {
+                  let end = min(loopEnd, timeline.document.duration)
+                  let start = min(loopStart, max(0, end - 0.1))
+                  try timeline.setLoop(start..<end)
+                  loopStart = start
+                  loopEnd = end
+                } else {
+                  try timeline.setLoop(nil)
+                }
+              }
+            }
+          ))
+
+          LabeledContent("Start") { Text("\(loopStart, specifier: "%.2f") s").monospacedDigit() }
+
+          Slider(value: $loopStart, in: 0...max(0.1, timeline.document.duration))
+            .accessibilityLabel("Loop start")
+            .disabled(timeline.loopRange != nil)
+
+          LabeledContent("End") { Text("\(loopEnd, specifier: "%.2f") s").monospacedDigit() }
+
+          Slider(value: $loopEnd, in: 0...max(0.1, timeline.document.duration))
+            .accessibilityLabel("Loop end")
+            .disabled(timeline.loopRange != nil)
+        } footer: {
+          Text("Turn Repeat range off to edit its boundaries. Pause, seek and rate changes remain available during a take.")
         }
       }
       .disabled(timeline.document.duration < 0.1 || requestsRecording)
     }
 
-    private func trackSection(_ track: AudioTimeline.Track) -> some View {
-      Section {
-        HStack {
-          Button(track.isMuted ? "Unmute" : "Mute", systemImage: track.isMuted ? "speaker.slash" : "speaker.wave.2") {
-            session.perform {
-              try timeline.setVolume(track.volume, isMuted: !track.isMuted, trackID: track.id)
+    private var recordingPanel: some View {
+      Form {
+        Section {
+          Picker("Record into", selection: $session.recordingTrackID) {
+            Text("Select a track").tag(UUID?.none)
+
+            ForEach(timeline.document.tracks) { track in
+              Text(track.name).tag(Optional(track.id))
             }
           }
 
-          Slider(value: Binding(
-            get: { Double(timeline.document.tracks.first { $0.id == track.id }?.volume ?? track.volume) },
-            set: { value in
-              session.perform {
-                let isMuted = timeline.document.tracks.first { $0.id == track.id }?.isMuted ?? track.isMuted
-                try timeline.setVolume(Float(value), isMuted: isMuted, trackID: track.id)
-              }
-            }
-          ), in: 0...1)
-          .accessibilityLabel("\(track.name) volume")
+          Stepper("Alignment: \(alignmentMilliseconds, specifier: "%.0f") ms", value: $alignmentMilliseconds, in: -500...500, step: 10)
+        } footer: {
+          Text("Use headphones to keep the reference out of the microphone. Positive alignment places your voice later. Close this panel and tap Record to begin; Finish saves the take.")
         }
-
-        if track.clips.isEmpty {
-          Text("No clips yet. Select this track to record into it.")
-            .foregroundStyle(.secondary)
-            .font(.callout)
-        }
-
-        ForEach(Array(track.clips.enumerated()), id: \.element.id) { index, clip in
-          HStack {
-            Button { editedClip = clip } label: {
-              VStack(alignment: .leading, spacing: 4) {
-                Text("Clip \(index + 1)")
-
-                Text("\(clip.position, specifier: "%.2f")–\(clip.end, specifier: "%.2f") s · \(clip.timelineRate, specifier: "%.2g")× mapped")
-                  .font(.caption.monospacedDigit())
-                  .foregroundStyle(.secondary)
-              }
-            }
-            .buttonStyle(.plain)
-
-            Spacer()
-
-            Menu("Clip actions", systemImage: "ellipsis.circle") {
-              Button("Edit placement") { editedClip = clip }
-
-              Button("Remove clip", role: .destructive) {
-                session.perform { try session.removeClip(clip.id) }
-              }
-            }
-            .labelStyle(.iconOnly)
-          }
-          .disabled(timeline.isRecording || requestsRecording)
-        }
-
-        Button("Remove track", role: .destructive) {
-          session.perform { try session.removeTrack(track.id) }
-        }
-        .disabled(timeline.isRecording || requestsRecording)
-      } header: {
-        Text(track.name)
       }
+      .disabled(isEditingLocked)
     }
 
-  }
-
-}
-
-private struct TrackLanes: View {
-
-  private let document: AudioTimeline.Document
-  private let position: TimeInterval
-
-  init(document: AudioTimeline.Document, position: TimeInterval) {
-    self.document = document
-    self.position = position
-  }
-
-  var body: some View {
-    VStack(spacing: 6) {
-      ForEach(Array(document.tracks.enumerated()), id: \.element.id) { index, track in
-        GeometryReader { geometry in
-          ZStack(alignment: .leading) {
-            RoundedRectangle(cornerRadius: 6)
-              .fill(.quaternary)
-
-            ForEach(track.clips) { clip in
-              RoundedRectangle(cornerRadius: 4)
-                .fill((index.isMultiple(of: 2) ? Color.indigo : .teal).opacity(track.isMuted ? 0.2 : 0.7))
-                .frame(width: max(2, geometry.size.width * clip.duration / max(0.1, document.duration)))
-                .offset(x: geometry.size.width * clip.position / max(0.1, document.duration))
-            }
-
-            Text(track.name)
-              .font(.caption2.weight(.semibold))
-              .lineLimit(1)
-              .padding(.horizontal, 8)
-
-            Rectangle()
-              .fill(.red)
-              .frame(width: 2)
-              .offset(x: geometry.size.width * position / max(0.1, document.duration))
-          }
-          .clipped()
-        }
-        .frame(height: 30)
-      }
-    }
-    .accessibilityHidden(true)
   }
 
 }
@@ -448,10 +590,16 @@ private struct ClipEditor: View {
   @State private var position: TimeInterval
   private let clip: AudioTimeline.Clip
   private let onSave: @MainActor @Sendable (TimeInterval) -> Void
+  private let onRemove: @MainActor @Sendable () -> Void
 
-  init(clip: AudioTimeline.Clip, onSave: @escaping @MainActor @Sendable (TimeInterval) -> Void) {
+  init(
+    clip: AudioTimeline.Clip,
+    onSave: @escaping @MainActor @Sendable (TimeInterval) -> Void,
+    onRemove: @escaping @MainActor @Sendable () -> Void
+  ) {
     self.clip = clip
     self.onSave = onSave
+    self.onRemove = onRemove
     _position = State(initialValue: clip.position)
   }
 
@@ -467,23 +615,24 @@ private struct ClipEditor: View {
         }
 
         Section("Source mapping") {
-          LabeledContent("Source start") {
-            Text("\(clip.sourceStart, specifier: "%.2f") s")
-          }
+          LabeledContent("Source start") { Text("\(clip.sourceStart, specifier: "%.2f") s") }
 
-          LabeledContent("Source duration") {
-            Text("\(clip.sourceDuration, specifier: "%.2f") s")
-          }
+          LabeledContent("Source duration") { Text("\(clip.sourceDuration, specifier: "%.2f") s") }
 
-          LabeledContent("Timeline / source") {
-            Text("\(clip.timelineRate, specifier: "%.2g")×")
-          }
+          LabeledContent("Timeline / source") { Text("\(clip.timelineRate, specifier: "%.2g")×") }
 
-          Text("One source second occupies \(clip.timelineRate, specifier: "%.2g") seconds on the timeline. This preserves alignment when playback speed changes.")
+          Text("One source second occupies \(clip.timelineRate, specifier: "%.2g") seconds on the timeline.")
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(TimelineStyle.secondary)
+        }
+
+        Button("Remove clip", role: .destructive) {
+          onRemove()
+          dismiss()
         }
       }
+      .scrollContentBackground(.hidden)
+      .background(TimelineStyle.background)
       .navigationTitle("Clip placement")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {

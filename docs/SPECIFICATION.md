@@ -40,7 +40,9 @@ An iPhone/iPad experiment for exercising the independent local-file AudioTimelin
 
 ## Controls
 
-- Transport shows seconds, proportional clip lanes and a red playhead. Play/pause, rewind, seek and 0.5×–2× rate controls remain available during a take. Scrubbing commits one seek on release.
+- The editor uses a charcoal canvas and lavender accents in either system appearance. A seconds ruler, proportional waveform clips, a thin lavender playhead and a selected-clip outline make the shared timeline the main view. Waveforms sample the actual source file off the UI executor; unavailable previews do not replace transport error handling.
+- Transport shows elapsed/total time, Play/pause, rewind, seek and a 0.5×–2× rate menu. These remain available during a take. Scrubbing previews locally and commits one seek on release.
+- A safe-area tool dock exposes Add (audio import or an empty track), Mix, Loop, Record/Finish and Save. Mix, loop and recording settings use native, dismissible sheets. Tapping an empty lane or the recording destination opens recording settings. Session actions in the header offer confirmed restore/demo replacement. Native scrolling keeps controls reachable on smaller screens and at larger text sizes.
 - Repeat range loops within the document, with a minimum length of 100 ms. Turn it off to edit the start/end sliders. Invalid ranges produce an error.
 - Import audio copies a local file into a new track. Add recording track creates an empty track and selects it as the recording destination. Each track has volume/mute and removal controls. Tapping a clip opens its placement and source-mapping inspector; placement can be adjusted in 0.25-second steps. Document edits pause playback and require the current take to be finished first.
 - Record over audio requests microphone permission, starts/resumes playback and records into the selected track. A red REC/ARMED indicator distinguishes active and paused capture. The alignment control applies a manual offset to the next take. Finish take pauses, finalizes mapped clip regions and saves the session. Use headphones; microphone input is not monitored.

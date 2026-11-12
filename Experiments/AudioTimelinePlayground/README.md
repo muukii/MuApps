@@ -18,14 +18,21 @@ not in the App Store Connect catalog.
 
 ## Try it
 
-1. Play the generated 16-second, 120 BPM melody. Scrub, pause and change rate.
-2. Use **Import audio** to copy a supported local audio file into another track.
-3. Connect headphones. Select **Microphone** under **Record into**, choose
+The editor uses a dark canvas, lavender clip selection and a thin playhead.
+Waveforms sample the actual audio file; tapping a clip opens its placement
+inspector. The bottom dock stays above the safe area. **Mix** and **Loop** open
+native settings sheets; the header menu holds restore and demo replacement.
+
+1. Play the generated 16-second, 120 BPM melody. Scrub, pause and use the rate menu.
+2. Use **Add → Import audio** to copy a supported local file into another track.
+3. Connect headphones. Tap the empty lane or recording destination to select
+   **Microphone** under **Record into**, close the settings sheet, choose
    0.75× and press **Record over audio**. Permission is requested here.
 4. Pause/resume, seek or enable a loop while recording. **Finish take** pauses,
    finalizes the CAF, adds the mapped clip regions, and saves the document.
 5. Rewind and play at 1×. Inspect clip placement and the source/timeline mapping
-   by tapping a clip. Track volume/mute remain available during playback.
+   by tapping a clip. **Mix** provides volume/mute and a list of every clip,
+   including short or overlapping clips that are hard to tap on the canvas.
 6. Add tracks, move/remove clips and remove tracks while not recording. Editing
    pauses playback. **Save session** records the current placement and mix;
    **Restore saved session** reloads it paused at zero, at 1× with looping off.
