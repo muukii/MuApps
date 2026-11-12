@@ -7,10 +7,17 @@ import VerseLibrary
 //
 
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 struct URLInputSheet: View {
   @Environment(\.dismiss) private var dismiss
-  @State private var urlText: String = ""
+  @Environment(\.scenePhase) private var scenePhase
+  @State private var input = Input()
+  #if os(iOS)
+  @State private var pasteboardChangeCount: Int?
+  #endif
   @State private var loadedMetadata: VideoMetadata?
   @State private var isLoadingMetadata: Bool = false
   @State private var currentVideoID: YouTubeContentID?
@@ -31,7 +38,7 @@ struct URLInputSheet: View {
             .foregroundStyle(.secondary)
             .font(.system(size: 16, weight: .medium))
 
-          TextField("Paste YouTube URL", text: $urlText)
+          TextField("Paste YouTube URL", text: $input.text)
             .textContentType(.URL)
             #if os(iOS)
               .keyboardType(.URL)
@@ -42,9 +49,9 @@ struct URLInputSheet: View {
               submitURL()
             }
 
-          if !urlText.isEmpty {
+          if !input.text.isEmpty {
             Button {
-              urlText = ""
+              input.text = ""
             } label: {
               Image(systemName: "xmark.circle.fill")
                 .foregroundStyle(.secondary)
@@ -91,9 +98,25 @@ struct URLInputSheet: View {
         }
       }
     }
-    .onChange(of: urlText) { _, newValue in
+    .onChange(of: input.text) { _, newValue in
       updateVideoID(from: newValue)
     }
+    #if os(iOS)
+    .onChange(of: scenePhase, initial: true) { _, phase in
+      if phase == .active {
+        pasteboardChangeCount = UIPasteboard.general.changeCount
+      } else {
+        pasteboardChangeCount = nil
+      }
+    }
+    .onReceive(NotificationCenter.default.publisher(for: UIPasteboard.changedNotification)) { _ in
+      guard scenePhase == .active else { return }
+      pasteboardChangeCount = UIPasteboard.general.changeCount
+    }
+    .task(id: pasteboardChangeCount) {
+      await autofillFromPasteboard()
+    }
+    #endif
     .task(id: currentVideoID) {
       await fetchMetadata()
     }
@@ -148,6 +171,40 @@ struct URLInputSheet: View {
 
   // MARK: - Private Methods
 
+  #if os(iOS)
+  private func autofillFromPasteboard() async {
+    let pasteboard = UIPasteboard.general
+    guard scenePhase == .active,
+          let changeCount = pasteboardChangeCount,
+          input.beginPasteboardRead(changeCount: changeCount, isFocused: isTextFieldFocused)
+    else { return }
+
+    defer {
+      if Task.isCancelled {
+        input.cancelPasteboardRead(changeCount: changeCount)
+      }
+    }
+
+    // Classify without reading content; only URL-like items need paste permission.
+    let patterns = try? await pasteboard.detectedPatterns(for: [\.probableWebURL])
+    guard !Task.isCancelled,
+          scenePhase == .active,
+          pasteboard.changeCount == changeCount,
+          input.text.isEmpty,
+          !isTextFieldFocused,
+          patterns?.contains(\.probableWebURL) == true,
+          let text = pasteboard.string
+    else { return }
+
+    guard !Task.isCancelled,
+          scenePhase == .active,
+          pasteboard.changeCount == changeCount
+    else { return }
+
+    input.autofill(text, changeCount: changeCount, isFocused: isTextFieldFocused)
+  }
+  #endif
+
   private func updateVideoID(from urlText: String) {
     guard let url = URL(string: urlText), !urlText.isEmpty else {
       currentVideoID = nil
@@ -184,7 +241,7 @@ struct URLInputSheet: View {
   }
 
   private var isValidURL: Bool {
-    guard let url = URL(string: urlText), !urlText.isEmpty else {
+    guard let url = URL(string: input.text), !input.text.isEmpty else {
       return false
     }
     return YouTubeURLParser.extractVideoID(from: url) != nil
@@ -192,9 +249,45 @@ struct URLInputSheet: View {
 
   private func submitURL() {
     guard canSubmit else { return }
-    onSubmit(urlText)
+    onSubmit(input.text)
     dismiss()
   }
+}
+
+extension URLInputSheet {
+
+  struct Input {
+
+    var text: String = ""
+    private var lastPasteboardChangeCount: Int?
+
+    mutating func beginPasteboardRead(changeCount: Int, isFocused: Bool) -> Bool {
+      guard text.isEmpty,
+            !isFocused,
+            lastPasteboardChangeCount != changeCount
+      else { return false }
+
+      lastPasteboardChangeCount = changeCount
+      return true
+    }
+
+    mutating func autofill(_ candidate: String, changeCount: Int, isFocused: Bool) {
+      guard text.isEmpty,
+            !isFocused,
+            lastPasteboardChangeCount == changeCount,
+            let url = YouTubeURLParser.pasteboardURL(from: candidate)
+      else { return }
+
+      text = url.absoluteString
+    }
+
+    mutating func cancelPasteboardRead(changeCount: Int) {
+      guard lastPasteboardChangeCount == changeCount else { return }
+      lastPasteboardChangeCount = nil
+    }
+
+  }
+
 }
 
 #Preview {

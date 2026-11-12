@@ -368,6 +368,9 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 
 ### URL Input Sheet (URLInputSheet)
 - URL field with live metadata preview
+- On iOS/iPadOS, checks the pasteboard when the sheet appears, the app becomes active, or the pasteboard changes while the sheet is active. A copied HTTP(S) YouTube video URL fills only an empty, unfocused field; existing text and active typing are preserved.
+- Pasteboard autofill supports watch, youtu.be, shorts, live, and embed video links, retaining share parameters. Non-YouTube links, non-video pages, and malformed video IDs are ignored. URL-pattern detection precedes content access; iOS may ask permission to paste from another app. Denying permission leaves manual entry and system Paste available.
+- Each pasteboard change is checked once per sheet presentation, so clearing an autofilled URL does not immediately insert it again. Monitoring stops while the app is inactive or the sheet is dismissed; it never opens a video automatically. Native macOS keeps manual URL entry.
 - "Open Video" primary action
 - On iPad, sheet content is centered in a narrower form-width layout for easier scanning
 - On Mac, the sheet is at least 460 × 300 pt
