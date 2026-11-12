@@ -152,10 +152,8 @@ struct SubtitleListView: View {
         currentCueID: currentCueID,
         bookmarkedCueIDs: bookmarkedCueIDs,
         onAction: onAction,
-        onSelectionChanged: { hasSelection in
-          if hasSelection {
-            isTrackingEnabled = false
-          }
+        onManualInteraction: {
+          isTrackingEnabled = false
         }
       )
       .onScrollPhaseChange { _, newPhase in
@@ -212,7 +210,7 @@ private struct SubtitleScrollContent: View {
   let currentCueID: Subtitle.Cue.ID?
   let bookmarkedCueIDs: Set<Subtitle.Cue.ID>
   let onAction: (SubtitleAction) -> Void
-  var onSelectionChanged: ((Bool) -> Void)?
+  let onManualInteraction: () -> Void
 
   var body: some View {
     switch layout {
@@ -252,36 +250,36 @@ private struct SubtitleScrollContent: View {
     List {
       ForEach(cues.enumerated(), id: \.element.id) { index, cue in
         row(at: index, cue: cue)
-        .listRowInsets(EdgeInsets(top: 3, leading: 12, bottom: 3, trailing: 12))
-        .listRowSeparator(.hidden)
-        .listRowBackground(Color.clear)
-        .swipeActions(edge: .leading, allowsFullSwipe: true) {
-          Button {
-            onAction(.translate(cue: cue))
-          } label: {
-            Label("Translate", systemImage: "character.book.closed")
-          }
-          .tint(.blue)
+          .listRowInsets(EdgeInsets(top: 3, leading: 12, bottom: 3, trailing: 12))
+          .listRowSeparator(.hidden)
+          .listRowBackground(Color.clear)
+          .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            Button {
+              onAction(.translate(cue: cue))
+            } label: {
+              Label("Translate", systemImage: "character.book.closed")
+            }
+            .tint(.blue)
 
-          Button {
-            onAction(.toggleBookmark(cue: cue))
-          } label: {
-            Label(
-              "Bookmark",
-              systemImage: bookmarkedCueIDs.contains(cue.id)
-                ? "bookmark.slash" : "bookmark"
-            )
+            Button {
+              onAction(.toggleBookmark(cue: cue))
+            } label: {
+              Label(
+                "Bookmark",
+                systemImage: bookmarkedCueIDs.contains(cue.id)
+                  ? "bookmark.slash" : "bookmark"
+              )
+            }
+            .tint(.orange)
           }
-          .tint(.orange)
-        }
-        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-          Button {
-            onAction(.askChatGPT(cue: cue))
-          } label: {
-            Label("Ask ChatGPT", systemImage: "sparkle.magnifyingglass")
+          .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button {
+              onAction(.askChatGPT(cue: cue))
+            } label: {
+              Label("Ask ChatGPT", systemImage: "sparkle.magnifyingglass")
+            }
+            .tint(.purple)
           }
-          .tint(.purple)
-        }
       }
     }
     .listStyle(.plain)
@@ -321,7 +319,7 @@ private struct SubtitleScrollContent: View {
         case .translate:
           onAction(.translate(cue: cue))
         case .askChatGPTSelection(let selectedText):
-          onSelectionChanged?(true)
+          onManualInteraction()
           onAction(.askChatGPTSelection(text: selectedText, context: cue.decodedText))
         case .toggleBookmark:
           onAction(.toggleBookmark(cue: cue))
@@ -330,8 +328,10 @@ private struct SubtitleScrollContent: View {
         case .mergeWithNext:
           onAction(.merge(cueID: cue.id, direction: .next))
         case .split(let selection):
-          onSelectionChanged?(true)
+          onManualInteraction()
           onAction(.split(cueID: cue.id, selection: selection))
+        case .pauseTracking:
+          onManualInteraction()
         }
       }
     )
@@ -347,7 +347,7 @@ extension Array {
   }
 }
 
-// MARK: - HTML Decoding Extension
+// MARK: - Previews
 
 #Preview("Subtitle List") {
   SubtitleListPreview(layout: .vertical)

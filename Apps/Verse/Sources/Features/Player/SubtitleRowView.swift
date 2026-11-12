@@ -36,6 +36,7 @@ struct SubtitleRowView: View {
     case mergeWithPrevious
     case mergeWithNext
     case split(Subtitle.TextSelection)
+    case pauseTracking
   }
 
   let cue: Subtitle.Cue
@@ -95,6 +96,11 @@ struct SubtitleRowView: View {
       ScrollView(.vertical) {
         subtitleText
       }
+      .onScrollPhaseChange { _, phase in
+        if phase == .interacting {
+          onAction(.pauseTracking)
+        }
+      }
     }
     .padding(16)
     .frame(maxHeight: .infinity, alignment: .top)
@@ -153,6 +159,11 @@ struct SubtitleRowView: View {
       unplayedTextColor: .appAccent.withAlphaComponent(0.4),
       lineSpacing: 10,
       playbackTime: currentTime.value,
+      onSelectionChanged: { selection in
+        if selection != nil {
+          onAction(.pauseTracking)
+        }
+      },
       onAskChatGPT: { selectedText in
         onAction(.askChatGPTSelection(selectedText))
       },

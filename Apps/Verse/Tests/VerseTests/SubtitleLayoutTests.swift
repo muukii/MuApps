@@ -16,9 +16,10 @@ struct SubtitleLayoutTests {
     CGSize(width: 960, height: 480),
   ])
   func horizontalCardsKeepReadableWidthsAndScrollableText(size: CGSize) async throws {
-    let window = host(layout: .horizontal, size: size)
+    let window = try host(layout: .horizontal, size: size)
     defer { window.isHidden = true }
     try await settle(window)
+    #expect(window.bounds.size == size)
 
     let horizontal = try #require(scrollViews(in: window).first {
       $0.isScrollEnabled && $0.contentSize.width > $0.bounds.width + 1
@@ -39,7 +40,7 @@ struct SubtitleLayoutTests {
 
   @Test
   func verticalListStillScrollsVertically() async throws {
-    let window = host(layout: .vertical, size: .init(width: 390, height: 300))
+    let window = try host(layout: .vertical, size: .init(width: 390, height: 300))
     defer { window.isHidden = true }
     try await settle(window)
 
@@ -50,7 +51,7 @@ struct SubtitleLayoutTests {
 
   @Test
   func horizontalReaderInitiallyFollowsCurrentCue() async throws {
-    let window = host(
+    let window = try host(
       layout: .horizontal,
       size: .init(width: 390, height: 480),
       currentCueID: 6
@@ -64,11 +65,50 @@ struct SubtitleLayoutTests {
     #expect(horizontal.contentOffset.x > horizontal.bounds.width)
   }
 
+  @Test
+  func horizontalReaderDoesNotFollowWhenTrackingIsOff() async throws {
+    let window = try host(
+      layout: .horizontal,
+      size: .init(width: 390, height: 480),
+      currentCueID: 6,
+      isTrackingEnabled: .constant(false)
+    )
+    defer { window.isHidden = true }
+    try await settle(window)
+
+    let horizontal = try #require(scrollViews(in: window).first {
+      $0.isScrollEnabled && $0.contentSize.width > $0.bounds.width + 1
+    })
+    #expect(horizontal.contentOffset.x <= 0)
+  }
+
+  @Test(arguments: [SubtitleListView.Layout.vertical, .horizontal])
+  func selectingTextPausesTracking(layout: SubtitleListView.Layout) async throws {
+    var isTrackingEnabled = true
+    let window = try host(
+      layout: layout,
+      size: .init(width: 390, height: 480),
+      isTrackingEnabled: .init(
+        get: { isTrackingEnabled },
+        set: { isTrackingEnabled = $0 }
+      )
+    )
+    defer { window.isHidden = true }
+    try await settle(window)
+
+    let textView = try #require(scrollViews(in: window).compactMap { $0 as? UITextView }.first)
+    #expect(isTrackingEnabled)
+    textView.selectedRange = .init(location: 0, length: 1)
+    textView.delegate?.textViewDidChangeSelection?(textView)
+    #expect(!isTrackingEnabled)
+  }
+
   private func host(
     layout: SubtitleListView.Layout,
     size: CGSize,
-    currentCueID: Subtitle.Cue.ID? = nil
-  ) -> UIWindow {
+    currentCueID: Subtitle.Cue.ID? = nil,
+    isTrackingEnabled: Binding<Bool> = .constant(true)
+  ) throws -> UIWindow {
     let cues = (1...8).map { index in
       Subtitle.Cue(
         id: index,
@@ -87,12 +127,14 @@ struct SubtitleLayoutTests {
         error: nil,
         bookmarkedCueIDs: [2],
         layout: .constant(layout),
-        isTrackingEnabled: .constant(true),
+        isTrackingEnabled: isTrackingEnabled,
         onAction: { _ in }
       )
       .ignoresSafeArea()
     )
-    let window = UIWindow(frame: .init(origin: .zero, size: size))
+    let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let window = UIWindow(windowScene: scene)
+    window.frame = .init(origin: .zero, size: size)
     window.rootViewController = controller
     window.isHidden = false
     return window
