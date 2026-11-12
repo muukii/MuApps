@@ -80,6 +80,19 @@ struct RecordingTests {
   }
 
   @Test
+  func rejectsOverflowingAlignmentWithoutTrappingInTheInputCallback() throws {
+    let url = URL.temporaryDirectory.appendingPathComponent("\(UUID()).caf")
+    defer { try? FileManager.default.removeItem(at: url) }
+    let capture = try RecordingCapture(url: url, format: format, alignmentOffset: .greatestFiniteMagnitude)
+    capture.setClock(.init(hostTime: host(100), start: 0, rate: 4, loop: nil, end: 20))
+    capture.consume(try buffer(frames: 1_000, value: 0.25), at: .init(hostTime: host(100)))
+    #expect(capture.error != nil)
+    #expect(throws: AudioTimeline.Failure.self) {
+      try capture.finish()
+    }
+  }
+
+  @Test
   func rejectsUnclockedInputAndPreservesItsFile() throws {
     let url = URL.temporaryDirectory.appendingPathComponent("\(UUID()).caf")
     defer { try? FileManager.default.removeItem(at: url) }

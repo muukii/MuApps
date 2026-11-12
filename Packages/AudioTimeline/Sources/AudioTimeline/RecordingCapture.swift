@@ -61,17 +61,21 @@ final class RecordingCapture: Sendable {
         return
       }
       let elapsed = clock.elapsed(at: time.hostTime) + alignmentOffset
+      guard (clock.start + elapsed * clock.rate).isFinite else {
+        state.error = AudioTimeline.Failure.invalidPosition
+        return
+      }
       let gate: TimeInterval
       if state.notBefore > time.hostTime {
         gate = AVAudioTime.seconds(forHostTime: state.notBefore - time.hostTime)
       } else {
         gate = 0
       }
-      let first = min(Int(buffer.frameLength), max(0, Int(ceil(max(-elapsed, gate) * sampleRate))))
+      let first = Int(min(Double(buffer.frameLength), max(0, ceil(max(-elapsed, gate) * sampleRate))))
       var last = Int(buffer.frameLength)
       if clock.loop == nil {
         let untilEnd = ((clock.end - clock.start) / clock.rate - elapsed) * sampleRate
-        last = min(last, max(0, Int(ceil(untilEnd))))
+        last = Int(min(Double(last), max(0, ceil(untilEnd))))
       }
       guard last > first else {
         return
@@ -103,8 +107,8 @@ final class RecordingCapture: Sendable {
           position = unwrapped
           end = clock.end
         }
-        let available = max(1, Int(ceil((end - position) / clock.rate * sampleRate - 0.000001)))
-        let count = min(last - frame, available)
+        let available = max(1, ceil((end - position) / clock.rate * sampleRate - 0.000001))
+        let count = Int(min(Double(last - frame), available))
         let sourceStart = state.sourcePosition + AVAudioFramePosition(frame - first)
         if state.canExtendRegion, let previous = state.regions.last,
           previous.sourceStart + previous.frameCount == sourceStart,

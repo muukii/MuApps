@@ -4,17 +4,24 @@ import Foundation
 @MainActor
 final class PlaybackGraph {
 
-  let engine = AVAudioEngine()
+  let engine: AVAudioEngine
   private let endPlayer = AVAudioPlayerNode()
   private let endFormat = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
   private let players: [ClipPlayer]
   private let duration: TimeInterval
 
-  init(document: AudioTimeline.Document) throws {
-    duration = document.duration
+  init(document: AudioTimeline.Document, engine: AVAudioEngine = .init()) throws {
+    self.engine = engine
+    let duration = document.duration
+    self.duration = duration
+    guard duration.isFinite, duration >= 0,
+      duration / 0.25 * endFormat.sampleRate < Double(Int64.max)
+    else {
+      throw AudioTimeline.Failure.invalidDocument
+    }
     players = try document.tracks.flatMap { track in
       try track.clips.map { clip in
-        try ClipPlayer(clip: clip, track: track)
+        try ClipPlayer(clip: clip, track: track, duration: duration)
       }
     }
     for player in players {
@@ -138,11 +145,14 @@ private final class ClipPlayer: @unchecked Sendable {
   private var origin: TimeInterval = 0
   private var loop: Range<TimeInterval>?
 
-  init(clip: AudioTimeline.Clip, track: AudioTimeline.Track) throws {
+  init(clip: AudioTimeline.Clip, track: AudioTimeline.Track, duration: TimeInterval) throws {
     self.clip = clip
     self.trackID = track.id
     self.file = try AVAudioFile(forReading: clip.url)
     let sampleRate = file.processingFormat.sampleRate
+    guard duration / clip.timelineRate * sampleRate < Double(Int64.max) else {
+      throw AudioTimeline.Failure.invalidDocument
+    }
     let start = clip.sourceStart * sampleRate
     let count = clip.sourceDuration * sampleRate
     guard start.isFinite, count.isFinite,
