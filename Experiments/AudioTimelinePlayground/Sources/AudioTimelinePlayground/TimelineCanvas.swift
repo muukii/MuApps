@@ -25,7 +25,9 @@ enum TimelineStyle {
 struct TimelineCanvas: View {
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @ScaledMetric(relativeTo: .body) private var laneHeight = 80.0
+  @ScaledMetric(relativeTo: .caption) private var rulerHeight = 24.0
   private let document: AudioTimeline.Document
   private let position: TimeInterval
   private let selectedClipID: UUID?
@@ -72,10 +74,11 @@ struct TimelineCanvas: View {
               Text(track.name)
                 .lineLimit(1)
 
-              if track.id == recordingTrackID {
+              if track.id == recordingTrackID && !dynamicTypeSize.isAccessibilitySize {
                 Text(isRecording ? "REC" : "INPUT")
                   .font(.caption.weight(.medium))
                   .foregroundStyle(isRecording ? TimelineStyle.recording : TimelineStyle.accent)
+                  .fixedSize()
               }
 
               Spacer(minLength: 0)
@@ -92,6 +95,13 @@ struct TimelineCanvas: View {
             }
             .font(.caption)
             .foregroundStyle(TimelineStyle.text)
+
+            if track.id == recordingTrackID && dynamicTypeSize.isAccessibilitySize {
+              Text(isRecording ? "REC" : "INPUT")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(isRecording ? TimelineStyle.recording : TimelineStyle.accent)
+                .fixedSize()
+            }
 
             lane(track)
           }
@@ -142,18 +152,25 @@ struct TimelineCanvas: View {
   }
 
   private var ruler: some View {
-    HStack(spacing: 0) {
-      ForEach(0..<5) { index in
-        if index > 0 {
-          Spacer(minLength: 0)
-        }
+    GeometryReader { geometry in
+      let intervals = dynamicTypeSize.isAccessibilitySize ? 2 : 4
 
-        Text(document.duration * Double(index) / 4, format: .number.precision(.fractionLength(0...1)))
-          .font(.caption.monospacedDigit())
-          .foregroundStyle(TimelineStyle.secondary)
+      ZStack(alignment: .leading) {
+        ForEach(0...intervals, id: \.self) { index in
+          let alignment: Alignment = index == 0 ? .leading : index == intervals ? .trailing : .center
+          let offset = index == 0 || index == intervals ? 0 : geometry.size.width * (Double(index) / Double(intervals) - 0.5)
+
+          Text(document.duration * Double(index) / Double(intervals), format: .number.precision(.fractionLength(0...1)))
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(TimelineStyle.secondary)
+            .fixedSize()
+            .frame(width: geometry.size.width, height: geometry.size.height, alignment: alignment)
+            .offset(x: offset)
+        }
       }
     }
-    .padding(.bottom, 8)
+    .frame(height: rulerHeight)
+    .accessibilityElement(children: .ignore)
     .accessibilityLabel("Timeline ruler, zero to \(document.duration, specifier: "%.2f") seconds")
   }
 
@@ -232,9 +249,15 @@ struct TimelineCanvas: View {
     }
 
     var body: some View {
-      ZStack(alignment: .topLeading) {
-        RoundedRectangle(cornerRadius: 16)
-          .fill(isSelected ? TimelineStyle.selectedClip : TimelineStyle.clip)
+      VStack(alignment: .leading, spacing: 8) {
+        HStack(spacing: 8) {
+          Image(systemName: "waveform")
+
+          Text(title)
+            .lineLimit(1)
+        }
+        .font(.body.weight(.medium))
+        .foregroundStyle(TimelineStyle.text)
 
         Canvas { context, size in
           let maximum = max(0.001, peaks.max() ?? 0)
@@ -247,21 +270,12 @@ struct TimelineCanvas: View {
             context.fill(Path(roundedRect: rect, cornerRadius: 1), with: .color(TimelineStyle.accent.opacity(0.45)))
           }
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 32)
-        .padding(.bottom, 12)
         .accessibilityHidden(true)
-
-        HStack(spacing: 8) {
-          Image(systemName: "waveform")
-
-          Text(title)
-            .lineLimit(1)
-        }
-        .font(.body.weight(.medium))
-        .foregroundStyle(TimelineStyle.text)
-        .padding(12)
       }
+      .padding(12)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      .background(isSelected ? TimelineStyle.selectedClip : TimelineStyle.clip, in: .rect(cornerRadius: 16))
+      .clipShape(.rect(cornerRadius: 16))
       .opacity(isMuted ? 0.4 : 1)
       .overlay {
         RoundedRectangle(cornerRadius: 16)

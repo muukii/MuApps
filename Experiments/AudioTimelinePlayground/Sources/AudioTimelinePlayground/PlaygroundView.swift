@@ -99,16 +99,23 @@ struct PlaygroundView: View {
           header
 
           VStack(alignment: .leading, spacing: 16) {
-            HStack {
+            let layout = dynamicTypeSize.isAccessibilitySize
+              ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+              : AnyLayout(HStackLayout())
+
+            layout {
               Text("Timeline")
                 .font(.body.weight(.semibold))
 
-              Spacer()
+              if !dynamicTypeSize.isAccessibilitySize {
+                Spacer()
+              }
 
               Text("\(timeline.document.tracks.count) TRACKS")
                 .font(.caption.weight(.medium))
                 .tracking(2)
                 .foregroundStyle(TimelineStyle.secondary)
+                .lineLimit(1)
             }
 
             TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !timeline.isPlaying)) { _ in
