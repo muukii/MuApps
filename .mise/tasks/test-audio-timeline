@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+#MISE description="Test AudioTimeline, build Release, and cross-build for iOS Simulator"
+
+set -euo pipefail
+
+repository_root="$(git rev-parse --show-toplevel)"
+package_path="$repository_root/Packages/AudioTimeline"
+
+swift test --package-path "$package_path"
+swift build --package-path "$package_path" --configuration release
+swift build --package-path "$package_path" \
+  --scratch-path "$package_path/.build/ios-simulator" \
+  --triple arm64-apple-ios17.0-simulator \
+  --sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)"
