@@ -12,7 +12,7 @@ struct URLInputSheetTests {
   func fillsAnEmptyUnfocusedField() {
     var input = URLInputSheet.Input()
 
-    #expect(input.beginPasteboardRead(changeCount: 1, isFocused: false))
+    #expect(input.shouldReadPasteboard(changeCount: 1, isFocused: false))
     input.autofill(" \n\(url)\n", changeCount: 1, isFocused: false)
 
     #expect(input.text == url)
@@ -23,7 +23,7 @@ struct URLInputSheetTests {
     var input = URLInputSheet.Input()
     input.text = "https://youtube.com/watch?v=abcdefghijk"
 
-    #expect(!input.beginPasteboardRead(changeCount: 1, isFocused: false))
+    #expect(!input.shouldReadPasteboard(changeCount: 1, isFocused: false))
     input.autofill(url, changeCount: 1, isFocused: false)
 
     #expect(input.text == "https://youtube.com/watch?v=abcdefghijk")
@@ -33,8 +33,8 @@ struct URLInputSheetTests {
   func doesNotReadWhileTyping() {
     var input = URLInputSheet.Input()
 
-    #expect(!input.beginPasteboardRead(changeCount: 1, isFocused: true))
-    #expect(input.beginPasteboardRead(changeCount: 1, isFocused: false))
+    #expect(!input.shouldReadPasteboard(changeCount: 1, isFocused: true))
+    #expect(input.shouldReadPasteboard(changeCount: 1, isFocused: false))
     input.autofill(url, changeCount: 1, isFocused: true)
 
     #expect(input.text.isEmpty)
@@ -43,7 +43,7 @@ struct URLInputSheetTests {
   @Test
   func preservesEditsMadeDuringDetection() {
     var input = URLInputSheet.Input()
-    #expect(input.beginPasteboardRead(changeCount: 1, isFocused: false))
+    #expect(input.shouldReadPasteboard(changeCount: 1, isFocused: false))
     input.text = "typing"
 
     input.autofill(url, changeCount: 1, isFocused: false)
@@ -54,12 +54,12 @@ struct URLInputSheetTests {
   @Test
   func clearingDoesNotReinsertTheSamePasteboardChange() {
     var input = URLInputSheet.Input()
-    #expect(input.beginPasteboardRead(changeCount: 1, isFocused: false))
+    #expect(input.shouldReadPasteboard(changeCount: 1, isFocused: false))
     input.autofill(url, changeCount: 1, isFocused: false)
     input.text = ""
 
-    #expect(!input.beginPasteboardRead(changeCount: 1, isFocused: false))
-    #expect(input.beginPasteboardRead(changeCount: 2, isFocused: false))
+    #expect(!input.shouldReadPasteboard(changeCount: 1, isFocused: false))
+    #expect(input.shouldReadPasteboard(changeCount: 2, isFocused: false))
     input.autofill(url, changeCount: 2, isFocused: false)
 
     #expect(input.text == url)
@@ -68,42 +68,49 @@ struct URLInputSheetTests {
   @Test
   func ignoresInvalidContentAndAcceptsTheNextCopy() {
     var input = URLInputSheet.Input()
-    #expect(input.beginPasteboardRead(changeCount: 1, isFocused: false))
+    #expect(input.shouldReadPasteboard(changeCount: 1, isFocused: false))
     input.autofill("https://example.com/dQw4w9WgXcQ", changeCount: 1, isFocused: false)
     #expect(input.text.isEmpty)
-    #expect(!input.beginPasteboardRead(changeCount: 1, isFocused: false))
+    #expect(!input.shouldReadPasteboard(changeCount: 1, isFocused: false))
 
-    #expect(input.beginPasteboardRead(changeCount: 2, isFocused: false))
+    #expect(input.shouldReadPasteboard(changeCount: 2, isFocused: false))
     input.autofill(url, changeCount: 2, isFocused: false)
 
     #expect(input.text == url)
   }
 
   @Test
-  func ignoresStaleDetectionResults() {
+  func ignoresDuplicateCompletionAfterClearing() {
     var input = URLInputSheet.Input()
-    #expect(input.beginPasteboardRead(changeCount: 1, isFocused: false))
-    #expect(input.beginPasteboardRead(changeCount: 2, isFocused: false))
+    input.autofill(url, changeCount: 1, isFocused: false)
+    input.text = ""
 
     input.autofill(url, changeCount: 1, isFocused: false)
-    input.cancelPasteboardRead(changeCount: 1)
 
     #expect(input.text.isEmpty)
-    #expect(!input.beginPasteboardRead(changeCount: 2, isFocused: false))
-    input.autofill(url, changeCount: 2, isFocused: false)
+  }
+
+  @Test
+  func pendingDetectionDoesNotConsumeThePasteboardChange() {
+    var input = URLInputSheet.Input()
+    #expect(input.shouldReadPasteboard(changeCount: 1, isFocused: false))
+
+    // A cancelled classification never reaches autofill.
+    #expect(input.shouldReadPasteboard(changeCount: 1, isFocused: false))
+
+    input.autofill(url, changeCount: 1, isFocused: false)
     #expect(input.text == url)
   }
 
   @Test
-  func retriesDetectionCancelledByInactivity() {
+  func missingOrDeniedContentIsNotRetriedUntilTheNextCopy() {
     var input = URLInputSheet.Input()
-    #expect(input.beginPasteboardRead(changeCount: 1, isFocused: false))
 
-    input.cancelPasteboardRead(changeCount: 1)
+    input.autofill(nil, changeCount: 1, isFocused: false)
 
-    #expect(input.beginPasteboardRead(changeCount: 1, isFocused: false))
-    input.autofill(url, changeCount: 1, isFocused: false)
-    #expect(input.text == url)
+    #expect(input.text.isEmpty)
+    #expect(!input.shouldReadPasteboard(changeCount: 1, isFocused: false))
+    #expect(input.shouldReadPasteboard(changeCount: 2, isFocused: false))
   }
 
 }

@@ -175,30 +175,26 @@ struct URLInputSheet: View {
   private func autofillFromPasteboard() async {
     let pasteboard = UIPasteboard.general
     guard scenePhase == .active,
-          let changeCount = pasteboardChangeCount,
-          input.beginPasteboardRead(changeCount: changeCount, isFocused: isTextFieldFocused)
+      let changeCount = pasteboardChangeCount,
+      input.shouldReadPasteboard(changeCount: changeCount, isFocused: isTextFieldFocused)
     else { return }
-
-    defer {
-      if Task.isCancelled {
-        input.cancelPasteboardRead(changeCount: changeCount)
-      }
-    }
 
     // Classify without reading content; only URL-like items need paste permission.
     let patterns = try? await pasteboard.detectedPatterns(for: [\.probableWebURL])
     guard !Task.isCancelled,
-          scenePhase == .active,
-          pasteboard.changeCount == changeCount,
-          input.text.isEmpty,
-          !isTextFieldFocused,
-          patterns?.contains(\.probableWebURL) == true,
-          let text = pasteboard.string
+      scenePhase == .active,
+      pasteboard.changeCount == changeCount,
+      input.shouldReadPasteboard(changeCount: changeCount, isFocused: isTextFieldFocused)
     else { return }
 
+    var text: String?
+    if patterns?.contains(\.probableWebURL) == true {
+      text = pasteboard.string
+    }
+
     guard !Task.isCancelled,
-          scenePhase == .active,
-          pasteboard.changeCount == changeCount
+      scenePhase == .active,
+      pasteboard.changeCount == changeCount
     else { return }
 
     input.autofill(text, changeCount: changeCount, isFocused: isTextFieldFocused)
@@ -261,29 +257,20 @@ extension URLInputSheet {
     var text: String = ""
     private var lastPasteboardChangeCount: Int?
 
-    mutating func beginPasteboardRead(changeCount: Int, isFocused: Bool) -> Bool {
-      guard text.isEmpty,
-            !isFocused,
-            lastPasteboardChangeCount != changeCount
-      else { return false }
-
-      lastPasteboardChangeCount = changeCount
-      return true
+    func shouldReadPasteboard(changeCount: Int, isFocused: Bool) -> Bool {
+      return text.isEmpty && !isFocused && lastPasteboardChangeCount != changeCount
     }
 
-    mutating func autofill(_ candidate: String, changeCount: Int, isFocused: Bool) {
-      guard text.isEmpty,
-            !isFocused,
-            lastPasteboardChangeCount == changeCount,
-            let url = YouTubeURLParser.pasteboardURL(from: candidate)
+    mutating func autofill(_ candidate: String?, changeCount: Int, isFocused: Bool) {
+      guard shouldReadPasteboard(changeCount: changeCount, isFocused: isFocused)
+      else { return }
+
+      lastPasteboardChangeCount = changeCount
+      guard let candidate,
+        let url = YouTubeURLParser.pasteboardURL(from: candidate)
       else { return }
 
       text = url.absoluteString
-    }
-
-    mutating func cancelPasteboardRead(changeCount: Int) {
-      guard lastPasteboardChangeCount == changeCount else { return }
-      lastPasteboardChangeCount = nil
     }
 
   }
