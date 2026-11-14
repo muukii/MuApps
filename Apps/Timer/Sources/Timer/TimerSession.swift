@@ -104,7 +104,7 @@ struct TimerSession: Codable, Equatable {
     }
     switch session.phase {
     case .paused(let remaining):
-      guard remaining.isFinite, remaining > 0, remaining <= session.duration else { return .init() }
+      guard remaining.isFinite, remaining > 0 else { return .init() }
     case .running(let deadline):
       guard deadline.timeIntervalSinceReferenceDate.isFinite else { return .init() }
     case .ready, .finished:

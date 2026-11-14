@@ -127,6 +127,24 @@ struct TimerSessionTests {
     #expect(restored.phase == .paused(remaining: 1170))
   }
 
+  @Test func pausedSessionRestoresAfterClockMovesBackward() throws {
+    let suite = "TimerTests.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    var session = TimerSession()
+    session.setDuration(seconds: 300)
+    session.toggle(at: now)
+    session.toggle(at: now.addingTimeInterval(-60))
+    #expect(session.phase == .paused(remaining: 360))
+    session.save(to: defaults)
+
+    var restored = TimerSession.load(from: defaults, now: now.addingTimeInterval(5000))
+    #expect(restored == session)
+    restored.toggle(at: now.addingTimeInterval(5000))
+    #expect(restored.remaining(at: now.addingTimeInterval(5001)) == 359)
+    #expect(restored.duration == 300)
+  }
+
   @Test func missingAndCorruptStorageFallBackToReady() throws {
     let suite = "TimerTests.\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suite))
