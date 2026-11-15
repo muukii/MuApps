@@ -1,0 +1,54 @@
+name: Deploy changed apps
+run-name: Deploy changed apps — ${{ github.sha }}
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  select:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      apps: ${{ steps.select.outputs.apps }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select affected release apps
+        id: select
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          apps="$(python3 .mise/tools/deploy/changed_apps.py "$BEFORE_SHA" "$AFTER_SHA")"
+          printf 'apps=%s\n' "$apps" >> "$GITHUB_OUTPUT"
+          printf 'Selected apps: %s\n' "$apps"
+
+  verify:
+    needs: select
+    if: needs.select.outputs.apps != '[]'
+    uses: ./.github/workflows/verify-deploy.yml
+
+  deploy:
+    needs: [select, verify]
+    if: needs.select.outputs.apps != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.select.outputs.apps) }}
+    uses: ./.github/workflows/deploy-appstoreconnect.yml
+    with:
+      app: ${{ matrix.app }}
+      platform: all
+      dry-run: false
+    secrets:
+      ASC_TEAM_KEY_ID: ${{ secrets.ASC_TEAM_KEY_ID }}
+      ASC_TEAM_ISSUER_ID: ${{ secrets.ASC_TEAM_ISSUER_ID }}
+      ASC_TEAM_KEY_CONTENT: ${{ secrets.ASC_TEAM_KEY_CONTENT }}
+      SWIFT_PACKAGE_READ_TOKEN: ${{ secrets.SWIFT_PACKAGE_READ_TOKEN }}

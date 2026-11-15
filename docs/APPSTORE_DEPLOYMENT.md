@@ -2,7 +2,54 @@
 
 ## GitHub Actions
 
-After the workflow is merged into the default branch, open
+### Automatic uploads from main
+
+[Deploy changed apps](https://github.com/muukii/MuApps/actions/workflows/deploy-changed-apps.yml)
+runs on each push to `main`, including merged pull requests. It compares the
+entire push's before/after revisions locally, including deletions and both sides
+of renames; GitHub's changed-path filter limit does not truncate the selection.
+Only apps in `.mise/appstore-apps.json` are eligible:
+
+- App-local code, resources, entitlements, and project/version settings select
+  that app. `Tests/`, `UITests/`, `docs/`, and root agent/README files do not.
+- Each app's `dependency_paths` lists the shared module and local-package paths
+  that also select it. A submodule pointer change selects its listed consumers.
+  Keep these paths synchronized when adding or changing dependencies. This is
+  an explicit deployment policy, not a Swift/Tuist manifest parser.
+- `Shared/Project.swift` selects apps with a `Shared/` dependency. `Tuist/`,
+  `Tuist.swift`, `Workspace.swift`, and `mise.toml` conservatively select every
+  catalog app because they configure the shared build/toolchain. Markdown
+  documentation in shared/Tuist paths does not select their consumers.
+- Experiments, non-catalog apps, repository documentation, deployment tooling,
+  workflow configuration, and catalog-only edits do not initiate uploads. Use
+  the manual workflow to bootstrap a catalog entry or retry a tooling fix.
+
+An empty selection stops without installing deployment tools or contacting
+Apple. Otherwise, deployment tooling verification must pass before a matrix
+calls the same `Deploy to App Store Connect` workflow with `dry-run: false` and
+`platform: all`. One app's failure does not cancel other apps. This checks
+deployment tooling, not application unit tests or end-to-end behavior.
+
+The uploaded source is the triggering push revision, not whichever commit is
+current when the runner starts. Same-app manual/automatic invocations share a
+concurrency group and never interrupt an active upload. GitHub may replace a
+pending invocation and does not guarantee execution order. After acquiring the
+group, an automatic invocation checks current `main` and skips if newer changes
+affect that app or remove it from the catalog. A later unrelated app change
+does not discard the earlier app's deployment. If a newer deployment fails,
+retry the latest `main` manually; skipped or failed uploads are not retried
+automatically. Missing Git history or selection failures stop rather than
+silently skip or deploy every app.
+
+Automatic uploads reuse the repository Secrets below; no personal Actions
+dispatch token is needed. Configure them before merging app changes. This
+uploads builds to App Store Connect for TestFlight processing; it does not
+submit for App Review, publish publicly, or automatically assign external
+TestFlight groups. Apple processing and any required beta review remain separate.
+
+### Manual validation and retries
+
+Open
 [Deploy to App Store Connect](https://github.com/muukii/MuApps/actions/workflows/deploy-appstoreconnect.yml)
 and choose **Run workflow**:
 
@@ -16,8 +63,9 @@ and choose **Run workflow**:
 4. Uncheck **dry-run** and run again to create missing preparing versions, archive,
    and upload to App Store Connect.
 
-The workflow does not run on pushes, select every app, submit for App Review, or
-publish a public release. Same-app runs queue rather than interrupt an upload.
+Manual runs continue to select one explicit app and are not supersession-checked.
+Use the latest `main` for retries unless intentionally deploying another revision.
+The workflow does not submit for App Review or publish a public release.
 For a partial platform failure, retry only that platform; uploads are not atomic.
 
 ### Existing repository Secrets
