@@ -50,16 +50,9 @@ struct SubtitleListView: View {
   enum Layout: String {
     case vertical
     case horizontal
-
-    fileprivate var scrollAnchor: UnitPoint {
-      switch self {
-      case .vertical:
-        .center
-      case .horizontal:
-        .leading
-      }
-    }
   }
+
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   let cues: [Subtitle.Cue]
   let currentTime: CurrentTime
@@ -160,26 +153,33 @@ struct SubtitleListView: View {
         currentTime: currentTime,
         currentCueID: currentCueID,
         bookmarkedCueIDs: bookmarkedCueIDs,
+        isTrackingEnabled: isTrackingEnabled,
         onAction: onAction,
+        onFocus: { focus in
+          guard isTrackingEnabled else { return }
+          withAnimation(reduceMotion ? nil : .smooth) {
+            proxy.scrollTo(focus, anchor: .leading)
+          }
+        },
         onManualInteraction: {
           isTrackingEnabled = false
         }
       )
       .onScrollPhaseChange { _, newPhase in
-        if newPhase == .interacting {
+        if newPhase == .tracking || newPhase == .interacting {
           isTrackingEnabled = false
         }
       }
       .onChange(of: currentCueID, initial: true) { _, newID in
-        guard let newID, isTrackingEnabled else { return }
+        guard layout == .vertical, let newID, isTrackingEnabled else { return }
         withAnimation(.bouncy) {
-          proxy.scrollTo(newID, anchor: layout.scrollAnchor)
+          proxy.scrollTo(newID, anchor: .center)
         }
       }
       .onChange(of: isTrackingEnabled) { _, isEnabled in
-        guard isEnabled, let currentCueID else { return }
+        guard layout == .vertical, isEnabled, let currentCueID else { return }
         withAnimation(.bouncy) {
-          proxy.scrollTo(currentCueID, anchor: layout.scrollAnchor)
+          proxy.scrollTo(currentCueID, anchor: .center)
         }
       }
       .id(layout)
@@ -218,7 +218,9 @@ private struct SubtitleScrollContent: View {
   let currentTime: CurrentTime
   let currentCueID: Subtitle.Cue.ID?
   let bookmarkedCueIDs: Set<Subtitle.Cue.ID>
+  let isTrackingEnabled: Bool
   let onAction: (SubtitleAction) -> Void
+  let onFocus: (SubtitleRowView.Focus) -> Void
   let onManualInteraction: () -> Void
 
   var body: some View {
@@ -308,8 +310,11 @@ private struct SubtitleScrollContent: View {
       canMergeWithPrevious: index > 0,
       canMergeWithNext: index < cues.count - 1,
       style: layout == .horizontal ? .inline : .row,
+      isTrackingEnabled: isTrackingEnabled,
       onAction: { action in
         switch action {
+        case .focus(let focus):
+          onFocus(focus)
         case .tap:
           onAction(.tap(time: cue.startTime))
         case .setRepeatA:

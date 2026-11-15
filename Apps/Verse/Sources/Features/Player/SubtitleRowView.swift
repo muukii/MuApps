@@ -24,6 +24,13 @@ struct SubtitleRowView: View {
     case inline
   }
 
+  struct Focus: Hashable {
+
+    let cueID: Subtitle.Cue.ID
+    let range: NSRange
+
+  }
+
   enum Action {
     case tap
     case setRepeatA
@@ -37,6 +44,7 @@ struct SubtitleRowView: View {
     case mergeWithNext
     case split(Subtitle.TextSelection)
     case pauseTracking
+    case focus(Focus)
   }
 
   let cue: Subtitle.Cue
@@ -47,6 +55,7 @@ struct SubtitleRowView: View {
   let canMergeWithPrevious: Bool
   let canMergeWithNext: Bool
   var style: Style = .row
+  var isTrackingEnabled: Bool = true
   let onAction: (Action) -> Void
 
   /// Computed highlight time - only reads currentTime.value when this row is current
@@ -71,13 +80,6 @@ struct SubtitleRowView: View {
   private var inline: some View {
     HStack(spacing: 8) {
       subtitleText
-        .overlay(alignment: .bottom) {
-          if isCurrent {
-            Rectangle()
-              .fill(.tint)
-              .frame(height: 2)
-          }
-        }
 
       if isBookmarked {
         Image(systemName: "bookmark.fill")
@@ -129,7 +131,7 @@ struct SubtitleRowView: View {
     case .inline: true
     }
 
-    return SelectableSubtitleTextView(
+    let textView = SelectableSubtitleTextView(
       content: .init(
         text: cue.decodedText,
         wordTimings: cue.wordTimings,
@@ -137,7 +139,7 @@ struct SubtitleRowView: View {
         endTime: cue.endTime
       ),
       highlightTime: highlightTime,
-      font: .systemFont(ofSize: 18, weight: .bold, width: .standard),
+      font: .systemFont(ofSize: 18, weight: isSingleLine ? .regular : .bold, width: .standard),
       textColor: .appAccent,
       playedTextColor: .appAccent,
       unplayedTextColor: .appAccent.withAlphaComponent(0.4),
@@ -156,8 +158,32 @@ struct SubtitleRowView: View {
         onAction(.split(selection))
       }
     )
-    .fixedSize(horizontal: isSingleLine, vertical: true)
-    .frame(maxWidth: .infinity, alignment: .leading)
+
+    let focus = textView.highlightedRange.map { Focus(cueID: cue.id, range: $0) }
+
+    return textView
+      .overlay(alignment: .topLeading) {
+        if isSingleLine, let focus {
+          let rect = textView.highlightFrame(for: focus.range)
+          // Scroll targets need layout positions, not rendering offsets.
+          HStack(spacing: 0) {
+            Color.clear.frame(width: rect.minX)
+            Color.clear
+              .frame(width: rect.width)
+              .id(focus)
+          }
+          .frame(height: rect.height)
+          .padding(.top, rect.minY)
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+        }
+      }
+      .onChange(of: isSingleLine && isTrackingEnabled ? focus : nil, initial: true) { _, focus in
+        guard let focus else { return }
+        onAction(.focus(focus))
+      }
+      .fixedSize(horizontal: isSingleLine, vertical: true)
+      .frame(maxWidth: .infinity, alignment: .leading)
   }
 
   private var menu: some View {

@@ -1,4 +1,5 @@
 #if os(iOS)
+import CoreMedia
 import SwiftUI
 import Testing
 import UIKit
@@ -193,12 +194,227 @@ struct SubtitleLayoutTests {
     #expect(!isTrackingEnabled)
   }
 
+  @Test
+  func horizontalReaderFollowsWordsInsideTheSameCueAndResumesAtTheHighlight() async throws {
+    let time = CurrentTime()
+    time.value = 0.2
+    let tracking = TrackingState()
+    let words = (0..<40).map { index in
+      Subtitle.WordTiming(text: "word\(index)", startTime: Double(index), endTime: Double(index) + 0.8)
+    }
+    let cue = Subtitle.Cue(id: 1, startTime: 0, endTime: 40, text: words.map(\.text).joined(separator: " "), wordTimings: words)
+    let window = try host(
+      layout: .horizontal,
+      size: .init(width: 390, height: 180),
+      cues: [cue],
+      currentCueID: 1,
+      currentTime: time,
+      isTrackingEnabled: .init(get: { tracking.isEnabled }, set: { tracking.isEnabled = $0 })
+    )
+    defer { window.isHidden = true }
+    try await settle(window)
+
+    let horizontal = try #require(scrollViews(in: window).first {
+      $0.isScrollEnabled && $0.contentSize.width > $0.bounds.width + 1
+    })
+    let textView = try #require(scrollViews(in: horizontal).compactMap { $0 as? UITextView }.first)
+    let initialWidth = horizontal.contentSize.width
+    time.value = 20.2
+    try await settle(window)
+    #expect(horizontal.contentOffset.x > 500)
+    try expectHighlight("word20", in: textView, visibleIn: horizontal)
+
+    tracking.isEnabled = false
+    try await settle(window)
+    let stoppedOffset = horizontal.contentOffset.x
+    time.value = 25.2
+    try await settle(window)
+    #expect(abs(horizontal.contentOffset.x - stoppedOffset) < 1)
+
+    tracking.isEnabled = true
+    try await settle(window)
+    #expect(horizontal.contentOffset.x > stoppedOffset + 50)
+    try expectHighlight("word25", in: textView, visibleIn: horizontal)
+    #expect(abs(horizontal.contentSize.width - initialWidth) < 1)
+  }
+
+  @Test
+  func timedHighlightGapDoesNotScrollOrUnderlineTheWholeCue() async throws {
+    let time = CurrentTime()
+    time.value = 20.2
+    let words = (0..<40).map { index in
+      Subtitle.WordTiming(text: "word\(index)", startTime: Double(index), endTime: Double(index) + 0.5)
+    }
+    let cue = Subtitle.Cue(id: 1, startTime: 0, endTime: 40, text: words.map(\.text).joined(separator: " "), wordTimings: words)
+    let window = try host(layout: .horizontal, size: .init(width: 390, height: 180), cues: [cue], currentCueID: 1, currentTime: time)
+    defer { window.isHidden = true }
+    try await settle(window)
+    let horizontal = try #require(scrollViews(in: window).first {
+      $0.isScrollEnabled && $0.contentSize.width > $0.bounds.width + 1
+    })
+    let textView = try #require(scrollViews(in: horizontal).compactMap { $0 as? UITextView }.first)
+    let offset = horizontal.contentOffset.x
+    time.value = 20.7
+    try await settle(window)
+    #expect(abs(horizontal.contentOffset.x - offset) < 1)
+    textView.attributedText.enumerateAttribute(.underlineStyle, in: NSRange(location: 0, length: textView.attributedText.length)) { value, _, _ in
+      #expect(value == nil)
+    }
+  }
+
+  @Test
+  func selectionSurvivesWordHighlightUpdatesWithoutResumingFollow() async throws {
+    let time = CurrentTime()
+    time.value = 10.2
+    let tracking = TrackingState()
+    let words = (0..<30).map { index in
+      Subtitle.WordTiming(text: "word\(index)", startTime: Double(index), endTime: Double(index) + 0.8)
+    }
+    let cue = Subtitle.Cue(id: 1, startTime: 0, endTime: 30, text: words.map(\.text).joined(separator: " "), wordTimings: words)
+    let window = try host(
+      layout: .horizontal,
+      size: .init(width: 390, height: 180),
+      cues: [cue],
+      currentCueID: 1,
+      currentTime: time,
+      isTrackingEnabled: .init(get: { tracking.isEnabled }, set: { tracking.isEnabled = $0 })
+    )
+    defer { window.isHidden = true }
+    try await settle(window)
+    let textView = try #require(scrollViews(in: window).compactMap { $0 as? UITextView }.first)
+    let selection = (textView.text as NSString).range(of: "word10")
+    textView.selectedRange = selection
+    textView.delegate?.textViewDidChangeSelection?(textView)
+    try await settle(window)
+    #expect(!tracking.isEnabled)
+    time.value = 11.2
+    try await settle(window)
+    #expect(textView.selectedRange == selection)
+    textView.selectedRange = NSRange(location: 0, length: 0)
+    textView.delegate?.textViewDidChangeSelection?(textView)
+    #expect(!tracking.isEnabled)
+  }
+
+  @Test
+  func focusRangeUsesTheHighlightTimingAndUTF16Offsets() {
+    let timings = [
+      Subtitle.WordTiming(text: "🦊", startTime: 10, endTime: 11),
+      Subtitle.WordTiming(text: "café", startTime: 12, endTime: 13),
+    ]
+    let cases: [(Double, NSRange?)] = [
+      (9.9, nil), (10, NSRange(location: 0, length: 2)), (11, nil),
+      (12, NSRange(location: 3, length: 4)), (13, nil),
+    ]
+    for (time, expected) in cases {
+      let view = SelectableSubtitleTextView(content: .timedWords(timings), highlightTime: CMTime(seconds: time, preferredTimescale: 600))
+      #expect(view.highlightedRange == expected)
+    }
+    let inactive = SelectableSubtitleTextView(content: .timedWords(timings))
+    #expect(inactive.highlightedRange == nil)
+    let plain = SelectableSubtitleTextView(content: .plainText(text: "🦊 café", startTime: 10, endTime: 13), highlightTime: CMTime(seconds: 12, preferredTimescale: 600))
+    #expect(plain.highlightedRange == NSRange(location: 0, length: 7))
+  }
+
+  @Test(arguments: ["🦊 café", "مرحبا"])
+  func focusFrameMatchesNativeGlyphLayout(word: String) async throws {
+    let time = CurrentTime()
+    time.value = 2.2
+    let words = [
+      Subtitle.WordTiming(text: String(repeating: "prefix ", count: 20), startTime: 0, endTime: 1),
+      Subtitle.WordTiming(text: word, startTime: 2, endTime: 3),
+      Subtitle.WordTiming(text: String(repeating: "context ", count: 20), startTime: 4, endTime: 5),
+    ]
+    let cue = Subtitle.Cue(id: 1, startTime: 0, endTime: 5, text: words.map(\.text).joined(separator: " "), wordTimings: words)
+    let window = try host(layout: .horizontal, size: .init(width: 390, height: 180), cues: [cue], currentCueID: 1, currentTime: time)
+    defer { window.isHidden = true }
+    try await settle(window)
+    let horizontal = try #require(scrollViews(in: window).first {
+      $0.isScrollEnabled && $0.contentSize.width > $0.bounds.width + 1
+    })
+    let textView = try #require(scrollViews(in: horizontal).compactMap { $0 as? UITextView }.first)
+    try expectHighlight(word, in: textView, visibleIn: horizontal)
+  }
+
+  @Test
+  func switchingLayoutsFollowsTheCurrentHighlightOnlyWhenEnabled() async throws {
+    let time = CurrentTime()
+    time.value = 20.2
+    let tracking = TrackingState()
+    tracking.layout = .vertical
+    let words = (0..<40).map { index in
+      Subtitle.WordTiming(text: "word\(index)", startTime: Double(index), endTime: Double(index) + 0.8)
+    }
+    let cue = Subtitle.Cue(id: 1, startTime: 0, endTime: 40, text: words.map(\.text).joined(separator: " "), wordTimings: words)
+    let window = try host(
+      layout: .vertical,
+      size: .init(width: 390, height: 180),
+      cues: [cue],
+      currentCueID: 1,
+      currentTime: time,
+      isTrackingEnabled: .init(get: { tracking.isEnabled }, set: { tracking.isEnabled = $0 }),
+      layoutSelection: .init(get: { tracking.layout }, set: { tracking.layout = $0 })
+    )
+    defer { window.isHidden = true }
+    try await settle(window)
+    tracking.layout = .horizontal
+    try await settle(window)
+    let horizontal = try #require(scrollViews(in: window).first {
+      $0.isScrollEnabled && $0.contentSize.width > $0.bounds.width + 1
+    })
+    let textView = try #require(scrollViews(in: horizontal).compactMap { $0 as? UITextView }.first)
+    try expectHighlight("word20", in: textView, visibleIn: horizontal)
+
+    tracking.isEnabled = false
+    tracking.layout = .vertical
+    try await settle(window)
+    time.value = 25.2
+    tracking.layout = .horizontal
+    try await settle(window)
+    let unfollowed = try #require(scrollViews(in: window).first {
+      $0.isScrollEnabled && $0.contentSize.width > $0.bounds.width + 1
+    })
+    #expect(unfollowed.contentOffset.x <= 0)
+    #expect(!tracking.isEnabled)
+  }
+
+  private func expectHighlight(_ word: String, in textView: UITextView, visibleIn horizontal: UIScrollView) throws {
+    let range = (textView.text as NSString).range(of: word)
+    try #require(range.location != NSNotFound)
+    var underlineRange = NSRange()
+    let style = textView.attributedText.attribute(
+      .underlineStyle,
+      at: range.location,
+      longestEffectiveRange: &underlineRange,
+      in: NSRange(location: 0, length: textView.attributedText.length)
+    ) as? Int
+    #expect(style == NSUnderlineStyle.single.rawValue)
+    #expect(underlineRange == range)
+    let glyphs = textView.layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+    let rect = textView.layoutManager.boundingRect(forGlyphRange: glyphs, in: textView.textContainer)
+      .offsetBy(dx: textView.textContainerInset.left, dy: textView.textContainerInset.top)
+    let visible = textView.convert(rect, to: horizontal)
+    let viewport = horizontal.bounds
+    #expect(visible.minX >= viewport.minX)
+    #expect(visible.minX < viewport.minX + 40)
+    #expect(visible.maxX <= viewport.maxX)
+  }
+
+  @Observable
+  fileprivate final class TrackingState {
+
+    var isEnabled = true
+    var layout = SubtitleListView.Layout.horizontal
+
+  }
+
   private func host(
     layout: SubtitleListView.Layout,
     size: CGSize,
     cues: [Subtitle.Cue]? = nil,
     currentCueID: Subtitle.Cue.ID? = nil,
-    isTrackingEnabled: Binding<Bool> = .constant(true)
+    currentTime: CurrentTime = CurrentTime(),
+    isTrackingEnabled: Binding<Bool> = .constant(true),
+    layoutSelection: Binding<SubtitleListView.Layout>? = nil
   ) throws -> UIWindow {
     let cues: [Subtitle.Cue] = cues ?? (1...8).map { index in
       let text = index == 2 ? longSubtitle : "Cue \(index): " + String(repeating: "A subtitle to read. ", count: index)
@@ -213,12 +429,12 @@ struct SubtitleLayoutTests {
     let controller = UIHostingController(
       rootView: SubtitleListView(
         cues: cues,
-        currentTime: CurrentTime(),
+        currentTime: currentTime,
         currentCueID: currentCueID,
         isLoading: false,
         error: nil,
         bookmarkedCueIDs: [2],
-        layout: .constant(layout),
+        layout: layoutSelection ?? .constant(layout),
         isTrackingEnabled: isTrackingEnabled,
         onAction: { _ in }
       )

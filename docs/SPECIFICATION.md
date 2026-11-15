@@ -193,7 +193,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - The subtitle header offers a `List` / `Horizontal` layout switch. List is the default; the selection is remembered locally across videos and app launches
 - List stacks cues vertically. Horizontal places subtitle text in chronological order on a single, horizontally scrolling line, without cards, wrapping, duration-scaled widths, or time-proportional gaps
 - Each cue uses its full text width; long cues continue offscreen and can be freely scrolled to the end without snapping or nested vertical scrolling. Source line breaks are displayed as spaces without changing the source subtitle or selection offsets
-- Horizontal keeps selectable, word-highlighted text and a cue menu beside each text segment. The menu includes `Play from [timestamp]` to seek and the same cue actions as List. The current cue is underlined; bookmarked cues show a bookmark marker
+- Horizontal uses regular-weight selectable text and keeps a cue menu beside each text segment. The menu includes `Play from [timestamp]` to seek and the same cue actions as List. The current timed word is underlined; without word timings, the whole current cue is underlined. Highlighting does not change text width; bookmarked cues show a bookmark marker
 - Top/bottom edge fades in List and leading/trailing edge fades in Horizontal indicate offscreen content
 - Current cue highlight
 - Word-level highlight when timing data is available (transcription)
@@ -203,9 +203,9 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - Auto-scroll tracking enabled by default
 - Tracking toggle (arrow-up-left icon beside the layout switch):
   - Auto-disables on manual scroll or text selection
-  - Tap to re-enable and jump to current cue
+  - Tap to re-enable and jump to the current cue in List or the current highlight in Horizontal
 - Jumping from search results or the bookmark list re-enables tracking so the subtitle display follows the new position
-- List centers the current cue while tracking. Horizontal brings the start of the current cue to the leading edge so long single-line cues are readable from their beginning. Switching layouts follows the current cue only when tracking is enabled
+- List centers the current cue while tracking. Horizontal follows the highlighted range at the leading edge: the current word when word timings exist, or the whole cue otherwise. Tracking advances within a long cue as the highlighted word changes, using the same timing lookup as the underline (no estimated word timings). Between timed words there is no underline or new scroll target. Resuming tracking or changing layouts follows the current highlight only when tracking is enabled. Horizontal follow uses a non-bouncing spring and respects Reduce Motion; manual scrolling and text selection leave it off until explicitly re-enabled
 
 #### 2.4 Subtitle Actions
 - Swipe actions (List only; Horizontal exposes the same actions in each cue's menu):

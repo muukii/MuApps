@@ -130,7 +130,39 @@ struct SelectableSubtitleTextView {
   }
 
 
+  var highlightedRange: NSRange? {
+    guard let highlightTime, highlightTime.isValid else { return nil }
+    let ranges = buildWordRanges()
+    if ranges.isEmpty {
+      return NSRange(location: 0, length: content.displayText.utf16.count)
+    }
+    guard let index = currentWordIndex(in: ranges) else { return nil }
+    return ranges[index].nsRange
+  }
+
+  /// Uses the same TextKit layout and insets as the single-line platform views.
+  func highlightFrame(for range: NSRange) -> CGRect {
+    let string = buildAttributedString(wordRanges: buildWordRanges())
+    let storage = NSTextStorage(attributedString: string)
+    let manager = NSLayoutManager()
+    let container = NSTextContainer(size: CGSize(width: ceil(string.size().width), height: .greatestFiniteMagnitude))
+    container.lineFragmentPadding = 0
+    container.maximumNumberOfLines = 1
+    container.lineBreakMode = .byClipping
+    manager.addTextContainer(container)
+    storage.addLayoutManager(manager)
+    manager.ensureLayout(for: container)
+    let glyphs = manager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+    return manager.boundingRect(forGlyphRange: glyphs, in: container)
+      .offsetBy(dx: 2, dy: 1)
+  }
+
   // MARK: - Private Methods
+
+  private func currentWordIndex(in ranges: [WordRange]) -> Int? {
+    guard let highlightTime, highlightTime.isValid else { return nil }
+    return binarySearchWord(in: ranges, for: highlightTime.seconds)
+  }
 
   /// Builds the complete attributed string with karaoke-style coloring
   private func buildAttributedString(wordRanges: [WordRange]) -> NSAttributedString {
@@ -150,6 +182,10 @@ struct SelectableSubtitleTextView {
 
     let string = NSMutableAttributedString(string: displayText, attributes: attributes)
 
+    if isSingleLine, let highlightedRange, highlightedRange.length > 0 {
+      string.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: highlightedRange)
+    }
+
     // If no word timings (plain text), apply whole-text coloring based on playbackTime vs startTime
     if wordRanges.isEmpty {
       if let playbackTime, case .plainText(_, let startTime, _) = content {
@@ -162,18 +198,7 @@ struct SelectableSubtitleTextView {
     }
 
     // Find current word index based on highlightTime
-    let currentIndex: Int?
-    if let highlightTime, highlightTime.isValid {
-      let time = highlightTime.seconds
-      // Explicitly check if we're before the first word
-      if let firstStartTime = wordRanges.first?.startTime, time < firstStartTime {
-        currentIndex = nil
-      } else {
-        currentIndex = binarySearchWord(in: wordRanges, for: time)
-      }
-    } else {
-      currentIndex = nil
-    }
+    let currentIndex = currentWordIndex(in: wordRanges)
 
     // Find the last word that has been completely played (for gap handling)
     let lastPlayedWordIndex: Int?
@@ -340,8 +365,15 @@ extension SelectableSubtitleTextView: UIViewRepresentable {
     // Build and apply attributed string
     let displayString = buildAttributedString(wordRanges: wordRanges)
 
-    textView.attributedText = displayString
-    textView.invalidateIntrinsicContentSize()
+    if !textView.textStorage.isEqual(to: displayString) {
+      let isSameText = textView.text == displayString.string
+      let selectedRange = textView.selectedRange
+      textView.textStorage.setAttributedString(displayString)
+      if isSameText {
+        textView.selectedRange = selectedRange
+      }
+      textView.invalidateIntrinsicContentSize()
+    }
   }
 
   func sizeThatFits(
