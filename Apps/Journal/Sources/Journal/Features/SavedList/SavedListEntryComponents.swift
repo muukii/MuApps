@@ -436,6 +436,8 @@ struct VaultSavedDayHeader: View {
           return palette.onPrimaryContainerVariant
         case .increased:
           return palette.onPrimaryContainer
+        @unknown default:
+          return palette.onPrimaryContainer
         }
       }()
       let headerLayout =
