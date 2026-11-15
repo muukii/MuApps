@@ -1334,15 +1334,18 @@ the gallery's **Lab** section).
   SwiftUI transaction because live tree rows observe `CardEdge.deletedAt`
   before the query publishes its updated result set.
 
-  Each local-calendar day section uses a localized **Weekday Marker** header.
-  Its abbreviated weekday is the dominant reading-edge label. Only the current
-  local-calendar day's weekday is followed by the active palette tint dot; the
-  dot is a today marker and never represents unread, selection, or sync state.
-  The opposite edge stacks the locale-native month/day phrase over its year,
-  retaining each locale's ordering, literals, calendar, time zone, and numeral
-  system. Accessibility exposes the composition as one header labeled with the
-  full localized weekday/month/day/year date, adds a localized today value only
-  to the current-day header, and does not expose the circle as a separate
+  Each local-calendar day section uses a localized **day-number header**.
+  A large Regular-weight day number leads, with the full weekday above the
+  locale-native year/month phrase immediately beside it. The unpinned header
+  uses whitespace rather than a panel. Only the current local-calendar day's
+  number has a small active-palette tint dot at its upper trailing shoulder
+  (upper right in left-to-right layouts, mirrored in right-to-left layouts).
+  The dot overlays the number without shifting either text group; it never
+  represents unread, selection, or sync state. No visible Today label is added.
+  Date content retains the locale's ordering, literals, calendar, time zone, and
+  numeral system. Accessibility exposes the composition as one header labeled
+  with the full localized weekday/month/day/year date, adds a localized today
+  value only to the current-day header, and does not expose the circle as a separate
   element. Accessibility Dynamic Type moves the two visual groups onto separate
   rows to prevent overlap. The existing pinned section ownership and sticky
   glass transition remain unchanged.

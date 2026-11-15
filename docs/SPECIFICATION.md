@@ -7,6 +7,10 @@
 ## Tinycurve Home Sync Status
 - Home reveals sync status in `FluidGroup/swiftui-list-support`'s `PullingControl` area when pulled down. It shows process-wide iCloud activity separately from selected-Vault upload waiting state, without asserting cross-device convergence. The detailed interaction and refresh boundary are recorded in `Apps/Journal/docs/SPECIFICATION.md`.
 
+## Tinycurve Home Day Headers
+
+- Home groups entries by local-calendar day with a large day number beside its weekday and localized year/month. A palette-tint dot at the number's upper trailing shoulder identifies the current day without adding a visible Today label or shifting the text. Dynamic Type, full-date accessibility, RTL mirroring, and the existing pinned glass behavior are described in `Apps/Journal/docs/SPECIFICATION.md`.
+
 ## Tinycurve Capture Availability
 
 - Journaling Suggestions capture is removed from the composer, onboarding, Quick Capture modes, and app dependencies/entitlements. Existing saved Suggestion entries and drafts retain their payload, media, display, and sync compatibility. See `Apps/Journal/docs/SPECIFICATION.md` for the current capture contract.

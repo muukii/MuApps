@@ -389,18 +389,19 @@ private struct VaultSavedEntrySwipeInfo: View {
   }
 }
 
-/// Localized Home section header that emphasizes the weekday and marks only
+/// Localized Home section header that emphasizes the day number and marks only
 /// the current local-calendar day with the active palette tint.
 struct VaultSavedDayHeader: View {
 
   @Environment(\.appPalette) private var palette
   @Environment(\.calendar) private var calendar
+  @Environment(\.colorSchemeContrast) private var colorSchemeContrast
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.locale) private var locale
   @Environment(\.timeZone) private var timeZone
 
-  @ScaledMetric(relativeTo: .largeTitle) private var weekdayFontSize: CGFloat = 50
-  @ScaledMetric(relativeTo: .body) private var markerDiameter: CGFloat = 10
+  @ScaledMetric(relativeTo: .largeTitle) private var dayFontSize: CGFloat = 48
+  @ScaledMetric(relativeTo: .body) private var markerDiameter: CGFloat = 8
 
   let isSticked: Bool
   let day: Date
@@ -427,51 +428,47 @@ struct VaultSavedDayHeader: View {
         locale: locale,
         calendar: displayCalendar
       )
-      // Locale abbreviations can already end in punctuation. Normalizing the
-      // suffix keeps the separate tint dot exclusive to today's header.
-      let weekday = day.formatted(
-        dateFormatStyle.weekday(.abbreviated)
-      ).trimmingCharacters(in: CharacterSet(charactersIn: ".,،。"))
+      let dayNumber = displayCalendar.component(.day, from: day)
+        .formatted(.number.locale(locale))
       let headerLayout =
         dynamicTypeSize.isAccessibilitySize
-        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-        : AnyLayout(HStackLayout(alignment: .center, spacing: 16))
+        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+        : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
 
       headerLayout {
-        HStack(alignment: .top, spacing: 8) {
-          Text(verbatim: weekday)
-            .font(.system(size: weekdayFontSize, weight: .bold, design: .rounded))
-            .fontWidth(.condensed)
-            .lineLimit(1)
-            .minimumScaleFactor(0.64)
-            .allowsTightening(true)
-
-          if isToday {
-            // This marker identifies today, never unread, selection, or sync.
-            Circle()
-              .fill(palette.tint)
-              .frame(width: markerDiameter, height: markerDiameter)
-              .padding(.top, 2)
-              .accessibilityHidden(true)
+        Text(verbatim: dayNumber)
+          .font(.system(size: dayFontSize, weight: .regular))
+          .fontWidth(.condensed)
+          .fixedSize(horizontal: false, vertical: true)
+          .layoutPriority(1)
+          .overlay(alignment: .topTrailing) {
+            if isToday {
+              // Today only; the overlay preserves the historical header layout.
+              Circle()
+                .fill(palette.tint)
+                .frame(width: markerDiameter, height: markerDiameter)
+                .offset(x: markerDiameter, y: 4)
+                .accessibilityHidden(true)
+            }
           }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
 
-        VStack(alignment: .trailing, spacing: 4) {
-          Text(day, format: dateFormatStyle.month(.wide).day())
-            .font(.subheadline.weight(.semibold))
-            .lineLimit(1)
-            .minimumScaleFactor(0.75)
-            .allowsTightening(true)
-            .foregroundStyle(.appOnPrimaryContainer.opacity(0.72))
+        VStack(
+          alignment: .leading,
+          spacing: dynamicTypeSize.isAccessibilitySize ? 12 : 4
+        ) {
+          Text(day, format: dateFormatStyle.weekday(.wide))
+            .font(.footnote.weight(.semibold))
 
-          Text(day, format: dateFormatStyle.year())
-            .font(.footnote.weight(.medium))
-            .monospacedDigit()
-            .foregroundStyle(.appOnPrimaryContainer.opacity(0.48))
+          Text(day, format: dateFormatStyle.year().month(.wide))
+            .font(.footnote)
+            .foregroundStyle(
+              colorSchemeContrast == .increased
+                ? palette.onPrimaryContainer : palette.onPrimaryContainerVariant
+            )
         }
-        .frame(maxWidth: .infinity, alignment: .trailing)
+        .fixedSize(horizontal: false, vertical: true)
       }
+      .frame(maxWidth: .infinity, alignment: .leading)
       .foregroundStyle(.appOnPrimaryContainer)
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(
@@ -486,7 +483,7 @@ struct VaultSavedDayHeader: View {
         )
       )
       .accessibilityAddTraits(.isHeader)
-      .padding(.horizontal, 18)
+      .padding(.horizontal, 16)
       .padding(.vertical, 12)
       .animation(.smooth) {
         $0.glassEffect(isSticked ? .regular : .identity)
@@ -495,4 +492,40 @@ struct VaultSavedDayHeader: View {
       .frame(maxWidth: .infinity, alignment: .center)
     }
   }
+}
+
+#Preview("Saved day headers") {
+  PrimaryContainer(accentColor: .forest) {
+    ScrollView {
+      VStack(spacing: 24) {
+        VaultSavedDayHeader(isSticked: false, day: .now)
+        VaultSavedDayHeader(
+          isSticked: false,
+          day: Calendar.current.date(byAdding: .day, value: -1, to: .now)!
+        )
+        VaultSavedDayHeader(isSticked: true, day: .now)
+      }
+      .padding(.vertical)
+    }
+    .background(.appPrimaryContainer)
+  }
+}
+
+#Preview("Saved day header - Accessibility") {
+  PrimaryContainer(accentColor: .forest) {
+    VaultSavedDayHeader(isSticked: false, day: .now)
+      .environment(\.dynamicTypeSize, .accessibility5)
+      .background(.appPrimaryContainer)
+  }
+}
+
+#Preview("Saved day header - RTL") {
+  PrimaryContainer(accentColor: .forest) {
+    VaultSavedDayHeader(isSticked: false, day: .now)
+      .background(.appPrimaryContainer)
+  }
+  .environment(\.locale, Locale(identifier: "ar_SA"))
+  .environment(\.calendar, Calendar(identifier: .islamicUmmAlQura))
+  .environment(\.layoutDirection, .rightToLeft)
+  .preferredColorScheme(.dark)
 }
