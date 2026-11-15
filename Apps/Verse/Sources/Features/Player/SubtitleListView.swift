@@ -239,8 +239,8 @@ private struct SubtitleScrollContent: View {
   let bookmarkedCueIDs: Set<Subtitle.Cue.ID>
   let isTrackingEnabled: Bool
   let onAction: (SubtitleAction) -> Void
-  let onFocus: (SubtitleRowView.Focus) -> Void
-  let onManualInteraction: () -> Void
+  let onFocus: @MainActor @Sendable (SubtitleRowView.Focus) -> Void
+  let onManualInteraction: @MainActor @Sendable () -> Void
 
   var body: some View {
     let currentCueStartTime = currentCueID.flatMap { id in
