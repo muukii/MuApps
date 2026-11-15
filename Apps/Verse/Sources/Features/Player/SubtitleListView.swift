@@ -224,20 +224,23 @@ private struct SubtitleScrollContent: View {
   let onManualInteraction: () -> Void
 
   var body: some View {
+    let currentCueStartTime = currentCueID.flatMap { id in
+      cues.first { $0.id == id }?.startTime
+    }
     switch layout {
     case .vertical:
-      verticalList
+      verticalList(currentCueStartTime: currentCueStartTime)
     case .horizontal:
-      horizontalLine
+      horizontalLine(currentCueStartTime: currentCueStartTime)
     }
   }
 
-  private var horizontalLine: some View {
+  private func horizontalLine(currentCueStartTime: Double?) -> some View {
     ScrollView(.horizontal) {
       // Lazy width estimates shift the scroll offset as long cues move offscreen.
       HStack(spacing: 16) {
         ForEach(cues.enumerated(), id: \.element.id) { index, cue in
-          row(at: index, cue: cue)
+          row(at: index, cue: cue, currentCueStartTime: currentCueStartTime)
             .id(cue.id)
         }
       }
@@ -254,10 +257,10 @@ private struct SubtitleScrollContent: View {
     .accessibilityIdentifier("horizontalSubtitles")
   }
 
-  private var verticalList: some View {
+  private func verticalList(currentCueStartTime: Double?) -> some View {
     List {
       ForEach(cues.enumerated(), id: \.element.id) { index, cue in
-        row(at: index, cue: cue)
+        row(at: index, cue: cue, currentCueStartTime: currentCueStartTime)
           .listRowInsets(EdgeInsets(top: 3, leading: 12, bottom: 3, trailing: 12))
           .listRowSeparator(.hidden)
           .listRowBackground(Color.clear)
@@ -301,7 +304,7 @@ private struct SubtitleScrollContent: View {
     .accessibilityIdentifier("verticalSubtitles")
   }
 
-  private func row(at index: Int, cue: Subtitle.Cue) -> some View {
+  private func row(at index: Int, cue: Subtitle.Cue, currentCueStartTime: Double?) -> some View {
     SubtitleRowView(
       cue: cue,
       currentTime: currentTime,
@@ -310,6 +313,7 @@ private struct SubtitleScrollContent: View {
       canMergeWithPrevious: index > 0,
       canMergeWithNext: index < cues.count - 1,
       style: layout == .horizontal ? .inline : .row,
+      playbackPhase: .init(cue: cue, currentCueStartTime: currentCueStartTime),
       isTrackingEnabled: isTrackingEnabled,
       onAction: { action in
         switch action {

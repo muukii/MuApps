@@ -24,6 +24,37 @@ struct SubtitleRowView: View {
     case inline
   }
 
+  enum PlaybackPhase {
+
+    case upcoming
+    case active
+    case past
+
+    init(cue: Subtitle.Cue, currentCueStartTime: Double?) {
+      guard let currentCueStartTime, cue.startTime <= currentCueStartTime else {
+        self = .upcoming
+        return
+      }
+      if cue.endTime <= currentCueStartTime {
+        self = .past
+      } else {
+        self = .active
+      }
+    }
+
+    func playbackTime(at currentTime: CurrentTime) -> Double {
+      switch self {
+      case .upcoming:
+        -.infinity
+      case .active:
+        currentTime.value
+      case .past:
+        .infinity
+      }
+    }
+
+  }
+
   struct Focus: Hashable {
 
     let cueID: Subtitle.Cue.ID
@@ -48,13 +79,14 @@ struct SubtitleRowView: View {
   }
 
   let cue: Subtitle.Cue
-  /// Current playback time (reads .value only when isCurrent, so only this row re-renders)
+  /// Only active cues, including overlapping cues, observe playback ticks.
   let currentTime: CurrentTime
   let isCurrent: Bool
   let isBookmarked: Bool
   let canMergeWithPrevious: Bool
   let canMergeWithNext: Bool
   var style: Style = .row
+  var playbackPhase: PlaybackPhase = .active
   var isTrackingEnabled: Bool = true
   let onAction: (Action) -> Void
 
@@ -145,7 +177,7 @@ struct SubtitleRowView: View {
       unplayedTextColor: .appAccent.withAlphaComponent(0.4),
       lineSpacing: 10,
       isSingleLine: isSingleLine,
-      playbackTime: currentTime.value,
+      playbackTime: playbackPhase.playbackTime(at: currentTime),
       onSelectionChanged: { selection in
         if selection != nil {
           onAction(.pauseTracking)

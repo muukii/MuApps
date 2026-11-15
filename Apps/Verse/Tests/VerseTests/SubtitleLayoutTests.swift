@@ -4,6 +4,7 @@ import SwiftUI
 import Testing
 import UIKit
 import VerseLibrary
+import os
 
 @testable import Verse
 
@@ -375,6 +376,33 @@ struct SubtitleLayoutTests {
     })
     #expect(unfollowed.contentOffset.x <= 0)
     #expect(!tracking.isEnabled)
+  }
+
+  @Test
+  func onlyActiveAndOverlappingCuesObservePlaybackTicks() {
+    let cue = Subtitle.Cue(id: 1, startTime: 10, endTime: 20, text: "A timed cue", wordTimings: nil)
+    let cases: [(start: Double?, expected: Double?, changeCount: Int)] = [
+      (nil, -.infinity, 0),
+      (0, -.infinity, 0),
+      (10, nil, 1),
+      (15, nil, 1),
+      (20, .infinity, 0),
+      (30, .infinity, 0),
+    ]
+    for testCase in cases {
+      let time = CurrentTime()
+      time.value = (testCase.start ?? 0) + 0.2
+      let phase = SubtitleRowView.PlaybackPhase(cue: cue, currentCueStartTime: testCase.start)
+      let changes = OSAllocatedUnfairLock(initialState: 0)
+      let value = withObservationTracking {
+        phase.playbackTime(at: time)
+      } onChange: {
+        changes.withLock { $0 += 1 }
+      }
+      #expect(value == (testCase.expected ?? time.value))
+      time.value += 0.1
+      #expect(changes.withLock { $0 } == testCase.changeCount)
+    }
   }
 
   private func expectHighlight(_ word: String, in textView: UITextView, visibleIn horizontal: UIScrollView) throws {
