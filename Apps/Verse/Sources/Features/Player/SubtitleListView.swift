@@ -166,20 +166,39 @@ struct SubtitleListView: View {
         }
       )
       .onScrollPhaseChange { _, newPhase in
-        if newPhase == .tracking || newPhase == .interacting {
+        switch newPhase {
+        case .tracking, .interacting:
           isTrackingEnabled = false
+        case .idle, .decelerating, .animating:
+          break
+        @unknown default:
+          break
         }
       }
       .onChange(of: currentCueID, initial: true) { _, newID in
-        guard layout == .vertical, let newID, isTrackingEnabled else { return }
-        withAnimation(.bouncy) {
-          proxy.scrollTo(newID, anchor: .center)
+        switch layout {
+        case .vertical:
+          guard let newID, isTrackingEnabled else {
+            return
+          }
+          withAnimation(.bouncy) {
+            proxy.scrollTo(newID, anchor: .center)
+          }
+        case .horizontal:
+          break
         }
       }
       .onChange(of: isTrackingEnabled) { _, isEnabled in
-        guard layout == .vertical, isEnabled, let currentCueID else { return }
-        withAnimation(.bouncy) {
-          proxy.scrollTo(currentCueID, anchor: .center)
+        switch layout {
+        case .vertical:
+          guard isEnabled, let currentCueID else {
+            return
+          }
+          withAnimation(.bouncy) {
+            proxy.scrollTo(currentCueID, anchor: .center)
+          }
+        case .horizontal:
+          break
         }
       }
       .id(layout)
@@ -305,14 +324,18 @@ private struct SubtitleScrollContent: View {
   }
 
   private func row(at index: Int, cue: Subtitle.Cue, currentCueStartTime: Double?) -> some View {
-    SubtitleRowView(
+    let style: SubtitleRowView.Style = switch layout {
+    case .vertical: .row
+    case .horizontal: .inline
+    }
+    return SubtitleRowView(
       cue: cue,
       currentTime: currentTime,
       isCurrent: cue.id == currentCueID,
       isBookmarked: bookmarkedCueIDs.contains(cue.id),
       canMergeWithPrevious: index > 0,
       canMergeWithNext: index < cues.count - 1,
-      style: layout == .horizontal ? .inline : .row,
+      style: style,
       playbackPhase: .init(cue: cue, currentCueStartTime: currentCueStartTime),
       isTrackingEnabled: isTrackingEnabled,
       onAction: { action in
