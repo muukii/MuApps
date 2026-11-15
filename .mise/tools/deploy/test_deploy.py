@@ -559,7 +559,8 @@ class DeployTests(unittest.TestCase):
 class WorkflowPackageAccessTests(unittest.TestCase):
   def run_workflow(self, *, dry_run, token=""):
     workflow = (ROOT / ".github/workflows/deploy-appstoreconnect.yml").read_text()
-    script = textwrap.dedent(workflow.split("        run: |\n", 1)[1])
+    deploy_step = workflow.split("      - name: Validate or deploy\n", 1)[1]
+    script = textwrap.dedent(deploy_step.split("        run: |\n", 1)[1])
     with tempfile.TemporaryDirectory() as directory:
       root = Path(directory)
       mise = root / "mise"

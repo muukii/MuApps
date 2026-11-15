@@ -2,6 +2,26 @@ name: Deploy to App Store Connect
 run-name: App Store Connect — ${{ inputs.app }} / ${{ inputs.platform }} / dry-run=${{ inputs.dry-run }}
 
 on:
+  workflow_call:
+    inputs:
+      app:
+        required: true
+        type: string
+      platform:
+        default: all
+        type: string
+      dry-run:
+        default: true
+        type: boolean
+    secrets:
+      ASC_TEAM_KEY_ID:
+        required: true
+      ASC_TEAM_ISSUER_ID:
+        required: true
+      ASC_TEAM_KEY_CONTENT:
+        required: true
+      SWIFT_PACKAGE_READ_TOKEN:
+        required: false
   workflow_dispatch:
     inputs:
       app:
@@ -42,16 +62,41 @@ jobs:
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
+      - name: Checkout latest main for supersession check
+        if: github.event_name == 'push'
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Skip superseded automatic deployments
+        if: github.event_name == 'push'
+        id: latest
+        env:
+          PUSH_SHA: ${{ github.sha }}
+          DEPLOY_APP: ${{ inputs.app }}
+        run: |
+          set -euo pipefail
+          skip="$(python3 .mise/tools/deploy/changed_apps.py "$PUSH_SHA" HEAD --is-superseded "$DEPLOY_APP")"
+          printf 'skip=%s\n' "$skip" >> "$GITHUB_OUTPUT"
+          if [[ "$skip" == "true" ]]; then
+            printf 'Skipping %s: a newer main revision affects it, or it left the catalog.\n' "$DEPLOY_APP"
+          fi
+
       - name: Checkout
+        if: steps.latest.outputs.skip != 'true'
         uses: actions/checkout@v4
         with:
           submodules: recursive
           persist-credentials: false
 
       - name: Set up mise
+        if: steps.latest.outputs.skip != 'true'
         uses: jdx/mise-action@v3
 
       - name: Validate or deploy
+        if: steps.latest.outputs.skip != 'true'
         shell: bash
         env:
           DEPLOY_APP: ${{ inputs.app }}

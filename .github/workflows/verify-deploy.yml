@@ -1,8 +1,10 @@
 name: Verify deployment tooling
 
 on:
+  workflow_call:
   pull_request:
     paths:
+      - .github/workflows/deploy-changed-apps.yml
       - .github/workflows/deploy-appstoreconnect.yml
       - .github/workflows/verify-deploy.yml
       - .mise/tasks/deploy
@@ -13,6 +15,7 @@ on:
   push:
     branches: [main]
     paths:
+      - .github/workflows/deploy-changed-apps.yml
       - .github/workflows/deploy-appstoreconnect.yml
       - .github/workflows/verify-deploy.yml
       - .mise/tasks/deploy
