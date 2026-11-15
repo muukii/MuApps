@@ -133,7 +133,12 @@ class PushDiffTests(unittest.TestCase):
   def run_workflow_step(self, workflow, step, **variables):
     source = (ROOT / ".github/workflows" / workflow).read_text()
     body = source.split(f"      - name: {step}\n", 1)[1]
-    script = textwrap.dedent(body.split("        run: |\n", 1)[1].split("\n      - ", 1)[0])
+    lines = []
+    for line in body.split("        run: |\n", 1)[1].splitlines():
+      if line and not line.startswith("          "):
+        break
+      lines.append(line)
+    script = textwrap.dedent("\n".join(lines))
     output = self.root / "github-output"
     output.write_text("")
     result = subprocess.run(
@@ -208,6 +213,13 @@ class PushDiffTests(unittest.TestCase):
     result = self.cli(self.before, "HEAD", "--is-superseded", "Verse")
     self.assertEqual(result.returncode, 0, result.stderr)
     self.assertFalse(json.loads(result.stdout))
+
+  def test_removing_an_app_from_the_latest_catalog_skips_its_queued_build(self):
+    catalog = {**CATALOG, "apps": [app for app in CATALOG["apps"] if app["name"] != "Verse"]}
+    (self.root / ".mise/appstore-apps.json").write_text(json.dumps(catalog))
+    result = self.cli(self.before, self.commit(), "--is-superseded", "Verse")
+    self.assertEqual(result.returncode, 0, result.stderr)
+    self.assertTrue(json.loads(result.stdout))
 
   def test_reverting_an_app_change_supersedes_the_older_build(self):
     source = self.root / "Apps/Verse/Sources/App.swift"

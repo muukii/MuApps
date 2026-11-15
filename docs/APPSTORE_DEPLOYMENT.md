@@ -18,8 +18,8 @@ Only apps in `.mise/appstore-apps.json` are eligible:
   an explicit deployment policy, not a Swift/Tuist manifest parser.
 - `Shared/Project.swift` selects apps with a `Shared/` dependency. `Tuist/`,
   `Tuist.swift`, `Workspace.swift`, and `mise.toml` conservatively select every
-  catalog app because they configure the shared build/toolchain. Markdown-only
-  changes outside app resources do not select shared consumers.
+  catalog app because they configure the shared build/toolchain. Markdown
+  documentation in shared/Tuist paths does not select their consumers.
 - Experiments, non-catalog apps, repository documentation, deployment tooling,
   workflow configuration, and catalog-only edits do not initiate uploads. Use
   the manual workflow to bootstrap a catalog entry or retry a tooling fix.

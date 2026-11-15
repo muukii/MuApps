@@ -51,12 +51,11 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: appstoreconnect-${{ inputs.app }}
-  cancel-in-progress: false
-
 jobs:
   deploy:
+    concurrency:
+      group: appstoreconnect-${{ inputs.app }}
+      cancel-in-progress: false
     runs-on: macos-26
     timeout-minutes: 120
     env:
