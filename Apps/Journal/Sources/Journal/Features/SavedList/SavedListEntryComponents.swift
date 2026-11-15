@@ -430,6 +430,14 @@ struct VaultSavedDayHeader: View {
       )
       let dayNumber = displayCalendar.component(.day, from: day)
         .formatted(.number.locale(locale))
+      let dateContextColor: Color = {
+        switch colorSchemeContrast {
+        case .standard:
+          return palette.onPrimaryContainerVariant
+        case .increased:
+          return palette.onPrimaryContainer
+        }
+      }()
       let headerLayout =
         dynamicTypeSize.isAccessibilitySize
         ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
@@ -461,10 +469,7 @@ struct VaultSavedDayHeader: View {
 
           Text(day, format: dateFormatStyle.year().month(.wide))
             .font(.footnote)
-            .foregroundStyle(
-              colorSchemeContrast == .increased
-                ? palette.onPrimaryContainer : palette.onPrimaryContainerVariant
-            )
+            .foregroundStyle(dateContextColor)
         }
         .fixedSize(horizontal: false, vertical: true)
       }
