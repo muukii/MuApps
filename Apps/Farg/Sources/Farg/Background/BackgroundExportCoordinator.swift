@@ -483,6 +483,9 @@ final class BackgroundExportCoordinator {
             attemptID: attemptID
           )
         }
+        // Keep the system task alive while the media worker drains its
+        // AVFoundation and Photos resources.
+        await control.wait()
         throw CancellationError()
       }
       guard didSucceed else {
