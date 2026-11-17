@@ -97,7 +97,7 @@ let package = Package(
     .package(url: "https://github.com/muukii/swift-macro-hex-color", from: "0.1.1"),
     .package(
       url: "https://github.com/VergeGroup/swift-cloud-kit-stack",
-      revision: "75f890436de523c1622afbc557183e91bbf49623"
+      revision: "12ac3311a82608b30d07b318262950f61d42c80d"
     ),
 
     // State management and utilities
