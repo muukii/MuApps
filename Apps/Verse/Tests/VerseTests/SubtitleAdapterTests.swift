@@ -1,5 +1,7 @@
 import Foundation
+import SwiftUI
 import Testing
+import UniformTypeIdentifiers
 import VerseLibrary
 
 @testable import Verse
@@ -28,6 +30,33 @@ struct SubtitleAdapterTests {
   func emptySubtitlesCanBeExportedInSupportedFormats() {
     #expect(SubtitleAdapter.encode(Subtitle(), format: .srt).isEmpty)
     #expect(SubtitleAdapter.encode(Subtitle(), format: .vtt) == "WEBVTT\n\n")
+  }
+
+  @Test
+  func subtitleDocumentTypesMatchSupportedExportExtensions() {
+    let expectedExtensions = SubtitleFormat.allCases.map(\.fileExtension)
+    let readableExtensions = SubtitleDocument.readableContentTypes.compactMap(\.preferredFilenameExtension)
+    let writableExtensions = SubtitleDocument.writableContentTypes.compactMap(\.preferredFilenameExtension)
+
+    #expect(readableExtensions == expectedExtensions)
+    #expect(writableExtensions == expectedExtensions)
+
+    for format in SubtitleFormat.allCases {
+      let writableType = SubtitleDocument.writableContentTypes.first {
+        $0.preferredFilenameExtension == format.fileExtension
+      }
+      let filenames = [
+        "local-UUID.\(format.fileExtension)",
+        "\(format.fileExtension.uppercased())-export.\(format.fileExtension)",
+      ]
+
+      #expect(writableType != nil)
+      for filename in filenames {
+        let filenameExtension = URL(fileURLWithPath: filename).pathExtension
+        #expect(filenameExtension == format.fileExtension)
+        #expect(filenameExtension == writableType?.preferredFilenameExtension)
+      }
+    }
   }
 
   @Test

@@ -146,7 +146,7 @@ struct SubtitleManagementView: View {
   }
 
   private var subtitleContentTypes: [UTType] {
-    SubtitleFormat.allCases.compactMap { UTType(filenameExtension: $0.fileExtension) }
+    SubtitleDocument.readableContentTypes
   }
 
   private func handleImport(_ result: Result<[URL], any Error>) {
@@ -261,7 +261,7 @@ struct ExportSheetView: View {
       .fileExporter(
         isPresented: $showExporter,
         document: SubtitleDocument(content: exportContent, format: selectedFormat),
-        contentType: UTType(filenameExtension: selectedFormat.fileExtension) ?? .plainText,
+        contentType: selectedFormat.contentType ?? .plainText,
         defaultFilename: "\(videoID).\(selectedFormat.fileExtension)"
       ) { result in
         switch result {
@@ -293,8 +293,19 @@ struct ExportSheetView: View {
 
 // MARK: - Subtitle Document for Export
 
+fileprivate extension SubtitleFormat {
+  nonisolated var contentType: UTType? {
+    UTType(filenameExtension: fileExtension, conformingTo: .plainText)
+  }
+}
+
 struct SubtitleDocument: FileDocument {
-  static var readableContentTypes: [UTType] { [.plainText] }
+  static var readableContentTypes: [UTType] { supportedContentTypes }
+  static var writableContentTypes: [UTType] { supportedContentTypes }
+
+  private static var supportedContentTypes: [UTType] {
+    SubtitleFormat.allCases.compactMap { $0.contentType }
+  }
 
   let content: String
   let format: SubtitleFormat

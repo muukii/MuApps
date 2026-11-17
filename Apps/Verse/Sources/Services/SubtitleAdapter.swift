@@ -242,7 +242,7 @@ enum SubtitleFormat: String, CaseIterable, Identifiable {
 
   var id: String { rawValue }
 
-  var fileExtension: String {
+  nonisolated var fileExtension: String {
     switch self {
     case .srt: return "srt"
     case .vtt: return "vtt"
