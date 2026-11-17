@@ -187,6 +187,11 @@ final class DownloadManager: Sendable {
   private let modelContainer: ModelContainer
   private var jobs: [TypedIdentifier<VideoItem>: ContinuedTaskManager.Job<Bool>] = [:]
   private var urlSessionTasks: [TypedIdentifier<VideoItem>: URLSessionDownloadTask] = [:]
+  #if !os(iOS)
+  /// Continued tasks are unsupported here, so foreground downloads keep
+  /// the former one-at-a-time admission.
+  private let serialGate = SerialDownloadGate()
+  #endif
 
   // MARK: - Initialization
 
@@ -417,7 +422,13 @@ final class DownloadManager: Sendable {
       guard let self else {
         throw DownloadError.cancelled
       }
+      #if !os(iOS)
+      return await self.serialGate.withPermit {
+        await self.performDownload(itemID: itemID, context: context)
+      }
+      #else
       return await self.performDownload(itemID: itemID, context: context)
+      #endif
     }
     jobs[itemID] = job
   }
@@ -660,3 +671,30 @@ final class DownloadManager: Sendable {
     }
   }
 }
+
+#if !os(iOS)
+/// Admits one download at a time, preserving FIFO order.
+private actor SerialDownloadGate {
+
+  private var held = false
+  private var waiters: [CheckedContinuation<Void, Never>] = []
+
+  func withPermit<T>(_ work: () async -> T) async -> T {
+    if held {
+      await withCheckedContinuation { waiters.append($0) }
+    }
+    held = true
+    defer { handOff() }
+    return await work()
+  }
+
+  private func handOff() {
+    if let next = waiters.first {
+      waiters.removeFirst()
+      next.resume()
+    } else {
+      held = false
+    }
+  }
+}
+#endif
