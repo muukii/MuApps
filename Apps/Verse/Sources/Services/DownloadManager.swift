@@ -251,11 +251,20 @@ final class DownloadManager: Sendable {
   /// Cancel a specific download.
   func cancelDownload(itemID: TypedIdentifier<VideoItem>) {
     if let job = jobs[itemID] {
+      // Cancelling flips a pending job to .cancelled before the check, so
+      // its pre-cancellation state is captured first.
+      let wasPending: Bool
+      switch job.state {
+      case .pending:
+        wasPending = true
+      default:
+        wasPending = false
+      }
       job.cancel()
       urlSessionTasks[itemID]?.cancel()
       // A job cancelled before its operation starts never reaches the
       // operation's cleanup, so its bookkeeping is removed here.
-      guard job.state == .pending else { return }
+      guard wasPending else { return }
       jobs[itemID] = nil
     }
     deleteDownloadState(itemID: itemID)
