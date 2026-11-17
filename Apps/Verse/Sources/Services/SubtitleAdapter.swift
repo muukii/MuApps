@@ -14,14 +14,12 @@ struct SubtitleAdapter {
   // MARK: - File Format Encoding
 
   /// Encode subtitles to specified format (srt, vtt)
-  static func encode(_ subtitle: Subtitle, format: SubtitleFormat) throws -> String {
+  static func encode(_ subtitle: Subtitle, format: SubtitleFormat) -> String {
     switch format {
     case .srt:
       return encodeSRT(subtitle)
     case .vtt:
       return encodeVTT(subtitle)
-    default:
-      throw SubtitleError.unsupportedFormat
     }
   }
 
@@ -77,8 +75,6 @@ struct SubtitleAdapter {
       return try decodeSRT(content)
     case .vtt:
       return try decodeVTT(content)
-    default:
-      throw SubtitleError.unsupportedFormat
     }
   }
 
@@ -243,10 +239,6 @@ struct SubtitleAdapter {
 enum SubtitleFormat: String, CaseIterable, Identifiable {
   case srt = "SubRip"
   case vtt = "WebVTT"
-  case sbv = "SubViewer"
-  case csv = "CSV"
-  case lrc = "Lyrics"
-  case ttml = "TTML"
 
   var id: String { rawValue }
 
@@ -254,10 +246,6 @@ enum SubtitleFormat: String, CaseIterable, Identifiable {
     switch self {
     case .srt: return "srt"
     case .vtt: return "vtt"
-    case .sbv: return "sbv"
-    case .csv: return "csv"
-    case .lrc: return "lrc"
-    case .ttml: return "ttml"
     }
   }
 }
