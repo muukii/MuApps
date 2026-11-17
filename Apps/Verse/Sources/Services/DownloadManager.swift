@@ -589,8 +589,15 @@ final class DownloadManager: Sendable {
 
             // Update Live Activity progress
             taskContext.progress.completedUnitCount = Int64(fraction * 100)
+            let phaseTitle: String
+            switch state {
+            case .downloadingAudio:
+              phaseTitle = "Downloading audio"
+            default:
+              phaseTitle = "Downloading video"
+            }
             await taskContext.updateTitle(
-              state == .downloadingAudio ? "Downloading audio" : "Downloading video",
+              phaseTitle,
               subtitle: "\(Int(fraction * 100))%"
             )
 
