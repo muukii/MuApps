@@ -891,7 +891,7 @@ final class BackgroundExportCoordinator {
     // A still-queued request must be withdrawn; a launched one ends when its
     // lease-holding operation observes the settlement.
     if let leaseJob = leaseJobsByAttemptID[attemptID],
-      leaseJob.state == .pending
+      case .pending = leaseJob.state
     {
       leaseJob.cancel()
     }
