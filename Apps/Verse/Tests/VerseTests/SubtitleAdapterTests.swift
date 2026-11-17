@@ -45,17 +45,7 @@ struct SubtitleAdapterTests {
       let writableType = SubtitleDocument.writableContentTypes.first {
         $0.preferredFilenameExtension == format.fileExtension
       }
-      let filenames = [
-        "local-UUID.\(format.fileExtension)",
-        "\(format.fileExtension.uppercased())-export.\(format.fileExtension)",
-      ]
-
-      #expect(writableType != nil)
-      for filename in filenames {
-        let filenameExtension = URL(fileURLWithPath: filename).pathExtension
-        #expect(filenameExtension == format.fileExtension)
-        #expect(filenameExtension == writableType?.preferredFilenameExtension)
-      }
+      #expect(writableType?.preferredFilenameExtension == format.fileExtension)
     }
   }
 
