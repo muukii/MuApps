@@ -28,11 +28,7 @@ nonisolated enum VideoExportBackgroundStartError: LocalizedError, Equatable, Sen
   /// from an app that leaves the foreground.
   case motionBlurRequiresForeground
 
-  /// The concrete dynamic identifier was not covered by the app's permitted
-  /// wildcard, so `BGTaskScheduler` rejected handler registration.
-  case handlerRegistrationFailed(identifier: String)
-
-  /// `BGTaskScheduler` rejected the continued-processing request.
+  /// The continued-processing request was rejected by the system.
   case requestSubmissionFailed(
     description: String,
     domain: String,
@@ -47,14 +43,6 @@ nonisolated enum VideoExportBackgroundStartError: LocalizedError, Equatable, Sen
           "Motion Blur needs GPU access that this device does not provide in the background. Keep Färg open until export finishes.",
         comment:
           "Foreground-only export explanation shown when Motion Blur cannot use the GPU after the app is backgrounded."
-      )
-
-    case .handlerRegistrationFailed(let identifier):
-      return String(
-        localized:
-          "The system could not register background export \(identifier).",
-        comment:
-          "Background export registration error. The variable is the task identifier."
       )
 
     case .requestSubmissionFailed(let description, let domain, let code):
@@ -178,7 +166,6 @@ final class VideoExportItemModel: Identifiable {
 
     let id: UUID
     let number: Int
-    let taskIdentifier: String
     let outputURL: URL
     var state: State
 
@@ -277,7 +264,6 @@ final class VideoExportItemModel: Identifiable {
   @discardableResult
   func beginAttempt(
     id: UUID,
-    taskIdentifier: String,
     outputURL: URL
   ) -> Attempt? {
     switch state {
@@ -292,7 +278,6 @@ final class VideoExportItemModel: Identifiable {
     let attempt = Attempt(
       id: id,
       number: number,
-      taskIdentifier: taskIdentifier,
       outputURL: outputURL,
       state: .active(.preparingBackgroundRequest)
     )

@@ -300,7 +300,6 @@ struct VideoExportItemIdentityTests {
     let firstID = UUID()
     let first = item.beginAttempt(
       id: firstID,
-      taskIdentifier: "app.muukii.farg.export.\(firstID)",
       outputURL: URL(filePath: "/tmp/first.mov")
     )
     #expect(first?.number == 1)
@@ -322,7 +321,6 @@ struct VideoExportItemIdentityTests {
     let secondID = UUID()
     let second = item.beginAttempt(
       id: secondID,
-      taskIdentifier: "app.muukii.farg.export.\(secondID)",
       outputURL: URL(filePath: "/tmp/second.mov")
     )
 
@@ -370,7 +368,6 @@ struct VideoExportItemIdentityTests {
     let attemptID = UUID()
     _ = item.beginAttempt(
       id: attemptID,
-      taskIdentifier: "app.muukii.farg.export.\(attemptID)",
       outputURL: URL(filePath: "/tmp/output.mov")
     )
     item.markWaitingForRenderSlot(
@@ -614,8 +611,7 @@ struct VideoExportJobRunnerTests {
         ),
         motionBlur: .disabled
       ),
-      outputURL: outputURL,
-      taskIdentifier: "app.muukii.farg.export.test"
+      outputURL: outputURL
     )
   }
 }
@@ -627,8 +623,7 @@ struct ContinuedProcessingProgressTests {
   func mapsRealQueueRenderAndPhotosPhasesMonotonically() {
     let relay = ContinuedProcessingTaskRelay(
       displayName: "Morning",
-      waitingVideosAhead: 2,
-      onExpiration: {}
+      waitingVideosAhead: 2
     )
 
     var snapshot = relay.currentSnapshot()
@@ -662,7 +657,7 @@ struct ContinuedProcessingProgressTests {
 
     relay.markWorkCompleted()
     #expect(relay.currentSnapshot().fraction == 1)
-    #expect(relay.complete(success: true))
+    relay.seal()
 
     relay.updateRenderingProgress(0.1)
     #expect(relay.currentSnapshot().fraction == 1)

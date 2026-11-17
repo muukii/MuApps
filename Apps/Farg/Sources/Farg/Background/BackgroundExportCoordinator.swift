@@ -3,6 +3,7 @@
 //
 
 import BackgroundTasks
+import ContinuedTaskManager
 import FargMotionBlur
 import Foundation
 import OSLog
@@ -100,9 +101,15 @@ final class BackgroundExportCoordinator {
   private let jobRunner: VideoExportJobRunner
   private let maximumConcurrentRenders: Int
   private var session: VideoExportSessionModel?
+  private let continuedTasks = ContinuedTaskManager(
+    identifierPrefix: "app.muukii.farg.export"
+  )
   private var jobsByAttemptID: [UUID: VideoExportJob] = [:]
   private var controlsByAttemptID: [UUID: ExportAttemptControl] = [:]
   private var systemRelaysByAttemptID: [UUID: ContinuedProcessingTaskRelay] = [:]
+  /// The lease-holding library jobs; each keeps its system request until the
+  /// attempt settles, or withdraws it while still queued.
+  private var leaseJobsByAttemptID: [UUID: ContinuedTaskManager.Job<Bool>] = [:]
   private var pendingAttemptIDs: [UUID] = []
   private var scheduledAttemptIDs: Set<UUID> = []
   private var unsettledAttemptOrder: [UUID] = []
@@ -212,10 +219,7 @@ final class BackgroundExportCoordinator {
 
     guard let control = controlsByAttemptID[attempt.id] else {
       item.markCancelling(attemptID: attempt.id, origin: .user)
-      BGTaskScheduler.shared.cancel(
-        taskRequestWithIdentifier: attempt.taskIdentifier
-      )
-      systemRelaysByAttemptID[attempt.id]?.complete(success: false)
+      leaseJobsByAttemptID[attempt.id]?.cancel()
       finishCancelled(
         sessionID: session.id,
         itemID: item.id,
@@ -231,14 +235,11 @@ final class BackgroundExportCoordinator {
     let cancellationWon = control.requestCancellation(origin: .user)
     if cancellationWon {
       item.markCancelling(attemptID: attempt.id, origin: .user)
-      BGTaskScheduler.shared.cancel(
-        taskRequestWithIdentifier: attempt.taskIdentifier
-      )
+      leaseJobsByAttemptID[attempt.id]?.cancel()
     }
     if control.hasAttachedTask {
       await control.wait()
     } else if cancellationWon {
-      systemRelaysByAttemptID[attempt.id]?.complete(success: false)
       finishCancelled(
         sessionID: session.id,
         itemID: item.id,
@@ -272,14 +273,11 @@ final class BackgroundExportCoordinator {
         let cancellationWon = control.requestCancellation(origin: .user)
         if cancellationWon {
           item.markCancelling(attemptID: attempt.id, origin: .user)
-          BGTaskScheduler.shared.cancel(
-            taskRequestWithIdentifier: attempt.taskIdentifier
-          )
+          leaseJobsByAttemptID[attempt.id]?.cancel()
         }
         if control.hasAttachedTask {
           runningControls.append(control)
         } else if cancellationWon {
-          systemRelaysByAttemptID[attempt.id]?.complete(success: false)
           finishCancelled(
             sessionID: session.id,
             itemID: item.id,
@@ -290,10 +288,7 @@ final class BackgroundExportCoordinator {
         }
       } else {
         item.markCancelling(attemptID: attempt.id, origin: .user)
-        BGTaskScheduler.shared.cancel(
-          taskRequestWithIdentifier: attempt.taskIdentifier
-        )
-        systemRelaysByAttemptID[attempt.id]?.complete(success: false)
+        leaseJobsByAttemptID[attempt.id]?.cancel()
         finishCancelled(
           sessionID: session.id,
           itemID: item.id,
@@ -362,8 +357,6 @@ final class BackgroundExportCoordinator {
     in session: VideoExportSessionModel
   ) {
     let attemptID = UUID()
-    let taskIdentifier =
-      "\(Self.taskIdentifierPrefix).\(attemptID.uuidString.lowercased())"
     let outputURL = Self.makeOutputURL(
       position: item.position,
       attemptID: attemptID
@@ -371,7 +364,6 @@ final class BackgroundExportCoordinator {
     guard
       let attempt = item.beginAttempt(
         id: attemptID,
-        taskIdentifier: taskIdentifier,
         outputURL: outputURL
       )
     else {
@@ -388,8 +380,7 @@ final class BackgroundExportCoordinator {
       source: item.source,
       colorInfo: item.colorInfo,
       recipe: item.recipe,
-      outputURL: attempt.outputURL,
-      taskIdentifier: attempt.taskIdentifier
+      outputURL: attempt.outputURL
     )
     let control = ExportAttemptControl()
     let admissionDependency = VideoRenderAdmissionDependency(
@@ -399,29 +390,12 @@ final class BackgroundExportCoordinator {
     let initialDependencySnapshot = admissionDependency.snapshot(
       progressByAttemptID: renderProgressByAttemptID
     )
-    let sessionID = job.sessionID
-    let itemID = job.itemID
-    let jobAttemptID = job.attemptID
     let systemRelay = ContinuedProcessingTaskRelay(
       displayName: job.displayName,
       waitingVideosAhead:
         initialDependencySnapshot?.videosAhead
         ?? admissionDependency.requiredCompletionCount
-    ) { [weak self, weak control] in
-      guard
-        let control,
-        control.requestCancellation(origin: .system)
-      else {
-        return
-      }
-      Task { @MainActor [weak self] in
-        self?.handleSystemCancellation(
-          sessionID: sessionID,
-          itemID: itemID,
-          attemptID: jobAttemptID
-        )
-      }
-    }
+    )
     if let initialDependencySnapshot {
       systemRelay.updateWaitingProgress(
         predecessorFraction: initialDependencySnapshot.fraction,
@@ -435,102 +409,102 @@ final class BackgroundExportCoordinator {
     admissionDependenciesByAttemptID[attempt.id] = admissionDependency
     renderProgressByAttemptID[attempt.id] = 0
     unsettledAttemptOrder.append(attempt.id)
-    pendingAttemptIDs.append(attempt.id)
 
-    let path = submitSystemLease(
-      job: job,
-      control: control,
-      relay: systemRelay
-    )
-    item.markWaitingForRenderSlot(
-      attemptID: attempt.id,
-      path: path
-    )
-    updateWaitingSystemProgress()
+    // Lease submission is asynchronous; render admission waits for its
+    // execution path so a preparing attempt cannot be scheduled early.
+    Task {
+      let path = await submitSystemLease(
+        job: job,
+        control: control,
+        relay: systemRelay
+      )
+      pendingAttemptIDs.append(attempt.id)
+      item.markWaitingForRenderSlot(
+        attemptID: attempt.id,
+        path: path
+      )
+      scheduleWaitingAttempts()
+      updateWaitingSystemProgress()
+    }
   }
 
   /// Foreground-submits one per-video lease without transferring work ownership.
   ///
-  /// The launch handler may attach before or after app-side admission. In both
-  /// cases the ordered app scheduler remains the only render-start authority.
+  /// The lease job holds only the system request: when the system launches it,
+  /// the operation binds the relay to the launched task's presentation and
+  /// suspends until the attempt settles. Expiration arrives as cancellation and
+  /// becomes a system-origin cancellation of the attempt.
   private func submitSystemLease(
     job: VideoExportJob,
     control: ExportAttemptControl,
     relay: ContinuedProcessingTaskRelay
-  ) -> VideoExportExecutionPath {
+  ) async -> VideoExportExecutionPath {
     let resourceDecision =
       VideoExportBackgroundResourceDecision.resolve(
         isMotionBlurEnabled: job.recipe.motionBlur.isEnabled,
         supportedResources: BGTaskScheduler.supportedResources
       )
-    let shouldRequestGPU: Bool
+    let requiredResources: BackgroundTaskRequiredResources
     switch resourceDecision {
     case .foreground(let error):
       Self.logger.notice("\(error.localizedDescription, privacy: .public)")
-      relay.complete(success: false)
       let path = VideoExportExecutionPath.foreground(error)
       control.setExecutionPath(path)
       return path
 
     case .submitWithDefaultResources:
-      shouldRequestGPU = false
+      requiredResources = []
+      Self.logger.notice(
+        "Background GPU is unavailable; submitting \(job.attemptID, privacy: .public) with default resources."
+      )
     case .submitRequiringGPU:
-      shouldRequestGPU = true
-    }
-
-    let didRegister = BGTaskScheduler.shared.register(
-      forTaskWithIdentifier: job.taskIdentifier,
-      // The handler only attaches a system lease to already-running app work.
-      using: .main
-    ) { task in
-      guard let continuedTask = task as? BGContinuedProcessingTask else {
-        task.setTaskCompleted(success: false)
-        return
-      }
-      relay.attach(continuedTask)
-    }
-
-    guard didRegister else {
-      let error =
-        VideoExportBackgroundStartError
-        .handlerRegistrationFailed(identifier: job.taskIdentifier)
-      Self.logger.error("\(error.localizedDescription, privacy: .public)")
-      relay.complete(success: false)
-      let path = VideoExportExecutionPath.foreground(error)
-      control.setExecutionPath(path)
-      return path
+      requiredResources = .gpu
     }
 
     let initialPresentation = relay.currentSnapshot()
-    let request = BGContinuedProcessingTaskRequest(
-      identifier: job.taskIdentifier,
+    let sessionID = job.sessionID
+    let itemID = job.itemID
+    let attemptID = job.attemptID
+    let leaseJob = await continuedTasks.submit(
       title: initialPresentation.title,
-      subtitle: initialPresentation.subtitle
-    )
-    request.strategy = .queue
-    if shouldRequestGPU {
-      request.requiredResources = .gpu
-    } else {
-      Self.logger.notice(
-        "Background GPU is unavailable; submitting \(job.taskIdentifier, privacy: .public) with default resources."
-      )
+      subtitle: initialPresentation.subtitle,
+      strategy: .queue,
+      requiredResources: requiredResources
+    ) { [weak self, control, relay] context in
+      relay.attach(context)
+      let didSucceed = await control.waitForSettlement()
+      if Task.isCancelled {
+        // The lease ended by expiration or withdrawal; translate it into a
+        // system cancellation unless a user cancellation already won.
+        if control.requestCancellation(origin: .system) {
+          await self?.handleSystemCancellation(
+            sessionID: sessionID,
+            itemID: itemID,
+            attemptID: attemptID
+          )
+        }
+        throw CancellationError()
+      }
+      guard didSucceed else {
+        throw ExportLeaseEndedUnsuccessfully()
+      }
+      return true
     }
+    relay.attachJob(leaseJob)
+    leaseJobsByAttemptID[attemptID] = leaseJob
 
-    do {
-      try BGTaskScheduler.shared.submit(request)
-      let path = VideoExportExecutionPath.background
-      control.setExecutionPath(path)
-      return path
-    } catch {
+    let path: VideoExportExecutionPath
+    if case .unavailable(let error) = leaseJob.backgroundState {
       let startError = VideoExportBackgroundStartError(
         submissionError: error
       )
       Self.logger.error("\(startError.localizedDescription, privacy: .public)")
-      relay.complete(success: false)
-      let path = VideoExportExecutionPath.foreground(startError)
-      control.setExecutionPath(path)
-      return path
+      path = .foreground(startError)
+    } else {
+      path = .background
     }
+    control.setExecutionPath(path)
+    return path
   }
 
   // MARK: - Ordered app scheduler
@@ -656,15 +630,13 @@ final class BackgroundExportCoordinator {
             path: outcome.path,
             origin: origin
           )
-          systemRelay.complete(success: false)
         } else {
           progressEmitter.complete()
-          let didFinish = await coordinator.finishExported(
+          _ = await coordinator.finishExported(
             job: job,
             path: outcome.path,
             photos: outcome.photos
           )
-          systemRelay.complete(success: didFinish)
         }
       } catch is CancellationError {
         Self.removeFile(job.outputURL)
@@ -679,7 +651,6 @@ final class BackgroundExportCoordinator {
           path: control.executionPath,
           origin: origin
         )
-        systemRelay.complete(success: false)
       } catch {
         Self.removeFile(job.outputURL)
         if let origin = control.resolveCompletion() {
@@ -697,7 +668,6 @@ final class BackgroundExportCoordinator {
             message: error.localizedDescription
           )
         }
-        systemRelay.complete(success: false)
       }
     }
     control.attach(work)
@@ -815,12 +785,9 @@ final class BackgroundExportCoordinator {
     }
 
     item.markCancelling(attemptID: attemptID, origin: .system)
-    BGTaskScheduler.shared.cancel(
-      taskRequestWithIdentifier: attempt.taskIdentifier
-    )
+    leaseJobsByAttemptID[attemptID]?.cancel()
     guard control.hasAttachedTask == false else { return }
 
-    systemRelaysByAttemptID[attemptID]?.complete(success: false)
     finishCancelled(
       sessionID: sessionID,
       itemID: itemID,
@@ -857,6 +824,7 @@ final class BackgroundExportCoordinator {
     } else {
       Self.removeFile(job.outputURL)
     }
+    controlsByAttemptID[job.attemptID]?.signalSettled(success: didFinish)
     clearAttempt(job.attemptID)
     return didFinish
   }
@@ -881,6 +849,7 @@ final class BackgroundExportCoordinator {
     if didFinish {
       session.markAttemptFinished(itemID: job.itemID)
     }
+    controlsByAttemptID[job.attemptID]?.signalSettled(success: false)
     clearAttempt(job.attemptID)
   }
 
@@ -909,18 +878,21 @@ final class BackgroundExportCoordinator {
     if didFinish {
       session.markAttemptFinished(itemID: itemID)
     }
+    controlsByAttemptID[attemptID]?.signalSettled(success: false)
     clearAttempt(attemptID)
   }
 
   private func clearAttempt(_ attemptID: UUID) {
-    if let taskIdentifier = jobsByAttemptID[attemptID]?.taskIdentifier {
-      // App-owned work can finish before the system delivers its handler.
-      // Remove an unlaunched request; a racing late handler still reaches the
-      // relay captured by its registration and is completed immediately.
-      BGTaskScheduler.shared.cancel(
-        taskRequestWithIdentifier: taskIdentifier
-      )
+    systemRelaysByAttemptID[attemptID]?.seal()
+    // App-owned work can settle before the system ever launches its request.
+    // A still-queued request must be withdrawn; a launched one ends when its
+    // lease-holding operation observes the settlement.
+    if let leaseJob = leaseJobsByAttemptID[attemptID],
+      leaseJob.state == .pending
+    {
+      leaseJob.cancel()
     }
+    leaseJobsByAttemptID.removeValue(forKey: attemptID)
     renderProgressByAttemptID[attemptID] = 1
     pendingAttemptIDs.removeAll { $0 == attemptID }
     scheduledAttemptIDs.remove(attemptID)
@@ -978,6 +950,11 @@ final class BackgroundExportCoordinator {
 }
 
 /// Immutable input for one video export attempt.
+/// The lease operation's failure marker; the attempt's real outcome lives in
+/// the session model, this only reports the launch as unsuccessful.
+private struct ExportLeaseEndedUnsuccessfully: Error {}
+
+/// Immutable input for one video export attempt.
 nonisolated struct VideoExportJob: Sendable {
   let sessionID: UUID
   let itemID: VideoClip.ID
@@ -988,7 +965,6 @@ nonisolated struct VideoExportJob: Sendable {
   let colorInfo: VideoColorInfo
   let recipe: FargVideoRenderRecipe
   let outputURL: URL
-  let taskIdentifier: String
 }
 
 /// Runs exactly one video through encoding and automatic Photos import.
@@ -1075,6 +1051,8 @@ nonisolated final class ExportAttemptControl: @unchecked Sendable {
   private var origin: VideoExportCancellationOrigin?
   private var path: VideoExportExecutionPath?
   private var didResolveCompletion = false
+  private var settleResult: Bool?
+  private var settleWaiter: CheckedContinuation<Bool, Never>?
 
   var hasAttachedTask: Bool {
     lock.withLock { task != nil }
@@ -1141,6 +1119,38 @@ nonisolated final class ExportAttemptControl: @unchecked Sendable {
   func wait() async {
     let current = lock.withLock { cancellationDrain ?? task }
     await current?.value
+  }
+
+  /// Resolves when the attempt settles, returning whether it exported
+  /// successfully. Cancellation wakes a suspended waiter as unsuccessful so a
+  /// cancelled lease operation cannot hang inside the continuation.
+  func waitForSettlement() async -> Bool {
+    await withTaskCancellationHandler {
+      await withCheckedContinuation { continuation in
+        lock.withLock {
+          if let settleResult {
+            continuation.resume(returning: settleResult)
+          } else {
+            settleWaiter = continuation
+          }
+        }
+      }
+    } onCancel: {
+      lock.withLock {
+        settleWaiter?.resume(returning: false)
+        settleWaiter = nil
+      }
+    }
+  }
+
+  /// Records the attempt's outcome; a suspended or later waiter resolves with it.
+  func signalSettled(success: Bool) {
+    lock.withLock {
+      guard settleResult == nil else { return }
+      settleResult = success
+      settleWaiter?.resume(returning: success)
+      settleWaiter = nil
+    }
   }
 
   /// Runs synchronous media cancellation away from MainActor, then waits for
@@ -1210,11 +1220,12 @@ nonisolated struct ContinuedProcessingTaskProgressSnapshot:
   let subtitle: String
 }
 
-/// Bridges independently-started app work to a possibly late system handler.
+/// Bridges independently-started app work to the lease-holding job's
+/// presentation.
 ///
-/// Registration closures retain this small relay rather than media jobs. It
-/// caches progress until a handler arrives, forwards expiration to the attempt
-/// control, and immediately resolves a handler delivered after work settled.
+/// It caches the latest presentation, mirrors each update onto the job's
+/// title/subtitle before launch, and into the launched task's progress
+/// channel once `attach(_:)` binds its context.
 ///
 /// The first 5% describes real scheduler admission: predecessor renders must
 /// advance before a queued item can start. Its own render occupies 5–99%, and
@@ -1225,19 +1236,19 @@ nonisolated final class ContinuedProcessingTaskRelay:
 
   private static let renderStartFraction = 0.05
   private static let photosStartFraction = 0.99
+  private static let progressUnitCount: Int64 = 10_000
 
   private let lock = NSLock()
   private let displayName: String
-  private var onExpiration: (@Sendable () -> Void)?
-  private var taskHandle: ContinuedProcessingTaskHandle?
+  private var job: ContinuedTaskManager.Job<Bool>?
+  private var context: ContinuedTaskManager.Context?
   private var latestSnapshot: ContinuedProcessingTaskProgressSnapshot
   private var renderBaseFraction: Double?
-  private var completion: Bool?
+  private var didComplete = false
 
   init(
     displayName: String,
-    waitingVideosAhead: Int,
-    onExpiration: @escaping @Sendable () -> Void
+    waitingVideosAhead: Int
   ) {
     self.displayName = displayName
     latestSnapshot = Self.waitingSnapshot(
@@ -1245,37 +1256,28 @@ nonisolated final class ContinuedProcessingTaskRelay:
       fraction: 0,
       videosAhead: waitingVideosAhead
     )
-    self.onExpiration = onExpiration
   }
 
-  func attach(_ task: BGContinuedProcessingTask) {
-    let handle = ContinuedProcessingTaskHandle(task)
-    let state:
-      (
-        didAttach: Bool,
-        completion: Bool?,
-        snapshot: ContinuedProcessingTaskProgressSnapshot,
-        onExpiration: (@Sendable () -> Void)?
-      ) = lock.withLock {
-        guard completion == nil else {
-          return (false, completion, latestSnapshot, nil)
-        }
-        guard taskHandle == nil else {
-          return (false, false, latestSnapshot, nil)
-        }
-        taskHandle = handle
-        return (true, nil, latestSnapshot, onExpiration)
-      }
+  /// The lease job, known once submission resolves; later title updates reach
+  /// it even before the system launches the request.
+  func attachJob(_ job: ContinuedTaskManager.Job<Bool>) {
+    lock.withLock { self.job = job }
+  }
 
-    if state.didAttach {
-      if let onExpiration = state.onExpiration {
-        handle.setExpirationHandler(onExpiration)
-      }
-      handle.update(state.snapshot)
-    } else {
-      handle.update(state.snapshot)
-      handle.complete(success: state.completion ?? false)
+  /// The launched task's reporting channel, bound when the lease job's
+  /// operation starts.
+  func attach(_ context: ContinuedTaskManager.Context) {
+    context.progress.totalUnitCount = Self.progressUnitCount
+    let snapshot = lock.withLock {
+      self.context = context
+      return latestSnapshot
     }
+    dispatch(snapshot)
+  }
+
+  /// No further presentation updates leave the relay after settlement.
+  func seal() {
+    lock.withLock { didComplete = true }
   }
 
   /// Supplies truthful waiting copy before a system handler is attached.
@@ -1349,54 +1351,43 @@ nonisolated final class ContinuedProcessingTaskRelay:
     }
   }
 
-  @discardableResult
-  func complete(success: Bool) -> Bool {
-    let resolution:
-      (
-        handle: ContinuedProcessingTaskHandle?,
-        snapshot: ContinuedProcessingTaskProgressSnapshot
-      )? = lock.withLock {
-        guard completion == nil else { return nil }
-        completion = success
-        if success {
-          latestSnapshot = Self.completedSnapshot(
-            displayName: displayName
-          )
-        }
-        onExpiration = nil
-        defer { taskHandle = nil }
-        return (taskHandle, latestSnapshot)
-      }
-    guard let resolution else { return false }
-    resolution.handle?.update(resolution.snapshot)
-    resolution.handle?.complete(success: success)
-    return true
-  }
-
   private func updateWhileActive(
     _ transform:
       (
         ContinuedProcessingTaskProgressSnapshot
       ) -> ContinuedProcessingTaskProgressSnapshot?
   ) {
-    let update:
-      (
-        handle: ContinuedProcessingTaskHandle?,
-        snapshot: ContinuedProcessingTaskProgressSnapshot
-      )? = lock.withLock {
-        guard
-          completion == nil,
-          let next = transform(latestSnapshot),
-          next.fraction >= latestSnapshot.fraction,
-          next != latestSnapshot
-        else {
-          return nil
-        }
-        latestSnapshot = next
-        return (taskHandle, next)
+    let update: ContinuedProcessingTaskProgressSnapshot? = lock.withLock {
+      guard
+        didComplete == false,
+        let next = transform(latestSnapshot),
+        next.fraction >= latestSnapshot.fraction,
+        next != latestSnapshot
+      else {
+        return nil
       }
+      latestSnapshot = next
+      return next
+    }
     if let update {
-      update.handle?.update(update.snapshot)
+      dispatch(update)
+    }
+  }
+
+  private func dispatch(
+    _ snapshot: ContinuedProcessingTaskProgressSnapshot
+  ) {
+    let (context, job) = lock.withLock { (self.context, self.job) }
+    Task {
+      // Progress flows into the launched task through the operation's context;
+      // titles also update the job itself so queued requests stay current.
+      context?.progress.completedUnitCount = Int64(
+        snapshot.fraction * Double(Self.progressUnitCount)
+      )
+      await job?.updateTitle(
+        snapshot.title,
+        subtitle: snapshot.subtitle
+      )
     }
   }
 
@@ -1465,65 +1456,4 @@ nonisolated final class ContinuedProcessingTaskRelay:
   }
 }
 
-/// Lock-confined adapter around the non-Sendable BackgroundTasks object.
-private nonisolated final class ContinuedProcessingTaskHandle:
-  @unchecked Sendable
-{
 
-  private static let progressUnitCount: Int64 = 10_000
-
-  private let lock = NSLock()
-  private let task: BGContinuedProcessingTask
-  private var lastCompletedUnit: Int64 = -1
-  private var lastTitle: String?
-  private var lastSubtitle: String?
-  private var didComplete = false
-
-  init(_ task: BGContinuedProcessingTask) {
-    self.task = task
-    task.progress.totalUnitCount = Self.progressUnitCount
-  }
-
-  func update(_ snapshot: ContinuedProcessingTaskProgressSnapshot) {
-    let fraction = min(max(snapshot.fraction, 0), 1)
-    let completedUnit = Int64(
-      fraction * Double(Self.progressUnitCount)
-    )
-
-    lock.withLock {
-      guard didComplete == false else { return }
-      if completedUnit > lastCompletedUnit {
-        lastCompletedUnit = completedUnit
-        task.progress.completedUnitCount = completedUnit
-      }
-      if snapshot.title != lastTitle
-        || snapshot.subtitle != lastSubtitle
-      {
-        lastTitle = snapshot.title
-        lastSubtitle = snapshot.subtitle
-        task.updateTitle(
-          snapshot.title,
-          subtitle: snapshot.subtitle
-        )
-      }
-    }
-  }
-
-  func complete(success: Bool) {
-    lock.withLock {
-      guard didComplete == false else { return }
-      didComplete = true
-      task.expirationHandler = nil
-      task.setTaskCompleted(success: success)
-    }
-  }
-
-  func setExpirationHandler(
-    _ handler: @escaping @Sendable () -> Void
-  ) {
-    lock.withLock {
-      guard didComplete == false else { return }
-      task.expirationHandler = handler
-    }
-  }
-}

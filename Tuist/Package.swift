@@ -99,6 +99,12 @@ let package = Package(
       url: "https://github.com/VergeGroup/swift-cloud-kit-stack",
       revision: "12ac3311a82608b30d07b318262950f61d42c80d"
     ),
+    // User-initiated background work with Live Activity progress.
+    // Pinned to the commit that adds submission strategy and title updates.
+    .package(
+      url: "https://github.com/FluidGroup/swift-continued-background-task",
+      revision: "1c598f391724dd6105220b4ba089ca95dfee5de5"
+    ),
 
     // State management and utilities
     .package(url: "https://github.com/VergeGroup/swift-typed-identifier", from: "2.0.4"),
