@@ -1056,6 +1056,7 @@ nonisolated final class ExportAttemptControl: @unchecked Sendable {
   private var didResolveCompletion = false
   private var settleResult: Bool?
   private var settleWaiter: CheckedContinuation<Bool, Never>?
+  private var settleWaiterCancelled = false
 
   var hasAttachedTask: Bool {
     lock.withLock { task != nil }
@@ -1126,13 +1127,17 @@ nonisolated final class ExportAttemptControl: @unchecked Sendable {
 
   /// Resolves when the attempt settles, returning whether it exported
   /// successfully. Cancellation wakes a suspended waiter as unsuccessful so a
-  /// cancelled lease operation cannot hang inside the continuation.
+  /// cancelled lease operation cannot hang inside the continuation. A task
+  /// already cancelled when it arrives still resolves: its handler may run
+  /// before the continuation is stored.
   func waitForSettlement() async -> Bool {
     await withTaskCancellationHandler {
       await withCheckedContinuation { continuation in
         lock.withLock {
           if let settleResult {
             continuation.resume(returning: settleResult)
+          } else if settleWaiterCancelled {
+            continuation.resume(returning: false)
           } else {
             settleWaiter = continuation
           }
@@ -1140,8 +1145,12 @@ nonisolated final class ExportAttemptControl: @unchecked Sendable {
       }
     } onCancel: {
       lock.withLock {
-        settleWaiter?.resume(returning: false)
-        settleWaiter = nil
+        if let settleWaiter {
+          settleWaiter.resume(returning: false)
+          self.settleWaiter = nil
+        } else {
+          settleWaiterCancelled = true
+        }
       }
     }
   }
