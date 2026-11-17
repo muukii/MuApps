@@ -42,9 +42,16 @@ struct SubtitleAdapterTests {
     #expect(writableExtensions == expectedExtensions)
 
     for format in SubtitleFormat.allCases {
+      let readableType = SubtitleDocument.readableContentTypes.first {
+        $0.preferredFilenameExtension == format.fileExtension
+      }
       let writableType = SubtitleDocument.writableContentTypes.first {
         $0.preferredFilenameExtension == format.fileExtension
       }
+      let filenameType = UTType(filenameExtension: format.fileExtension)
+
+      #expect(readableType == filenameType)
+      #expect(writableType == filenameType)
       #expect(writableType?.preferredFilenameExtension == format.fileExtension)
     }
   }

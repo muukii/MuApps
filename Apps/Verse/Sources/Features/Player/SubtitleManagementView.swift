@@ -295,7 +295,7 @@ struct ExportSheetView: View {
 
 fileprivate extension SubtitleFormat {
   nonisolated var contentType: UTType? {
-    UTType(filenameExtension: fileExtension, conformingTo: .plainText)
+    UTType(filenameExtension: fileExtension)
   }
 }
 
