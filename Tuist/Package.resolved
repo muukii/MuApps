@@ -1,5 +1,5 @@
 {
-  "originHash" : "26f5788854247d018b08d04bd036a78f1eaf858d9192fb11cfcfd13347306a09",
+  "originHash" : "b3740bd8492b8c111fa0d889f4f1d334fdd8665f0c046e2b6d9e45d40d6a602d",
   "pins" : [
     {
       "identity" : "alamofire",
@@ -94,7 +94,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/FluidGroup/swift-continued-background-task",
       "state" : {
-        "revision" : "1c598f391724dd6105220b4ba089ca95dfee5de5"
+        "revision" : "6dab6580f8a8c13190cefffdc9425347b4f51120"
       }
     },
     {
