@@ -183,7 +183,8 @@ struct SelectableSubtitleTextView {
     let string = NSMutableAttributedString(string: displayText, attributes: attributes)
 
     if isSingleLine, let highlightedRange, highlightedRange.length > 0 {
-      string.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: highlightedRange)
+      // Thicken the glyphs without shifting the surrounding text as playback moves.
+      string.addAttribute(.strokeWidth, value: -4.0, range: highlightedRange)
     }
 
     // If no word timings (plain text), apply whole-text coloring based on playbackTime vs startTime

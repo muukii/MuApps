@@ -152,6 +152,7 @@ struct SubtitleLayoutTests {
     let currentText = try #require(scrollViews(in: horizontal).compactMap { $0 as? UITextView }.first {
       $0.text.hasPrefix("Cue 6:")
     })
+    expectBoldHighlight(NSRange(location: 0, length: currentText.attributedText.length), in: currentText)
     let leading = currentText.convert(.zero, to: window).x
     #expect(leading >= 0)
     #expect(leading < 40)
@@ -240,7 +241,7 @@ struct SubtitleLayoutTests {
   }
 
   @Test
-  func timedHighlightGapDoesNotScrollOrUnderlineTheWholeCue() async throws {
+  func timedHighlightGapDoesNotScrollOrBoldTheCue() async throws {
     let time = CurrentTime()
     time.value = 20.2
     let words = (0..<40).map { index in
@@ -255,12 +256,12 @@ struct SubtitleLayoutTests {
     })
     let textView = try #require(scrollViews(in: horizontal).compactMap { $0 as? UITextView }.first)
     let offset = horizontal.contentOffset.x
+    let width = horizontal.contentSize.width
     time.value = 20.7
     try await settle(window)
     #expect(abs(horizontal.contentOffset.x - offset) < 1)
-    textView.attributedText.enumerateAttribute(.underlineStyle, in: NSRange(location: 0, length: textView.attributedText.length)) { value, _, _ in
-      #expect(value == nil)
-    }
+    #expect(abs(horizontal.contentSize.width - width) < 1)
+    expectBoldHighlight(nil, in: textView)
   }
 
   @Test
@@ -408,15 +409,7 @@ struct SubtitleLayoutTests {
   private func expectHighlight(_ word: String, in textView: UITextView, visibleIn horizontal: UIScrollView) throws {
     let range = (textView.text as NSString).range(of: word)
     try #require(range.location != NSNotFound)
-    var underlineRange = NSRange()
-    let style = textView.attributedText.attribute(
-      .underlineStyle,
-      at: range.location,
-      longestEffectiveRange: &underlineRange,
-      in: NSRange(location: 0, length: textView.attributedText.length)
-    ) as? Int
-    #expect(style == NSUnderlineStyle.single.rawValue)
-    #expect(underlineRange == range)
+    expectBoldHighlight(range, in: textView)
     let glyphs = textView.layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
     let rect = textView.layoutManager.boundingRect(forGlyphRange: glyphs, in: textView.textContainer)
       .offsetBy(dx: textView.textContainerInset.left, dy: textView.textContainerInset.top)
@@ -425,6 +418,22 @@ struct SubtitleLayoutTests {
     #expect(visible.minX >= viewport.minX)
     #expect(visible.minX < viewport.minX + 40)
     #expect(visible.maxX <= viewport.maxX)
+  }
+
+  private func expectBoldHighlight(_ expectedRange: NSRange?, in textView: UITextView) {
+    let text: NSAttributedString = textView.attributedText
+    let fullRange = NSRange(location: 0, length: text.length)
+    var boldRanges: [NSRange] = []
+    text.enumerateAttribute(.strokeWidth, in: fullRange) { value, range, _ in
+      if let width = value as? Double {
+        #expect(width < 0)
+        boldRanges.append(range)
+      }
+    }
+    #expect(boldRanges == (expectedRange.map { [$0] } ?? []))
+    text.enumerateAttribute(.underlineStyle, in: fullRange) { value, _, _ in
+      #expect(value == nil)
+    }
   }
 
   @Observable
