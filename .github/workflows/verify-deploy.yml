@@ -4,6 +4,8 @@ on:
   workflow_call:
   pull_request:
     paths:
+      - .github/workflows/deploy-adhoc-ota.yml
+      - .mise/tools/adhoc/**
       - .github/workflows/deploy-changed-apps.yml
       - .github/workflows/deploy-appstoreconnect.yml
       - .github/workflows/verify-deploy.yml
@@ -15,6 +17,8 @@ on:
   push:
     branches: [main]
     paths:
+      - .github/workflows/deploy-adhoc-ota.yml
+      - .mise/tools/adhoc/**
       - .github/workflows/deploy-changed-apps.yml
       - .github/workflows/deploy-appstoreconnect.yml
       - .github/workflows/verify-deploy.yml
@@ -51,6 +55,9 @@ jobs:
       - name: Validate GitHub Actions workflows
         run: actionlint -shellcheck= .github/workflows/*.yml
       - name: Check shell syntax
-        run: bash -n .mise/tasks/deploy
+        run: |
+          for script in .mise/tasks/deploy .mise/tools/{deploy,adhoc}/*.sh; do bash -n "$script"; done
       - name: Test deployment versioning and entitlements without Apple credentials
         run: python3 -m unittest discover -s .mise/tools/deploy -v
+      - name: Test Ad Hoc export and install links without Apple credentials
+        run: python3 -m unittest discover -s .mise/tools/adhoc -v
