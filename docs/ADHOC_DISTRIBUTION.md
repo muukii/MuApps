@@ -1,18 +1,24 @@
-# Install a MuApps Ad Hoc build
+# Install a MuApps Ad Hoc preview
 
-1. In [Settings → Pages](https://github.com/muukii/MuApps/settings/pages), choose **GitHub Actions** as the source. The plan must support Pages for this repository. This workflow owns the entire Pages site.
-2. Confirm this visibility **before merging**: the manifest and signed IPA must be downloadable over HTTPS **without a GitHub login**. Anyone with the URL can download an IPA, including its embedded provisioning profile and registered device IDs. Device registration restricts installation, not downloads.
-3. Register the test device in the Apple Developer team. Use the same three `ASC_TEAM_*` secrets and `SWIFT_PACKAGE_READ_TOKEN` as [App Store Connect deployments](APPSTORE_DEPLOYMENT.md#private-swift-package-access). The team key must support automatic signing and Ad Hoc profile provisioning for the apps and their extensions.
-4. A qualifying push to `main` publishes automatically through [Deploy changed apps](https://github.com/muukii/MuApps/actions/workflows/deploy-changed-apps.yml). Wait for **Publish complete site**. To bootstrap or retry just the site, choose **Run workflow → main** in [Publish Ad Hoc install page](https://github.com/muukii/MuApps/actions/workflows/deploy-adhoc-ota.yml). This manual action never uploads to TestFlight.
-5. Open the **github-pages** deployment URL in Safari on the registered device (the old `/MuApps/install.html` path also works on the default Pages domain). Tap **Install**, confirm the system prompt, then launch the app from the Home Screen and check the version/build.
+MuApps distributes its five signed iOS IPAs through [Tuist Previews](https://docs.tuist.dev/en/guides/features/previews/xcode). GitHub Actions builds the apps; Tuist hosts the installs. There is no GitHub Pages or TestFlight fallback.
 
-The push trigger uses the same [app, dependency, and Tuist path rules](APPSTORE_DEPLOYMENT.md#automatic-uploads-from-main) as ASC, plus VoiceRecorder and its `Shared/MuDesignSystem` dependency. Changes to the OTA workflow, scheme list, page template/generator, exporter, or shared archive/entitlement/package-access helpers also refresh the site. Edits to the ASC catalog refresh the site because it supplies the signing team and four schemes' path rules. OTA-only entries declare their paths in the Ad Hoc scheme list. Documentation, app-local tests, experiments, and ASC-only tooling do not publish.
+## Before merging the cutover
 
-Site builds are serialized. A queued run skips its revision if a newer qualifying change is already on `main`; a docs-only push does not displace a qualified build. If GitHub replaces a pending run and the latest build is missing, dispatch a fresh run on `main`.
+1. Create or choose a private Tuist project. In its settings, set the **default preview visibility to private** and grant testers project access. Preview visibility is controlled on Tuist, not by the workflow; an IPA contains its embedded provisioning profile and registered device IDs.
+2. [Connect the Tuist GitHub App and link the project](https://docs.tuist.dev/en/guides/integrations/gitforge/github) to `muukii/MuApps`. In [Actions → Variables](https://github.com/muukii/MuApps/settings/variables/actions), add the repository variable `TUIST_PREVIEW_PROJECT` with the actual `account-handle/project-handle` (not a URL or token). The publishing jobs use [GitHub OIDC](https://docs.tuist.dev/en/guides/server/authentication#oidc-tokens) with the pinned Tuist CLI; no Tuist PAT or secret is needed.
+3. Register the devices in the Apple Developer team. Keep the existing `ASC_TEAM_KEY_ID`, `ASC_TEAM_ISSUER_ID`, `ASC_TEAM_KEY_CONTENT`, and `SWIFT_PACKAGE_READ_TOKEN` secrets. Tuist hosts the signed IPA; it does not sign it or add devices to the Ad Hoc profile.
+4. Stop any in-flight legacy Pages publishes. If a site was deployed, [unpublish it](https://docs.github.com/en/pages/getting-started-with-github-pages/unpublishing-a-github-pages-site) in [Settings → Pages](https://github.com/muukii/MuApps/settings/pages) and verify the old manifest and IPA URLs no longer download. Removing the workflow does **not** revoke an existing deployment; do not rerun pre-cutover workflows. There is no redirect from the old install page.
 
-Each run replaces the complete site only after every configured scheme exports.
-If a job fails, the previous deployment remains in place; rerun failed jobs or
-start a new run if the intermediate IPA artifacts have expired. The live site
-does not depend on their retention period. For a failed installation, check
-that the manifest and IPA are reachable without authentication, the device's
-UDID is in the current profile, and the device OS meets the app's requirements.
+## Publish and install
+
+The cutover itself is a qualifying change. After a qualifying push to `main`, [Deploy changed apps](https://github.com/muukii/MuApps/actions/workflows/deploy-changed-apps.yml) checks the tooling and exports Verse, Tinycurve (Journal), AmbientLight, Färg, and VoiceRecorder. Only after **all five exports succeed** does it share each IPA on Tuist's `adhoc` track. Actions stages IPAs as artifacts for seven days for failed-job retries. Repository readers can download these independently of Tuist; the workflow refuses to stage them in a public repository.
+
+Open the app's **Install** link in the Actions run summary on a registered iPhone or iPad, sign in to Tuist, and confirm installation. Testers can also find builds by app and track in Tuist. On first publication verify that a signed-out browser has no access and a project member with a registered device can install and launch the expected build.
+
+App code, resources, listed dependencies, and shared build configuration follow the [ASC selection rules](APPSTORE_DEPLOYMENT.md#automatic-uploads-from-main). VoiceRecorder and its shared UI dependency also qualify, as do changes to the signing catalog, Ad Hoc scheme list, publisher/configuration, exporter, and shared archive/signing helpers. Docs, app-local tests, experiments, and ASC-only tooling do not trigger Ad Hoc builds. A manual run of [Publish Ad Hoc previews to Tuist](https://github.com/muukii/MuApps/actions/workflows/deploy-adhoc-ota.yml) on `main` builds all five without triggering ASC uploads.
+
+## Retry
+
+Uploads are independent: a Tuist failure may leave only some new previews visible. Choose **Re-run failed jobs** to retry the failed apps without resending successful ones. Queued builds and retries skip revisions superseded by newer qualifying changes on `main`. If artifacts expired, Tuist already accepted an upload, or a pending run was replaced, start a **new manual run on main**. A fresh dispatch has a distinct build version even for the same commit.
+
+For an OIDC failure, verify the project-to-repository connection. For a missing preview, check the project, track, and tester's access. For a failed installation, confirm the device UDID is in the exported profile and its OS meets the app's requirements.
