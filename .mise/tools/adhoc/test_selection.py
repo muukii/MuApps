@@ -36,6 +36,14 @@ class SelectionTests(unittest.TestCase):
 class WorkflowTests(PushDiffFixture):
   extra_files = (SCHEMES_PATH,)
 
+  def test_team_catalog_change_refreshes_all_ota_builds_without_asc_upload(self):
+    (self.root / ".mise/appstore-apps.json").write_text(json.dumps({**CATALOG, "team_id": "NEWTEAM"}))
+    after = self.commit()
+    for flags, expected in [(("--adhoc",), ADHOC_SCHEMES), ((), [])]:
+      result = self.cli(self.before, after, *flags)
+      self.assertEqual(result.returncode, 0, result.stderr)
+      self.assertEqual(json.loads(result.stdout), expected)
+
   def test_missing_shared_scheme_fails_only_the_ota_selector(self):
     catalog = {**CATALOG, "apps": [app for app in CATALOG["apps"] if app["scheme"] != "Farg"]}
     (self.root / ".mise/appstore-apps.json").write_text(json.dumps(catalog))

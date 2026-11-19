@@ -51,6 +51,7 @@ def select_adhoc_schemes(catalog, paths):
   apps = [{**(config or shared[scheme]), "name": scheme} for scheme, config in schemes.items()]
   if set(paths).intersection({
     ".github/workflows/deploy-adhoc-ota.yml",
+    ".mise/appstore-apps.json",
     ".mise/tools/adhoc/schemes.json", ".mise/tools/adhoc/install.html",
     ".mise/tools/adhoc/install_site.py", ".mise/tools/adhoc/export.sh",
     ".mise/tools/deploy/archive.sh", ".mise/tools/deploy/entitlements.py",
