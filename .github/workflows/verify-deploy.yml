@@ -70,4 +70,6 @@ jobs:
         run: python3 -m unittest discover -s .mise/tools/deploy -p test_entitlements.py -v
       - name: Test Ad Hoc export and preview publication without credentials
         if: inputs.distribution != 'appstore'
-        run: python3 -m unittest discover -s .mise/tools/adhoc -v
+        run: |
+          ruby --version
+          python3 -m unittest discover -s .mise/tools/adhoc -v
