@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import unittest
@@ -38,6 +39,7 @@ class SelectionTests(unittest.TestCase):
 class WorkflowTests(PushDiffFixture):
   extra_files = (SCHEMES_PATH,)
 
+  @unittest.skipUnless(shutil.which("ruby"), "Workflow structure check uses Ruby's YAML parser")
   def test_every_export_must_succeed_before_any_preview_can_publish(self):
     workflow = ROOT / ".github/workflows/deploy-adhoc-ota.yml"
     jobs = json.loads(subprocess.check_output([
