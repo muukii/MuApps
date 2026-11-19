@@ -21,16 +21,19 @@ struct PlayerCommandTarget: Equatable {
   let model: PlayerModel
   let hasSubtitles: Bool
   let isPlayerCollapsed: Bool
+  let areSubtitlesHidden: Bool
   let showSubtitleSearch: () -> Void
   let showBookmarks: () -> Void
   let toggleCurrentSubtitleBookmark: () -> Void
   let followCurrentSubtitle: () -> Void
   let togglePlayerCollapsed: () -> Void
+  let toggleSubtitles: () -> Void
 
   static func == (lhs: Self, rhs: Self) -> Bool {
     lhs.model === rhs.model
       && lhs.hasSubtitles == rhs.hasSubtitles
       && lhs.isPlayerCollapsed == rhs.isPlayerCollapsed
+      && lhs.areSubtitlesHidden == rhs.areSubtitlesHidden
   }
 }
 
@@ -123,6 +126,11 @@ struct PlayerCommands: Commands {
     }
 
     CommandMenu("Subtitles") {
+      Button(target?.areSubtitlesHidden == true ? "Show Subtitles" : "Hide Subtitles") {
+        target?.toggleSubtitles()
+      }
+      .disabled(target == nil)
+
       Button("Find in Subtitles…") {
         target?.showSubtitleSearch()
       }
