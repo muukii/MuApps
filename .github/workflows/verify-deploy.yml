@@ -46,7 +46,7 @@ jobs:
       - name: Set up deployment verification tools
         uses: jdx/mise-action@v3
         with:
-          install_args: actionlint github:rorkai/App-Store-Connect-CLI
+          install_args: ${{ inputs.distribution == 'adhoc' && 'actionlint' || 'actionlint github:rorkai/App-Store-Connect-CLI' }}
       - name: Check pinned ASC CLI interface
         if: inputs.distribution != 'adhoc'
         env:

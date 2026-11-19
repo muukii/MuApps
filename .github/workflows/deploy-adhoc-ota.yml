@@ -76,6 +76,8 @@ jobs:
           submodules: recursive
           persist-credentials: false
       - uses: jdx/mise-action@v3
+        with:
+          install_args: tuist xcbeautify
       - name: Generate workspace
         env:
           MUAPPS_SWIFT_PACKAGE_READ_TOKEN: ${{ secrets.SWIFT_PACKAGE_READ_TOKEN }}
