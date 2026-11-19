@@ -1,6 +1,16 @@
 name: Publish Ad Hoc install page
 
 on:
+  workflow_call:
+    secrets:
+      ASC_TEAM_KEY_ID:
+        required: true
+      ASC_TEAM_ISSUER_ID:
+        required: true
+      ASC_TEAM_KEY_CONTENT:
+        required: true
+      SWIFT_PACKAGE_READ_TOKEN:
+        required: true
   workflow_dispatch:
 
 permissions:
@@ -20,20 +30,37 @@ jobs:
     outputs:
       base_url: ${{ steps.pages.outputs.base_url }}
       schemes: ${{ steps.apps.outputs.schemes }}
+      build: ${{ steps.apps.outputs.build }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: main
+          fetch-depth: 0
           persist-credentials: false
-      - id: apps
+      - name: Select complete site unless a newer main revision affects it
+        id: apps
         run: |
-          schemes="$(jq -ce . .mise/tools/adhoc/schemes.json)"
+          set -euo pipefail
+          newer="$(python3 .mise/tools/deploy/changed_apps.py "$GITHUB_SHA" HEAD --adhoc)"
+          if [[ "$newer" != "[]" ]]; then
+            echo "Skipping superseded site; newer changes affect: $newer"
+            echo 'schemes=[]' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git checkout --detach "$GITHUB_SHA"
+          schemes="$(jq -ce 'keys_unsorted' .mise/tools/adhoc/schemes.json)"
           echo "schemes=$schemes" >> "$GITHUB_OUTPUT"
+          # Push and dispatch have different workflow run counters.
+          build="$(git rev-list --first-parent --count HEAD)"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
       - name: Check Pages configuration
+        if: steps.apps.outputs.schemes != '[]'
         id: pages
         uses: actions/configure-pages@v5
 
   archive:
     needs: pages
+    if: needs.pages.outputs.schemes != '[]'
     runs-on: macos-26
     timeout-minutes: 120
     strategy:
@@ -58,7 +85,9 @@ jobs:
           tuist install
           TUIST_TINYCURVE_INCLUDE_REVEAL=false tuist generate --no-open
       - name: Prepare iOS archive
-        run: bash .mise/tools/deploy/archive.sh "$SCHEME" iOS Release "$RUNNER_TEMP/archive" "CURRENT_PROJECT_VERSION=$GITHUB_RUN_NUMBER"
+        env:
+          BUILD: ${{ needs.pages.outputs.build }}
+        run: bash .mise/tools/deploy/archive.sh "$SCHEME" iOS Release "$RUNNER_TEMP/archive" "CURRENT_PROJECT_VERSION=$BUILD"
       - name: Export Ad Hoc IPA
         env:
           MUAPPS_ASC_KEY_ID: ${{ secrets.ASC_TEAM_KEY_ID }}

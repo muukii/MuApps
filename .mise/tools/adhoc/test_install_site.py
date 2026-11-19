@@ -27,7 +27,7 @@ class InstallSiteTests(unittest.TestCase):
     self.root = Path(temporary.name)
     self.ipas = self.root / "export"
     self.ipas.mkdir()
-    self.schemes = json.loads(Path(__file__).with_name("schemes.json").read_text())
+    self.schemes = list(json.loads(Path(__file__).with_name("schemes.json").read_text()))
     for scheme in self.schemes:
       info = {
         "CFBundleName": scheme,

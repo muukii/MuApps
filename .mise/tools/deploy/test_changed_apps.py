@@ -17,6 +17,7 @@ import changed_apps
 ROOT = Path(__file__).resolve().parents[3]
 CATALOG = json.loads((ROOT / ".mise/appstore-apps.json").read_text())
 APP_NAMES = [app["name"] for app in CATALOG["apps"]]
+ADHOC_SCHEMES = list(json.loads((ROOT / ".mise/tools/adhoc/schemes.json").read_text()))
 
 
 class ChangedAppSelectionTests(unittest.TestCase):
@@ -87,6 +88,25 @@ class ChangedAppSelectionTests(unittest.TestCase):
   def test_empty_changes_select_nothing(self):
     self.assertEqual(changed_apps.select_apps(CATALOG, []), [])
 
+  def test_adhoc_selection_uses_scheme_names_and_includes_ota_only_dependencies(self):
+    for path, expected in (
+      ("Apps/VoiceRecorder/Sources/Recorder.swift", ["VoiceRecorder"]),
+      ("Apps/Journal/Project.swift", ["Tinycurve"]),
+      ("Shared/MuDesignSystem/Colors.swift", ["Farg", "VoiceRecorder"]),
+      ("submodules/Brightroom", ["Tinycurve", "Farg"]),
+      ("Tuist/Package.resolved", ADHOC_SCHEMES),
+      (".mise/tools/adhoc/install.html", ADHOC_SCHEMES),
+      (".github/workflows/deploy-adhoc-ota.yml", ADHOC_SCHEMES),
+      (".mise/tools/deploy/archive.sh", ADHOC_SCHEMES),
+      (".mise/tools/adhoc/test_export.py", []),
+      (".mise/tasks/deploy", []),
+      ("Experiments/HelloWorld/Project.swift", []),
+      ("Apps/VoiceRecorder/Tests/RecorderTests.swift", []),
+      ("Apps/Journal/docs/SPECIFICATION.md", []),
+    ):
+      with self.subTest(path=path):
+        self.assertEqual(changed_apps.select_adhoc_schemes(CATALOG, [path]), expected)
+
 
 class PushDiffTests(unittest.TestCase):
   def setUp(self):
@@ -102,6 +122,9 @@ class PushDiffTests(unittest.TestCase):
     helper = self.root / ".mise/tools/deploy/changed_apps.py"
     helper.parent.mkdir(parents=True)
     shutil.copy(ROOT / ".mise/tools/deploy/changed_apps.py", helper)
+    schemes = self.root / ".mise/tools/adhoc/schemes.json"
+    schemes.parent.mkdir()
+    shutil.copy(ROOT / ".mise/tools/adhoc/schemes.json", schemes)
     (self.root / ".mise/appstore-apps.json").write_text(json.dumps(CATALOG))
     for app in CATALOG["apps"]:
       project = self.root / app["project_path"]
@@ -252,6 +275,50 @@ class PushDiffTests(unittest.TestCase):
     )
     self.assertNotEqual(result.returncode, 0)
     self.assertEqual(output, "")
+
+  def test_adhoc_workflow_selects_complete_push_without_adding_voice_recorder_to_asc(self):
+    source = self.root / "Apps/VoiceRecorder/Sources/Recorder.swift"
+    source.parent.mkdir(parents=True)
+    source.touch()
+    self.commit()
+    (self.root / "README.md").touch()
+    after = self.commit()
+    for step, expected in (
+      ("Select affected Ad Hoc schemes", 'schemes=["VoiceRecorder"]'),
+      ("Select affected release apps", "apps=[]"),
+    ):
+      result, output = self.run_workflow_step("deploy-changed-apps.yml", step,
+                                               BEFORE_SHA=self.before, AFTER_SHA=after)
+      self.assertEqual(result.returncode, 0, result.stderr)
+      self.assertEqual(output.strip(), expected)
+
+  def test_adhoc_documentation_only_push_skips_but_dispatch_can_build_the_complete_site(self):
+    (self.root / "README.md").touch()
+    after = self.commit()
+    result, output = self.run_workflow_step(
+      "deploy-changed-apps.yml", "Select affected Ad Hoc schemes", BEFORE_SHA=self.before, AFTER_SHA=after,
+    )
+    self.assertEqual(result.returncode, 0, result.stderr)
+    self.assertEqual(output, "schemes=[]\n")
+    result, output = self.run_workflow_step(
+      "deploy-adhoc-ota.yml", "Select complete site unless a newer main revision affects it",
+      GITHUB_SHA=self.before,
+    )
+    self.assertEqual(result.returncode, 0, result.stderr)
+    outputs = dict(line.split("=", 1) for line in output.splitlines())
+    self.assertEqual(json.loads(outputs["schemes"]), ADHOC_SCHEMES)
+    self.assertEqual(outputs["build"], "1")
+
+  def test_queued_site_skips_newer_qualifying_changes_but_fails_on_unknown_revision(self):
+    (self.root / "Apps/Farg/Sources/App.swift").unlink()
+    self.commit()
+    for revision, success, expected in ((self.before, True, "schemes=[]\n"), ("f" * 40, False, "")):
+      result, output = self.run_workflow_step(
+        "deploy-adhoc-ota.yml", "Select complete site unless a newer main revision affects it",
+        GITHUB_SHA=revision,
+      )
+      self.assertEqual(result.returncode == 0, success, result.stderr)
+      self.assertEqual(output, expected)
 
   def test_queued_revision_is_skipped_only_when_that_app_changed(self):
     (self.root / "Apps/Journal/Sources/App.swift").write_text("newer journal\n")

@@ -14,6 +14,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       apps: ${{ steps.select.outputs.apps }}
+      adhoc: ${{ steps.adhoc.outputs.schemes }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,10 +30,20 @@ jobs:
           apps="$(python3 .mise/tools/deploy/changed_apps.py "$BEFORE_SHA" "$AFTER_SHA")"
           printf 'apps=%s\n' "$apps" >> "$GITHUB_OUTPUT"
           printf 'Selected apps: %s\n' "$apps"
+      - name: Select affected Ad Hoc schemes
+        id: adhoc
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          schemes="$(python3 .mise/tools/deploy/changed_apps.py "$BEFORE_SHA" "$AFTER_SHA" --adhoc)"
+          printf 'schemes=%s\n' "$schemes" >> "$GITHUB_OUTPUT"
+          printf 'Affected Ad Hoc schemes: %s\n' "$schemes"
 
   verify:
     needs: select
-    if: needs.select.outputs.apps != '[]'
+    if: needs.select.outputs.apps != '[]' || needs.select.outputs.adhoc != '[]'
     uses: ./.github/workflows/verify-deploy.yml
 
   deploy:
@@ -47,6 +58,20 @@ jobs:
       app: ${{ matrix.app }}
       platform: all
       dry-run: false
+    secrets:
+      ASC_TEAM_KEY_ID: ${{ secrets.ASC_TEAM_KEY_ID }}
+      ASC_TEAM_ISSUER_ID: ${{ secrets.ASC_TEAM_ISSUER_ID }}
+      ASC_TEAM_KEY_CONTENT: ${{ secrets.ASC_TEAM_KEY_CONTENT }}
+      SWIFT_PACKAGE_READ_TOKEN: ${{ secrets.SWIFT_PACKAGE_READ_TOKEN }}
+
+  adhoc:
+    needs: [select, verify]
+    if: needs.select.outputs.adhoc != '[]'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/deploy-adhoc-ota.yml
     secrets:
       ASC_TEAM_KEY_ID: ${{ secrets.ASC_TEAM_KEY_ID }}
       ASC_TEAM_ISSUER_ID: ${{ secrets.ASC_TEAM_ISSUER_ID }}
