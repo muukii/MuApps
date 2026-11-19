@@ -1,8 +1,14 @@
 # MuApps - Distribution Specification
 
 ## Distribution Boundary
-- Cross-app distribution supports App Store Connect only.
-- The repository does not publish device-installable IPA or manifest assets through GitHub Releases or GitHub Pages.
+- App Store Connect uploads and Ad Hoc OTA installation are independent distribution paths.
+
+## Ad Hoc OTA Install Page
+- A registered iPhone or iPad can open the Pages site root or `install.html` in Safari, see each app's version and build, and tap **Install** to request installation. The device UDID must be in the exported Ad Hoc profile.
+- On a push to `main`, **Deploy changed apps** checks the complete push diff. Changes to a distributed app, its declared dependencies, shared build configuration, or the OTA page/packaging inputs trigger publication after deployment-tooling verification. App-local tests/docs, experiments, and ASC-only tooling do not. Pull requests never publish.
+- Every publication rebuilds all five iOS apps: Verse, Tinycurve (Journal), AmbientLight, Färg, and VoiceRecorder. VoiceRecorder is Ad Hoc only. **Publish Ad Hoc install page** can still be run manually on `main` without triggering an ASC upload.
+- The page, OTA manifests, and signed IPAs ship together in one GitHub Pages artifact. A failed build or incomplete set of exports does not replace the existing site. Install URLs use the configured HTTPS Pages origin and path, not expiring workflow downloads or private release assets.
+- See [Ad Hoc distribution](ADHOC_DISTRIBUTION.md) for Pages setup, access implications, and first-device verification.
 
 ## Tinycurve Home Sync Status
 - Home reveals sync status in `FluidGroup/swiftui-list-support`'s `PullingControl` area when pulled down. It shows process-wide iCloud activity separately from selected-Vault upload waiting state, without asserting cross-device convergence. The detailed interaction and refresh boundary are recorded in `Apps/Journal/docs/SPECIFICATION.md`.

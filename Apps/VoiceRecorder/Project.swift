@@ -2,6 +2,7 @@ import ProjectDescription
 import ProjectDescriptionHelpers
 
 let recorderInfoPlist: InfoPlist = .extendingDefault(with: [
+  "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)",
   "CFBundleDisplayName": "Voice Recorder",
   "ITSAppUsesNonExemptEncryption": false,
   "LSApplicationCategoryType": "public.app-category.utilities",
@@ -16,7 +17,9 @@ let project = Project(
   name: "VoiceRecorder",
   organizationName: AppConstants.organizationName,
   settings: .settings(
-    base: .base,
+    base: .base.merging([
+      "CURRENT_PROJECT_VERSION": "1",
+    ]),
     configurations: [
       .debug(name: "Debug"),
       .release(name: "Release"),

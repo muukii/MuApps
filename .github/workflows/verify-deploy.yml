@@ -2,8 +2,14 @@ name: Verify deployment tooling
 
 on:
   workflow_call:
+    inputs:
+      distribution:
+        description: Distribution path to verify (omit for both)
+        type: string
   pull_request:
     paths:
+      - .github/workflows/deploy-adhoc-ota.yml
+      - .mise/tools/adhoc/**
       - .github/workflows/deploy-changed-apps.yml
       - .github/workflows/deploy-appstoreconnect.yml
       - .github/workflows/verify-deploy.yml
@@ -15,6 +21,8 @@ on:
   push:
     branches: [main]
     paths:
+      - .github/workflows/deploy-adhoc-ota.yml
+      - .mise/tools/adhoc/**
       - .github/workflows/deploy-changed-apps.yml
       - .github/workflows/deploy-appstoreconnect.yml
       - .github/workflows/verify-deploy.yml
@@ -38,8 +46,9 @@ jobs:
       - name: Set up deployment verification tools
         uses: jdx/mise-action@v3
         with:
-          install_args: actionlint github:rorkai/App-Store-Connect-CLI
+          install_args: ${{ inputs.distribution == 'adhoc' && 'actionlint' || 'actionlint github:rorkai/App-Store-Connect-CLI' }}
       - name: Check pinned ASC CLI interface
+        if: inputs.distribution != 'adhoc'
         env:
           ASC_BYPASS_KEYCHAIN: "1"
         run: |
@@ -51,6 +60,14 @@ jobs:
       - name: Validate GitHub Actions workflows
         run: actionlint -shellcheck= .github/workflows/*.yml
       - name: Check shell syntax
-        run: bash -n .mise/tasks/deploy
+        run: |
+          for script in .mise/tasks/deploy .mise/tools/{deploy,adhoc}/*.sh; do bash -n "$script"; done
       - name: Test deployment versioning and entitlements without Apple credentials
+        if: inputs.distribution != 'adhoc'
         run: python3 -m unittest discover -s .mise/tools/deploy -v
+      - name: Test shared signing entitlements for Ad Hoc
+        if: inputs.distribution == 'adhoc'
+        run: python3 -m unittest discover -s .mise/tools/deploy -p test_entitlements.py -v
+      - name: Test Ad Hoc export and install links without Apple credentials
+        if: inputs.distribution != 'appstore'
+        run: python3 -m unittest discover -s .mise/tools/adhoc -v

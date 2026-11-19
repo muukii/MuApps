@@ -1,0 +1,10 @@
+{
+  "Verse": {},
+  "Tinycurve": {},
+  "AmbientLight": {},
+  "Farg": {},
+  "VoiceRecorder": {
+    "project_path": "Apps/VoiceRecorder/Project.swift",
+    "dependency_paths": ["Shared/MuDesignSystem"]
+  }
+}
