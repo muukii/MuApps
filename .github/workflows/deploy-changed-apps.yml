@@ -14,7 +14,6 @@ jobs:
     timeout-minutes: 5
     outputs:
       apps: ${{ steps.select.outputs.apps }}
-      adhoc: ${{ steps.adhoc.outputs.schemes }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,6 +29,17 @@ jobs:
           apps="$(python3 .mise/tools/deploy/changed_apps.py "$BEFORE_SHA" "$AFTER_SHA")"
           printf 'apps=%s\n' "$apps" >> "$GITHUB_OUTPUT"
           printf 'Selected apps: %s\n' "$apps"
+
+  select-adhoc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      schemes: ${{ steps.adhoc.outputs.schemes }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - name: Select affected Ad Hoc schemes
         id: adhoc
         env:
@@ -43,8 +53,17 @@ jobs:
 
   verify:
     needs: select
-    if: needs.select.outputs.apps != '[]' || needs.select.outputs.adhoc != '[]'
+    if: needs.select.outputs.apps != '[]'
     uses: ./.github/workflows/verify-deploy.yml
+    with:
+      distribution: appstore
+
+  verify-adhoc:
+    needs: select-adhoc
+    if: needs.select-adhoc.outputs.schemes != '[]'
+    uses: ./.github/workflows/verify-deploy.yml
+    with:
+      distribution: adhoc
 
   deploy:
     needs: [select, verify]
@@ -65,8 +84,7 @@ jobs:
       SWIFT_PACKAGE_READ_TOKEN: ${{ secrets.SWIFT_PACKAGE_READ_TOKEN }}
 
   adhoc:
-    needs: [select, verify]
-    if: needs.select.outputs.adhoc != '[]'
+    needs: verify-adhoc
     permissions:
       contents: read
       pages: write
