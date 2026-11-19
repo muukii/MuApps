@@ -140,19 +140,23 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # The first attempt holds the site lock continuously from selection to publish.
+      # A failed-job retry reacquires it and may reuse an older packaged artifact.
       - uses: actions/checkout@v4
+        if: github.run_attempt != '1'
         with:
           ref: main
           fetch-depth: 0
           persist-credentials: false
       - name: Check revision immediately before deploying
+        if: github.run_attempt != '1'
         id: latest
         run: |
           set -euo pipefail
           newer="$(python3 .mise/tools/deploy/changed_apps.py "$GITHUB_SHA" HEAD --adhoc)"
           echo "newer=$newer" >> "$GITHUB_OUTPUT"
       - name: Publish complete site
-        if: steps.latest.outputs.newer == '[]'
+        if: github.run_attempt == '1' || steps.latest.outputs.newer == '[]'
         id: deployment
         uses: actions/deploy-pages@v4
         with:
