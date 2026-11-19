@@ -137,7 +137,7 @@ struct SubtitleListView: View {
           isTrackingEnabled = false
         }
       }
-      .onChange(of: currentCueID) { _, newID in
+      .onChange(of: currentCueID, initial: true) { _, newID in
         guard let newID, isTrackingEnabled else { return }
         withAnimation(.bouncy) {
           proxy.scrollTo(newID, anchor: .center)
