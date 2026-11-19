@@ -121,8 +121,23 @@ struct PlayerView: View {
     usesWideLayout ? 960 : nil
   }
 
-  private var isPlayerCollapsed: Bool { contentVisibility == .subtitlesOnly }
-  private var areSubtitlesHidden: Bool { contentVisibility == .playerOnly }
+  private var isPlayerCollapsed: Bool {
+    switch contentVisibility {
+    case .both, .playerOnly:
+      return false
+    case .subtitlesOnly:
+      return true
+    }
+  }
+
+  private var areSubtitlesHidden: Bool {
+    switch contentVisibility {
+    case .both, .subtitlesOnly:
+      return false
+    case .playerOnly:
+      return true
+    }
+  }
 
   /// Returns true when transcription is actively in progress (preparing or transcribing)
   /// Used to prevent interactive dismissal of the sheet during processing
