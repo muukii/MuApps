@@ -320,6 +320,19 @@ class PushDiffTests(unittest.TestCase):
       self.assertEqual(result.returncode == 0, success, result.stderr)
       self.assertEqual(output, expected)
 
+  def test_publish_job_rechecks_freshness_even_when_retried_without_preparation(self):
+    (self.root / "README.md").touch()
+    self.commit()
+    for newer in (False, True):
+      if newer:
+        (self.root / "Apps/Farg/Sources/App.swift").unlink()
+        self.commit()
+      result, output = self.run_workflow_step(
+        "deploy-adhoc-ota.yml", "Check revision immediately before deploying", GITHUB_SHA=self.before,
+      )
+      self.assertEqual(result.returncode, 0, result.stderr)
+      self.assertEqual(output.strip(), 'newer=["Farg"]' if newer else "newer=[]")
+
   def test_queued_revision_is_skipped_only_when_that_app_changed(self):
     (self.root / "Apps/Journal/Sources/App.swift").write_text("newer journal\n")
     self.commit()

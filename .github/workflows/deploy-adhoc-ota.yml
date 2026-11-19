@@ -133,13 +133,26 @@ jobs:
     needs: package
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check revision immediately before deploying
+        id: latest
+        run: |
+          set -euo pipefail
+          newer="$(python3 .mise/tools/deploy/changed_apps.py "$GITHUB_SHA" HEAD --adhoc)"
+          echo "newer=$newer" >> "$GITHUB_OUTPUT"
       - name: Publish complete site
+        if: steps.latest.outputs.newer == '[]'
         id: deployment
         uses: actions/deploy-pages@v4
         with:
