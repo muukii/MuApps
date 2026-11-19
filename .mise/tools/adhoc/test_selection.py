@@ -107,8 +107,11 @@ class WorkflowTests(PushDiffFixture):
       if newer:
         (self.root / "Apps/Farg/Sources/App.swift").unlink()
         self.commit()
-      result, output = self.run_workflow_step(
-        "deploy-adhoc-ota.yml", "Check revision immediately before deploying", GITHUB_SHA=self.before,
-      )
-      self.assertEqual(result.returncode, 0, result.stderr)
-      self.assertEqual(output.strip(), 'newer=["Farg"]' if newer else "newer=[]")
+      for attempt in ("1", "2"):
+        with self.subTest(newer=newer, attempt=attempt):
+          result, output = self.run_workflow_step(
+            "deploy-adhoc-ota.yml", "Check revision immediately before deploying",
+            GITHUB_SHA=self.before, GITHUB_RUN_ATTEMPT=attempt,
+          )
+          self.assertEqual(result.returncode, 0, result.stderr)
+          self.assertEqual(output.strip(), "publish=false" if newer and attempt == "2" else "publish=true")
