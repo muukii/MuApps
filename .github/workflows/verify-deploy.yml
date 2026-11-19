@@ -65,6 +65,9 @@ jobs:
       - name: Test deployment versioning and entitlements without Apple credentials
         if: inputs.distribution != 'adhoc'
         run: python3 -m unittest discover -s .mise/tools/deploy -v
+      - name: Test shared signing entitlements for Ad Hoc
+        if: inputs.distribution == 'adhoc'
+        run: python3 -m unittest discover -s .mise/tools/deploy -p test_entitlements.py -v
       - name: Test Ad Hoc export and install links without Apple credentials
         if: inputs.distribution != 'appstore'
         run: python3 -m unittest discover -s .mise/tools/adhoc -v
