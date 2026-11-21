@@ -39,6 +39,24 @@
         }
       }
     },
+    "A detail worth remembering" : {
+      "comment" : "Empty-vault starter page.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A detail worth remembering"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "覚えておきたい、ささやかなこと"
+          }
+        }
+      }
+    },
     "A few permissions" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -52,6 +70,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "いくつかのアクセス許可"
+          }
+        }
+      }
+    },
+    "A moment in your own frame" : {
+      "comment" : "Empty-vault starter page.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A moment in your own frame"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "あなたの視点で切り取った瞬間"
+          }
+        }
+      }
+    },
+    "A thought, a moment, a small plan. Start anywhere." : {
+      "comment" : "Empty-vault starter page.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A thought, a moment, a small plan. Start anywhere."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "思いついたこと、心に残った瞬間、小さな予定。どこからでも始められます。"
           }
         }
       }
@@ -117,6 +171,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "カードを追加"
+          }
+        }
+      }
+    },
+    "Add a photo" : {
+      "comment" : "Empty-vault starter page.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a photo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真を添える"
           }
         }
       }
@@ -2468,12 +2540,84 @@
         }
       }
     },
+    "Make a Todo" : {
+      "comment" : "Empty-vault starter page.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make a Todo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todoを作る"
+          }
+        }
+      }
+    },
+    "Make room for today." : {
+      "comment" : "Empty-vault starter page.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make room for today."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今日のための、小さな余白。"
+          }
+        }
+      }
+    },
+    "One small next step" : {
+      "comment" : "Empty-vault starter page.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One small next step"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次にやる、小さな一歩"
+          }
+        }
+      }
+    },
     "Suggestion entries saved in earlier versions remain in your journal until you delete them. Tinycurve no longer requests new Journaling Suggestions." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "以前のバージョンで保存した提案のエントリーは、削除するまでジャーナルに残ります。Tinycurveが新しいジャーナリング提案を取得することはありません。"
+          }
+        }
+      }
+    },
+    "Write a thought" : {
+      "comment" : "Empty-vault starter page.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write a thought"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "思いを書きとめる"
           }
         }
       }

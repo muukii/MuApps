@@ -34,6 +34,7 @@ struct SavedListView: View {
   private let replyTarget: SavedListReplyTarget?
   private let editTargetCardID: JournalVault.Card.TypedID?
   private let isExternalMutationDisabled: Bool
+  private let onStartEntry: (@MainActor @Sendable (EmptyVaultEntryStart) -> Void)?
   @Binding private var scrollRequest: SavedListScrollRequest?
   @Binding private var replyTargetRevealRequest: SavedListReplyTargetRevealRequest?
   private let onSelectReplyTarget: @MainActor (SavedListReplyTarget) -> Void
@@ -46,6 +47,7 @@ struct SavedListView: View {
     replyTarget: SavedListReplyTarget? = nil,
     editTargetCardID: JournalVault.Card.TypedID? = nil,
     isExternalMutationDisabled: Bool = false,
+    onStartEntry: (@MainActor @Sendable (EmptyVaultEntryStart) -> Void)? = nil,
     scrollRequest: Binding<SavedListScrollRequest?> = .constant(nil),
     replyTargetRevealRequest: Binding<SavedListReplyTargetRevealRequest?> = .constant(nil),
     onSelectReplyTarget: @escaping @MainActor (SavedListReplyTarget) -> Void = {
@@ -65,6 +67,7 @@ struct SavedListView: View {
     self.replyTarget = replyTarget
     self.editTargetCardID = editTargetCardID
     self.isExternalMutationDisabled = isExternalMutationDisabled
+    self.onStartEntry = onStartEntry
     _scrollRequest = scrollRequest
     _replyTargetRevealRequest = replyTargetRevealRequest
     self.onSelectReplyTarget = onSelectReplyTarget
@@ -84,6 +87,7 @@ struct SavedListView: View {
           replyTarget: replyTarget,
           editTargetCardID: editTargetCardID,
           isExternalMutationDisabled: isExternalMutationDisabled,
+          onStartEntry: onStartEntry,
           scrollRequest: $scrollRequest,
           replyTargetRevealRequest: $replyTargetRevealRequest,
           onSelectReplyTarget: onSelectReplyTarget,
@@ -122,6 +126,7 @@ private struct VaultSavedListContentView: View {
   let replyTarget: SavedListReplyTarget?
   let editTargetCardID: JournalVault.Card.TypedID?
   let isExternalMutationDisabled: Bool
+  let onStartEntry: (@MainActor @Sendable (EmptyVaultEntryStart) -> Void)?
   @Binding var scrollRequest: SavedListScrollRequest?
   @Binding var replyTargetRevealRequest: SavedListReplyTargetRevealRequest?
   let onSelectReplyTarget: @MainActor (SavedListReplyTarget) -> Void
@@ -155,6 +160,7 @@ private struct VaultSavedListContentView: View {
     replyTarget: SavedListReplyTarget?,
     editTargetCardID: JournalVault.Card.TypedID?,
     isExternalMutationDisabled: Bool,
+    onStartEntry: (@MainActor @Sendable (EmptyVaultEntryStart) -> Void)?,
     scrollRequest: Binding<SavedListScrollRequest?>,
     replyTargetRevealRequest: Binding<SavedListReplyTargetRevealRequest?>,
     onSelectReplyTarget: @escaping @MainActor (SavedListReplyTarget) -> Void,
@@ -167,6 +173,7 @@ private struct VaultSavedListContentView: View {
     self.replyTarget = replyTarget
     self.editTargetCardID = editTargetCardID
     self.isExternalMutationDisabled = isExternalMutationDisabled
+    self.onStartEntry = onStartEntry
     _scrollRequest = scrollRequest
     _replyTargetRevealRequest = replyTargetRevealRequest
     self.onSelectReplyTarget = onSelectReplyTarget
@@ -221,6 +228,7 @@ private struct VaultSavedListContentView: View {
       onReplyTargetAvailabilityChange: onReplyTargetAvailabilityChange,
       editTargetCardID: editTargetCardID,
       onEditTargetAvailabilityChange: onEditTargetAvailabilityChange,
+      onStartEntry: onStartEntry,
       onRefresh: {
         await vaultRuntime.refresh()
         await refreshAuthorContext()
@@ -523,6 +531,7 @@ private struct VaultSavedListTreeSurface: View {
   let onReplyTargetAvailabilityChange: @MainActor (Bool) -> Void
   let editTargetCardID: JournalVault.Card.TypedID?
   let onEditTargetAvailabilityChange: @MainActor (Bool) -> Void
+  let onStartEntry: (@MainActor @Sendable (EmptyVaultEntryStart) -> Void)?
   let onRefresh: @MainActor @Sendable () async -> Void
 
   @Environment(\.calendar) private var calendar
@@ -577,9 +586,9 @@ private struct VaultSavedListTreeSurface: View {
             VaultSavedListEmptyState(
               hasAnyRootEntries: rootEdges.isEmpty == false,
               selectedContentKind: selectedContentKind,
+              onStartEntry: onStartEntry,
               onShowAllEntries: { selectedContentKind = nil }
             )
-            .containerRelativeFrame(.vertical)
           } else {
             savedListContent(
               sections: visibleSections,
@@ -1070,6 +1079,7 @@ private struct VaultSavedListEmptyState: View {
 
   let hasAnyRootEntries: Bool
   let selectedContentKind: JournalVault.Card.Kind?
+  let onStartEntry: (@MainActor @Sendable (EmptyVaultEntryStart) -> Void)?
   let onShowAllEntries: @MainActor @Sendable () -> Void
 
   var body: some View {
@@ -1084,9 +1094,9 @@ private struct VaultSavedListEmptyState: View {
       } actions: {
         Button("Show All Entries", action: onShowAllEntries)
       }
+      .containerRelativeFrame(.vertical)
     } else {
-      ContentUnavailableView("No Entries", systemImage: "book.closed")
-        .allowsHitTesting(false)
+      EmptyVaultStartView(onStartEntry: onStartEntry)
     }
   }
 }

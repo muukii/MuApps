@@ -37,6 +37,13 @@
 - Experiments are not included in App Store Connect deployment.
 - Archived experiments remain under `Experiments/` but are omitted from the root workspace.
 
+## Tinycurve UI
+- Empty Vaults offer text, photo-library, and Todo starters into the existing
+  composer without inserting sample content. Authored drafts remain protected;
+  non-empty filtered results keep their recovery action. See
+  [Journal specification](../Apps/Journal/docs/SPECIFICATION.md) for the product
+  behavior; distribution is unchanged.
+
 ---
 
 # CodexPet - Product Specification

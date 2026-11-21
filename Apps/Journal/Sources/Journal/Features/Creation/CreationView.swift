@@ -159,6 +159,7 @@ struct CreationView: View {
           replyTarget: composerState.replyTarget,
           editTargetCardID: savedEntryEditSession?.cardID,
           isExternalMutationDisabled: savedEntryEditSession != nil || isSavingEdit,
+          onStartEntry: canStartEmptyVaultEntry ? { startEmptyVaultEntry($0) } : nil,
           scrollRequest: $savedListScrollRequest,
           replyTargetRevealRequest: $replyTargetRevealRequest,
           onSelectReplyTarget: { target in
@@ -739,6 +740,35 @@ struct CreationView: View {
     composerDraftEditorPresentation = ComposerDraftEditorPresentation(
       target: activeInputDraft
     )
+  }
+
+  private var canStartEmptyVaultEntry: Bool {
+    activePostVault != nil
+      && savedEntryEditSession == nil
+      && composerState.replyTarget == nil
+      && composerDraft.isEmptyComposerDraft
+      && isRestoringComposerDrafts == false
+      && isSaving == false
+      && isSavingEdit == false
+      && isImportingMediaFromLibrary == false
+      && isPostingHomeDrop == false
+  }
+
+  private func startEmptyVaultEntry(_ start: EmptyVaultEntryStart) {
+    guard canStartEmptyVaultEntry else { return }
+    // A starter is an explicit authoring choice. Clear a retained content
+    // filter now so the first post cannot disappear into an empty result.
+    selectedHomeContentKind = nil
+    switch start {
+    case .text:
+      composerDraft.setComposerMode(.text)
+      presentActiveDraftEditor()
+    case .photo:
+      requestContentAction(.photoLibrary)
+    case .todo:
+      composerDraft.setComposerMode(.todo)
+      presentActiveDraftEditor()
+    }
   }
 
   private func requestComposerDraftDiscard() {

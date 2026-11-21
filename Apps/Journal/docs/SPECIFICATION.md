@@ -1353,6 +1353,24 @@ the gallery's **Lab** section).
   `appendCard(_:replyingTo:)`, which derives and writes the existing
   `CardEdge.parentEdgeID` relationship transactionally.
 
+  An empty Vault opens on a **starter page** instead of a “No Entries” message.
+  A serif heading, **Make room for today.**, introduces three full-width,
+  palette-backed actions: **Write a thought**, **Add a photo**, and **Make a
+  Todo**, each with a short explanation and SF Symbol. The content is
+  width-bounded on iPad/Mac and scrolls with Home, including at accessibility
+  text sizes; the existing bottom composer and pull-to-sync remain available.
+  Text and Todo open the existing draft detail editor in the selected mode;
+  Photo opens the existing photo-library picker. No sample entry is inserted,
+  and nothing is posted until the user submits through the composer. Choosing
+  a starter explicitly clears any retained content-type filter so the first
+  post is visible. The actions are omitted while an authored draft, Reply,
+  saved-entry edit, draft restoration, save, or import owns the composer, and
+  the action rechecks availability before changing anything. This protects
+  unpublished drafts, including restored photos or other specialized content.
+  Once the Vault has entries, its existing stream is unchanged. A non-empty
+  Vault with no matching entries retains **Show All Entries**, not starters.
+  The starter copy is localized in English and Japanese.
+
   Home's toolbar provides a single-selection
   content-type filter with **All Entries** plus every supported user-visible
   `Card.Kind`; unknown content
