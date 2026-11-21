@@ -55,6 +55,9 @@ When a module needs to be shared between apps:
 
 ## Build Commands
 
+Use Xcode 27.x. With multiple Xcode installations, set `DEVELOPER_DIR` to
+the 27.x installation's `Contents/Developer` directory for the build shell.
+
 Always run `tuist install` and `tuist generate` before building (the `.xcworkspace` and per-app `.xcodeproj` are gitignored).
 
 ### DerivedData

@@ -54,10 +54,8 @@ jobs:
     concurrency:
       group: appstoreconnect-${{ inputs.app }}
       cancel-in-progress: false
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 120
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
       - name: Checkout latest main for supersession check
         if: github.event_name == 'push'
