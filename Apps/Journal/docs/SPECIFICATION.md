@@ -1376,7 +1376,8 @@ the gallery's **Lab** section).
   `Card.Kind`; unknown content
   remains available through All Entries but is not a selectable filter. The
   selection is transient UI state and changes only when the user chooses an
-  option, so vault changes, Reply selection, and posting do not reset it. The
+  option or explicitly chooses an empty-Vault starter. Vault changes, Reply
+  selection, and ordinary posting do not reset it. The
   filter applies to every matching placement in each rooted tree and to
   location-map pins, including nested placements. A nonmatching ancestor is
   omitted as a card while matching descendants remain visible at their semantic
