@@ -43,9 +43,13 @@ permissions:
 
 jobs:
   test:
-    runs-on: macos-26
-    timeout-minutes: 10
+    runs-on: xcode-27
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    timeout-minutes: 25
     steps:
+      - name: Verify the selected Xcode toolchain
+        run: xcodebuild -version | grep -Fx 'Xcode 27.2'
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -77,9 +81,15 @@ jobs:
       - name: Resolve deployment dependencies without package credentials
         if: github.event_name == 'pull_request'
         env:
-          DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
           GIT_TERMINAL_PROMPT: '0'
         run: mise exec tuist -- tuist install
+      - name: Verify Färg's iOS Release archive with the pinned SDK
+        if: github.event_name == 'pull_request'
+        env:
+          TUIST_TINYCURVE_INCLUDE_REVEAL: 'false'
+        run: |
+          mise exec tuist -- tuist generate --no-open
+          mise exec xcbeautify -- bash .mise/tools/deploy/archive.sh Farg iOS Release "$RUNNER_TEMP/archive"
       - name: Check shell syntax
         run: |
           for script in .mise/tasks/deploy .mise/tools/{deploy,adhoc}/*.sh; do bash -n "$script"; done
