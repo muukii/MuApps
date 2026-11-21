@@ -79,7 +79,7 @@ let package = Package(
     // Färg's video capture shares the hardware coordinator across camera views.
     .package(
       url: "https://github.com/FluidGroup/swiftui-camera",
-      revision: "538c8ec4831b37e5499c56823e38ce9c55601d19"
+      revision: "24c4dc55f7d4cbfb92da7404d0788f5374eec92e"
     ),
 
     // UI components
