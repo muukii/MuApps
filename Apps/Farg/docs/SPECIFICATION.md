@@ -204,8 +204,11 @@ when a person searches for **Farg** without the diacritic.
 ## Camera
 
 - The home navigation bar's **Record with Camera** action opens a full-screen,
-  dark, portrait camera using the back wide camera. Färg first requests camera
-  and microphone access. Without camera access it explains the state and offers
+  dark, portrait camera using the back wide camera. The camera opens muted on
+  first use and remembers the microphone setting between visits. Muted capture requests only camera access,
+  records no audio track, and allows other apps’ music to continue playing.
+  The microphone button enables sound between clips and requests microphone
+  access when needed. Without camera access it explains the state and offers
   **Open Settings**; without microphone access it records clips without audio.
   A device without a usable camera, such as the Simulator, shows **Camera
   unavailable**.
