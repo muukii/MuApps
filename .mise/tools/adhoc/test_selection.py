@@ -39,6 +39,16 @@ class SelectionTests(unittest.TestCase):
 class WorkflowTests(PushDiffFixture):
   extra_files = (SCHEMES_PATH,)
 
+  def test_generate_workspace_without_package_credentials(self):
+    tuist = self.root / "tuist"
+    tuist.write_text('#!/bin/sh\necho "$@"\n')
+    tuist.chmod(0o755)
+    result, _ = self.run_workflow_step(
+      "deploy-adhoc-ota.yml", "Generate workspace", PATH=f"{self.root}:/usr/bin:/bin",
+    )
+    self.assertEqual(result.returncode, 0, result.stderr)
+    self.assertEqual(result.stdout.splitlines(), ["install", "generate --no-open"])
+
   @unittest.skipUnless(shutil.which("ruby"), "Workflow structure check uses Ruby's YAML parser")
   def test_every_export_must_succeed_before_any_preview_can_publish(self):
     workflow = ROOT / ".github/workflows/deploy-adhoc-ota.yml"

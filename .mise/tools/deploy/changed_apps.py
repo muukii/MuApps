@@ -55,7 +55,6 @@ def select_adhoc_schemes(catalog, paths):
     ".mise/tools/adhoc/schemes.json",
     ".mise/tools/adhoc/share.sh", ".mise/tools/adhoc/export.sh",
     ".mise/tools/deploy/archive.sh", ".mise/tools/deploy/entitlements.py",
-    ".mise/tools/deploy/package-access.sh",
   }):
     return list(schemes)
   return select_apps({"apps": apps}, paths)

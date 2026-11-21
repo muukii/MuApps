@@ -81,7 +81,6 @@ jobs:
       ASC_TEAM_KEY_ID: ${{ secrets.ASC_TEAM_KEY_ID }}
       ASC_TEAM_ISSUER_ID: ${{ secrets.ASC_TEAM_ISSUER_ID }}
       ASC_TEAM_KEY_CONTENT: ${{ secrets.ASC_TEAM_KEY_CONTENT }}
-      SWIFT_PACKAGE_READ_TOKEN: ${{ secrets.SWIFT_PACKAGE_READ_TOKEN }}
 
   adhoc:
     needs: verify-adhoc
@@ -93,4 +92,3 @@ jobs:
       ASC_TEAM_KEY_ID: ${{ secrets.ASC_TEAM_KEY_ID }}
       ASC_TEAM_ISSUER_ID: ${{ secrets.ASC_TEAM_ISSUER_ID }}
       ASC_TEAM_KEY_CONTENT: ${{ secrets.ASC_TEAM_KEY_CONTENT }}
-      SWIFT_PACKAGE_READ_TOKEN: ${{ secrets.SWIFT_PACKAGE_READ_TOKEN }}
