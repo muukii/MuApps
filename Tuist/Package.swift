@@ -19,6 +19,7 @@ let packageSettings = PackageSettings(
   productTypes: [
     // The app and ToneCurveUI share the same kernel and render-plan caches.
     "BrightroomParametric": .framework,
+    "Camera": .framework,
   ],
   baseSettings: .settings(
     base: [
@@ -74,6 +75,12 @@ let package = Package(
     // YouTube related
     .package(url: "https://github.com/alexeichhorn/YouTubeKit", from: "0.4.10"),
     .package(url: "https://github.com/apple/swift-algorithms", from: "1.2.1"),
+
+    // Färg's video capture shares the hardware coordinator across camera views.
+    .package(
+      url: "https://github.com/FluidGroup/swiftui-camera",
+      revision: "24c4dc55f7d4cbfb92da7404d0788f5374eec92e"
+    ),
 
     // UI components
     .package(url: "https://github.com/FluidGroup/swiftui-object-edge", from: "1.0.0"),
