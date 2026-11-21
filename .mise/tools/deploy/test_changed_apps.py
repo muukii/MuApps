@@ -87,8 +87,9 @@ class ChangedAppSelectionTests(unittest.TestCase):
   def test_empty_changes_select_nothing(self):
     self.assertEqual(changed_apps.select_apps(CATALOG, []), [])
 
+class PushDiffFixture(unittest.TestCase):
+  extra_files = ()
 
-class PushDiffTests(unittest.TestCase):
   def setUp(self):
     directory = tempfile.TemporaryDirectory(prefix="MuApps-changed-apps-test-")
     self.addCleanup(directory.cleanup)
@@ -102,6 +103,10 @@ class PushDiffTests(unittest.TestCase):
     helper = self.root / ".mise/tools/deploy/changed_apps.py"
     helper.parent.mkdir(parents=True)
     shutil.copy(ROOT / ".mise/tools/deploy/changed_apps.py", helper)
+    for relative in self.extra_files:
+      target = self.root / relative
+      target.parent.mkdir(parents=True, exist_ok=True)
+      shutil.copy(ROOT / relative, target)
     (self.root / ".mise/appstore-apps.json").write_text(json.dumps(CATALOG))
     for app in CATALOG["apps"]:
       project = self.root / app["project_path"]
@@ -147,6 +152,8 @@ class PushDiffTests(unittest.TestCase):
     )
     return result, output.read_text()
 
+
+class PushDiffTests(PushDiffFixture):
   def test_complete_push_range_includes_every_commit(self):
     (self.root / "Apps/Verse/Sources/App.swift").write_text("verse changed\n")
     self.commit()

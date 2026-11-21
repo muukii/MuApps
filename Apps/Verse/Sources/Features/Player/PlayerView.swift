@@ -21,6 +21,12 @@ struct PlayerView: View {
     case progressSheet
   }
 
+  private enum ContentVisibility {
+    case both
+    case playerOnly
+    case subtitlesOnly
+  }
+
   let videoItem: VideoItem
 
   @Environment(\.modelContext) private var modelContext
@@ -51,7 +57,7 @@ struct PlayerView: View {
 
   // UI state
   @State private var height: CGFloat = 0
-  @State private var isPlayerCollapsed: Bool = false
+  @State private var contentVisibility: ContentVisibility = .both
 
   // Transcription state
   @State private var isTranscribing: Bool = false
@@ -115,6 +121,24 @@ struct PlayerView: View {
     usesWideLayout ? 960 : nil
   }
 
+  private var isPlayerCollapsed: Bool {
+    switch contentVisibility {
+    case .both, .playerOnly:
+      return false
+    case .subtitlesOnly:
+      return true
+    }
+  }
+
+  private var areSubtitlesHidden: Bool {
+    switch contentVisibility {
+    case .both, .subtitlesOnly:
+      return false
+    case .playerOnly:
+      return true
+    }
+  }
+
   /// Returns true when transcription is actively in progress (preparing or transcribing)
   /// Used to prevent interactive dismissal of the sheet during processing
   private var isTranscriptionInProgress: Bool {
@@ -167,7 +191,7 @@ struct PlayerView: View {
       ZStack {
 
         VStack {
-          PlayerHeightCapLayout {
+          PlayerHeightCapLayout(reservesSubtitleSpace: !areSubtitlesHidden) {
             VideoPlayerSection(
               controller: controller,
               isAudioOnly: videoItem.isAudioOnly,
@@ -186,40 +210,35 @@ struct PlayerView: View {
         }
         .frame(maxHeight: .infinity, alignment: .top)
 
-        VStack {
-
-          Color.clear
-            .animation(.smooth) {
-              $0
-                .frame(height: isPlayerCollapsed ? 0 : height)
-            }
-
+        if !areSubtitlesHidden {
           VStack {
-            // Player collapse toggle button
-            Button {
-              withAnimation(.smooth) {
-                isPlayerCollapsed.toggle()
+            Color.clear
+              .animation(.smooth) {
+                $0
+                  .frame(height: isPlayerCollapsed ? 0 : height)
               }
-            } label: {
-              HStack(spacing: 6) {
-                Image(
-                  systemName: isPlayerCollapsed ? "chevron.down" : "chevron.up"
-                )
-                .font(.system(size: 12, weight: .semibold))
-                Text(isPlayerCollapsed ? "Show Player" : "Hide Player")
-                  .font(.caption)
+
+            VStack {
+              Button(action: togglePlayerCollapsed) {
+                HStack(spacing: 6) {
+                  Image(
+                    systemName: isPlayerCollapsed ? "chevron.down" : "chevron.up"
+                  )
+                  .font(.system(size: 12, weight: .semibold))
+                  Text(isPlayerCollapsed ? "Show Player" : "Hide Player")
+                    .font(.caption)
+                }
+                .foregroundStyle(.secondary)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity)
               }
-              .foregroundStyle(.secondary)
-              .padding(.vertical, 8)
-              .frame(maxWidth: .infinity)
+              .buttonStyle(.plain)
+
+              subtitleSection
             }
-            .buttonStyle(.plain)
-
-            subtitleSection
+            .frame(maxWidth: readableContentMaxWidth)
+            .frame(maxWidth: .infinity)
           }
-          .frame(maxWidth: readableContentMaxWidth)
-          .frame(maxWidth: .infinity)
-
         }
 
       }
@@ -406,6 +425,16 @@ struct PlayerView: View {
   @ToolbarContentBuilder
   var toolbarContent: some ToolbarContent {
     ToolbarItem(placement: .primaryAction) {
+      Button(action: toggleSubtitles) {
+        Label(
+          areSubtitlesHidden ? "Show Subtitles" : "Hide Subtitles",
+          systemImage: areSubtitlesHidden ? "captions.bubble" : "captions.bubble.fill"
+        )
+        .labelStyle(.iconOnly)
+      }
+    }
+
+    ToolbarItem(placement: .primaryAction) {
       HStack(spacing: 16) {
         // On-device transcribe button (only when no local file exists)
         if model.localFileURL == nil {
@@ -468,6 +497,24 @@ struct PlayerView: View {
             onTap: { showDownloadView = true }
           )
         }
+      }
+    }
+  }
+
+  private func toggleSubtitles() {
+    if areSubtitlesHidden {
+      contentVisibility = .both
+    } else {
+      contentVisibility = .playerOnly
+    }
+  }
+
+  private func togglePlayerCollapsed() {
+    withAnimation(.smooth) {
+      if isPlayerCollapsed {
+        contentVisibility = .both
+      } else {
+        contentVisibility = .subtitlesOnly
       }
     }
   }
@@ -559,15 +606,13 @@ struct PlayerView: View {
       model: model,
       hasSubtitles: !(currentSubtitles?.cues.isEmpty ?? true),
       isPlayerCollapsed: isPlayerCollapsed,
+      areSubtitlesHidden: areSubtitlesHidden,
       showSubtitleSearch: { showSubtitleSearch = true },
       showBookmarks: { showBookmarkList = true },
       toggleCurrentSubtitleBookmark: { toggleBookmarkForCurrentCue(model: model) },
       followCurrentSubtitle: { isSubtitleTrackingEnabled = true },
-      togglePlayerCollapsed: {
-        withAnimation(.smooth) {
-          isPlayerCollapsed.toggle()
-        }
-      }
+      togglePlayerCollapsed: { togglePlayerCollapsed() },
+      toggleSubtitles: { toggleSubtitles() }
     )
   }
 
@@ -983,6 +1028,8 @@ extension PlayerView {
   /// stored in state: feeding the measurement back into the player's frame
   /// never settled on iPadOS 26.5 and pinned the main thread in layout.
   struct PlayerHeightCapLayout: Layout {
+    let reservesSubtitleSpace: Bool
+
     /// Height the subtitle reader keeps under the player.
     var minimumSubtitleHeight: CGFloat = 280
     /// Share of the offered height the player may always use, so short
@@ -1007,7 +1054,9 @@ extension PlayerView {
     }
 
     private func cappedProposal(_ proposal: ProposedViewSize) -> ProposedViewSize {
-      guard let height = proposal.height, height.isFinite else { return proposal }
+      guard reservesSubtitleSpace, let height = proposal.height, height.isFinite else {
+        return proposal
+      }
       let maxPlayerHeight = max(height - minimumSubtitleHeight, height * minimumPlayerShare)
       return ProposedViewSize(width: proposal.width, height: maxPlayerHeight)
     }

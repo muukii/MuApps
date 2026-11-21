@@ -3,6 +3,7 @@
 //
 
 @preconcurrency import AVFoundation
+import Camera
 import Foundation
 import Observation
 import StateGraph
@@ -33,7 +34,7 @@ nonisolated struct VideoSource: Identifiable, Equatable, Sendable {
   private let fileAccess: SecurityScopedFileAccess?
 
   /// Keeps a camera recording's cached file until edits and exports finish.
-  private let recordingFile: CameraRecordingFile?
+  private let recordingFile: CapturedFile?
 
   /// Creates a source for an ephemeral input that was already copied by Färg.
   init(appOwnedURL: URL) {
@@ -70,7 +71,7 @@ nonisolated struct VideoSource: Identifiable, Equatable, Sendable {
   }
 
   /// Creates a source for a movie Färg's camera just recorded.
-  init(cameraRecording file: CameraRecordingFile) {
+  init(cameraRecording file: CapturedFile) {
     self.id = UUID()
     self.origin = .cameraRecording(file.url)
     self.asset = AVURLAsset(url: file.url)

@@ -90,6 +90,7 @@ let project = Project(
         .external(name: "AsyncMultiplexImage-Nuke", condition: .when([.ios])),
         .external(name: "StateGraph"),
         .external(name: "Algorithms"),
+        .external(name: "ContinuedTaskManager"),
       ],
       settings: .settings(
         base: .appTarget.merging([

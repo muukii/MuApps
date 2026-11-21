@@ -94,7 +94,8 @@ struct SubtitleAdapter {
 
   private static func decodeSRT(_ content: String) throws -> Subtitle {
     // Split by double newlines to get blocks
-    let blocks = content.components(separatedBy: "\n\n").filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    let normalizedContent = content.replacingOccurrences(of: "\r\n", with: "\n")
+    let blocks = normalizedContent.components(separatedBy: "\n\n").filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var cues: [Subtitle.Cue] = []
 

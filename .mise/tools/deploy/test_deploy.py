@@ -152,6 +152,7 @@ class DeployTests(unittest.TestCase):
     helper = self.root / ".mise/tools/deploy/versioning.py"
     helper.parent.mkdir(parents=True)
     shutil.copy(ROOT / ".mise/tools/deploy/versioning.py", helper)
+    shutil.copy(ROOT / ".mise/tools/deploy/archive.sh", helper.parent)
     catalog = json.loads((ROOT / ".mise/appstore-apps.json").read_text())
     (self.root / ".mise/appstore-apps.json").write_text(json.dumps(catalog))
     for app in catalog["apps"]:
@@ -590,7 +591,7 @@ pathlib.Path(os.environ["WORKFLOW_RESULT"]).write_text(json.dumps(values))
         "MUAPPS_SWIFT_PACKAGE_READ_TOKEN": token,
         "WORKFLOW_RESULT": str(result_path),
       }
-      result = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
+      result = subprocess.run(["bash", "-c", script], cwd=ROOT, env=env, capture_output=True, text=True)
       values = json.loads(result_path.read_text()) if result_path.exists() else None
       return result, values
 

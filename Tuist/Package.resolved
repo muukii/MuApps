@@ -1,5 +1,5 @@
 {
-  "originHash" : "289fcb1876c5994adeeb96f6bc0a4c7461d9b8cbe9e034782eb18810c04a401b",
+  "originHash" : "e86a8fb61dc86b75ea13b31ab750dde282ef376b7da737bb56874d651ab986ce",
   "pins" : [
     {
       "identity" : "alamofire",
@@ -90,6 +90,14 @@
       }
     },
     {
+      "identity" : "swift-continued-background-task",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/FluidGroup/swift-continued-background-task",
+      "state" : {
+        "revision" : "6dab6580f8a8c13190cefffdc9425347b4f51120"
+      }
+    },
+    {
       "identity" : "swift-indexed-collection",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/FluidGroup/swift-indexed-collection",
@@ -168,6 +176,14 @@
       "state" : {
         "revision" : "2c0dc7bd7dd7fa51b4161b6ae6b15ff59412f2c2",
         "version" : "1.0.0"
+      }
+    },
+    {
+      "identity" : "swiftui-camera",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/FluidGroup/swiftui-camera",
+      "state" : {
+        "revision" : "24c4dc55f7d4cbfb92da7404d0788f5374eec92e"
       }
     },
     {
