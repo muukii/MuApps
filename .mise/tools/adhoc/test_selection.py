@@ -1,5 +1,7 @@
 import json
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 import unittest
 
@@ -20,7 +22,8 @@ class SelectionTests(unittest.TestCase):
       ("Shared/MuDesignSystem/Colors.swift", ["Farg", "VoiceRecorder"]),
       ("submodules/Brightroom", ["Tinycurve", "Farg"]),
       ("Tuist/Package.resolved", ADHOC_SCHEMES),
-      (".mise/tools/adhoc/install.html", ADHOC_SCHEMES),
+      (".mise/tools/adhoc/share.sh", ADHOC_SCHEMES),
+      ("Tuist.swift", ADHOC_SCHEMES),
       (".github/workflows/deploy-adhoc-ota.yml", ADHOC_SCHEMES),
       (".mise/tools/deploy/archive.sh", ADHOC_SCHEMES),
       (".mise/tools/adhoc/test_export.py", []),
@@ -35,6 +38,19 @@ class SelectionTests(unittest.TestCase):
 
 class WorkflowTests(PushDiffFixture):
   extra_files = (SCHEMES_PATH,)
+
+  @unittest.skipUnless(shutil.which("ruby"), "Workflow structure check uses Ruby's YAML parser")
+  def test_every_export_must_succeed_before_any_preview_can_publish(self):
+    workflow = ROOT / ".github/workflows/deploy-adhoc-ota.yml"
+    jobs = json.loads(subprocess.check_output([
+      "ruby", "-ryaml", "-rjson", "-e", 'puts YAML.load_file(ARGV[0])["jobs"].to_json', str(workflow),
+    ]))
+    self.assertEqual(ADHOC_SCHEMES, ["Verse", "Tinycurve", "AmbientLight", "Farg", "VoiceRecorder"])
+    self.assertEqual(jobs["archive"]["strategy"]["matrix"], jobs["publish"]["strategy"]["matrix"])
+    self.assertEqual(jobs["archive"]["strategy"]["matrix"]["scheme"], "${{ fromJSON(needs.prepare.outputs.schemes) }}")
+    self.assertIn("archive", jobs["publish"]["needs"])
+    self.assertNotIn("if", jobs["publish"])  # Default success() gate includes the entire archive matrix.
+    self.assertNotIn("continue-on-error", jobs["archive"])
 
   def test_team_catalog_change_refreshes_all_ota_builds_without_asc_upload(self):
     (self.root / ".mise/appstore-apps.json").write_text(json.dumps({**CATALOG, "team_id": "NEWTEAM"}))
@@ -72,7 +88,7 @@ class WorkflowTests(PushDiffFixture):
       self.assertEqual(result.returncode, 0, result.stderr)
       self.assertEqual(output.strip(), expected)
 
-  def test_adhoc_documentation_only_push_skips_but_dispatch_can_build_the_complete_site(self):
+  def test_docs_only_push_skips_but_new_dispatch_builds_have_unique_versions(self):
     (self.root / "README.md").touch()
     after = self.commit()
     result, output = self.run_workflow_step(
@@ -80,21 +96,32 @@ class WorkflowTests(PushDiffFixture):
     )
     self.assertEqual(result.returncode, 0, result.stderr)
     self.assertEqual(output, "schemes=[]\n")
-    result, output = self.run_workflow_step(
-      "deploy-adhoc-ota.yml", "Select complete site unless a newer main revision affects it",
-      GITHUB_SHA=self.before,
-    )
-    self.assertEqual(result.returncode, 0, result.stderr)
-    outputs = dict(line.split("=", 1) for line in output.splitlines())
-    self.assertEqual(json.loads(outputs["schemes"]), ADHOC_SCHEMES)
-    self.assertEqual(outputs["build"], "1")
+    for event, run, build in (("push", "90", "1"), ("workflow_dispatch", "99", "1.0.99"),
+                              ("workflow_dispatch", "100", "1.1.0")):
+      result, output = self.run_workflow_step(
+        "deploy-adhoc-ota.yml", "Select preview builds unless a newer main revision affects them",
+        GITHUB_SHA=self.before, PRIVATE_REPOSITORY="true",
+        GITHUB_EVENT_NAME=event, GITHUB_RUN_NUMBER=run,
+      )
+      self.assertEqual(result.returncode, 0, result.stderr)
+      outputs = dict(line.split("=", 1) for line in output.splitlines())
+      self.assertEqual(json.loads(outputs["schemes"]), ADHOC_SCHEMES)
+      self.assertEqual(outputs["build"], build)
 
-  def test_queued_site_skips_newer_qualifying_changes_but_fails_on_unknown_revision(self):
+  def test_public_artifact_staging_fails_before_archive(self):
+    result, output = self.run_workflow_step(
+      "deploy-adhoc-ota.yml", "Select preview builds unless a newer main revision affects them",
+      GITHUB_SHA=self.before, PRIVATE_REPOSITORY="false",
+    )
+    self.assertNotEqual(result.returncode, 0)
+    self.assertEqual(output, "")
+
+  def test_queued_previews_skip_newer_qualifying_changes_but_fail_on_unknown_revision(self):
     (self.root / "Apps/Farg/Sources/App.swift").unlink()
     self.commit()
     for revision, success, expected in ((self.before, True, "schemes=[]\n"), ("f" * 40, False, "")):
       result, output = self.run_workflow_step(
-        "deploy-adhoc-ota.yml", "Select complete site unless a newer main revision affects it",
+        "deploy-adhoc-ota.yml", "Select preview builds unless a newer main revision affects them",
         GITHUB_SHA=revision,
       )
       self.assertEqual(result.returncode == 0, success, result.stderr)
@@ -105,13 +132,17 @@ class WorkflowTests(PushDiffFixture):
     self.commit()
     for newer in (False, True):
       if newer:
+        (self.root / "github-output").unlink()
         (self.root / "Apps/Farg/Sources/App.swift").unlink()
         self.commit()
+      latest = self.git("rev-parse", "HEAD")
       for attempt in ("1", "2"):
         with self.subTest(newer=newer, attempt=attempt):
+          self.git("checkout", "--detach", latest)
           result, output = self.run_workflow_step(
             "deploy-adhoc-ota.yml", "Check revision immediately before deploying",
             GITHUB_SHA=self.before, GITHUB_RUN_ATTEMPT=attempt,
           )
           self.assertEqual(result.returncode, 0, result.stderr)
           self.assertEqual(output.strip(), "publish=false" if newer and attempt == "2" else "publish=true")
+          self.assertEqual(self.git("rev-parse", "HEAD"), latest if newer and attempt == "2" else self.before)

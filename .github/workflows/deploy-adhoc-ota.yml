@@ -1,4 +1,4 @@
-name: Publish Ad Hoc install page
+name: Publish Ad Hoc previews to Tuist
 
 on:
   workflow_call:
@@ -17,18 +17,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: adhoc-pages
+  group: adhoc-distribution
   cancel-in-progress: false
 
 jobs:
-  pages:
+  prepare:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pages: read
     outputs:
-      base_url: ${{ steps.pages.outputs.base_url }}
       schemes: ${{ steps.apps.outputs.schemes }}
       build: ${{ steps.apps.outputs.build }}
     steps:
@@ -37,36 +33,42 @@ jobs:
           ref: main
           fetch-depth: 0
           persist-credentials: false
-      - name: Select complete site unless a newer main revision affects it
+      - name: Select preview builds unless a newer main revision affects them
         id: apps
+        env:
+          PRIVATE_REPOSITORY: ${{ github.event.repository.private }}
         run: |
           set -euo pipefail
           newer="$(python3 .mise/tools/deploy/changed_apps.py "$GITHUB_SHA" HEAD --adhoc)"
           if [[ "$newer" != "[]" ]]; then
-            echo "Skipping superseded site; newer changes affect: $newer"
+            echo "Skipping superseded previews; newer changes affect: $newer"
             echo 'schemes=[]' >> "$GITHUB_OUTPUT"
             exit 0
+          fi
+          if [[ "$PRIVATE_REPOSITORY" != true ]]; then
+            echo '::error::Staging signed IPAs as Actions artifacts requires a private repository.' >&2
+            exit 1
           fi
           git checkout --detach "$GITHUB_SHA"
           schemes="$(jq -ce 'keys_unsorted' .mise/tools/adhoc/schemes.json)"
           echo "schemes=$schemes" >> "$GITHUB_OUTPUT"
-          # Push and dispatch have different workflow run counters.
           build="$(git rev-list --first-parent --count HEAD)"
+          # A fresh dispatch must be able to republish the same commit's binary.
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            (( GITHUB_RUN_NUMBER <= 9999 )) || { echo 'Manual build suffix exhausted' >&2; exit 1; }
+            build="$build.$((GITHUB_RUN_NUMBER / 100)).$((GITHUB_RUN_NUMBER % 100))"
+          fi
           echo "build=$build" >> "$GITHUB_OUTPUT"
-      - name: Check Pages configuration
-        if: steps.apps.outputs.schemes != '[]'
-        id: pages
-        uses: actions/configure-pages@v5
 
   archive:
-    needs: pages
-    if: needs.pages.outputs.schemes != '[]'
+    needs: prepare
+    if: needs.prepare.outputs.schemes != '[]'
     runs-on: macos-26
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        scheme: ${{ fromJSON(needs.pages.outputs.schemes) }}
+        scheme: ${{ fromJSON(needs.prepare.outputs.schemes) }}
     env:
       SCHEME: ${{ matrix.scheme }}
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
@@ -88,7 +90,7 @@ jobs:
           TUIST_TINYCURVE_INCLUDE_REVEAL=false tuist generate --no-open
       - name: Prepare iOS archive
         env:
-          BUILD: ${{ needs.pages.outputs.build }}
+          BUILD: ${{ needs.prepare.outputs.build }}
         run: bash .mise/tools/deploy/archive.sh "$SCHEME" iOS Release "$RUNNER_TEMP/archive" "CURRENT_PROJECT_VERSION=$BUILD"
       - name: Export Ad Hoc IPA
         env:
@@ -105,47 +107,21 @@ jobs:
           retention-days: 7
           overwrite: true
 
-  package:
-    needs: [pages, archive]
-    runs-on: ubuntu-latest
-    outputs:
-      artifact: ${{ steps.site.outputs.artifact }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: ota-*
-          path: ${{ runner.temp }}/ipas
-          merge-multiple: true
-      - name: Generate install page and OTA manifests
-        id: site
-        env:
-          BASE_URL: ${{ needs.pages.outputs.base_url }}
-        run: |
-          python3 .mise/tools/adhoc/install_site.py "$BASE_URL" "$RUNNER_TEMP/ipas" "$RUNNER_TEMP/site"
-          echo "artifact=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: ${{ runner.temp }}/site
-          name: ${{ steps.site.outputs.artifact }}
-
   publish:
-    needs: package
-    runs-on: ubuntu-latest
+    needs: [prepare, archive]
+    runs-on: macos-26
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        scheme: ${{ fromJSON(needs.prepare.outputs.schemes) }}
     permissions:
       contents: read
-      pages: write
       id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      SCHEME: ${{ matrix.scheme }}
     steps:
-      # The first attempt holds the site lock continuously from selection to publish.
-      # A failed-job retry reacquires it and may reuse an older packaged artifact.
       - uses: actions/checkout@v4
-        if: github.run_attempt != '1'
         with:
           ref: main
           fetch-depth: 0
@@ -162,10 +138,17 @@ jobs:
               exit 0
             fi
           fi
+          git checkout --detach "$GITHUB_SHA"
           echo 'publish=true' >> "$GITHUB_OUTPUT"
-      - name: Publish complete site
+      - uses: actions/download-artifact@v4
         if: steps.latest.outputs.publish == 'true'
-        id: deployment
-        uses: actions/deploy-pages@v4
         with:
-          artifact_name: ${{ needs.package.outputs.artifact }}
+          name: ota-${{ matrix.scheme }}
+          path: ${{ runner.temp }}/ipas
+      - uses: jdx/mise-action@v3
+        if: steps.latest.outputs.publish == 'true'
+        with:
+          install_args: tuist
+      - name: Publish signed IPA to Tuist
+        if: steps.latest.outputs.publish == 'true'
+        run: bash .mise/tools/adhoc/share.sh "$RUNNER_TEMP/ipas/$SCHEME.ipa"
