@@ -20,6 +20,8 @@ on:
       - Tuist.swift
       - Tuist/Package.swift
       - Tuist/Package.resolved
+      - .gitmodules
+      - submodules/**
       - Apps/AmbientLight/Project.swift
   push:
     branches: [main]
