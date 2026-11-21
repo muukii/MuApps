@@ -31,7 +31,7 @@ struct CameraCaptureView: View {
           recordingLayout(camera)
         case .available(.interrupted(.inUseByAnotherCamera)):
           ProgressView("Waiting for camera")
-        case .available:
+        case .available(.starting), .available(.stopped), .available(.interrupted):
           ProgressView().tint(.white)
         case .accessDenied:
           CameraUnavailableMessage(
@@ -44,7 +44,7 @@ struct CameraCaptureView: View {
         }
       }
       .onChange(of: camera.status) { _, status in
-        if status == .available(.running), !camera.microphoneEnabled {
+        if status.isRunning, !camera.microphoneEnabled {
           microphoneEnabled = false
         }
       }
@@ -53,25 +53,21 @@ struct CameraCaptureView: View {
           .buttonStyle(.glass)
           .buttonBorderShape(.circle)
           .controlSize(.large)
-          .disabled(camera.recordingState != .idle)
+          .disabled(!camera.recordingState.isIdle)
           .accessibilityLabel("Close Camera")
           .padding(.horizontal, 16)
       }
       .overlay(alignment: .topTrailing) {
-        if camera.status == .available(.running) {
+        if camera.status.isRunning {
           Button {
-            if !camera.microphoneEnabled && AVCaptureDevice.authorizationStatus(for: .audio) == .denied {
-              openSettings()
-            } else {
-              microphoneEnabled.toggle()
-            }
+            toggleMicrophone()
           } label: {
             Image(systemName: camera.microphoneEnabled ? "mic.fill" : "mic.slash.fill")
           }
           .buttonStyle(.glass)
           .buttonBorderShape(.circle)
           .controlSize(.large)
-          .disabled(camera.recordingState != .idle)
+          .disabled(!camera.recordingState.isIdle)
           .accessibilityLabel(camera.microphoneEnabled ? "Mute microphone" : "Enable microphone")
           .padding(.horizontal, 16)
         }
@@ -114,7 +110,7 @@ struct CameraCaptureView: View {
           hint: model.recordings.isEmpty ? camera.profile.hint : nil,
           latestThumbnail: model.recordings.last?.thumbnail,
           recordingCount: model.recordings.count,
-          canEdit: model.recordings.isEmpty == false && camera.recordingState == .idle,
+          canEdit: model.recordings.isEmpty == false && camera.recordingState.isIdle,
           onEdit: { onEdit(model.recordings.map(\.clip)) }
         ) {
           RecordButton(camera) { state in
@@ -124,6 +120,21 @@ struct CameraCaptureView: View {
         .padding(.horizontal, 24)
         .padding(.bottom, 16)
       }
+  }
+
+  private func toggleMicrophone() {
+    if microphoneEnabled {
+      microphoneEnabled = false
+      return
+    }
+    switch AVCaptureDevice.authorizationStatus(for: .audio) {
+    case .notDetermined, .authorized:
+      microphoneEnabled = true
+    case .denied, .restricted:
+      openSettings()
+    @unknown default:
+      break
+    }
   }
 
   private func openSettings() {
@@ -333,6 +344,15 @@ fileprivate struct CameraUnavailableMessage: View {
 
 // MARK: - Formatting Helpers
 
+private extension CameraStatus {
+  var isRunning: Bool {
+    switch self {
+    case .available(.running): true
+    case .available(.starting), .available(.stopped), .available(.interrupted), .unavailable, .accessDenied: false
+    }
+  }
+}
+
 private extension CameraStatus.UnavailableReason {
   var message: String {
     switch self {
@@ -366,6 +386,14 @@ extension VideoRecordingProfile {
 }
 
 extension RecordingState {
+
+  fileprivate var isIdle: Bool {
+    switch self {
+    case .idle: true
+    case .recording, .finishing: false
+    }
+  }
+
 
   fileprivate var recordingStartDate: Date? {
     switch self {
