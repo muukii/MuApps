@@ -30,7 +30,7 @@
 - Before signing, entitlement placeholders are resolved from each target's effective build settings for the selected configuration and platform. Missing settings, unresolved placeholders, and invalid APNs environment values stop the deployment. The signed archive must retain every resolved entitlement before upload can begin; distribution-profile processing and installed-build Push delivery require separate verification.
 
 ## Local Build Coverage
-- Local workspace generation and both CI distribution paths use Xcode 27.x. App deployment targets are unchanged.
+- Local workspace generation and both CI distribution paths use Xcode 27.2. App deployment targets are unchanged.
 - `mise test` is the canonical local verification command. It installs Tuist dependencies, generates the workspace, builds the generated `MuApps-Workspace` scheme for testing, and runs every workspace unit-test bundle on an iOS Simulator.
 - Tinycurve UI tests are not executed by the basic local gate by default; `MUAPPS_TEST_SKIP_UI_TESTS=false` executes them. The Simulator destination and xcresult path are also overridable through environment variables.
 - Active experiments are CodexPet, ColorPlayground, HearAugment, HelloWorld, SafariReactor, and TabLab.

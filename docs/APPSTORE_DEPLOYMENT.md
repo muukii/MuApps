@@ -92,9 +92,9 @@ An App Store Connect app record and its identifiers/capabilities must already be
 configured. Successful dry-run validation establishes read access, not signing or
 upload permissions.
 
-Deployment and verification use the default Xcode on GitHub's
+Deployment and verification select Xcode 27.2 explicitly on GitHub's
 [`xcode-27` runner](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md).
-Tuist requires Xcode 27.x for workspace generation. Tuist, xcbeautify and
+Tuist requires the same version for local workspace generation. Tuist, xcbeautify and
 [ASC CLI](https://github.com/rorkai/App-Store-Connect-CLI) are pinned in `mise.toml`.
 Submodules are checked out recursively. The task disables Tinycurve's Reveal SDK
 for distribution, builds Release archives, preserves target entitlements, and keeps

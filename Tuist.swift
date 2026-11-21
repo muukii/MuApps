@@ -3,7 +3,7 @@ import ProjectDescription
 let tuist = Tuist(
   fullHandle: "muukii-app/MuApps",
   project: .tuist(
-    compatibleXcodeVersions: .upToNextMajor("27.0.0"),
+    compatibleXcodeVersions: .exact("27.2.0"),
     generationOptions: .options(
       optionalAuthentication: true,
       buildInsightsDisabled: true,
