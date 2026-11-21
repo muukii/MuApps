@@ -20,8 +20,6 @@ on:
         required: true
       ASC_TEAM_KEY_CONTENT:
         required: true
-      SWIFT_PACKAGE_READ_TOKEN:
-        required: false
   workflow_dispatch:
     inputs:
       app:
@@ -104,13 +102,8 @@ jobs:
           MUAPPS_ASC_KEY_ID: ${{ secrets.ASC_TEAM_KEY_ID }}
           MUAPPS_ASC_ISSUER_ID: ${{ secrets.ASC_TEAM_ISSUER_ID }}
           MUAPPS_ASC_PRIVATE_KEY: ${{ secrets.ASC_TEAM_KEY_CONTENT }}
-          MUAPPS_SWIFT_PACKAGE_READ_TOKEN: ${{ secrets.SWIFT_PACKAGE_READ_TOKEN }}
         run: |
           set -euo pipefail
-          if [[ "$DEPLOY_DRY_RUN" != "true" ]]; then
-            source .mise/tools/deploy/package-access.sh
-          fi
-          unset MUAPPS_SWIFT_PACKAGE_READ_TOKEN
           args=("$DEPLOY_APP" --yes)
           if [[ "$DEPLOY_PLATFORM" != "all" ]]; then
             args+=(--platform "$DEPLOY_PLATFORM")

@@ -9,8 +9,6 @@ on:
         required: true
       ASC_TEAM_KEY_CONTENT:
         required: true
-      SWIFT_PACKAGE_READ_TOKEN:
-        required: true
   workflow_dispatch:
 
 permissions:
@@ -81,11 +79,8 @@ jobs:
         with:
           install_args: tuist xcbeautify
       - name: Generate workspace
-        env:
-          MUAPPS_SWIFT_PACKAGE_READ_TOKEN: ${{ secrets.SWIFT_PACKAGE_READ_TOKEN }}
         run: |
           set -euo pipefail
-          source .mise/tools/deploy/package-access.sh
           tuist install
           TUIST_TINYCURVE_INCLUDE_REVEAL=false tuist generate --no-open
       - name: Prepare iOS archive
