@@ -36,7 +36,6 @@ jobs:
       - name: Select preview builds unless a newer main revision affects them
         id: apps
         env:
-          TUIST_PREVIEW_PROJECT: ${{ vars.TUIST_PREVIEW_PROJECT }}
           PRIVATE_REPOSITORY: ${{ github.event.repository.private }}
         run: |
           set -euo pipefail
@@ -45,10 +44,6 @@ jobs:
             echo "Skipping superseded previews; newer changes affect: $newer"
             echo 'schemes=[]' >> "$GITHUB_OUTPUT"
             exit 0
-          fi
-          if [[ ! "$TUIST_PREVIEW_PROJECT" =~ ^[a-zA-Z0-9_-]+/[a-zA-Z0-9_-]+$ ]]; then
-            echo "::error::Set TUIST_PREVIEW_PROJECT to the connected private Tuist account/project." >&2
-            exit 1
           fi
           if [[ "$PRIVATE_REPOSITORY" != true ]]; then
             echo '::error::Staging signed IPAs as Actions artifacts requires a private repository.' >&2
@@ -125,7 +120,6 @@ jobs:
       id-token: write
     env:
       SCHEME: ${{ matrix.scheme }}
-      TUIST_PREVIEW_PROJECT: ${{ vars.TUIST_PREVIEW_PROJECT }}
     steps:
       - uses: actions/checkout@v4
         with:

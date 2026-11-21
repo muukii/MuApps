@@ -33,7 +33,7 @@ if sys.argv[1] == "share":
   def share(self, **env):
     return subprocess.run(["bash", ".mise/tools/adhoc/share.sh", str(self.ipa)], cwd=ROOT,
       env={**os.environ, "PATH": f"{self.root}:{os.environ['PATH']}", "CALLS": str(self.calls),
-           "GITHUB_STEP_SUMMARY": str(self.summary), "TUIST_PREVIEW_PROJECT": "fixture/muapps",
+           "GITHUB_STEP_SUMMARY": str(self.summary),
            "RESPONSE": '{"url":"https://tuist.dev/fixture/muapps/previews/123"}', **env},
       capture_output=True, text=True)
 
@@ -41,7 +41,7 @@ if sys.argv[1] == "share":
     result = self.share()
     self.assertEqual(result.returncode, 0, result.stderr)
     self.assertEqual([json.loads(line) for line in self.calls.read_text().splitlines()], [
-      ["auth", "login"], ["share", str(self.ipa), "--path", ".mise/tools/adhoc", "--track", "adhoc", "--json"],
+      ["auth", "login"], ["share", str(self.ipa), "--track", "adhoc", "--json"],
     ])
     self.assertEqual(self.summary.read_text().strip(), "[Install VoiceRecorder](https://tuist.dev/fixture/muapps/previews/123)")
 

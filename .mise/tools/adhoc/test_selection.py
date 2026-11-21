@@ -23,7 +23,7 @@ class SelectionTests(unittest.TestCase):
       ("submodules/Brightroom", ["Tinycurve", "Farg"]),
       ("Tuist/Package.resolved", ADHOC_SCHEMES),
       (".mise/tools/adhoc/share.sh", ADHOC_SCHEMES),
-      (".mise/tools/adhoc/Tuist.swift", ADHOC_SCHEMES),
+      ("Tuist.swift", ADHOC_SCHEMES),
       (".github/workflows/deploy-adhoc-ota.yml", ADHOC_SCHEMES),
       (".mise/tools/deploy/archive.sh", ADHOC_SCHEMES),
       (".mise/tools/adhoc/test_export.py", []),
@@ -100,7 +100,7 @@ class WorkflowTests(PushDiffFixture):
                               ("workflow_dispatch", "100", "1.1.0")):
       result, output = self.run_workflow_step(
         "deploy-adhoc-ota.yml", "Select preview builds unless a newer main revision affects them",
-        GITHUB_SHA=self.before, PRIVATE_REPOSITORY="true", TUIST_PREVIEW_PROJECT="fixture/muapps",
+        GITHUB_SHA=self.before, PRIVATE_REPOSITORY="true",
         GITHUB_EVENT_NAME=event, GITHUB_RUN_NUMBER=run,
       )
       self.assertEqual(result.returncode, 0, result.stderr)
@@ -108,14 +108,13 @@ class WorkflowTests(PushDiffFixture):
       self.assertEqual(json.loads(outputs["schemes"]), ADHOC_SCHEMES)
       self.assertEqual(outputs["build"], build)
 
-  def test_invalid_project_and_public_artifact_staging_fail_before_archive(self):
-    for private, handle in (("true", ""), ("true", "not-a-full-handle"), ("false", "fixture/muapps")):
-      result, output = self.run_workflow_step(
-        "deploy-adhoc-ota.yml", "Select preview builds unless a newer main revision affects them",
-        GITHUB_SHA=self.before, PRIVATE_REPOSITORY=private, TUIST_PREVIEW_PROJECT=handle,
-      )
-      self.assertNotEqual(result.returncode, 0)
-      self.assertEqual(output, "")
+  def test_public_artifact_staging_fails_before_archive(self):
+    result, output = self.run_workflow_step(
+      "deploy-adhoc-ota.yml", "Select preview builds unless a newer main revision affects them",
+      GITHUB_SHA=self.before, PRIVATE_REPOSITORY="false",
+    )
+    self.assertNotEqual(result.returncode, 0)
+    self.assertEqual(output, "")
 
   def test_queued_previews_skip_newer_qualifying_changes_but_fail_on_unknown_revision(self):
     (self.root / "Apps/Farg/Sources/App.swift").unlink()

@@ -17,6 +17,7 @@ on:
       - .mise/tools/deploy/**
       - .mise/appstore-apps.json
       - mise.toml
+      - Tuist.swift
       - Apps/AmbientLight/Project.swift
   push:
     branches: [main]
@@ -30,6 +31,7 @@ on:
       - .mise/tools/deploy/**
       - .mise/appstore-apps.json
       - mise.toml
+      - Tuist.swift
       - Apps/AmbientLight/Project.swift
 
 permissions:
@@ -59,6 +61,14 @@ jobs:
           asc builds next-build-number --help
       - name: Validate GitHub Actions workflows
         run: actionlint -shellcheck= .github/workflows/*.yml
+      - name: Check Tuist configuration for generation and preview publishing
+        if: inputs.distribution != 'appstore'
+        run: |
+          set -euo pipefail
+          mise install tuist
+          mise exec tuist -- tuist dump config | jq -e '
+            (.fullHandle | test("^[^/]+/[^/]+$")) and
+            .project.tuist.generationOptions.optionalAuthentication == true'
       - name: Check shell syntax
         run: |
           for script in .mise/tasks/deploy .mise/tools/{deploy,adhoc}/*.sh; do bash -n "$script"; done
