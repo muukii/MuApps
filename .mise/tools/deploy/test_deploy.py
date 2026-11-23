@@ -28,7 +28,7 @@ with (root / "calls.jsonl").open("a") as f:
   f.write(json.dumps([name, args]) + "\n")
 if name == "git":
   if args == ["rev-parse", "--show-toplevel"]: print(root)
-  elif args == ["status", "--porcelain=v1"]: print(os.environ.get("FIXTURE_DIRTY", ""))
+  elif "status" in args: print(os.environ.get("FIXTURE_DIRTY", ""))
   elif args == ["rev-parse", "--short", "HEAD"]: print("fixture")
 elif name == "op":
   print({"op://key": "TESTKEY123", "op://issuer": "12345678-1234-1234-1234-123456789abc",
@@ -152,6 +152,8 @@ class DeployTests(unittest.TestCase):
     helper.parent.mkdir(parents=True)
     shutil.copy(ROOT / ".mise/tools/deploy/versioning.py", helper)
     shutil.copy(ROOT / ".mise/tools/deploy/archive.sh", helper.parent)
+    shutil.copy(ROOT / ".mise/tools/deploy/credentials.sh", helper.parent)
+    shutil.copy(ROOT / ".mise/tools/deploy/worktree-status.sh", helper.parent)
     catalog = json.loads((ROOT / ".mise/appstore-apps.json").read_text())
     (self.root / ".mise/appstore-apps.json").write_text(json.dumps(catalog))
     for app in catalog["apps"]:
