@@ -72,6 +72,9 @@ jobs:
           asc builds next-build-number --help
       - name: Validate GitHub Actions workflows
         run: actionlint -shellcheck= .github/workflows/*.yml
+      - name: Preview the local publish plan through mise
+        if: github.event_name == 'pull_request'
+        run: mise publish --dry-run
       - name: Check Tuist configuration for generation and preview publishing
         if: inputs.distribution != 'appstore'
         run: |
