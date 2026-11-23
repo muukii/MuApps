@@ -98,6 +98,7 @@ test "$1" != "${FAIL_ASC:-}"
                       (("--yes",), {"MUAPPS_ASC_PRIVATE_KEY": ""})]:
       self.assertNotEqual(self.publish(*args, **env).returncode, 0)
     (self.root / "untracked").touch()
+    self.git("config", "status.showUntrackedFiles", "no")
     self.assertNotEqual(self.publish("--yes").returncode, 0)
     self.assertFalse(self.log.exists())
 
@@ -109,6 +110,8 @@ test "$1" != "${FAIL_ASC:-}"
     (path / "source").touch()
     self.git("-C", sub, "add", "source")
     self.git("-C", sub, "commit", "-qm", "fixture")
+    self.git("config", "diff.ignoreSubmodules", "all")
+    self.git("-C", sub, "config", "status.showUntrackedFiles", "no")
     self.commit()
 
     def status():
