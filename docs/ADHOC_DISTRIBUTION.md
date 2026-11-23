@@ -39,8 +39,10 @@ overlapping local or CI deployment of the same commit.
 
 The command keeps signed IPAs in the private run directory it prints under
 `build/adhoc/`. It uses the first-parent commit count as the Ad Hoc build
-number; rebuilding the same commit is not a new version. If preparation fails,
-no uploads start. Once all IPAs are ready, each Tuist share prints its install
+number; rebuilding the same commit is not a new version. If an Ad Hoc archive
+or export fails, a combined run uploads nothing. App Store Connect builds are
+prepared per app after the Tuist shares; an ASC failure cannot undo earlier
+uploads. Once all IPAs are ready, each Tuist share prints its install
 link; an upload failure does not stop the other apps, but the command exits
 nonzero. From the **same checkout and commit**, retry only a failed share with
 `mise exec -- tuist share "/absolute/path/to/App.ipa" --track adhoc`. Tuist
