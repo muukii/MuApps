@@ -67,13 +67,11 @@ import Testing
 
       let model = VideoPreviewModel()
       let source = VideoSource(appOwnedURL: fixtureURL)
-      let document = EditingDocument(
-        mainTree: MainTree(features: [])
-      )
+      let feature = FargFrameFeature()
       model.load(source)
       model.apply(
         recipe: FargVideoRenderRecipe(
-          document: document,
+          feature: feature,
           motionBlur: .disabled
         ),
         for: source,
@@ -99,7 +97,7 @@ import Testing
 
       model.apply(
         recipe: FargVideoRenderRecipe(
-          document: document,
+          feature: feature,
           motionBlur: MotionBlurSettings(isEnabled: false, strength: 80)
         ),
         for: source,
@@ -111,7 +109,7 @@ import Testing
 
       model.apply(
         recipe: FargVideoRenderRecipe(
-          document: document,
+          feature: feature,
           motionBlur: MotionBlurSettings(isEnabled: true, strength: 80)
         ),
         for: source,
@@ -133,7 +131,7 @@ import Testing
       )
       model.apply(
         recipe: FargVideoRenderRecipe(
-          document: document,
+          feature: feature,
           motionBlur: MotionBlurSettings(isEnabled: true, strength: 95)
         ),
         for: source,
@@ -150,7 +148,7 @@ import Testing
 
       model.apply(
         recipe: FargVideoRenderRecipe(
-          document: document,
+          feature: feature,
           motionBlur: .disabled
         ),
         for: source,
@@ -167,55 +165,32 @@ import Testing
       #expect(model.renderState == .ready)
 
       let currentFrameComposition = try #require(originalItem.videoComposition)
-      let grainID = FeatureID(rawValue: "live-preview-grain")
-      let enabledGrainDocument = EditingDocument(
-        mainTree: MainTree(
-          features: [
-            .effect(
-              FilmGrainFeature(
-                id: grainID,
-                isEnabled: true,
-                intensity: 50,
-                size: 50
-              )
-            )
-          ]
-        )
+      let enabledGrainFeature = FargFrameFeature(
+        grain: FilmGrainFeature(intensity: 50, size: 50)
       )
       model.apply(
         recipe: FargVideoRenderRecipe(
-          document: enabledGrainDocument,
+          feature: enabledGrainFeature,
           motionBlur: .disabled
         ),
         for: source,
         colorInfo: .sdrRec709,
-        change: .parametricDocument
+        change: .frameFeature
       )
       #expect(model.player.currentItem === originalItem)
       #expect(originalItem.videoComposition === currentFrameComposition)
 
-      let adjustedGrainDocument = EditingDocument(
-        mainTree: MainTree(
-          features: [
-            .effect(
-              FilmGrainFeature(
-                id: grainID,
-                isEnabled: true,
-                intensity: 90,
-                size: 75
-              )
-            )
-          ]
-        )
+      let adjustedGrainFeature = FargFrameFeature(
+        grain: FilmGrainFeature(intensity: 90, size: 75)
       )
       model.apply(
         recipe: FargVideoRenderRecipe(
-          document: adjustedGrainDocument,
+          feature: adjustedGrainFeature,
           motionBlur: .disabled
         ),
         for: source,
         colorInfo: .sdrRec709,
-        change: .parametricDocument
+        change: .frameFeature
       )
       #expect(model.player.currentItem === originalItem)
       #expect(originalItem.videoComposition === currentFrameComposition)

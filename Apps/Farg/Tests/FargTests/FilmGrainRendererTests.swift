@@ -11,62 +11,45 @@ struct FilmGrainFeatureTests {
 
   @Test
   func initializerClampsValuesToSupportedRange() {
-    let feature = FilmGrainFeature(isEnabled: true, intensity: 500, size: -3)
-    #expect(feature.intensity == 100)
-    #expect(feature.size == 1)
+    let settings = FilmGrainSettings(isEnabled: true, intensity: 500, size: -3)
+    #expect(settings.intensity == 100)
+    #expect(settings.size == 1)
   }
 
   @Test
   func mutationClampsValuesToSupportedRange() {
-    var feature = FilmGrainFeature(isEnabled: true)
-    feature.intensity = 0
-    feature.size = 101
-    #expect(feature.intensity == 1)
-    #expect(feature.size == 100)
+    var settings = FilmGrainSettings(isEnabled: true)
+    settings.intensity = 0
+    settings.size = 101
+    #expect(settings.intensity == 1)
+    #expect(settings.size == 100)
   }
 
   @Test
   func disabledFeatureKeepsDefaultParameters() {
-    let feature = FilmGrainFeature(isEnabled: false)
-    #expect(feature.isEnabled == false)
-    #expect(feature.intensity == 50)
-    #expect(feature.size == 50)
+    let settings = FilmGrainSettings(isEnabled: false)
+    #expect(settings.isEnabled == false)
+    #expect(settings.intensity == 50)
+    #expect(settings.size == 50)
+    #expect(settings.feature == nil)
+    #expect(
+      FilmGrainSettings(isEnabled: true).feature
+        == FilmGrainFeature(intensity: 50, size: 50)
+    )
   }
 
   @Test
   func documentSourceDeliversUpdatedDocuments() {
-    let first = EditingDocument(
-      mainTree: MainTree(
-        features: [
-          .effect(
-            FilmGrainFeature(
-              id: FeatureID(rawValue: "first-grain"),
-              isEnabled: true,
-              intensity: 10,
-              size: 20
-            )
-          )
-        ]
-      )
+    let first = FargFrameFeature(
+      grain: FilmGrainFeature(intensity: 10, size: 20)
     )
-    let second = EditingDocument(
-      mainTree: MainTree(
-        features: [
-          .effect(
-            FilmGrainFeature(
-              id: FeatureID(rawValue: "second-grain"),
-              isEnabled: true,
-              intensity: 70,
-              size: 90
-            )
-          )
-        ]
-      )
+    let second = FargFrameFeature(
+      grain: FilmGrainFeature(intensity: 70, size: 90)
     )
-    let source = ParametricDocumentSource(document: first)
+    let source = FrameFeatureSource(feature: first)
     #expect(source.snapshot() == first)
 
-    source.update(document: second)
+    source.update(feature: second)
 
     #expect(source.snapshot() == second)
   }
@@ -144,32 +127,21 @@ struct FilmGrainRendererTests {
 
   @Test
   func parametricFeatureUsesTheEvaluationPresentationTime() throws {
-    let document = EditingDocument(
-      mainTree: MainTree(
-        features: [
-          .effect(
-            FilmGrainFeature(
-              id: FeatureID(rawValue: "time-driven-grain"),
-              isEnabled: true,
-              intensity: 100,
-              size: 50
-            )
-          )
-        ]
-      )
+    let feature = FargFrameFeature(
+      grain: FilmGrainFeature(intensity: 100, size: 50)
     )
-    let renderer = ParametricVideoRenderer()
+    let renderer = VideoRenderer()
     let first = try renderBytes(
-      renderer.makeFrameImage(
+      renderer.makeImage(
         from: baseImage(),
-        document: document,
+        feature: feature,
         presentationTime: CMTime(value: 1, timescale: 30)
       )
     )
     let second = try renderBytes(
-      renderer.makeFrameImage(
+      renderer.makeImage(
         from: baseImage(),
-        document: document,
+        feature: feature,
         presentationTime: CMTime(value: 2, timescale: 30)
       )
     )

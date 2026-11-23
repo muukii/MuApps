@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 /// Applies Tinycurve's delivery contract to an already-rendered square image.
 ///
-/// This type does not select or interpret a crop. Brightroom's `EditingStack`
+/// This type does not select or interpret a crop. Brightroom's document
 /// provides the rendered result; the only responsibilities here are exact
 /// output sizing, alpha flattening, sRGB conversion, and JPEG encoding.
 enum ImageCropOutputProcessor {

@@ -45,14 +45,14 @@ import Testing
       #expect(colorInfo.yCbCrMatrix == AVVideoYCbCrMatrix_ITU_R_2020)
       #expect(colorInfo.isHDR == false)
 
-      let document = NonlinearColorCubeFixture.makeDocument()
+      let feature = NonlinearColorCubeFixture.makeFeature()
       let disabledRecipe = FargVideoRenderRecipe(
-        document: document,
+        feature: feature,
         motionBlur: .disabled,
         outputColorSpace: .rec709
       )
       let enabledRecipe = FargVideoRenderRecipe(
-        document: document,
+        feature: feature,
         motionBlur: MotionBlurSettings(
           isEnabled: true,
           strength: 80
@@ -356,20 +356,13 @@ import Testing
 
     static let dimension = 8
 
-    static func makeDocument() -> EditingDocument {
-      EditingDocument(
-        mainTree: MainTree(
-          features: [
-            .effect(
-              ColorCubeFeature(
-                id: FeatureID(rawValue: "export-color-parity"),
-                name: "Export Color Parity",
-                identifier: "export-color-parity-8",
-                dimension: dimension,
-                cubeData: makeCubeData()
-              )
-            )
-          ]
+    static func makeFeature() -> FargFrameFeature {
+      FargFrameFeature(
+        directLUT: ColorCubeFeature(
+          name: "Export Color Parity",
+          id: "export-color-parity-8",
+          dimension: dimension,
+          cubeData: makeCubeData()
         )
       )
     }

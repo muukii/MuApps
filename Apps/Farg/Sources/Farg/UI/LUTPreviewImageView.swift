@@ -13,8 +13,8 @@ struct LUTPreviewImageView: View {
   let library: LUTLibrary
   let whiteBalance: WhiteBalanceAdjustment
   let exposure: ExposureAdjustment
-  let toneCurve: ToneCurveEditorValue
-  let colorMixer: ColorMixerAdjustment
+  let toneCurve: ToneCurveFeature.Curves
+  let colorMixer: ColorMixerFeature.Bands
   let lutInputColorSpace: ColorSpaceDescriptor?
   let unmanagedContractRendering: LUTPreviewUnmanagedContractRendering
   let colorGradePlan: ColorGradePipelinePlan?
@@ -27,8 +27,8 @@ struct LUTPreviewImageView: View {
     library: LUTLibrary,
     whiteBalance: WhiteBalanceAdjustment = .neutral,
     exposure: ExposureAdjustment = .neutral,
-    toneCurve: ToneCurveEditorValue = .neutral,
-    colorMixer: ColorMixerAdjustment = .neutral,
+    toneCurve: ToneCurveFeature.Curves = .neutral,
+    colorMixer: ColorMixerFeature.Bands = .neutral,
     lutInputColorSpace: ColorSpaceDescriptor? = nil,
     unmanagedContractRendering: LUTPreviewUnmanagedContractRendering =
       .editorCompatibility,
@@ -63,7 +63,7 @@ struct LUTPreviewImageView: View {
           whiteBalance.isNeutral,
           exposure.isNeutral,
           toneCurveIdentity == nil,
-          colorMixer.isNeutral
+          colorMixer.isIdentity
         {
           Image(decorative: source.image, scale: 1)
             .resizable()
@@ -143,13 +143,13 @@ struct LUTPreviewImageView: View {
   }
 
   /// The cheap coordinate-only identity used by lifecycle and cache decisions.
-  private var toneCurveIdentity: ToneCurveRenderIdentity? {
-    ToneCurveRenderIdentity(activeValue: toneCurve)
+  private var toneCurveIdentity: ToneCurveFeature.RenderKey? {
+    ToneCurveFeature.RenderKey(activeCurves: toneCurve)
   }
 
   /// The normalized values consumed by both the cache and Metal renderer.
-  private var colorMixerIdentity: ColorMixerRenderIdentity? {
-    ColorMixerRenderIdentity(activeAdjustment: colorMixer, algorithm: .oklch)
+  private var colorMixerIdentity: ColorMixerFeature.RenderKey? {
+    ColorMixerFeature.RenderKey(activeBands: colorMixer)
   }
 
   private var previewModel: LUTPreviewModel {
@@ -164,7 +164,7 @@ struct LUTPreviewImageView: View {
         || whiteBalance.isNeutral == false
         || exposure.isNeutral == false
         || toneCurveIdentity != nil
-        || colorMixer.isNeutral == false
+        || colorMixer.isIdentity == false
         || effectiveLUTInputColorSpace?.cameraLogSpecification != nil
     else {
       return

@@ -38,13 +38,11 @@ nonisolated struct ExposureAdjustment: Equatable, Sendable {
     self.ev = Self.clamped(ev)
   }
 
-  /// The stable Brightroom node compiled into Färg's parametric document.
-  var feature: ExposureFeature {
-    ExposureFeature(
-      id: FeatureID(rawValue: "farg.exposure"),
-      isEnabled: isNeutral == false,
-      value: ev
-    )
+  /// The Brightroom feature compiled into Färg's frame feature, or `nil`
+  /// while the adjustment is neutral.
+  var feature: ExposureFeature? {
+    guard isNeutral == false else { return nil }
+    return ExposureFeature(ev: ev)
   }
 
   private static func clamped(_ value: Double) -> Double {

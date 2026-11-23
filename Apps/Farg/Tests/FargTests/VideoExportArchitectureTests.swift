@@ -290,7 +290,7 @@ struct VideoExportItemIdentityTests {
         ),
         colorInfo: .sdrRec709,
         recipe: FargVideoRenderRecipe(
-          document: EditingDocument(),
+          feature: FargFrameFeature(),
           motionBlur: .disabled
         )
       ),
@@ -359,7 +359,7 @@ struct VideoExportItemIdentityTests {
         ),
         colorInfo: .sdrRec709,
         recipe: FargVideoRenderRecipe(
-          document: EditingDocument(),
+          feature: FargFrameFeature(),
           motionBlur: .disabled
         )
       ),
@@ -606,9 +606,7 @@ struct VideoExportJobRunnerTests {
       source: source,
       colorInfo: .sdrRec709,
       recipe: FargVideoRenderRecipe(
-        document: EditingDocument(
-          mainTree: MainTree(features: [])
-        ),
+        feature: FargFrameFeature(),
         motionBlur: .disabled
       ),
       outputURL: outputURL

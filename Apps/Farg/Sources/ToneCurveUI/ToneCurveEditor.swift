@@ -10,19 +10,20 @@ import UIKit
 /// A reusable YRGB tone curve authoring surface.
 ///
 /// The editor owns only interaction state such as the selected channel and
-/// point. Authored curve values flow through the supplied binding. It does not
-/// apply those values to an image or prescribe any rendering semantics.
+/// point. Authored curves and their point identities flow through the
+/// supplied binding. It does not apply those values to an image or prescribe
+/// any rendering semantics.
 public struct ToneCurveEditor: View {
 
-  @Binding private var value: ToneCurveEditorValue
+  @Binding private var value: IdentifiedToneCurves
   private let onTrackpadEvent: @MainActor @Sendable (ToneCurveTrackpadEvent) -> Void
-  @State private var selectedChannel: ToneCurveChannel = .y
-  @State private var selectedPointID: ToneCurve.Point.ID? = .blackEndpoint
+  @State private var selectedChannel: ToneCurveFeature.Channel = .y
+  @State private var selectedPointID: ToneCurvePointID? = .blackEndpoint
   @State private var isGanged = true
 
-  /// Creates an editor for a bound YRGB value and optional trackpad feedback.
+  /// Creates an editor for bound YRGB curves and optional trackpad feedback.
   public init(
-    value: Binding<ToneCurveEditorValue>,
+    value: Binding<IdentifiedToneCurves>,
     onTrackpadEvent: @escaping @MainActor @Sendable (ToneCurveTrackpadEvent) -> Void = { _ in }
   ) {
     _value = value
@@ -34,7 +35,7 @@ public struct ToneCurveEditor: View {
       ToneCurveEditorHeader(
         channel: selectedChannel,
         isGanged: isGanged,
-        isResetDisabled: isGanged ? value.isNeutral : value[selectedChannel].isNeutral,
+        isResetDisabled: isGanged ? value.curves.isDefault : value[selectedChannel].isDefault,
         onReset: resetSelectedChannel
       )
 
@@ -89,7 +90,7 @@ public struct ToneCurveEditor: View {
 /// Keeps channel identity and reset adjacent to the authored value.
 private struct ToneCurveEditorHeader: View {
 
-  let channel: ToneCurveChannel
+  let channel: ToneCurveFeature.Channel
   let isGanged: Bool
   let isResetDisabled: Bool
   let onReset: @MainActor @Sendable () -> Void
@@ -137,7 +138,7 @@ private struct ToneCurveEditorHeader: View {
 /// Chooses one independently authored YRGB channel.
 private struct ToneCurveChannelPicker: View {
 
-  @Binding var selection: ToneCurveChannel
+  @Binding var selection: ToneCurveFeature.Channel
   @Binding var isGanged: Bool
 
   var body: some View {
@@ -196,7 +197,7 @@ private struct ToneCurveChannelPicker: View {
       )
       .accessibilityIdentifier("tone-curve-gang")
 
-      ForEach(ToneCurveChannel.allCases) { channel in
+      ForEach(ToneCurveFeature.Channel.allCases) { channel in
         Button {
           selection = channel
         } label: {
@@ -246,9 +247,9 @@ private struct ToneCurveChannelPicker: View {
 /// Composes the direct-manipulation graph for one selected channel.
 private struct ToneCurveChannelEditor: View {
 
-  let channel: ToneCurveChannel
-  @Binding var value: ToneCurveEditorValue
-  @Binding var selectedPointID: ToneCurve.Point.ID?
+  let channel: ToneCurveFeature.Channel
+  @Binding var value: IdentifiedToneCurves
+  @Binding var selectedPointID: ToneCurvePointID?
   let isGanged: Bool
   let onTrackpadEvent: @MainActor @Sendable (ToneCurveTrackpadEvent) -> Void
 
@@ -275,9 +276,9 @@ private struct ToneCurveChannelEditor: View {
       .impact(weight: .light, intensity: 0.5),
       trigger: curve.points
     )
-    .onChange(of: curve.points) { _, points in
+    .onChange(of: value.pointIDs(in: channel)) { _, pointIDs in
       guard let selectedPointID,
-        points.contains(where: { $0.id == selectedPointID })
+        pointIDs.contains(selectedPointID)
       else {
         self.selectedPointID = .blackEndpoint
         return
@@ -285,8 +286,8 @@ private struct ToneCurveChannelEditor: View {
     }
   }
 
-  private func deletePoint(_ pointID: ToneCurve.Point.ID) {
-    guard let index = curve.points.firstIndex(where: { $0.id == pointID }) else {
+  private func deletePoint(_ pointID: ToneCurvePointID) {
+    guard let index = value.index(of: pointID, in: channel) else {
       return
     }
     let wasSelected = selectedPointID == pointID
@@ -303,9 +304,9 @@ private struct ToneCurveChannelEditor: View {
         return
       }
       if wasSelected {
-        let remainingPoints = value[channel].points
-        let replacementIndex = min(index, remainingPoints.count - 1)
-        selectedPointID = remainingPoints[replacementIndex].id
+        let remainingPointIDs = value.pointIDs(in: channel)
+        let replacementIndex = min(index, remainingPointIDs.count - 1)
+        selectedPointID = remainingPointIDs[replacementIndex]
       }
     }
   }
@@ -317,13 +318,13 @@ private struct ToneCurvePlot: View {
 
   private static let plotInset: CGFloat = 18
 
-  @Binding var value: ToneCurveEditorValue
-  let activeChannel: ToneCurveChannel
-  @Binding var selectedPointID: ToneCurve.Point.ID?
+  @Binding var value: IdentifiedToneCurves
+  let activeChannel: ToneCurveFeature.Channel
+  @Binding var selectedPointID: ToneCurvePointID?
   let tint: Color
   let isGanged: Bool
   let onTrackpadEvent: @MainActor @Sendable (ToneCurveTrackpadEvent) -> Void
-  let onDeletePoint: @MainActor @Sendable (ToneCurve.Point.ID) -> Void
+  let onDeletePoint: @MainActor @Sendable (ToneCurvePointID) -> Void
 
   @State private var gangDrag: ToneCurveGangDrag?
 
@@ -340,7 +341,7 @@ private struct ToneCurvePlot: View {
           .fill(Color.primary.opacity(0.035))
 
         ToneCurveCanvas(
-          value: value,
+          curves: value.curves,
           activeChannel: activeChannel,
           plotRect: plotRect
         )
@@ -358,27 +359,32 @@ private struct ToneCurvePlot: View {
           }
         )
 
-        ForEach(curve.points.enumerated(), id: \.element.id) { index, point in
+        ForEach(
+          value.identifiedPoints(in: activeChannel).enumerated(),
+          id: \.element.id
+        ) { index, identifiedPoint in
+          let pointID = identifiedPoint.id
           ToneCurvePointHandle(
             accessibilityOrdinal: index + 1,
-            point: point,
-            isSelected: point.id == selectedPointID,
+            pointID: pointID,
+            point: identifiedPoint.point,
+            isSelected: pointID == selectedPointID,
             tint: tint,
-            onSelect: { selectedPointID = point.id },
+            onSelect: { selectedPointID = pointID },
             onOffset: { inputDelta, outputDelta in
-              selectedPointID = point.id
+              selectedPointID = pointID
               ToneCurveGangEditing.offsetPoint(
                 in: &value,
                 activeChannel: activeChannel,
-                pointID: point.id,
+                pointID: pointID,
                 inputDelta: inputDelta,
                 outputDelta: outputDelta,
                 isGanged: isGanged
               )
             },
-            onDelete: { onDeletePoint(point.id) }
+            onDelete: { onDeletePoint(pointID) }
           )
-          .position(Self.position(for: point, in: plotRect))
+          .position(Self.position(for: identifiedPoint.point, in: plotRect))
         }
       }
       .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -515,8 +521,8 @@ private struct ToneCurveLineInsertionTarget: View {
 /// Renders the grid, neutral reference, and shape-preserving preview spline.
 private struct ToneCurveCanvas: View {
 
-  let value: ToneCurveEditorValue
-  let activeChannel: ToneCurveChannel
+  let curves: ToneCurveFeature.Curves
+  let activeChannel: ToneCurveFeature.Channel
   let plotRect: CGRect
 
   var body: some View {
@@ -554,10 +560,10 @@ private struct ToneCurveCanvas: View {
         style: StrokeStyle(lineWidth: 1, dash: [4, 4])
       )
 
-      for channel in ToneCurveChannel.allCases where channel != activeChannel {
+      for channel in ToneCurveFeature.Channel.allCases where channel != activeChannel {
         context.stroke(
           ToneCurvePlotPath.path(
-            curve: value[channel],
+            curve: curves[channel],
             plotRect: plotRect
           ),
           with: .color(channel.tint.opacity(0.5)),
@@ -571,7 +577,7 @@ private struct ToneCurveCanvas: View {
 
       context.stroke(
         ToneCurvePlotPath.path(
-          curve: value[activeChannel],
+          curve: curves[activeChannel],
           plotRect: plotRect
         ),
         with: .color(activeChannel.tint),
@@ -679,6 +685,7 @@ struct ToneCurvePlotPath {
 private struct ToneCurvePointHandle: View {
 
   let accessibilityOrdinal: Int
+  let pointID: ToneCurvePointID
   let point: ToneCurve.Point
   let isSelected: Bool
   let tint: Color
@@ -688,7 +695,7 @@ private struct ToneCurvePointHandle: View {
 
   var body: some View {
     Group {
-      if point.isEndpoint {
+      if pointID.isEndpoint {
         ToneCurvePointHandleButton(
           isSelected: isSelected,
           tint: tint,
@@ -713,7 +720,7 @@ private struct ToneCurvePointHandle: View {
             }
           }
           .accessibilityIdentifier(
-            "tone-curve-delete-context-\(point.id.accessibilityIdentifierComponent)"
+            "tone-curve-delete-context-\(pointID.accessibilityIdentifierComponent)"
           )
         }
       }
@@ -763,12 +770,12 @@ private struct ToneCurvePointHandle: View {
       onOffset(ToneCurve.fineCoordinateStep, 0)
     }
     .accessibilityIdentifier(
-      "tone-curve-point-\(point.id.accessibilityIdentifierComponent)"
+      "tone-curve-point-\(pointID.accessibilityIdentifierComponent)"
     )
   }
 
   private var accessibilityHint: Text {
-    if point.isEndpoint {
+    if pointID.isEndpoint {
       Text(
         "Tap to activate without moving. Drag the chart to move Input and Output. Endpoints cannot be deleted.",
         bundle: #bundle,
@@ -838,7 +845,7 @@ private struct ToneCurveAxisLabels: View {
 /// Explains every direct graph gesture near the editing surface.
 private struct ToneCurveGestureGuide: View {
 
-  let channel: ToneCurveChannel
+  let channel: ToneCurveFeature.Channel
   let isGanged: Bool
 
   var body: some View {
@@ -904,7 +911,7 @@ private struct ToneCurveGestureHint: View {
   }
 }
 
-extension ToneCurveChannel {
+extension ToneCurveFeature.Channel {
 
   /// A stable lowercase token suitable for local accessibility identifiers.
   fileprivate var identifierComponent: String {
@@ -961,7 +968,7 @@ extension ToneCurveChannel {
   }
 }
 
-extension ToneCurve.Point.ID {
+extension ToneCurvePointID {
 
   fileprivate var accessibilityIdentifierComponent: String {
     switch self {
@@ -976,7 +983,7 @@ extension ToneCurve.Point.ID {
 }
 
 #Preview("YRGB Tone Curve UI") {
-  @Previewable @State var value = ToneCurveEditorValue()
+  @Previewable @State var value = IdentifiedToneCurves()
 
   ScrollView {
     ToneCurveEditor(value: $value)

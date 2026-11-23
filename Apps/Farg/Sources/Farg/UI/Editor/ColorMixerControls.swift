@@ -5,7 +5,7 @@
 import BrightroomParametric
 import SwiftUI
 
-extension ColorMixerBand {
+extension ColorMixerFeature.Band {
   fileprivate var title: LocalizedStringResource {
     switch self {
     case .red: "Red"
@@ -81,7 +81,8 @@ extension ColorMixerBand {
     Gradient(colors: [.black, swatchColor, .white])
   }
 
-  fileprivate var adjustmentKeyPath: WritableKeyPath<ColorMixerAdjustment, ColorMixerBandAdjustment>
+  fileprivate var adjustmentKeyPath:
+    WritableKeyPath<ColorMixerFeature.Bands, ColorMixerFeature.BandCorrection>
   {
     switch self {
     case .red: \.red
@@ -99,13 +100,13 @@ extension ColorMixerBand {
 /// Authors the production eight-band Color Mixer adjustment.
 struct ColorMixerControls: View {
 
-  @Binding var adjustment: ColorMixerAdjustment
-  @State private var selectedBand: ColorMixerBand = .red
+  @Binding var adjustment: ColorMixerFeature.Bands
+  @State private var selectedBand: ColorMixerFeature.Band = .red
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
       ColorMixerHeader(
-        isResetDisabled: adjustment.isNeutral,
+        isResetDisabled: adjustment.isIdentity,
         onReset: reset
       )
 
@@ -113,8 +114,8 @@ struct ColorMixerControls: View {
         ColorMixerBandColumn(
           selection: $selectedBand,
           editedBands: Set(
-            ColorMixerBand.allCases.filter {
-              adjustment[$0].isNeutral == false
+            ColorMixerFeature.Band.allCases.filter {
+              adjustment[$0].isIdentity == false
             }
           )
         )
@@ -166,8 +167,8 @@ private struct ColorMixerHeader: View {
 /// Keeps the compact palette and selected-band name in one leading column.
 private struct ColorMixerBandColumn: View {
 
-  @Binding var selection: ColorMixerBand
-  let editedBands: Set<ColorMixerBand>
+  @Binding var selection: ColorMixerFeature.Band
+  let editedBands: Set<ColorMixerFeature.Band>
 
   var body: some View {
     ColorMixerBandSelector(
@@ -181,15 +182,15 @@ private struct ColorMixerBandColumn: View {
 /// Selects one fixed color family in a two-column palette.
 private struct ColorMixerBandSelector: View {
 
-  @Binding var selection: ColorMixerBand
-  let editedBands: Set<ColorMixerBand>
+  @Binding var selection: ColorMixerFeature.Band
+  let editedBands: Set<ColorMixerFeature.Band>
 
   var body: some View {
     LazyVGrid(
       columns: ColorMixerVerticalLayout.paletteColumns,
       spacing: 0
     ) {
-      ForEach(ColorMixerBand.allCases) { band in
+      ForEach(ColorMixerFeature.Band.allCases) { band in
         ColorMixerBandButton(
           band: band,
           isSelected: selection == band,
@@ -206,7 +207,7 @@ private struct ColorMixerBandSelector: View {
 /// Gives a compact swatch a full-height button target and explicit semantics.
 private struct ColorMixerBandButton: View {
 
-  let band: ColorMixerBand
+  let band: ColorMixerFeature.Band
   let isSelected: Bool
   let isEdited: Bool
   let onSelect: @MainActor @Sendable () -> Void
@@ -255,8 +256,8 @@ private struct ColorMixerBandButton: View {
 /// Edits the three axes belonging only to the selected color family.
 private struct ColorMixerBandControls: View {
 
-  let band: ColorMixerBand
-  @Binding var adjustment: ColorMixerBandAdjustment
+  let band: ColorMixerFeature.Band
+  @Binding var adjustment: ColorMixerFeature.BandCorrection
 
   var body: some View {
     HStack(alignment: .top, spacing: 6) {
@@ -353,9 +354,9 @@ private struct ColorMixerVerticalLayout {
 /// Owns sample state so every standalone Preview control remains interactive.
 private struct ColorMixerPreviewHost: View {
 
-  @State private var neutralValue = ColorMixerAdjustment.neutral
-  @State private var editedValue: ColorMixerAdjustment = {
-    var value = ColorMixerAdjustment.neutral
+  @State private var neutralValue = ColorMixerFeature.Bands.neutral
+  @State private var editedValue: ColorMixerFeature.Bands = {
+    var value = ColorMixerFeature.Bands.neutral
     value[.orange] = .init(hue: 12, saturation: 24, luminance: -8)
     value[.blue] = .init(hue: -16, saturation: 18, luminance: 6)
     return value
@@ -379,7 +380,7 @@ private struct ColorMixerPreviewHost: View {
 private struct ColorMixerPreviewExample: View {
 
   let title: LocalizedStringResource
-  @Binding var adjustment: ColorMixerAdjustment
+  @Binding var adjustment: ColorMixerFeature.Bands
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {

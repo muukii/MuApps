@@ -49,8 +49,8 @@ public final class ImageCropSession {
 
   /// Whether the interactive editor has produced a crop that can be saved.
   ///
-  /// This becomes true only after Brightroom publishes a valid square crop,
-  /// preventing Save from racing the asynchronous document load.
+  /// This becomes true only after Brightroom's canvas reports a valid square
+  /// crop, preventing Save from racing the canvas's asynchronous image load.
   public private(set) var isEditorReady = false
 
   /// Creates a crop session from encoded image bytes.
@@ -91,13 +91,12 @@ public final class ImageCropSession {
 
     self.sourcePixelSize = sourcePixelSize
     brightroomDocument = BrightroomCropDocument(sourceImage: sourceImage)
-    brightroomDocument.bind(to: self)
   }
 
   /// Renders the current edit and encodes it as a square JPEG.
   ///
-  /// The current `EditingStack` document produces the crop result before
-  /// Tinycurve applies its delivery encoding. The output step never interprets
+  /// The Brightroom document produces the crop result before Tinycurve
+  /// applies its delivery encoding. The output step never interprets
   /// crop geometry itself.
   ///
   /// - Parameters:

@@ -14,7 +14,8 @@ import Foundation
 /// A `.cube` file does not carry a standardized input/output color-space
 /// declaration. Färg therefore owns this contract separately from Brightroom's
 /// color-cube data. Each declared managed LUT Output is decoded inside the
-/// document; this type owns the separate final mastering and encoder contract.
+/// frame feature; this type owns the separate final mastering and encoder
+/// contract.
 /// A final Unmanaged boundary can instead preserve numeric RGB while still
 /// using this type's metadata at the delivery edge.
 nonisolated enum FargVideoOutputColorSpace: Equatable, Sendable {
@@ -54,12 +55,11 @@ nonisolated enum FargVideoOutputColorSpace: Equatable, Sendable {
 
 /// One immutable video-render recipe shared by preview and export.
 ///
-/// The Brightroom document owns every ordered single-frame effect, including
-/// Color Mixer and film grain. Temporal settings live beside it because they
-/// require decoded frame neighbors rather than another
-/// `ImageEffectFeatureType`.
+/// The frame feature owns every ordered single-frame effect, including Color
+/// Mixer and film grain. Temporal settings live beside it because they
+/// require decoded frame neighbors rather than another `ImageEffect`.
 nonisolated struct FargVideoRenderRecipe: Sendable {
-  let document: EditingDocument
+  let feature: FargFrameFeature
   let motionBlur: MotionBlurSettings
 
   /// Clip-specific source analysis and authored stabilization policy.
@@ -94,7 +94,8 @@ nonisolated struct FargVideoRenderRecipe: Sendable {
   /// the recipe's explicit final Rec.709 delivery contract.
   let usesInputColorTransform: Bool
 
-  /// Source wrapping policy required before the first document feature runs.
+  /// Source wrapping policy required before the frame feature's first member
+  /// runs.
   var sourceColorManagement: MotionBlurSourceColorManagement {
     switch colorGradePipeline.inputConversionMode {
     case .baseLUT:
@@ -106,7 +107,7 @@ nonisolated struct FargVideoRenderRecipe: Sendable {
   }
 
   init(
-    document: EditingDocument,
+    feature: FargFrameFeature,
     motionBlur: MotionBlurSettings,
     stabilization: FargVideoStabilizationRecipe? = nil,
     outputColorSpace: FargVideoOutputColorSpace? = nil,
@@ -114,7 +115,7 @@ nonisolated struct FargVideoRenderRecipe: Sendable {
     colorGradePipeline: ColorGradePipelinePlan = .inactive,
     usesInputColorTransform: Bool = false
   ) {
-    self.document = document
+    self.feature = feature
     self.motionBlur = motionBlur
     self.stabilization = stabilization
     self.outputColorSpace = outputColorSpace
@@ -187,8 +188,8 @@ nonisolated struct PreparedFargVideoRender: @unchecked Sendable {
 /// The temporal-only player stage consumed by Farg's Metal Preview renderer.
 ///
 /// Its pixel buffers are display-oriented and fitted to `previewRenderSize`,
-/// but intentionally have not evaluated the parametric document or final
-/// delivery transform. Keeping that boundary explicit lets a paused player
+/// but intentionally have not evaluated the frame feature or final delivery
+/// transform. Keeping that boundary explicit lets a paused player
 /// reuse the cached temporal frame when current-frame controls change.
 nonisolated struct PreparedFargVideoPreviewStage: @unchecked Sendable {
   let asset: AVAsset
@@ -234,7 +235,7 @@ nonisolated enum FargVideoRenderPurpose: Equatable, Sendable {
 /// Prepares the exact rendering path used by both the editor and exporter.
 ///
 /// Stabilization corrects each available temporal input before Motion Blur;
-/// the parametric document then changes the blended frame's color response.
+/// the frame feature then changes the blended frame's color response.
 nonisolated struct FargVideoRenderPipeline: Sendable {
 
   /// Matches Farg's one-percent Strength control without exceeding 1.25× crop.
@@ -328,7 +329,7 @@ nonisolated struct FargVideoRenderPipeline: Sendable {
     recipe: FargVideoRenderRecipe,
     colorInfo: VideoColorInfo,
     strengthSource: MotionBlurStrengthSource,
-    documentSource: ParametricDocumentSource,
+    featureSource: FrameFeatureSource,
     stabilizationResolution: StabilizationPlanResolution? = nil
   ) throws -> PreparedFargVideoRender {
     strengthSource.update(strength: recipe.motionBlur.strength)
@@ -366,7 +367,7 @@ nonisolated struct FargVideoRenderPipeline: Sendable {
         recipe.outputColorSpace?.coreMediaDeliveryColorSpace,
       preProcessor: stabilization?.preProcessor,
       postProcessor: Self.makePostProcessor(
-        documentSource: documentSource,
+        featureSource: featureSource,
         outputColorSpace: recipe.outputColorSpace,
         deliveryMode: recipe.colorGradePipeline.deliveryMode
       )
@@ -421,7 +422,7 @@ nonisolated struct FargVideoRenderPipeline: Sendable {
         recipe.outputColorSpace?.coreMediaDeliveryColorSpace,
       preProcessor: stabilization?.preProcessor,
       postProcessor: Self.makePostProcessor(
-        documentSource: ParametricDocumentSource(document: recipe.document),
+        featureSource: FrameFeatureSource(feature: recipe.feature),
         outputColorSpace: recipe.outputColorSpace,
         deliveryMode: recipe.colorGradePipeline.deliveryMode
       )
@@ -565,23 +566,23 @@ nonisolated struct FargVideoRenderPipeline: Sendable {
     )
   }
 
-  /// Builds the shared frame post-processor for the complete parametric document.
+  /// Builds the shared frame post-processor for the complete frame feature.
   ///
-  /// Motion blur has already run before this closure. The document then
-  /// evaluates its ordered single-frame features, including the fixed grade,
+  /// Motion blur has already run before this closure. The frame feature then
+  /// evaluates its ordered single-frame members, including the fixed grade,
   /// Color Mixer, and film grain, using the composition time supplied for this
   /// frame. Unmanaged delivery is prepared only after those authored effects,
   /// so none of them receives an inferred LUT-output color space.
   private static func makePostProcessor(
-    documentSource: ParametricDocumentSource,
+    featureSource: FrameFeatureSource,
     outputColorSpace: FargVideoOutputColorSpace?,
     deliveryMode: ColorGradePipelineDeliveryMode
   ) -> MotionBlurVideoCompositionBuilder.PostProcessor {
-    let parametricRenderer = ParametricVideoRenderer()
+    let videoRenderer = VideoRenderer()
     return { image, renderExtent, compositionTime in
-      let output = try parametricRenderer.makeFrameImage(
+      let output = try videoRenderer.makeImage(
         from: image,
-        document: documentSource.snapshot(),
+        feature: featureSource.snapshot(),
         renderExtent: renderExtent,
         presentationTime: compositionTime
       )
@@ -610,7 +611,7 @@ nonisolated struct FargVideoRenderPipeline: Sendable {
       sourceExtent.width > 0,
       sourceExtent.height > 0
     else {
-      throw ParametricVideoRendererError.invalidSourceRenderSize(
+      throw VideoRendererError.invalidSourceRenderSize(
         sourceExtent.size
       )
     }

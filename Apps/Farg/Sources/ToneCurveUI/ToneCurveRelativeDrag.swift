@@ -25,7 +25,6 @@ struct ToneCurveRelativeDrag: Equatable, Sendable {
     let output: Double
   }
 
-  let pointID: ToneCurve.Point.ID
   let originInput: Double
   let originOutput: Double
   let recognitionTranslation: CGSize
@@ -34,7 +33,6 @@ struct ToneCurveRelativeDrag: Equatable, Sendable {
     point: ToneCurve.Point,
     recognitionTranslation: CGSize
   ) {
-    pointID = point.id
     originInput = point.input
     originOutput = point.output
     self.recognitionTranslation = recognitionTranslation

@@ -126,7 +126,7 @@ struct LUTLinkedFolderTests {
     defer { fixture.removeFiles() }
     let source = try fixture.write(LinkedFolderFixture.identity1D, to: "Linear.cube")
 
-    #expect(throws: ColorCubeFeatureLoadingError.unsupportedLUT1DSize(line: 2)) {
+    #expect(throws: ColorCubeLoadingError.unsupportedLUT1DSize(line: 2)) {
       try fixture.library.importLUT(from: source, into: .base)
     }
     #expect(fixture.library.luts.isEmpty)

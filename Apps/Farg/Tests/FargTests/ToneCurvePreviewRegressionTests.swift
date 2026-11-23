@@ -5,10 +5,11 @@ import Testing
 
 @testable import Farg
 
-/// Guards the live Preview boundary where a neutral document becomes active.
+/// Guards the live Preview boundary where a neutral frame feature becomes
+/// active.
 ///
 /// Renderer-unit coverage proves the sampled Metal curve itself. This suite
-/// additionally exercises the document source and video-frame facade used by
+/// additionally exercises the feature source and video-frame facade used by
 /// the shared Simulator and physical-device Metal surface.
 @Suite("Tone Curve Preview regression", .serialized)
 struct ToneCurvePreviewRegressionTests {
@@ -20,28 +21,28 @@ struct ToneCurvePreviewRegressionTests {
   /// entire midtone frame below black.
   @Test
   func liveDocumentUpdateKeepsMovedEndpointPlateauVisible() throws {
-    let neutralDocument = Self.document(value: .neutral)
-    let documentSource = ParametricDocumentSource(document: neutralDocument)
-    let renderer = ParametricVideoRenderer()
+    let neutralFeature = Self.frameFeature(curves: .neutral)
+    let featureSource = FrameFeatureSource(feature: neutralFeature)
+    let renderer = VideoRenderer()
     let input = CIImage(
       color: CIColor(red: 0.18, green: 0.18, blue: 0.18, alpha: 1)
     )
     .cropped(to: Self.extent)
 
-    let neutral = try renderer.makeFrameImage(
+    let neutral = try renderer.makeImage(
       from: input,
-      document: documentSource.snapshot(),
+      feature: featureSource.snapshot(),
       renderExtent: Self.extent
     )
 
     var y = ToneCurve()
-    y.movePoint(id: .blackEndpoint, input: 0.8, output: 0.4)
-    documentSource.update(
-      document: Self.document(value: ToneCurveEditorValue(y: y))
+    y.movePoint(at: 0, input: 0.8, output: 0.4)
+    featureSource.update(
+      feature: Self.frameFeature(curves: ToneCurveFeature.Curves(y: y))
     )
-    let adjusted = try renderer.makeFrameImage(
+    let adjusted = try renderer.makeImage(
       from: input,
-      document: documentSource.snapshot(),
+      feature: featureSource.snapshot(),
       renderExtent: Self.extent
     )
 
@@ -54,17 +55,11 @@ struct ToneCurvePreviewRegressionTests {
     #expect(Self.maximumDelta(neutralPixel, adjustedPixel) > 0.02)
   }
 
-  /// Builds the same single-feature document shape that the editor recipe uses.
-  private static func document(
-    value: ToneCurveEditorValue
-  ) -> EditingDocument {
-    EditingDocument(
-      mainTree: MainTree(
-        features: [
-          .effect(ToneCurveFeature(value: value))
-        ]
-      )
-    )
+  /// Builds the frame feature the editor recipe uses, with only a Tone Curve.
+  private static func frameFeature(
+    curves: ToneCurveFeature.Curves
+  ) -> FargFrameFeature {
+    FargFrameFeature(toneCurve: ToneCurveFeature(curves: curves))
   }
 
   /// Materializes the complete Preview-sized recipe through Farg's production
