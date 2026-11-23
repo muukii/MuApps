@@ -2,9 +2,9 @@
 
 Use @coding-guide.md for coding.
 
-Use @PROJECT_MANAGEMENT.md for project-wide Notion specification, task, and
-decision tracking. It defines the shared Notion databases, the Notion/Git
-specification contract, Task status rules, and the completion gate.
+Use @PROJECT_MANAGEMENT.md for project-wide specifications, issue tracking,
+decisions, and lifecycle in Linear. It also defines when to update Git
+specifications and how to record verification before closing an issue.
 
 ## Session Management
 

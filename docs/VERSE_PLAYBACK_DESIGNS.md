@@ -125,4 +125,4 @@ macOS 26.6.2 / Xcode 26.6 / Swift 6.3.3 / arm64で検証。
 ## 仕様の扱い
 
 出荷される機能や外観は変えないため、`docs/SPECIFICATION.md` の製品仕様は変更しない。
-採用して本番へ統合する際に、関連するGit/Notion Specificationを更新する。
+採用して本番へ統合する際は、関連するGitの仕様書とLinearの仕様Documentを更新する。
