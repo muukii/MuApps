@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+#MISE description="Publish all MuApps Ad Hoc previews and App Store Connect builds locally"
+#MISE raw_args=true
+set -euo pipefail
+
+usage() {
+  echo 'Usage: mise publish [--only tuist|asc] [--dry-run] [--yes]'
+  echo 'Default: publish both catalogs. --dry-run prints the targets offline.'
+}
+
+fail() { printf 'error: %s\n' "$*" >&2; exit 1; }
+
+channel=all
+dry_run=false
+yes=false
+while (($#)); do
+  case "$1" in
+    --only)
+      [[ "$channel" == all && ( "${2:-}" == tuist || "${2:-}" == asc ) ]] || fail 'Use --only tuist or --only asc once.'
+      channel="$2"
+      shift ;;
+    --dry-run) dry_run=true ;;
+    --yes) yes=true ;;
+    --help|-h) usage; exit 0 ;;
+    *) usage >&2; fail "Unknown argument: $1" ;;
+  esac
+  shift
+done
+
+root="$(git rev-parse --show-toplevel)"
+cd "$root"
+if [[ "$channel" != asc ]]; then
+  schemes="$(jq -er 'keys_unsorted[]' .mise/tools/adhoc/schemes.json)"
+  printf 'Tuist (adhoc):\n%s\n' "$schemes"
+fi
+if [[ "$channel" != tuist ]]; then
+  apps="$(jq -er '.apps[].name' .mise/appstore-apps.json)"
+  jq -r '"App Store Connect:", (.apps[] | "\(.name) (\(.platforms | join(", ")))")' .mise/appstore-apps.json
+fi
+$dry_run && exit 0
+
+dirty="$(bash .mise/tools/deploy/worktree-status.sh)"
+[[ -z "$dirty" ]] || fail 'Publish requires a clean worktree (including submodules).'
+xcodebuild -version | grep -Fx 'Xcode 27.2' || fail 'Select Xcode 27.2 with DEVELOPER_DIR.'
+if ! $yes; then
+  [[ -t 0 ]] || fail 'Use an interactive terminal or pass --yes.'
+  printf 'Publish the targets above from %s? [y/N] ' "$(git rev-parse --short HEAD)"
+  read -r answer
+  [[ "$answer" == y || "$answer" == Y ]] || fail 'Cancelled.'
+fi
+
+source .mise/tools/deploy/credentials.sh
+resolve_asc_credentials
+
+with_apple_credentials() {
+  MUAPPS_ASC_KEY_ID="$resolved_key_id" MUAPPS_ASC_ISSUER_ID="$resolved_issuer_id" \
+    MUAPPS_ASC_PRIVATE_KEY="$resolved_private_key" "$@"
+}
+
+status=0
+if [[ "$channel" != asc ]]; then
+  tuist auth whoami >/dev/null || fail 'Sign in first with mise exec -- tuist auth login.'
+  [[ "$(git rev-parse --is-shallow-repository)" == false ]] || fail 'Use a full Git clone for Ad Hoc build numbering.'
+  build="$(git rev-list --first-parent --count HEAD)"
+  tuist install
+  TUIST_TINYCURVE_INCLUDE_REVEAL=false tuist generate --no-open
+  mkdir -p build/adhoc
+  output="$(mktemp -d "$root/build/adhoc/$build.XXXXXX")"
+  printf 'Signed IPAs: %s\n' "$output"
+  archive="$(mktemp -d)"
+  trap 'rm -rf -- "$archive"' EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+
+  while IFS= read -r scheme <&3; do
+    bash .mise/tools/deploy/archive.sh "$scheme" iOS Release "$archive" "CURRENT_PROJECT_VERSION=$build"
+    with_apple_credentials bash .mise/tools/adhoc/export.sh "$archive/$scheme.xcarchive" "$output/$scheme.ipa"
+    rm -rf -- "$archive/$scheme.xcarchive"
+  done 3<<< "$schemes"
+  while IFS= read -r scheme <&3; do
+    if ! tuist share "$output/$scheme.ipa" --track adhoc; then
+      printf 'Failed to share %s. Signed IPA: %s\n' "$scheme" "$output/$scheme.ipa" >&2
+      status=1
+    fi
+  done 3<<< "$schemes"
+fi
+
+if [[ "$channel" != tuist ]]; then
+  while IFS= read -r app <&3; do
+    if ! with_apple_credentials bash .mise/tasks/deploy "$app" --yes; then
+      printf 'App Store Connect upload failed: %s. Check completed platforms before retrying.\n' "$app" >&2
+      status=1
+    fi
+  done 3<<< "$apps"
+fi
+exit "$status"

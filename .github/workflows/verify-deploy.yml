@@ -14,6 +14,7 @@ on:
       - .github/workflows/deploy-appstoreconnect.yml
       - .github/workflows/verify-deploy.yml
       - .mise/tasks/deploy
+      - .mise/tasks/publish
       - .mise/tools/deploy/**
       - .mise/appstore-apps.json
       - mise.toml
@@ -32,6 +33,7 @@ on:
       - .github/workflows/deploy-appstoreconnect.yml
       - .github/workflows/verify-deploy.yml
       - .mise/tasks/deploy
+      - .mise/tasks/publish
       - .mise/tools/deploy/**
       - .mise/appstore-apps.json
       - mise.toml
@@ -92,7 +94,7 @@ jobs:
           mise exec xcbeautify -- bash .mise/tools/deploy/archive.sh Farg iOS Release "$RUNNER_TEMP/archive"
       - name: Check shell syntax
         run: |
-          for script in .mise/tasks/deploy .mise/tools/{deploy,adhoc}/*.sh; do bash -n "$script"; done
+          for script in .mise/tasks/{deploy,publish} .mise/tools/{deploy,adhoc}/*.sh; do bash -n "$script"; done
       - name: Test deployment versioning and entitlements without Apple credentials
         if: inputs.distribution != 'adhoc'
         run: python3 -m unittest discover -s .mise/tools/deploy -v

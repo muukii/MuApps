@@ -19,6 +19,36 @@ Open the app's **Install** link in the Actions run summary on a registered iPhon
 
 App code, resources, listed dependencies, and shared build configuration follow the [ASC selection rules](APPSTORE_DEPLOYMENT.md#automatic-uploads-from-main). VoiceRecorder and its shared UI dependency also qualify, as do changes to the signing catalog, Ad Hoc scheme list, publisher/configuration, exporter, and shared archive/signing helpers. Docs, app-local tests, experiments, and ASC-only tooling do not trigger Ad Hoc builds. A manual run of [Publish Ad Hoc previews to Tuist](https://github.com/muukii/MuApps/actions/workflows/deploy-adhoc-ota.yml) on `main` builds all five without triggering ASC uploads.
 
+## Publish from a Mac
+
+Use a clean, full clone with submodules initialized, Xcode 27.2 selected, and
+the [local Apple signing credentials](APPSTORE_DEPLOYMENT.md#local-invocation).
+Confirm that the connected Tuist project is private and your account can share previews.
+
+```sh
+mise install
+mise exec -- tuist auth login
+mise publish --dry-run    # offline list of apps, platforms and destinations
+mise publish              # confirm once, then publish both catalogs
+```
+
+Use `mise publish --only tuist` for just the five Ad Hoc apps or
+`mise publish --only asc` for just App Store Connect. Use `--yes` for an
+unattended run. No GitHub workflow or OIDC token is needed. Do not run an
+overlapping local or CI deployment of the same commit.
+
+The command keeps signed IPAs in the private run directory it prints under
+`build/adhoc/`. It uses the first-parent commit count as the Ad Hoc build
+number; rebuilding the same commit is not a new version. If preparation fails,
+no uploads start. Once all IPAs are ready, each Tuist share prints its install
+link; an upload failure does not stop the other apps, but the command exits
+nonzero. From the **same checkout and commit**, retry only a failed share with
+`mise exec -- tuist share "/absolute/path/to/App.ipa" --track adhoc`. Tuist
+may reuse the preview for the same commit. Keep IPAs private and remove the
+run directory once retries are no longer needed. For a partial ASC upload,
+use `mise deploy <app> --platform iOS|macOS` for the missing platform rather
+than uploading every app again.
+
 ## Retry
 
 Uploads are independent: a Tuist failure may leave only some new previews visible. Choose **Re-run failed jobs** to retry the failed apps without resending successful ones. Queued builds and retries skip revisions superseded by newer qualifying changes on `main`. If artifacts expired, Tuist already accepted an upload, or a pending run was replaced, start a **new manual run on main**. A fresh dispatch has a distinct build version even for the same commit.

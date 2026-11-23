@@ -152,6 +152,8 @@ class DeployTests(unittest.TestCase):
     helper.parent.mkdir(parents=True)
     shutil.copy(ROOT / ".mise/tools/deploy/versioning.py", helper)
     shutil.copy(ROOT / ".mise/tools/deploy/archive.sh", helper.parent)
+    shutil.copy(ROOT / ".mise/tools/deploy/credentials.sh", helper.parent)
+    shutil.copy(ROOT / ".mise/tools/deploy/worktree-status.sh", helper.parent)
     catalog = json.loads((ROOT / ".mise/appstore-apps.json").read_text())
     (self.root / ".mise/appstore-apps.json").write_text(json.dumps(catalog))
     for app in catalog["apps"]:

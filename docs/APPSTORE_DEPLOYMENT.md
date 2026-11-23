@@ -157,6 +157,10 @@ The key remains only in the restricted temporary directory, including for dry-ru
 
 ## Local invocation
 
+To upload every catalog app from a Mac, run `mise publish --only asc`. Omit
+`--only asc` to also publish the five private Tuist previews. See the
+[bulk publish instructions](ADHOC_DISTRIBUTION.md#publish-from-a-mac) for preflight and retries.
+
 Existing 1Password setup remains supported through `.mise.local.toml.example`:
 
 ```sh
