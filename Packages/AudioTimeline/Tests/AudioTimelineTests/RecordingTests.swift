@@ -83,22 +83,23 @@ struct RecordingTests {
   }
 
   @Test
-  func negativeAlignmentPreservesTheOpeningAfterASeek() throws {
+  func negativeAlignmentPreservesTheOpeningBeforeAShortLoopAfterASeek() throws {
     let url = URL.temporaryDirectory.appendingPathComponent("\(UUID()).caf")
     defer { try? FileManager.default.removeItem(at: url) }
-    let capture = try RecordingCapture(url: url, format: format, alignmentOffset: -0.25)
+    let capture = try RecordingCapture(url: url, format: format, alignmentOffset: -0.5)
     capture.setClock(.init(hostTime: host(100), start: 0, rate: 1, loop: nil, end: 30))
-    capture.consume(try buffer(frames: 500, value: 0.25), at: .init(hostTime: host(100)))
+    capture.consume(try buffer(frames: 750, value: 0.25), at: .init(hostTime: host(100)))
 
     capture.setClock(nil, at: host(101))
-    capture.setClock(.init(hostTime: host(102), start: 10, rate: 0.5, loop: 10..<12, end: 30))
-    capture.consume(try buffer(frames: 500, value: 0.75), at: .init(hostTime: host(102)))
+    capture.setClock(.init(hostTime: host(102), start: 10, rate: 0.5, loop: 10..<10.125, end: 30))
+    capture.consume(try buffer(frames: 1_000, value: 0.75), at: .init(hostTime: host(102)))
 
     let clips = try capture.finish()
-    #expect(clips.map(\.position) == [0, 9.875])
-    #expect(clips.map(\.sourceStart) == [0, 0.25])
-    #expect(clips.map(\.sourceDuration) == [0.25, 0.5])
-    #expect(try AVAudioFile(forReading: url).length == 750)
+    // The opening stays contiguous through the first pass and splits at the first wrap.
+    #expect(clips.map(\.position) == [0, 9.75, 10])
+    #expect(clips.map(\.sourceStart) == [0, 0.25, 1])
+    #expect(clips.map(\.sourceDuration) == [0.25, 0.75, 0.25])
+    #expect(try AVAudioFile(forReading: url).length == 1_250)
   }
 
   @Test
