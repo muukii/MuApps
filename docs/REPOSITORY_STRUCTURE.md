@@ -31,11 +31,14 @@ sources live under `Sources/<TargetName>`, and test sources live under
 `Tests/<TestTargetName>`. For example, Farg keeps its application sources in
 `Sources/Farg`, its local Tone Curve modules in `Sources/ToneCurveCore` and
 `Sources/ToneCurveUI`, and their tests in matching target-named folders under
-`Tests/`.
+`Tests/`. BrightroomApp keeps its application sources in `Sources/BrightroomApp`,
+its editor module in `Sources/PhotoEditor`, and the editor's tests in
+`Tests/PhotoEditorTests`.
 
-Project-level resources and configuration that are not owned by one Swift
-target—such as icons, metadata, tools, and xcconfig files—remain at the project
-root.
+Resources that one target owns, such as its String Catalog, live under
+`Resources/<TargetName>`, as in BrightroomApp and Journal. Project-level
+resources and configuration that are not owned by one Swift target—such as
+icons, metadata, tools, and xcconfig files—remain at the project root.
 
 ## Experiments
 

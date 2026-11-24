@@ -32,8 +32,13 @@
 
 ## Local Build Coverage
 - Local workspace generation and both CI distribution paths use Xcode 27.2. App deployment targets are unchanged.
-- `mise test` is the canonical local verification command. It installs Tuist dependencies, generates the workspace, builds the generated `MuApps-Workspace` scheme for testing, and runs every workspace unit-test bundle on an iOS Simulator.
+- `mise test` is the canonical local verification command. It installs Tuist dependencies, generates the workspace, and runs two legs:
+  - The iOS leg builds the generated `MuApps-Workspace` scheme for testing and runs its unit-test bundles on an iOS Simulator. It also builds the macOS-only targets (BrightroomApp, PhotoEditor and PhotoEditorTests) for macOS, but runs no macOS-only test bundle.
+  - The macOS leg then runs `PhotoEditorTests`, BrightroomApp's editor tests, through that scheme on this Mac (`-destination 'platform=macOS' -parallel-testing-enabled NO`), with a result bundle of its own: the iOS leg's path with `-macOS` before `.xcresult`. It runs even when the iOS leg fails. The gate passes only when both legs pass, and exits with the iOS leg's status when that leg failed.
 - Tinycurve UI tests are not executed by the basic local gate by default; `MUAPPS_TEST_SKIP_UI_TESTS=false` executes them. The Simulator destination and xcresult path are also overridable through environment variables.
+- `MUAPPS_TEST_SKIP_MACOS=true` skips the macOS leg. Extra arguments (`mise test -- <arguments>`) go to the iOS leg's `xcodebuild` only, typically test filters such as `-only-testing:FargTests`, so they skip the macOS leg too; the gate then prints the command that runs the macOS leg alone from the repository root.
+- The macOS leg does not check the display: PhotoEditorTests' window and rendering tests guard themselves, and skip without an active display or a GPU.
+- The iOS leg builds macOS-SDK targets for this Mac's architecture only (`ARCHS[sdk=macosx*] = $(NATIVE_ARCH_ACTUAL)`, through a temporary xcconfig), as Xcode's My Mac builds and the macOS leg do. Built universal, they would link against the single-architecture eager-linking stubs (`.tbd`) those builds leave in DerivedData, and fail for the other architecture. The gate therefore does not compile the macOS-only targets for x86_64.
 - Active experiments are CodexPet, ColorPlayground, HearAugment, HelloWorld, SafariReactor, and TabLab.
 - Experiments are not included in App Store Connect deployment.
 - Archived experiments remain under `Experiments/` but are omitted from the root workspace.
