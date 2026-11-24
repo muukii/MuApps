@@ -22,6 +22,27 @@ let project = Project(
   ),
   targets: [
     .target(
+      name: "ChatGPTPlan",
+      destinations: [.mac],
+      product: .staticFramework,
+      bundleId: "app.muukii.shared.chatgptplan",
+      deploymentTargets: .macOS("26.0"),
+      infoPlist: .default,
+      buildableFolders: ["ChatGPTPlan"],
+      dependencies: [],
+      settings: .settings(base: .frameworkTarget)
+    ),
+    .target(
+      name: "ChatGPTPlanTests",
+      destinations: [.mac],
+      product: .unitTests,
+      bundleId: "app.muukii.shared.chatgptplan.tests",
+      deploymentTargets: .macOS("26.0"),
+      infoPlist: .default,
+      buildableFolders: ["Tests/ChatGPTPlanTests"],
+      dependencies: [.target(name: "ChatGPTPlan")]
+    ),
+    .target(
       name: "MuComponents",
       destinations: [.iPhone, .iPad, .mac],
       product: .staticFramework,
