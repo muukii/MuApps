@@ -34,9 +34,9 @@ struct TimelineCanvas: View {
   private let recordingTrackID: UUID?
   private let isRecording: Bool
   private let isEditingLocked: Bool
-  private let onSelectClip: @MainActor (AudioTimeline.Clip) -> Void
-  private let onSelectTrack: @MainActor (UUID) -> Void
-  private let onMute: @MainActor (AudioTimeline.Track) -> Void
+  private let onSelectClip: @MainActor @Sendable (AudioTimeline.Clip) -> Void
+  private let onSelectTrack: @MainActor @Sendable (UUID) -> Void
+  private let onMute: @MainActor @Sendable (AudioTimeline.Track) -> Void
 
   init(
     document: AudioTimeline.Document,
@@ -45,9 +45,9 @@ struct TimelineCanvas: View {
     recordingTrackID: UUID?,
     isRecording: Bool,
     isEditingLocked: Bool,
-    onSelectClip: @escaping @MainActor (AudioTimeline.Clip) -> Void,
-    onSelectTrack: @escaping @MainActor (UUID) -> Void,
-    onMute: @escaping @MainActor (AudioTimeline.Track) -> Void
+    onSelectClip: @escaping @MainActor @Sendable (AudioTimeline.Clip) -> Void,
+    onSelectTrack: @escaping @MainActor @Sendable (UUID) -> Void,
+    onMute: @escaping @MainActor @Sendable (AudioTimeline.Track) -> Void
   ) {
     self.document = document
     self.position = position
