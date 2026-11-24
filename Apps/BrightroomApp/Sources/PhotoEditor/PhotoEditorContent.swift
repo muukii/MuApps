@@ -121,9 +121,9 @@ struct PhotoEditorContent: View {
         document: $document,
         isLoaded: isLoaded
       )
-      // The inspector's views are hosted apart from the column's, and the
-      // column's focused values do not reach them, so the inspector
-      // publishes the editor too.
+      // The inspector's views are hosted apart from the column's. It
+      // publishes the editor too, an equal value, so the menu bar finds the
+      // editor wherever focus is, however SwiftUI hosts the inspector.
       .background {
         focusedEditor
       }
