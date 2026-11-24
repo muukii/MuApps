@@ -35,22 +35,42 @@ struct PlaygroundView: View {
         }
       }
       .onChange(of: scenePhase) { _, phase in
-        if phase == .background {
+        switch phase {
+        case .background:
           session?.suspend()
+        case .active, .inactive:
+          break
+        @unknown default:
+          break
         }
       }
       .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { notification in
-        if let value = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
-          AVAudioSession.InterruptionType(rawValue: value) == .began
-        {
+        guard let value = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+          let type = AVAudioSession.InterruptionType(rawValue: value)
+        else { return }
+
+        switch type {
+        case .began:
           session?.suspend()
+        case .ended:
+          break
+        @unknown default:
+          break
         }
       }
       .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { notification in
-        if let value = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
-          AVAudioSession.RouteChangeReason(rawValue: value) == .oldDeviceUnavailable
-        {
+        guard let value = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+          let reason = AVAudioSession.RouteChangeReason(rawValue: value)
+        else { return }
+
+        switch reason {
+        case .oldDeviceUnavailable:
           session?.suspend()
+        case .unknown, .newDeviceAvailable, .categoryChange, .override, .wakeFromSleep,
+          .noSuitableRouteForCategory, .routeConfigurationChange:
+          break
+        @unknown default:
+          break
         }
       }
     }
@@ -229,9 +249,14 @@ struct PlaygroundView: View {
         }
       }
       .onChange(of: scenePhase) { _, phase in
-        if phase == .background {
+        switch phase {
+        case .background:
           requestsRecording = false
           scrubPosition = nil
+        case .active, .inactive:
+          break
+        @unknown default:
+          break
         }
       }
       .onChange(of: timeline.document.duration, initial: true) { _, duration in
