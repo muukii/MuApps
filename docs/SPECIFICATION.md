@@ -289,11 +289,11 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - On Mac, Space and ←/→ still reach Play/Pause and Skip while a subtitle text selection has focus; text fields (search, URL input) keep these keys for typing
 
 ### 4. AI and Language Tools
-- Context-aware English explanations are delegated to ChatGPT; the app builds a versioned prompt and opens it externally
+- Verse builds a versioned prompt for context-aware English explanations from ChatGPT
   - The `verse.explanation.v1` prompt preserves the selected Target, uses surrounding Context only to resolve its intended meaning, and adapts the explanation to a word, multiword expression, clause, sentence, or subtitle fragment
   - The prompt requests exactly the Markdown sections `Input`, `Translation`, and `Explanation`; Translation prefers one natural contextual rendering and may include an alternative only for material ambiguity or nuance
-  - Opens in the default browser with `temporary-chat=true`, so the ChatGPT app takes over when it is installed and handles the link as a temporary chat
-  - There is no in-app explanation UI and no on-device generation
+  - By default, opens in the default browser with `temporary-chat=true`. The ChatGPT app takes over when it is installed and handles the link as a temporary chat
+  - The macOS Debug [subtitle explanation sheet](#24-subtitle-actions) can stream explanations using the selected account's ChatGPT plan
 - AI Response Language (Settings > Language): System / English / Japanese
   - The language the ChatGPT prompt asks for answers in
   - System (default) follows the device language
