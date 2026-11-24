@@ -210,7 +210,7 @@ public final class AudioTimeline {
     }
     let capture = try RecordingCapture(url: url, format: format, alignmentOffset: alignmentOffset)
     capture.setClock(clock, notBefore: mach_absolute_time())
-    input.installTap(onBus: 0, bufferSize: 4096, format: format) { buffer, time in
+    input.installTap(onBus: 0, bufferSize: 4096, format: format) { @Sendable buffer, time in
       capture.consume(buffer, at: time)
     }
     self.capture = capture
