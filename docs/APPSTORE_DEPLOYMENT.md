@@ -2,7 +2,54 @@
 
 ## GitHub Actions
 
-After the workflow is merged into the default branch, open
+### Automatic uploads from main
+
+[Deploy changed apps](https://github.com/muukii/MuApps/actions/workflows/deploy-changed-apps.yml)
+runs on each push to `main`, including merged pull requests. It compares the
+entire push's before/after revisions locally, including deletions and both sides
+of renames; GitHub's changed-path filter limit does not truncate the selection.
+Only apps in `.mise/appstore-apps.json` are eligible:
+
+- App-local code, resources, entitlements, and project/version settings select
+  that app. `Tests/`, `UITests/`, `docs/`, and root agent/README files do not.
+- Each app's `dependency_paths` lists the shared module and local-package paths
+  that also select it. A submodule pointer change selects its listed consumers.
+  Keep these paths synchronized when adding or changing dependencies. This is
+  an explicit deployment policy, not a Swift/Tuist manifest parser.
+- `Shared/Project.swift` selects apps with a `Shared/` dependency. `Tuist/`,
+  `Tuist.swift`, `Workspace.swift`, and `mise.toml` conservatively select every
+  catalog app because they configure the shared build/toolchain. Markdown
+  documentation in shared/Tuist paths does not select their consumers.
+- Experiments, non-catalog apps, repository documentation, deployment tooling,
+  workflow configuration, and catalog-only edits do not initiate uploads. Use
+  the manual workflow to bootstrap a catalog entry or retry a tooling fix.
+
+An empty selection stops without installing deployment tools or contacting
+Apple. Otherwise, deployment tooling verification must pass before a matrix
+calls the same `Deploy to App Store Connect` workflow with `dry-run: false` and
+`platform: all`. One app's failure does not cancel other apps. This checks
+deployment tooling, not application unit tests or end-to-end behavior.
+
+The uploaded source is the triggering push revision, not whichever commit is
+current when the runner starts. Same-app manual/automatic invocations share a
+concurrency group and never interrupt an active upload. GitHub may replace a
+pending invocation and does not guarantee execution order. After acquiring the
+group, an automatic invocation checks current `main` and skips if newer changes
+affect that app or remove it from the catalog. A later unrelated app change
+does not discard the earlier app's deployment. If a newer deployment fails,
+retry the latest `main` manually; skipped or failed uploads are not retried
+automatically. Missing Git history or selection failures stop rather than
+silently skip or deploy every app.
+
+Automatic uploads reuse the repository Secrets below; no personal Actions
+dispatch token is needed. Configure them before merging app changes. This
+uploads builds to App Store Connect for TestFlight processing; it does not
+submit for App Review, publish publicly, or automatically assign external
+TestFlight groups. Apple processing and any required beta review remain separate.
+
+### Manual validation and retries
+
+Open
 [Deploy to App Store Connect](https://github.com/muukii/MuApps/actions/workflows/deploy-appstoreconnect.yml)
 and choose **Run workflow**:
 
@@ -16,8 +63,9 @@ and choose **Run workflow**:
 4. Uncheck **dry-run** and run again to create missing preparing versions, archive,
    and upload to App Store Connect.
 
-The workflow does not run on pushes, select every app, submit for App Review, or
-publish a public release. Same-app runs queue rather than interrupt an upload.
+Manual runs continue to select one explicit app and are not supersession-checked.
+Use the latest `main` for retries unless intentionally deploying another revision.
+The workflow does not submit for App Review or publish a public release.
 For a partial platform failure, retry only that platform; uploads are not atomic.
 
 ### Existing repository Secrets
@@ -44,9 +92,10 @@ An App Store Connect app record and its identifiers/capabilities must already be
 configured. Successful dry-run validation establishes read access, not signing or
 upload permissions.
 
-The runner is `macos-26`, with Xcode 26.6 selected explicitly and Tuist/xcbeautify
-and [ASC CLI](https://github.com/rorkai/App-Store-Connect-CLI) 6.5.3 installed from
-`mise.toml`. Update the Xcode path alongside runner-image changes.
+Deployment and verification select Xcode 27.2 explicitly on GitHub's
+[`xcode-27` runner](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md).
+Tuist requires the same version for local workspace generation. Tuist, xcbeautify and
+[ASC CLI](https://github.com/rorkai/App-Store-Connect-CLI) are pinned in `mise.toml`.
 Submodules are checked out recursively. The task disables Tinycurve's Reveal SDK
 for distribution, builds Release archives, preserves target entitlements, and keeps
 the resolved version/build unchanged during Xcode export. Archives are not
@@ -54,31 +103,7 @@ published as artifacts.
 The `.p8` file is created with owner-only permissions outside the checkout and
 removed on normal exit, errors, and handled termination signals.
 
-### Private Swift package access
-
-Non-dry-run deployments also need the repository Secret
-`SWIFT_PACKAGE_READ_TOKEN` to resolve
-[`VergeGroup/swift-cloud-kit-stack`](https://github.com/VergeGroup/swift-cloud-kit-stack).
-The checkout's `GITHUB_TOKEN` cannot read a different private repository.
-
-1. Create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new)
-   with **VergeGroup** as the resource owner, select only
-   **swift-cloud-kit-stack**, and grant **Contents: Read-only**. Obtain any
-   organization approval required before using the token, and set an expiration.
-2. In [MuApps Actions Secrets](https://github.com/muukii/MuApps/settings/secrets/actions),
-   choose **New repository secret**, name it `SWIFT_PACKAGE_READ_TOKEN`, and paste
-   the token. Renew this Secret before the token expires.
-
-The workflow fails before invoking `mise deploy` if this token is missing.
-It masks the encoded credential and passes it through process-local Git settings
-scoped to the dependency URL. It does not persist credentials in Git config,
-manifests, or artifacts. A dry run does not fetch dependencies and does not require
-the token; it therefore does not verify private-package access.
-
-Local builds use the developer's existing Git credential helper with access to
-the private repository; no new local deployment variable is required. Confirm
-access with `git ls-remote https://github.com/VergeGroup/swift-cloud-kit-stack`,
-then run `mise exec -- tuist install`. Never put a token in the package URL.
+The pinned [Swift CloudKit dependency](https://github.com/VergeGroup/swift-cloud-kit-stack) is public; CI resolves it without a package access token.
 
 ## Version and build-number selection
 
@@ -131,6 +156,10 @@ profiles/configuration and bearer-token overrides isolated from the invocation.
 The key remains only in the restricted temporary directory, including for dry-run.
 
 ## Local invocation
+
+To upload every catalog app from a Mac, run `mise publish --only asc`. Omit
+`--only asc` to also publish the five private Tuist previews. See the
+[bulk publish instructions](ADHOC_DISTRIBUTION.md#publish-from-a-mac) for preflight and retries.
 
 Existing 1Password setup remains supported through `.mise.local.toml.example`:
 

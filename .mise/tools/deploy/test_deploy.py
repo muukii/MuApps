@@ -1,6 +1,5 @@
 """Exercise the deploy CLI without contacting Apple or invoking a real build."""
 
-import base64
 import json
 import os
 from pathlib import Path
@@ -29,7 +28,7 @@ with (root / "calls.jsonl").open("a") as f:
   f.write(json.dumps([name, args]) + "\n")
 if name == "git":
   if args == ["rev-parse", "--show-toplevel"]: print(root)
-  elif args == ["status", "--porcelain=v1"]: print(os.environ.get("FIXTURE_DIRTY", ""))
+  elif "status" in args: print(os.environ.get("FIXTURE_DIRTY", ""))
   elif args == ["rev-parse", "--short", "HEAD"]: print("fixture")
 elif name == "op":
   print({"op://key": "TESTKEY123", "op://issuer": "12345678-1234-1234-1234-123456789abc",
@@ -108,7 +107,7 @@ elif name == "tuist":
   if os.environ.get("FIXTURE_FAIL") == "tuist": sys.exit(1)
 elif name == "xcodebuild":
   assert "MUAPPS_ASC_PRIVATE_KEY" not in os.environ
-  if args == ["-version"]: print("Xcode 26.6\nBuild version fixture")
+  if args == ["-version"]: print("Xcode 27.2\nBuild version fixture")
   elif "-showBuildSettings" in args:
     target = args[args.index("-scheme") + 1]
     print(json.dumps([{"target": target, "buildSettings": {"PROJECT_FILE_PATH": "Fixture.xcodeproj", "SDKROOT": "fixture"}}]))
@@ -152,6 +151,9 @@ class DeployTests(unittest.TestCase):
     helper = self.root / ".mise/tools/deploy/versioning.py"
     helper.parent.mkdir(parents=True)
     shutil.copy(ROOT / ".mise/tools/deploy/versioning.py", helper)
+    shutil.copy(ROOT / ".mise/tools/deploy/archive.sh", helper.parent)
+    shutil.copy(ROOT / ".mise/tools/deploy/credentials.sh", helper.parent)
+    shutil.copy(ROOT / ".mise/tools/deploy/worktree-status.sh", helper.parent)
     catalog = json.loads((ROOT / ".mise/appstore-apps.json").read_text())
     (self.root / ".mise/appstore-apps.json").write_text(json.dumps(catalog))
     for app in catalog["apps"]:
@@ -556,74 +558,23 @@ class DeployTests(unittest.TestCase):
         self.assertFalse(key.parent.exists())
 
 
-class WorkflowPackageAccessTests(unittest.TestCase):
-  def run_workflow(self, *, dry_run, token=""):
+class WorkflowInvocationTests(unittest.TestCase):
+  def test_live_and_dry_runs_reach_deploy_without_package_credentials(self):
     workflow = (ROOT / ".github/workflows/deploy-appstoreconnect.yml").read_text()
-    script = textwrap.dedent(workflow.split("        run: |\n", 1)[1])
+    deploy_step = workflow.split("      - name: Validate or deploy\n", 1)[1]
+    script = textwrap.dedent(deploy_step.split("        run: |\n", 1)[1])
     with tempfile.TemporaryDirectory() as directory:
-      root = Path(directory)
-      mise = root / "mise"
-      mise.write_text("""#!/usr/bin/env python3
-import json, os, pathlib, subprocess, sys
-values = {key: value for key, value in os.environ.items() if key.startswith("GIT_CONFIG_")}
-values["args"] = sys.argv[1:]
-values["raw_token_inherited"] = "MUAPPS_SWIFT_PACKAGE_READ_TOKEN" in os.environ
-values["package_header"] = subprocess.run(
-  ["git", "config", "--get-urlmatch", "http.extraheader", "https://github.com/VergeGroup/swift-cloud-kit-stack"],
-  capture_output=True, text=True).stdout
-values["unrelated_header"] = subprocess.run(
-  ["git", "config", "--get-urlmatch", "http.extraheader", "https://github.com/example/unrelated"],
-  capture_output=True, text=True).stdout
-pathlib.Path(os.environ["WORKFLOW_RESULT"]).write_text(json.dumps(values))
-""")
+      mise = Path(directory) / "mise"
+      mise.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\"\n")
       mise.chmod(0o755)
-      result_path = root / "result.json"
-      env = {
-        "PATH": f"{root}:/usr/bin:/bin",
-        "HOME": str(root),
-        "GIT_CONFIG_NOSYSTEM": "1",
-        "GIT_CONFIG_GLOBAL": "/dev/null",
-        "DEPLOY_APP": "Verse",
-        "DEPLOY_PLATFORM": "all",
-        "DEPLOY_DRY_RUN": "true" if dry_run else "false",
-        "MUAPPS_SWIFT_PACKAGE_READ_TOKEN": token,
-        "WORKFLOW_RESULT": str(result_path),
-      }
-      result = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
-      values = json.loads(result_path.read_text()) if result_path.exists() else None
-      return result, values
-
-  def test_missing_package_token_prevents_real_deploy(self):
-    result, values = self.run_workflow(dry_run=False)
-    self.assertNotEqual(result.returncode, 0)
-    self.assertIn("SWIFT_PACKAGE_READ_TOKEN", result.stderr)
-    self.assertIsNone(values)
-
-  def test_dry_run_does_not_require_or_inherit_package_credentials(self):
-    for token in ("", "fixture-read-token"):
-      with self.subTest(token_present=bool(token)):
-        result, values = self.run_workflow(dry_run=True, token=token)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(values["args"], ["deploy", "Verse", "--yes", "--dry-run"])
-        self.assertNotIn("GIT_CONFIG_VALUE_0", values)
-        self.assertFalse(values["raw_token_inherited"])
-
-  def test_package_credential_is_masked_and_scoped_to_dependency(self):
-    token = "fixture-read-token"
-    result, values = self.run_workflow(dry_run=False, token=token)
-    self.assertEqual(result.returncode, 0, result.stderr)
-    encoded = base64.b64encode(f"x-access-token:{token}".encode()).decode()
-    self.assertEqual(result.stdout, f"::add-mask::{encoded}\n")
-    self.assertEqual(values["args"], ["deploy", "Verse", "--yes"])
-    self.assertEqual(values["GIT_CONFIG_COUNT"], "1")
-    self.assertEqual(
-      values["GIT_CONFIG_KEY_0"],
-      "http.https://github.com/VergeGroup/swift-cloud-kit-stack.extraheader",
-    )
-    self.assertEqual(values["GIT_CONFIG_VALUE_0"], f"AUTHORIZATION: basic {encoded}")
-    self.assertEqual(values["package_header"], f"AUTHORIZATION: basic {encoded}\n")
-    self.assertEqual(values["unrelated_header"], "")
-    self.assertFalse(values["raw_token_inherited"])
+      for dry_run, flags in [("false", []), ("true", ["--dry-run"])]:
+        with self.subTest(dry_run=dry_run):
+          result = subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True, env={
+            "PATH": f"{directory}:/usr/bin:/bin", "DEPLOY_APP": "Verse",
+            "DEPLOY_PLATFORM": "all", "DEPLOY_DRY_RUN": dry_run,
+          })
+          self.assertEqual(result.returncode, 0, result.stderr)
+          self.assertEqual(result.stdout.splitlines(), ["deploy", "Verse", "--yes", *flags])
 
 
 if __name__ == "__main__":

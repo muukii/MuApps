@@ -42,16 +42,6 @@ require_command() {
   command -v "$1" >/dev/null 2>&1 || fail "Required command is unavailable: $1"
 }
 
-validate_credential_values() {
-  local key_id="$1"
-  local issuer_id="$2"
-  local private_key_content="$3"
-
-  [[ "$key_id" =~ ^[A-Za-z0-9]{10}$ ]] || fail "The resolved App Store Connect Key ID has an unexpected format."
-  [[ "$issuer_id" =~ ^[A-Fa-f0-9]{8}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{12}$ ]] || fail "The resolved App Store Connect Issuer ID has an unexpected format."
-  [[ "$private_key_content" == *"BEGIN PRIVATE KEY"* ]] || fail "The resolved App Store Connect private key is not a valid p8 PEM document."
-}
-
 requested_app=""
 requested_platform=""
 is_dry_run=false
@@ -135,7 +125,6 @@ if ! bundle_id="$(jq -er '.bundle_id | select(type == "string" and test("^[A-Za-
 fi
 team_id="$(jq -r '.team_id' "$app_catalog")"
 configuration="${MUAPPS_DEPLOY_CONFIGURATION:-Release}"
-provided_entitlements_path="${MUAPPS_DEPLOY_ENTITLEMENTS_PATH:-}"
 
 [[ -f "$project_manifest" ]] || fail "Project manifest not found: $project_manifest"
 [[ -n "$team_id" && "$team_id" != "null" ]] || fail "Apple Developer Team ID is missing from the app catalog."
@@ -164,36 +153,8 @@ while IFS= read -r platform; do
 done < <(jq -r '.[]' <<<"$deployment_platforms_json")
 platform_summary="$(jq -r 'join(", ")' <<<"$deployment_platforms_json")"
 
-read_op_secret() {
-  local reference="$1"
-
-  if [[ -n "${MUAPPS_OP_ACCOUNT:-}" ]]; then
-    op read "$reference" --account "$MUAPPS_OP_ACCOUNT"
-  else
-    op read "$reference"
-  fi
-}
-
-if [[ -n "${MUAPPS_ASC_KEY_ID:-}${MUAPPS_ASC_ISSUER_ID:-}${MUAPPS_ASC_PRIVATE_KEY:-}" || "${GITHUB_ACTIONS:-}" == "true" ]]; then
-  for credential_name in MUAPPS_ASC_KEY_ID MUAPPS_ASC_ISSUER_ID MUAPPS_ASC_PRIVATE_KEY; do
-    [[ -n "${!credential_name:-}" ]] || fail "Missing ${credential_name}. Supply all three App Store Connect environment credentials."
-  done
-  credential_source="environment"
-  resolved_key_id="$MUAPPS_ASC_KEY_ID"
-  resolved_issuer_id="$MUAPPS_ASC_ISSUER_ID"
-  resolved_private_key="$MUAPPS_ASC_PRIVATE_KEY"
-else
-  require_command op
-  for reference_name in MUAPPS_ASC_KEY_ID_OP_REF MUAPPS_ASC_ISSUER_ID_OP_REF MUAPPS_ASC_PRIVATE_KEY_OP_REF; do
-    [[ -n "${!reference_name:-}" ]] || fail "Missing ${reference_name}. Copy .mise.local.toml.example to .mise.local.toml and configure it."
-  done
-  credential_source="1Password"
-  resolved_key_id="$(read_op_secret "$MUAPPS_ASC_KEY_ID_OP_REF")"
-  resolved_issuer_id="$(read_op_secret "$MUAPPS_ASC_ISSUER_ID_OP_REF")"
-  resolved_private_key="$(read_op_secret "$MUAPPS_ASC_PRIVATE_KEY_OP_REF")"
-fi
-unset MUAPPS_ASC_KEY_ID MUAPPS_ASC_ISSUER_ID MUAPPS_ASC_PRIVATE_KEY
-validate_credential_values "$resolved_key_id" "$resolved_issuer_id" "$resolved_private_key"
+source .mise/tools/deploy/credentials.sh
+resolve_asc_credentials
 
 current_xcode_version="$(xcodebuild -version | awk 'NR == 1 { print $2 }')"
 printf 'App: %s\n' "$distribution_name"
@@ -205,7 +166,7 @@ printf 'Xcode: %s\n' "$current_xcode_version"
 printf 'Credential source: %s\n' "$credential_source"
 
 if ! $is_dry_run; then
-  worktree_status="$(git status --porcelain=v1)"
+  worktree_status="$(bash .mise/tools/deploy/worktree-status.sh)"
   if [[ -n "$worktree_status" ]] && ! $is_dirty_allowed; then
     printf '%s\n' "$worktree_status" >&2
     fail "The worktree is dirty. Commit/stash changes or pass --allow-dirty deliberately."
@@ -280,210 +241,17 @@ printf 'Deploy output: %s\n' "$deploy_output_path"
 tuist install
 TUIST_TINYCURVE_INCLUDE_REVEAL=false tuist generate --no-open
 
-project_root="$(dirname "$project_manifest")"
-
-# Tuist app targets can own generated, source, or platform-specific entitlements.
-# Prefer Support/<target>-<platform>.entitlements so a native Mac archive never
-# inherits the iOS entitlement dictionary generated from the shared target.
-find_entitlements() {
-  local target_name="$1"
-  local platform="$2"
-
-  if [[ -n "$provided_entitlements_path" && "$target_name" == "$scheme" ]]; then
-    printf '%s\n' "$provided_entitlements_path"
-    return
-  fi
-
-  if [[ -f "${project_root}/Support/${target_name}-${platform}.entitlements" ]]; then
-    printf '%s\n' "${project_root}/Support/${target_name}-${platform}.entitlements"
-    return
-  fi
-
-  if [[ -f "${project_root}/Derived/Entitlements/${target_name}.entitlements" ]]; then
-    printf '%s\n' "${project_root}/Derived/Entitlements/${target_name}.entitlements"
-    return
-  fi
-
-  if [[ -f "${project_root}/Sources/${target_name}.entitlements" ]]; then
-    printf '%s\n' "${project_root}/Sources/${target_name}.entitlements"
-    return
-  fi
-
-  if [[ "$target_name" == "Verse" && -f "Apps/Verse/Sources/YouTubeSubtitle.entitlements" ]]; then
-    printf '%s\n' "Apps/Verse/Sources/YouTubeSubtitle.entitlements"
-    return
-  fi
-
-  return 1
-}
-
-sign_product() {
-  local product_path="$1"
-  local entitlements_file="$2"
-  local product_name
-  product_name="$(basename "$product_path")"
-
-  if [[ -n "$entitlements_file" && -f "$entitlements_file" ]]; then
-    local target_name="${3:?A target name is required to resolve entitlements}"
-    local target_settings_path="$signing_settings_path/${target_name}.json"
-    local resolved_entitlements_path="$signing_settings_path/${target_name}.entitlements"
-
-    # A scheme's settings output includes its app, but not embedded extensions.
-    # Query each extension against the same generated project and resolved SDK.
-    if [[ ! -f "$target_settings_path" ]]; then
-      xcodebuild -showBuildSettings -json \
-        -project "$signing_project_path" \
-        -target "$target_name" \
-        -configuration "$configuration" \
-        -sdk "$signing_sdk" \
-        -skipMacroValidation \
-        "${version_build_settings[@]}" \
-        CODE_SIGN_STYLE=Manual \
-        CODE_SIGN_IDENTITY="" \
-        CODE_SIGNING_REQUIRED=NO \
-        CODE_SIGNING_ALLOWED=NO \
-        > "$target_settings_path"
-    fi
-
-    # Direct codesign does not expand $(...) placeholders. Preserve the actual
-    # target's values before Xcode intersects entitlements with its store profile.
-    python3 .mise/tools/deploy/entitlements.py resolve \
-      --source "$entitlements_file" \
-      --settings "$target_settings_path" \
-      --target "$target_name" \
-      --output "$resolved_entitlements_path"
-    codesign --entitlements "$resolved_entitlements_path" --force --sign "-" "$product_path"
-    python3 .mise/tools/deploy/entitlements.py verify \
-      --product "$product_path" --expected "$resolved_entitlements_path"
-    printf 'Signed and verified %s with entitlements: %s\n' "$product_name" "$resolved_entitlements_path"
-  else
-    codesign --force --sign "-" "$product_path"
-    printf 'Signed %s without additional entitlements\n' "$product_name"
-  fi
-}
-
-sign_nested_code() {
-  local container_path="$1"
-  local frameworks_path
-
-  # iOS keeps nested code at the bundle root; macOS keeps it under Contents.
-  for frameworks_path in \
-    "${container_path}/Frameworks" \
-    "${container_path}/Contents/Frameworks"; do
-    [[ -d "$frameworks_path" ]] || continue
-
-    local framework_path
-    for framework_path in "${frameworks_path}"/*.framework; do
-      [[ -d "$framework_path" ]] || continue
-      sign_product "$framework_path" ""
-    done
-
-    local dylib_path
-    for dylib_path in "${frameworks_path}"/*.dylib; do
-      [[ -f "$dylib_path" ]] || continue
-      sign_product "$dylib_path" ""
-    done
-  done
-}
-
-archive_destination() {
-  case "$1" in
-    iOS)
-      printf 'generic/platform=iOS\n'
-      ;;
-    macOS)
-      printf 'generic/platform=macOS\n'
-      ;;
-    *)
-      fail "Unsupported deployment platform: $1"
-      ;;
-  esac
-}
-
-sign_archive() {
-  local platform="$1"
-  local archive_path="$2"
-  local app_path="$archive_path/Products/Applications/${scheme}.app"
-  local bundle_contents_path="$app_path"
-
-  [[ -d "$app_path" ]] || fail "App not found in ${platform} archive: $app_path"
-
-  if [[ "$platform" == "macOS" ]]; then
-    bundle_contents_path="${app_path}/Contents"
-  fi
-
-  # ExtensionKit products, including App Intents, live in Extensions rather
-  # than PlugIns. Both need their own target's resolved entitlements.
-  local plugins_path
-  for plugins_path in "$bundle_contents_path/PlugIns" "$bundle_contents_path/Extensions"; do
-    [[ -d "$plugins_path" ]] || continue
-    local extension_path
-    for extension_path in "${plugins_path}"/*.appex; do
-      [[ -d "$extension_path" ]] || continue
-      local extension_name
-      local extension_entitlements
-      extension_name="$(basename "$extension_path" .appex)"
-      extension_entitlements="$(find_entitlements "$extension_name" "$platform" || true)"
-      sign_nested_code "$extension_path"
-      sign_product "$extension_path" "$extension_entitlements" "$extension_name"
-    done
-  done
-
-  local app_entitlements
-  app_entitlements="$(find_entitlements "$scheme" "$platform" || true)"
-  sign_nested_code "$app_path"
-  sign_product "$app_path" "$app_entitlements" "$scheme"
-}
-
-set -o pipefail
 for platform in "${deployment_platforms[@]}"; do
   platform_output_path="$deploy_output_path/$platform"
   archive_path="$platform_output_path/${scheme}.xcarchive"
-  destination="$(archive_destination "$platform")"
   deployment_version="$(jq -r --arg platform "$platform" '.platforms[$platform].version' <<<"$version_plan")"
   deployment_build="$(jq -r --arg platform "$platform" '.platforms[$platform].build' <<<"$version_plan")"
   version_build_settings=("MARKETING_VERSION=$deployment_version" "CURRENT_PROJECT_VERSION=$deployment_build")
 
-  mkdir -p "$platform_output_path"
-  signing_settings_path="$platform_output_path/signing"
-  mkdir -p "$signing_settings_path"
-  xcodebuild -showBuildSettings -json \
-    -workspace MuApps.xcworkspace \
-    -scheme "$scheme" \
-    -configuration "$configuration" \
-    -destination "$destination" \
-    -skipMacroValidation \
-    "${version_build_settings[@]}" \
-    CODE_SIGN_STYLE=Manual \
-    CODE_SIGN_IDENTITY="" \
-    CODE_SIGNING_REQUIRED=NO \
-    CODE_SIGNING_ALLOWED=NO \
-    > "$signing_settings_path/${scheme}.json"
-  signing_project_path="$(jq -er --arg target "$scheme" \
-    '.[] | select(.target == $target) | .buildSettings.PROJECT_FILE_PATH' \
-    "$signing_settings_path/${scheme}.json")"
-  signing_sdk="$(jq -er --arg target "$scheme" \
-    '.[] | select(.target == $target) | .buildSettings.SDKROOT' \
-    "$signing_settings_path/${scheme}.json")"
-  printf 'Archiving %s for %s\n' "$distribution_name" "$platform"
-  xcodebuild archive \
-    -workspace MuApps.xcworkspace \
-    -scheme "$scheme" \
-    -configuration "$configuration" \
-    -destination "$destination" \
-    -archivePath "$archive_path" \
-    -skipMacroValidation \
-    "${version_build_settings[@]}" \
-    CODE_SIGN_STYLE=Manual \
-    CODE_SIGN_IDENTITY="" \
-    CODE_SIGNING_REQUIRED=NO \
-    CODE_SIGNING_ALLOWED=NO \
-    | xcbeautify
-
+  bash .mise/tools/deploy/archive.sh "$scheme" "$platform" "$configuration" "$platform_output_path" "${version_build_settings[@]}"
   python3 .mise/tools/deploy/versioning.py verify \
     --product "$archive_path/Products/Applications/${scheme}.app" \
     --bundle-id "$bundle_id" --version "$deployment_version" --build "$deployment_build"
-  sign_archive "$platform" "$archive_path"
 done
 
 latest_version_plan="$(resolve_version_plan)"

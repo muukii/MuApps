@@ -8,9 +8,8 @@ import AVFoundation
 ///
 /// Färg keeps source-video audio audible while allowing music, podcasts, and
 /// other audio from outside the app to continue. The category is configured
-/// once at launch instead of being coupled to the preview player's lifecycle.
-@MainActor
-enum VideoPlaybackAudioSessionPolicy {
+/// at launch and again when the camera releases its microphone.
+nonisolated enum VideoPlaybackAudioSessionPolicy {
 
   /// Configures video playback to mix with audio from other apps.
   ///

@@ -1,5 +1,5 @@
 {
-  "originHash" : "dd099b90e5ea231903e6956931a593a02cde3988ac7856f5dfac961983488b2a",
+  "originHash" : "b55a97b403e883d4663b03225b2d88e17272ed8f72821797a5436e567689e9f7",
   "pins" : [
     {
       "identity" : "alamofire",
@@ -68,7 +68,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/VergeGroup/swift-cloud-kit-stack",
       "state" : {
-        "revision" : "75f890436de523c1622afbc557183e91bbf49623"
+        "revision" : "12ac3311a82608b30d07b318262950f61d42c80d"
       }
     },
     {
@@ -87,6 +87,14 @@
       "state" : {
         "revision" : "bb1a916298bc45e26577e69a3af173cfa0c0599d",
         "version" : "2.2.0"
+      }
+    },
+    {
+      "identity" : "swift-continued-background-task",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/FluidGroup/swift-continued-background-task",
+      "state" : {
+        "revision" : "6dab6580f8a8c13190cefffdc9425347b4f51120"
       }
     },
     {
@@ -168,6 +176,14 @@
       "state" : {
         "revision" : "2c0dc7bd7dd7fa51b4161b6ae6b15ff59412f2c2",
         "version" : "1.0.0"
+      }
+    },
+    {
+      "identity" : "swiftui-camera",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/FluidGroup/swiftui-camera",
+      "state" : {
+        "revision" : "24c4dc55f7d4cbfb92da7404d0788f5374eec92e"
       }
     },
     {

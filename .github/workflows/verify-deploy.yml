@@ -1,24 +1,43 @@
 name: Verify deployment tooling
 
 on:
+  workflow_call:
+    inputs:
+      distribution:
+        description: Distribution path to verify (omit for both)
+        type: string
   pull_request:
     paths:
+      - .github/workflows/deploy-adhoc-ota.yml
+      - .mise/tools/adhoc/**
+      - .github/workflows/deploy-changed-apps.yml
       - .github/workflows/deploy-appstoreconnect.yml
       - .github/workflows/verify-deploy.yml
       - .mise/tasks/deploy
+      - .mise/tasks/publish
       - .mise/tools/deploy/**
       - .mise/appstore-apps.json
       - mise.toml
+      - Tuist.swift
+      - Tuist/Package.swift
+      - Tuist/Package.resolved
+      - .gitmodules
+      - submodules/**
       - Apps/AmbientLight/Project.swift
   push:
     branches: [main]
     paths:
+      - .github/workflows/deploy-adhoc-ota.yml
+      - .mise/tools/adhoc/**
+      - .github/workflows/deploy-changed-apps.yml
       - .github/workflows/deploy-appstoreconnect.yml
       - .github/workflows/verify-deploy.yml
       - .mise/tasks/deploy
+      - .mise/tasks/publish
       - .mise/tools/deploy/**
       - .mise/appstore-apps.json
       - mise.toml
+      - Tuist.swift
       - Apps/AmbientLight/Project.swift
 
 permissions:
@@ -26,17 +45,23 @@ permissions:
 
 jobs:
   test:
-    runs-on: macos-26
-    timeout-minutes: 10
+    runs-on: xcode-27
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    timeout-minutes: 25
     steps:
+      - name: Verify the selected Xcode toolchain
+        run: xcodebuild -version | grep -Fx 'Xcode 27.2'
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          submodules: ${{ github.event_name == 'pull_request' && 'recursive' || 'false' }}
       - name: Set up deployment verification tools
         uses: jdx/mise-action@v3
         with:
-          install_args: actionlint github:rorkai/App-Store-Connect-CLI
+          install_args: ${{ inputs.distribution == 'adhoc' && 'actionlint' || 'actionlint github:rorkai/App-Store-Connect-CLI' }}
       - name: Check pinned ASC CLI interface
+        if: inputs.distribution != 'adhoc'
         env:
           ASC_BYPASS_KEYCHAIN: "1"
         run: |
@@ -47,7 +72,40 @@ jobs:
           asc builds next-build-number --help
       - name: Validate GitHub Actions workflows
         run: actionlint -shellcheck= .github/workflows/*.yml
+      - name: Preview the local publish plan through mise
+        if: github.event_name == 'pull_request'
+        run: mise publish --dry-run
+      - name: Check Tuist configuration for generation and preview publishing
+        if: inputs.distribution != 'appstore'
+        run: |
+          set -euo pipefail
+          mise install tuist
+          mise exec tuist -- tuist dump config | jq -e '
+            (.fullHandle | test("^[^/]+/[^/]+$")) and
+            .project.tuist.generationOptions.optionalAuthentication == true'
+      - name: Resolve deployment dependencies without package credentials
+        if: github.event_name == 'pull_request'
+        env:
+          GIT_TERMINAL_PROMPT: '0'
+        run: mise exec tuist -- tuist install
+      - name: Verify Färg's iOS Release archive with the pinned SDK
+        if: github.event_name == 'pull_request'
+        env:
+          TUIST_TINYCURVE_INCLUDE_REVEAL: 'false'
+        run: |
+          mise exec tuist -- tuist generate --no-open
+          mise exec xcbeautify -- bash .mise/tools/deploy/archive.sh Farg iOS Release "$RUNNER_TEMP/archive"
       - name: Check shell syntax
-        run: bash -n .mise/tasks/deploy
+        run: |
+          for script in .mise/tasks/{deploy,publish} .mise/tools/{deploy,adhoc}/*.sh; do bash -n "$script"; done
       - name: Test deployment versioning and entitlements without Apple credentials
+        if: inputs.distribution != 'adhoc'
         run: python3 -m unittest discover -s .mise/tools/deploy -v
+      - name: Test shared signing entitlements for Ad Hoc
+        if: inputs.distribution == 'adhoc'
+        run: python3 -m unittest discover -s .mise/tools/deploy -p test_entitlements.py -v
+      - name: Test Ad Hoc export and preview publication without credentials
+        if: inputs.distribution != 'appstore'
+        run: |
+          ruby --version
+          python3 -m unittest discover -s .mise/tools/adhoc -v

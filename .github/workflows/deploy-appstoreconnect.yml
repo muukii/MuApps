@@ -2,6 +2,24 @@ name: Deploy to App Store Connect
 run-name: App Store Connect — ${{ inputs.app }} / ${{ inputs.platform }} / dry-run=${{ inputs.dry-run }}
 
 on:
+  workflow_call:
+    inputs:
+      app:
+        required: true
+        type: string
+      platform:
+        default: all
+        type: string
+      dry-run:
+        default: true
+        type: boolean
+    secrets:
+      ASC_TEAM_KEY_ID:
+        required: true
+      ASC_TEAM_ISSUER_ID:
+        required: true
+      ASC_TEAM_KEY_CONTENT:
+        required: true
   workflow_dispatch:
     inputs:
       app:
@@ -31,27 +49,51 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: appstoreconnect-${{ inputs.app }}
-  cancel-in-progress: false
-
 jobs:
   deploy:
-    runs-on: macos-26
-    timeout-minutes: 120
+    concurrency:
+      group: appstoreconnect-${{ inputs.app }}
+      cancel-in-progress: false
+    runs-on: xcode-27
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    timeout-minutes: 120
     steps:
+      - name: Checkout latest main for supersession check
+        if: github.event_name == 'push'
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Skip superseded automatic deployments
+        if: github.event_name == 'push'
+        id: latest
+        env:
+          PUSH_SHA: ${{ github.sha }}
+          DEPLOY_APP: ${{ inputs.app }}
+        run: |
+          set -euo pipefail
+          skip="$(python3 .mise/tools/deploy/changed_apps.py "$PUSH_SHA" HEAD --is-superseded "$DEPLOY_APP")"
+          printf 'skip=%s\n' "$skip" >> "$GITHUB_OUTPUT"
+          if [[ "$skip" == "true" ]]; then
+            printf 'Skipping %s: a newer main revision affects it, or it left the catalog.\n' "$DEPLOY_APP"
+          fi
+
       - name: Checkout
+        if: steps.latest.outputs.skip != 'true'
         uses: actions/checkout@v4
         with:
           submodules: recursive
           persist-credentials: false
 
       - name: Set up mise
+        if: steps.latest.outputs.skip != 'true'
         uses: jdx/mise-action@v3
 
       - name: Validate or deploy
+        if: steps.latest.outputs.skip != 'true'
         shell: bash
         env:
           DEPLOY_APP: ${{ inputs.app }}
@@ -60,23 +102,8 @@ jobs:
           MUAPPS_ASC_KEY_ID: ${{ secrets.ASC_TEAM_KEY_ID }}
           MUAPPS_ASC_ISSUER_ID: ${{ secrets.ASC_TEAM_ISSUER_ID }}
           MUAPPS_ASC_PRIVATE_KEY: ${{ secrets.ASC_TEAM_KEY_CONTENT }}
-          MUAPPS_SWIFT_PACKAGE_READ_TOKEN: ${{ secrets.SWIFT_PACKAGE_READ_TOKEN }}
         run: |
           set -euo pipefail
-          if [[ "$DEPLOY_DRY_RUN" != "true" ]]; then
-            if [[ -z "$MUAPPS_SWIFT_PACKAGE_READ_TOKEN" ]]; then
-              echo "Set SWIFT_PACKAGE_READ_TOKEN with Contents: read access to VergeGroup/swift-cloud-kit-stack. See docs/APPSTORE_DEPLOYMENT.md." >&2
-              exit 1
-            fi
-            encoded_token="$(printf 'x-access-token:%s' "$MUAPPS_SWIFT_PACKAGE_READ_TOKEN" | base64 | tr -d '\n')"
-            printf '::add-mask::%s\n' "$encoded_token"
-            export GIT_CONFIG_COUNT=1
-            export GIT_CONFIG_KEY_0=http.https://github.com/VergeGroup/swift-cloud-kit-stack.extraheader
-            export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $encoded_token"
-            export GIT_TERMINAL_PROMPT=0
-            unset encoded_token
-          fi
-          unset MUAPPS_SWIFT_PACKAGE_READ_TOKEN
           args=("$DEPLOY_APP" --yes)
           if [[ "$DEPLOY_PLATFORM" != "all" ]]; then
             args+=(--platform "$DEPLOY_PLATFORM")

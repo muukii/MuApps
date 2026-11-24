@@ -208,6 +208,12 @@ struct HomeView: View {
   private var rootLayout: some View {
     NavigationStack(path: navigationPath) {
       historyContent
+        // Dropping media on Home imports it like the Files importer. On iPad
+        // the List needs its own drop target (see `historyContent`). Pushed
+        // screens cover this view, so the Player does not accept drops.
+        .dropDestination(for: DroppedMediaFile.self, isEnabled: !isImportingMedia) { droppedFiles, _ in
+          importMedia(droppedFiles.map(MediaImportSource.drop))
+        }
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
@@ -296,6 +302,9 @@ struct HomeView: View {
         }
         .buttonStyle(.bordered)
       }
+      // The empty state draws nothing between its labels, so without a shape
+      // only the labels would hit-test as a drop target.
+      .contentShape(.rect)
     } else {
       List(selection: $selectedHistoryItemIDs) {
         playlistsSection
@@ -321,6 +330,9 @@ struct HomeView: View {
         historyContextMenu(for: selectedIDs)
       }
       .environment(\.editMode, editModeBinding)
+      .listMediaDropDestination(isEnabled: !isEditing && !isImportingMedia) { droppedFiles in
+        importMedia(droppedFiles.map(MediaImportSource.drop))
+      }
       #endif
       .listStyle(.inset)
       .contentMargins(.horizontal, readableListMargin, for: .scrollContent)
@@ -725,42 +737,78 @@ struct HomeView: View {
   private func handleMediaImport(_ result: Result<[URL], any Error>) {
     switch result {
     case .success(let sourceURLs):
-      isImportingMedia = true
-
-      Task {
-        defer { isImportingMedia = false }
-
-        var importedItemIDs: [VideoItem.TypedID] = []
-        var failureDescriptions: [String] = []
-
-        // The picker's URL order is arbitrary, so sort by filename for a
-        // predictable result. Each import inserts its item at the top of the
-        // list, so importing in reverse keeps the final top-to-bottom order
-        // matching the sorted order.
-        let orderedURLs = sourceURLs.sorted {
-          $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending
-        }
-        for sourceURL in orderedURLs.reversed() {
-          do {
-            importedItemIDs.append(try await historyService.importMedia(from: sourceURL))
-          } catch {
-            failureDescriptions.append("\(sourceURL.lastPathComponent): \(error.localizedDescription)")
-          }
-        }
-
-        // A single imported file opens the player directly; a batch import
-        // stays on the list so every new item is visible.
-        if importedItemIDs.count == 1 {
-          selectedVideoItemID = importedItemIDs[0]
-        }
-
-        if !failureDescriptions.isEmpty {
-          importErrorMessage = failureDescriptions.joined(separator: "\n")
-        }
-      }
+      importMedia(sourceURLs.map(MediaImportSource.filesPicker))
 
     case .failure(let error):
       importErrorMessage = error.localizedDescription
+    }
+  }
+
+  /// Imports Files picker results and dropped files through one path, so
+  /// both share ordering, navigation, and failure reporting.
+  private func importMedia(_ sources: [MediaImportSource]) {
+    guard !sources.isEmpty else { return }
+    isImportingMedia = true
+
+    Task {
+      defer { isImportingMedia = false }
+
+      var importedItemIDs: [VideoItem.TypedID] = []
+      var failureDescriptions: [String] = []
+
+      // The picker's and the drop's file order is arbitrary, so sort by
+      // filename for a predictable result. Each import inserts its item at the
+      // top of the list, so importing in reverse keeps the final top-to-bottom
+      // order matching the sorted order.
+      let orderedSources = sources.sorted {
+        $0.fileName.localizedStandardCompare($1.fileName) == .orderedAscending
+      }
+      for source in orderedSources.reversed() {
+        do {
+          importedItemIDs.append(try await importMedia(from: source))
+        } catch {
+          failureDescriptions.append("\(source.fileName): \(error.localizedDescription)")
+        }
+      }
+
+      // A single imported file opens the player directly; a batch import
+      // stays on the list so every new item is visible.
+      if importedItemIDs.count == 1 {
+        selectedVideoItemID = importedItemIDs[0]
+      }
+
+      if !failureDescriptions.isEmpty {
+        importErrorMessage = failureDescriptions.joined(separator: "\n")
+      }
+    }
+  }
+
+  private func importMedia(from source: MediaImportSource) async throws -> VideoItem.TypedID {
+    switch source {
+    case .filesPicker(let sourceURL):
+      return try await historyService.importMedia(from: sourceURL)
+
+    case .drop(let droppedFile):
+      defer { droppedFile.discardStagedFile() }
+      return try await historyService.importMedia(fromStagedFile: droppedFile.stagedFile.get())
+    }
+  }
+}
+
+/// One file in a media import batch.
+private enum MediaImportSource {
+  /// A security-scoped URL returned by `fileImporter`.
+  case filesPicker(URL)
+  /// A file dropped onto Home, already staged as an app-owned copy.
+  case drop(DroppedMediaFile)
+
+  /// The user-facing file name, used for ordering and failure messages.
+  var fileName: String {
+    switch self {
+    case .filesPicker(let sourceURL):
+      sourceURL.lastPathComponent
+    case .drop(let droppedFile):
+      droppedFile.fileName
     }
   }
 }

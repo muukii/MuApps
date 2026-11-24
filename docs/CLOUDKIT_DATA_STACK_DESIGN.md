@@ -44,7 +44,10 @@ UIやuser-facing behaviorの変更はないため、app product specificationの
 iOS/macOSで実行する。旧packageで保存したcontentとoutboxを新packageで再読込し、wire fingerprintも
 維持されることを確認する。署名付き実機でのprivate/shared同期とProduction確認は引き続きrelease gate。
 
-## Tracking
+## 過去のトラッキング記録
+
+以下は切り替え前に作成された記録へのリンク。今後の仕様、実装作業、意思決定は
+[プロジェクト管理ルール](../PROJECT_MANAGEMENT.md)に沿ってLinearに記録する。
 
 - [Notion SPEC-23: SwiftData + CloudKit Data Stack](https://app.notion.com/p/3ca18017d4c181e39e8ad921813d4d56)
 - [Notion TASK-89: Specify integrated SwiftData + CloudKit data stack](https://app.notion.com/p/3ca18017d4c181c99dececb7a572f490)
@@ -1205,7 +1208,7 @@ Phase 0〜9は完了済みである。各phase内の「旧engineをownerとし�
 - Private/shared、multi-vault、asset、relationship、share behaviorの既存testsとmanual gatesを維持する。
 - Observationがfetch/send activity、pending depth、last success/errorを公開し、global convergenceを主張しない。
 - Current `@CKField`、`@CloudKitRecord`、transport wrapper files、重複schema mappingが0件になる。
-- Git design spec、Notion Technical Specification、implementation task、durable Decisionsが同期される。
+- Gitの設計仕様と、Linear上の技術仕様、実装Issue、意思決定を同期する。
 
 ## Remaining release gates
 

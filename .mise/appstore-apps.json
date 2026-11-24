@@ -6,28 +6,37 @@
       "scheme": "Verse",
       "bundle_id": "app.muukii.verse",
       "project_path": "Apps/Verse/Project.swift",
-      "platforms": ["iOS"]
+      "platforms": ["iOS"],
+      "dependency_paths": ["Shared/MuComponents", "submodules/swift-state-graph"]
     },
     {
       "name": "Journal",
       "scheme": "Tinycurve",
       "bundle_id": "app.muukii.journal",
       "project_path": "Apps/Journal/Project.swift",
-      "platforms": ["iOS", "macOS"]
+      "platforms": ["iOS", "macOS"],
+      "dependency_paths": ["submodules/Brightroom", "submodules/swiftui-snap-dragging-modifier"]
     },
     {
       "name": "AmbientLight",
       "scheme": "AmbientLight",
       "bundle_id": "app.muukii.ambientlight",
       "project_path": "Apps/AmbientLight/Project.swift",
-      "platforms": ["iOS"]
+      "platforms": ["iOS"],
+      "dependency_paths": []
     },
     {
       "name": "Färg",
       "scheme": "Farg",
       "bundle_id": "app.muukii.farg",
       "project_path": "Apps/Farg/Project.swift",
-      "platforms": ["iOS"]
+      "platforms": ["iOS"],
+      "dependency_paths": [
+        "Shared/MuComponents",
+        "Shared/MuDesignSystem",
+        "submodules/Brightroom",
+        "submodules/swift-state-graph"
+      ]
     }
   ]
 }

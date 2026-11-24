@@ -53,8 +53,8 @@ Current active experiments:
 - `SafariReactor`
 - `TabLab`
 
-Archived experiments remain directly under `Experiments/`. Mark their Notion
-Project lifecycle as `Archived`, and remove them from `Workspace.swift`.
+Archived experiments remain directly under `Experiments/`. Record their
+lifecycle as `Archived` in Linear and remove them from `Workspace.swift`.
 Keeping the directory flat preserves the same `../../Shared` dependency depth
 for active and archived projects.
 
@@ -69,15 +69,17 @@ owning project.
 
 Promoting an experiment to a release-targeted app requires one atomic change:
 
-1. Confirm the lifecycle decision in Notion.
+1. Confirm the lifecycle decision and record it on the Linear issue.
 2. Move `Experiments/<Project>` to `Apps/<Project>` with Git history preserved.
 3. Move the project from the experiment section of `Workspace.swift` to the
    release section.
 4. Add only the distribution configuration that has actually been approved.
-5. Update path-bearing documentation and the Project's Notion repository path.
+5. Update path-bearing documentation and record the new lifecycle and
+   repository path in Linear as described in
+   [Project Management](../PROJECT_MANAGEMENT.md#linear-workspace).
 6. Generate the Tuist workspace and verify the project in its release lane.
 
 Archiving reverses only the active-registration parts: keep the source under
-`Experiments/`, mark the Notion lifecycle `Archived`, and remove the project
-from the workspace. Do not delete or restore archived source solely to make the
-directory inventory look complete.
+`Experiments/`, record the lifecycle as `Archived` in Linear, and remove the
+project from the workspace. Do not delete or restore archived source solely to
+make the directory inventory look complete.

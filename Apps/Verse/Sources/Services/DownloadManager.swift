@@ -6,9 +6,7 @@ import VerseLibrary
 //  Created by Hiroshi Kimura on 2025/12/05.
 //
 
-#if os(iOS)
-@preconcurrency import BackgroundTasks
-#endif
+import ContinuedTaskManager
 import Foundation
 import SwiftData
 import TypedIdentifier
@@ -163,24 +161,11 @@ private final class DownloadSessionDelegate: NSObject, URLSessionDownloadDelegat
   }
 }
 
-// MARK: - BackgroundDownloadTask
-
-#if os(iOS)
-/// The system task that keeps a download running after the app leaves the
-/// foreground and shows its progress in a Live Activity.
-typealias BackgroundDownloadTask = BGContinuedProcessingTask
-#else
-/// macOS keeps the app running in the background, so a download never needs a
-/// system task. This uninhabited type keeps the shared code paths typed.
-enum BackgroundDownloadTask {}
-#endif
-
 // MARK: - Download Manager
 
-/// Manages video downloads using BGContinuedProcessingTask for background execution.
-/// Progress is automatically displayed in Live Activity.
-///
-/// On macOS, downloads run one at a time in the foreground queue.
+/// Manages video downloads through ContinuedTaskManager, which requests
+/// continued background execution on iOS and falls back to ordinary
+/// execution elsewhere. Progress is automatically displayed in Live Activity.
 @Observable
 @MainActor
 final class DownloadManager: Sendable {
@@ -193,21 +178,20 @@ final class DownloadManager: Sendable {
   /// Pending downloads in queue
   private(set) var pendingItemIDs: [TypedIdentifier<VideoItem>] = []
 
-  // MARK: - Constants
-
-  /// Static task identifier registered in Info.plist
-  private static let taskIdentifier = "app.muukii.verse.download"
-
   // MARK: - Private Properties
 
-  #if os(iOS)
-  private let scheduler = BGTaskScheduler.shared
-  private var activeTask: BGContinuedProcessingTask?
-  #endif
+  /// Permitted wildcard prefix declared in Verse's Info.plist.
+  private let continuedTasks = ContinuedTaskManager(
+    identifierPrefix: "app.muukii.verse.download"
+  )
   private let modelContainer: ModelContainer
-  private var downloadTasks: [TypedIdentifier<VideoItem>: Task<Bool, Never>] = [:]
+  private var jobs: [TypedIdentifier<VideoItem>: ContinuedTaskManager.Job<Bool>] = [:]
   private var urlSessionTasks: [TypedIdentifier<VideoItem>: URLSessionDownloadTask] = [:]
-  private var isTaskRegistered = false
+  #if !os(iOS)
+  /// Continued tasks are unsupported here, so foreground downloads keep
+  /// the former one-at-a-time admission.
+  private let serialGate = SerialDownloadGate()
+  #endif
 
   // MARK: - Initialization
 
@@ -237,7 +221,7 @@ final class DownloadManager: Sendable {
       throw DownloadError.videoItemNotFound
     }
 
-    guard item.downloadState == nil, !item.isDownloaded, downloadTasks[item.typedID] == nil else {
+    guard item.downloadState == nil, !item.isDownloaded, jobs[item.typedID] == nil else {
       throw DownloadError.alreadyQueued
     }
 
@@ -264,39 +248,33 @@ final class DownloadManager: Sendable {
     )
     pendingItemIDs.append(itemID)
 
-    #if os(iOS)
-    // Try to submit BGTask, fall back to foreground download if unavailable
-    do {
-      try submitTask(for: itemID)
-    } catch {
-      // BGTask unavailable (e.g., simulator), run foreground download
-      print("BGTask unavailable, falling back to foreground download: \(error)")
-      startDownload(itemID: itemID, bgTask: nil)
-    }
-    #else
-    // Foreground downloads run sequentially; one finishing starts the next.
-    if downloadTasks.isEmpty {
-      startDownload(itemID: itemID, bgTask: nil)
-    }
-    #endif
+    await submitDownload(itemID: itemID)
 
     return itemID
   }
 
   /// Cancel a specific download.
   func cancelDownload(itemID: TypedIdentifier<VideoItem>) {
-    if let task = downloadTasks[itemID] {
-      // Keep ownership until cleanup finishes; a retry cannot race the old task.
-      task.cancel()
+    if let job = jobs[itemID] {
+      // Cancelling flips a pending job to .cancelled before the check, so
+      // its pre-cancellation state is captured first.
+      let wasPending: Bool
+      switch job.state {
+      case .pending:
+        wasPending = true
+      default:
+        wasPending = false
+      }
+      job.cancel()
       urlSessionTasks[itemID]?.cancel()
-    } else {
-      deleteDownloadState(itemID: itemID)
-      activeDownloads.removeValue(forKey: itemID)
-      pendingItemIDs.removeAll { $0 == itemID }
+      // A job cancelled before its operation starts never reaches the
+      // operation's cleanup, so its bookkeeping is removed here.
+      guard wasPending else { return }
+      jobs[itemID] = nil
     }
-    #if os(iOS)
-    scheduler.cancel(taskRequestWithIdentifier: Self.taskIdentifier + ".\(itemID.raw.uuidString)")
-    #endif
+    deleteDownloadState(itemID: itemID)
+    activeDownloads.removeValue(forKey: itemID)
+    pendingItemIDs.removeAll { $0 == itemID }
   }
 
   /// Cancel all downloads for a specific video ID.
@@ -427,119 +405,40 @@ final class DownloadManager: Sendable {
       pendingItemIDs.append(item.typedID)
     }
 
-    #if os(iOS)
-    // Submit tasks for all pending downloads
     for itemID in pendingItemIDs {
-      do {
-        try submitTask(for: itemID)
-      } catch {
-        // BGTask unavailable, fall back to foreground download
-        print("BGTask unavailable for restored download, falling back to foreground: \(error)")
-        startDownload(itemID: itemID, bgTask: nil)
-        break // Only start one foreground download at a time
-      }
+      await submitDownload(itemID: itemID)
     }
-    #else
-    // Foreground downloads run sequentially; one finishing starts the next.
-    if let itemID = pendingItemIDs.first {
-      startDownload(itemID: itemID, bgTask: nil)
-    }
-    #endif
   }
 
-  // MARK: - BGTask Management
-
-  #if os(iOS)
-
-  /// Handle the background task for a specific download.
-  private func handleBackgroundTask(_ task: BGContinuedProcessingTask, itemID: TypedIdentifier<VideoItem>) async {
-    guard pendingItemIDs.contains(itemID), downloadTasks[itemID] == nil else {
-      task.setTaskCompleted(success: false)
-      return
-    }
-    activeTask = task
-
-    // Set up expiration handler
-    var wasExpired = false
-    task.expirationHandler = { [weak self] in
-      wasExpired = true
-      Task { @MainActor in
-        self?.downloadTasks[itemID]?.cancel()
-      }
-    }
-
-    // Configure progress reporting for Live Activity
-    task.progress.totalUnitCount = 100
-
-    // Execute download
-    startDownload(itemID: itemID, bgTask: task, checkExpired: { wasExpired })
-
-    // Wait for download to complete
-    let succeeded = await downloadTasks[itemID]?.value ?? false
-
-    // Cleanup
-    activeTask = nil
-    task.setTaskCompleted(success: succeeded)
-
-    // Remove from pending
-    pendingItemIDs.removeAll { $0 == itemID }
-  }
-
-  /// Submit a task request for a specific download.
-  private func submitTask(for itemID: TypedIdentifier<VideoItem>) throws {
+  /// Submits one download as a continued task; rejected requests run ordinarily.
+  private func submitDownload(itemID: TypedIdentifier<VideoItem>) async {
     guard let progress = activeDownloads[itemID] else { return }
 
-    let fullIdentifier = Self.taskIdentifier + ".\(itemID.raw.uuidString)"
-
-    // Dynamically register handler for this specific task identifier
-    scheduler.register(forTaskWithIdentifier: fullIdentifier, using: nil) { @Sendable [weak self] task in
-      guard let bgTask = task as? BGContinuedProcessingTask else { return }
-
-      Task { @MainActor [weak self, bgTask] in
-        await self?.handleBackgroundTask(bgTask, itemID: itemID)
+    let job = await continuedTasks.submit(
+      title: progress.videoTitle ?? "Downloading video",
+      subtitle: "YouTube: \(progress.videoID)",
+      strategy: .queue
+    ) { [weak self] context in
+      guard let self else {
+        throw DownloadError.cancelled
       }
+      #if !os(iOS)
+      return await self.serialGate.withPermit {
+        await self.performDownload(itemID: itemID, context: context)
+      }
+      #else
+      return await self.performDownload(itemID: itemID, context: context)
+      #endif
     }
-
-    // Use video title if available, otherwise generic title
-    let title = progress.videoTitle ?? "Downloading video"
-    let subtitle = "YouTube: \(progress.videoID)"
-
-    let request = BGContinuedProcessingTaskRequest(
-      identifier: fullIdentifier,
-      title: title,
-      subtitle: subtitle
-    )
-    request.strategy = .queue
-
-    try scheduler.submit(request)
-  }
-  #endif
-
-  // MARK: - Unified Download Execution
-
-  /// Start a download task (unified for both foreground and BGTask).
-  private func startDownload(
-    itemID: TypedIdentifier<VideoItem>,
-    bgTask: BackgroundDownloadTask?,
-    checkExpired: @escaping () -> Bool = { false }
-  ) {
-    guard downloadTasks[itemID] == nil, pendingItemIDs.contains(itemID) else { return }
-    let downloadTask = Task { [weak self] in
-      guard let self else { return false }
-      return await self.performDownload(
-        itemID: itemID,
-        bgTask: bgTask,
-        checkExpired: checkExpired
-      )
-    }
-    downloadTasks[itemID] = downloadTask
+    jobs[itemID] = job
   }
 
-  /// Perform the download (unified for both foreground and BGTask).
+  // MARK: - Download Execution
+
+  /// Perform the download inside a continued task's job.
   private func performDownload(
     itemID: TypedIdentifier<VideoItem>,
-    bgTask: BackgroundDownloadTask?,
-    checkExpired: @escaping () -> Bool
+    context taskContext: ContinuedTaskManager.Context
   ) async -> Bool {
     let context = ModelContext(modelContainer)
     let rawID = itemID.raw
@@ -549,11 +448,8 @@ final class DownloadManager: Sendable {
     defer {
       try? FileManager.default.removeItem(at: stagingDirectory)
       urlSessionTasks[itemID] = nil
-      downloadTasks[itemID] = nil
+      jobs[itemID] = nil
       pendingItemIDs.removeAll { $0 == itemID }
-      if bgTask == nil, downloadTasks.isEmpty, let nextID = pendingItemIDs.first {
-        startDownload(itemID: nextID, bgTask: nil)
-      }
     }
 
     do {
@@ -578,8 +474,7 @@ final class DownloadManager: Sendable {
         from: videoURL,
         destinationURL: stagingDirectory.appendingPathComponent("video.\(fileExtension)"),
         itemID: itemID,
-        bgTask: bgTask,
-        checkExpired: checkExpired,
+        context: taskContext,
         state: .downloading
       )
 
@@ -590,14 +485,11 @@ final class DownloadManager: Sendable {
           from: audioURL,
           destinationURL: stagingDirectory.appendingPathComponent("audio.m4a"),
           itemID: itemID,
-          bgTask: bgTask,
-          checkExpired: checkExpired,
+          context: taskContext,
           state: .downloadingAudio
         )
         updateProgress(itemID: itemID, fraction: 0, state: .assembling)
-        #if os(iOS)
-        bgTask?.updateTitle("Saving video", subtitle: "Preparing MP4...")
-        #endif
+        await taskContext.updateTitle("Saving video", subtitle: "Preparing MP4...")
         completedFile = stagingDirectory.appendingPathComponent("assembled.mp4")
         try await MP4Assembler.assemble(video: videoFile, audio: audioFile, output: completedFile)
       } else {
@@ -605,7 +497,6 @@ final class DownloadManager: Sendable {
       }
 
       try Task.checkCancellation()
-      if checkExpired() { throw DownloadError.taskExpired }
       // A remote deletion may arrive while the network task is suspended.
       let publishContext = ModelContext(modelContainer)
       guard let currentItem = try publishContext.fetch(descriptor).first,
@@ -645,12 +536,11 @@ final class DownloadManager: Sendable {
     from url: URL,
     destinationURL: URL,
     itemID: TypedIdentifier<VideoItem>,
-    bgTask: BackgroundDownloadTask?,
-    checkExpired: @escaping () -> Bool,
+    context taskContext: ContinuedTaskManager.Context,
     state: DownloadState
   ) async throws -> URL {
     try Task.checkCancellation()
-    if checkExpired() { throw DownloadError.taskExpired }
+    taskContext.progress.totalUnitCount = 100
     updateProgress(itemID: itemID, fraction: 0, state: state)
 
     // Create AsyncStream for delegate events
@@ -686,12 +576,7 @@ final class DownloadManager: Sendable {
     // A stalled transfer must also stop promptly when its owning task is cancelled.
     try await withTaskCancellationHandler {
       for await event in eventStream {
-        // Check for cancellation or expiration
         try Task.checkCancellation()
-        if checkExpired() {
-          downloadTask.cancel()
-          throw DownloadError.taskExpired
-        }
 
         switch event {
         case .progress(let update):
@@ -702,18 +587,19 @@ final class DownloadManager: Sendable {
 
             let fraction = update.fractionCompleted
 
-            #if os(iOS)
-            // Update Live Activity progress (if BGTask)
-            if let bgTask {
-              bgTask.progress.completedUnitCount = Int64(fraction * 100)
-              switch state {
-              case .downloadingAudio:
-                bgTask.updateTitle("Downloading audio", subtitle: "\(Int(fraction * 100))%")
-              default:
-                bgTask.updateTitle("Downloading video", subtitle: "\(Int(fraction * 100))%")
-              }
+            // Update Live Activity progress
+            taskContext.progress.completedUnitCount = Int64(fraction * 100)
+            let phaseTitle: String
+            switch state {
+            case .downloadingAudio:
+              phaseTitle = "Downloading audio"
+            default:
+              phaseTitle = "Downloading video"
             }
-            #endif
+            await taskContext.updateTitle(
+              phaseTitle,
+              subtitle: "\(Int(fraction * 100))%"
+            )
 
             // Update observable state on main thread
             updateProgress(itemID: itemID, fraction: fraction, state: state)
@@ -792,3 +678,30 @@ final class DownloadManager: Sendable {
     }
   }
 }
+
+#if !os(iOS)
+/// Admits one download at a time, preserving FIFO order.
+private actor SerialDownloadGate {
+
+  private var held = false
+  private var waiters: [CheckedContinuation<Void, Never>] = []
+
+  func withPermit<T>(_ work: () async -> T) async -> T {
+    if held {
+      await withCheckedContinuation { waiters.append($0) }
+    }
+    held = true
+    defer { handOff() }
+    return await work()
+  }
+
+  private func handOff() {
+    if let next = waiters.first {
+      waiters.removeFirst()
+      next.resume()
+    } else {
+      held = false
+    }
+  }
+}
+#endif

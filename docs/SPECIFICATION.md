@@ -1,8 +1,13 @@
 # MuApps - Distribution Specification
 
 ## Distribution Boundary
-- Cross-app distribution supports App Store Connect only.
-- The repository does not publish device-installable IPA or manifest assets through GitHub Releases or GitHub Pages.
+- App Store Connect uploads and Ad Hoc OTA installation are independent distribution paths.
+
+## Ad Hoc installation with Tuist Previews
+- Testers with access to the private Tuist project install signed builds on registered iPhones and iPads using the preview link in the Actions summary or the project's `adhoc` track. GitHub Pages is no longer a distribution target.
+- **Deploy changed apps** selects relevant pushes to `main` by app, declared dependency, signing catalog, shared build configuration, or Ad Hoc publishing inputs. Docs, app-local tests, experiments, and ASC-only tooling do not publish previews. Pull requests never publish.
+- Every qualifying run exports all five iOS apps: Verse, Tinycurve (Journal), AmbientLight, Färg, and VoiceRecorder. Nothing is uploaded to Tuist if any archive or export fails. Once all are ready, Tuist publishes per app: a failed upload can be retried without resending successful apps.
+- **Publish Ad Hoc previews to Tuist** also supports manual dispatch on `main` without an ASC upload. CI uses the Tuist project configured at the repository root and authenticates with GitHub OIDC. See [Ad Hoc distribution](ADHOC_DISTRIBUTION.md) for setup, retirement of existing Pages installs, and real-device verification.
 
 ## Tinycurve Home Sync Status
 - Home reveals sync status in `FluidGroup/swiftui-list-support`'s `PullingControl` area when pulled down. It shows process-wide iCloud activity separately from selected-Vault upload waiting state, without asserting cross-device convergence. The detailed interaction and refresh boundary are recorded in `Apps/Journal/docs/SPECIFICATION.md`.
@@ -13,17 +18,20 @@
 - Share review and posting keep one copy of equivalent HTTP(S) URLs, comparing scheme/host case, default ports, and empty root paths while retaining the first original URL. Paths, queries, and fragments that identify different destinations remain separate. See `Apps/Journal/docs/SPECIFICATION.md` for the comparison boundary.
 
 ## App Store Connect Deployment
+- On a Mac, `mise publish` confirms once before publishing all Ad Hoc previews to Tuist and uploading all catalog apps to App Store Connect. `--only tuist|asc` limits the destination; `--dry-run` lists the targets offline. All Ad Hoc exports must succeed before a combined run uploads anything. Failures during upload are reported without skipping later apps.
 - `mise deploy <app>` is the canonical archive and App Store Connect upload command. It requires one explicit app, validates the catalog and Git state before archiving, blocks dirty-worktree uploads by default, and supports `--dry-run` for a mutation-free, authenticated Apple API preflight (no archive/upload). It deploys every platform configured for that app; `--platform iOS|macOS` narrows an invocation to one configured platform for a partial retry.
 - Verse, Journal/Tinycurve, AmbientLight, and Färg are listed in `.mise/appstore-apps.json` with the Apple Developer Team ID, scheme, main app bundle ID, project path, and non-empty platform list. Tinycurve deploys iOS and native macOS builds; the other listed apps deploy iOS only.
-- Before any generation/archive, pinned ASC CLI 6.5.3 resolves the app by bundle ID and requires exactly one `PREPARE_FOR_SUBMISSION` version per selected platform. Missing/ambiguous versions or failed API responses stop the whole invocation; no store version is created automatically. The preparing version becomes `MARKETING_VERSION`; ASC's next build number across that platform's processed builds and in-flight uploads becomes `CURRENT_PROJECT_VERSION`, starting at 1 only when no builds exist.
+- Before any generation/archive, pinned ASC CLI 6.5.3 resolves the app by bundle ID and reuses the single `PREPARE_FOR_SUBMISSION` version per selected platform. When none exists, it selects the next numeric version (or `1.0.0` without history) and creates it only on real deployment, with manual release. Ambiguous versions or failed API responses stop the whole invocation. The preparing version becomes `MARKETING_VERSION`; ASC's next build number across that platform's processed builds and in-flight uploads becomes `CURRENT_PROJECT_VERSION`, starting at 1 only when no builds exist. Dry runs preview version creation without mutating App Store Connect.
 - These numbers override development defaults for the archive and embedded extensions without modifying source version files. The archived app's bundle ID and all app/extension version values must match the plan; Xcode export renumbering is disabled. After all archives complete, version/state/build selection is rechecked before any upload, and changes abort the invocation. This does not reserve a number against external concurrent uploads.
 - Local deploys resolve the App Store Connect Key ID, Issuer ID, and private key document from 1Password references in the gitignored `.mise.local.toml`. CI supplies `MUAPPS_ASC_KEY_ID`, `MUAPPS_ASC_ISSUER_ID`, and `MUAPPS_ASC_PRIVATE_KEY` (raw p8 PEM) together; partial environment credentials fail rather than falling back to 1Password. GitHub Actions always requires environment credentials. Credentials are validated before archiving, never printed, and the private key file is restricted to a temporary directory removed when the command exits.
-- The `Deploy to App Store Connect` GitHub Actions workflow is manual-only and calls the same `mise deploy` task. It requires one catalog app, supports all of that app's platforms or an explicit platform retry, and defaults to a non-uploading dry run. It uses the existing `ASC_TEAM_KEY_ID`, `ASC_TEAM_ISSUER_ID`, and `ASC_TEAM_KEY_CONTENT` repository Secrets. Uploads of the same app are serialized across branches and platforms; no App Store review submission or public release is performed. See `docs/APPSTORE_DEPLOYMENT.md` for setup and operation.
-- Non-dry-run GitHub Actions deployments additionally require `SWIFT_PACKAGE_READ_TOKEN` with read access to the private `VergeGroup/swift-cloud-kit-stack` dependency. A missing token stops before invoking the deploy task. Authentication is scoped to that repository URL through process-local Git settings; no token is written to a manifest or Git configuration file. Dry runs do not resolve package dependencies and do not require this token.
+- The `Deploy to App Store Connect` GitHub Actions workflow calls the same `mise deploy` task. Manual dispatch requires one catalog app, supports all of that app's platforms or an explicit platform retry, and defaults to a non-uploading dry run. `Deploy changed apps` also calls it on pushes to `main`, after complete before/after Git diff selection and deployment-tooling verification. Only catalog apps affected by app code/resources/settings, listed `dependency_paths`, or shared Tuist/toolchain configuration upload, using all configured platforms. App-local tests/docs, experiments, non-catalog apps, and deployment-only changes do not initiate uploads. Empty selection and selection/verification failures never contact Apple.
+- Both workflows use the existing `ASC_TEAM_KEY_ID`, `ASC_TEAM_ISSUER_ID`, and `ASC_TEAM_KEY_CONTENT` repository Secrets; automatic pushes need no personal dispatch token. Uploads of the same app are serialized across branches and platforms without interrupting an active upload. Automatic invocations skip superseded app revisions after entering the concurrency group, but retain an earlier deployment when only another app changed. The triggering revision is uploaded; GitHub may replace pending runs and does not guarantee execution order. Failed/skipped uploads require a manual retry of the latest `main`. No App Store review submission, public release, or automatic external TestFlight group assignment is performed; Apple processing and beta review remain separate. See `docs/APPSTORE_DEPLOYMENT.md` for path policy, setup, and retries.
+- Both Ad Hoc and App Store Connect deployments resolve the public `VergeGroup/swift-cloud-kit-stack` dependency without a package access token.
 - The deploy task installs Tuist dependencies, generates the workspace, and finishes every requested platform archive before beginning uploads. It signs each archived app and nested extension with its discovered platform entitlements, then exports and uploads each platform sequentially through Xcode's App Store Connect authentication options. The uploads are not atomic; after a partial failure, rerun only the failed platform with `--platform`.
 - Before signing, entitlement placeholders are resolved from each target's effective build settings for the selected configuration and platform. Missing settings, unresolved placeholders, and invalid APNs environment values stop the deployment. The signed archive must retain every resolved entitlement before upload can begin; distribution-profile processing and installed-build Push delivery require separate verification.
 
 ## Local Build Coverage
+- Local workspace generation and both CI distribution paths use Xcode 27.2. App deployment targets are unchanged.
 - `mise test` is the canonical local verification command. It installs Tuist dependencies, generates the workspace, builds the generated `MuApps-Workspace` scheme for testing, and runs every workspace unit-test bundle on an iOS Simulator.
 - Tinycurve UI tests are not executed by the basic local gate by default; `MUAPPS_TEST_SKIP_UI_TESTS=false` executes them. The Simulator destination and xcresult path are also overridable through environment variables.
 - Active experiments are AudioTimelinePlayground, CodexPet, ColorPlayground, HearAugment, HelloWorld, SafariReactor, and TabLab.
@@ -164,7 +172,9 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 #### 1.1 Video Sources
 - Play YouTube videos by URL (watch, youtu.be, shorts, etc.)
 - In-app YouTube browser with "Open with Subtitles" action
-- Import one or more audio or video files from Files (multi-select supported)
+- Import one or more audio or video files from Files (multi-select supported) or by dropping them onto the Home screen
+  - Drops are accepted anywhere on Home (the empty state or the Playlists / History list) on iPad and Mac, and on iPhone through cross-app drag; the Player and Playlist screens do not accept drops
+  - Only audio and video files are accepted; drops are refused while an import is in progress and, on iPhone and iPad, while Edit mode is active
   - Validate that each selected file contains playable audio or video
   - Copy each imported file into the app-managed library for persistent access and private iCloud transfer
   - Each imported file becomes its own history item; a batch is inserted at the top sorted alphabetically by filename (locale-aware), regardless of selection order
@@ -215,6 +225,8 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 
 #### 2.2 Display
 - List of cues with timestamps
+- The player toolbar's caption button switches between Hide Subtitles (filled caption bubble) and Show Subtitles (outlined caption bubble). Subtitles are shown when opening a player.
+- Hiding the reader makes room for the video or audio artwork and reveals the player if it was collapsed. Playback, subtitle-based controls, search, and bookmarks still work. Showing the reader again follows the current cue if tracking is enabled.
 - Top and bottom edge fades mask scrollable subtitle content when more content is available offscreen
 - Current cue highlight
 - Word-level highlight when timing data is available (transcription)
@@ -294,6 +306,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
   - Loop (⌥⌘L)
   - Hide Player / Show Player (⌥⌘P)
 - Subtitles menu:
+  - Hide Subtitles / Show Subtitles
   - Find in Subtitles… (⌘F), Follow Current Subtitle (⌘J), Bookmark Current Subtitle (⌘D) — disabled without subtitles
   - Show Bookmarks (⌥⌘B)
 - On Mac, Space and ←/→ still reach Play/Pause and Skip while a subtitle text selection has focus; text fields (search, URL input) keep these keys for typing
@@ -389,9 +402,13 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - Navigation uses a single stack on all devices; selecting a history item pushes the player, selecting a playlist card pushes the playlist (no split view / detail pane)
 - Edit mode: History rows use selection controls with no leading minus icons; Manual sort additionally shows drag handles
 - Context menu: selection-aware Add to Playlist (one History row or the current multi-selection), Delete Playlist (playlist cards)
+- Drop target: dropping audio or video files anywhere on Home imports them like Import Audio or Video (see 1.1)
 
 ### URL Input Sheet (URLInputSheet)
 - URL field with live metadata preview
+- On iOS/iPadOS, checks the pasteboard when the sheet appears, the app becomes active, or the pasteboard changes while the sheet is active. A copied HTTP(S) YouTube video URL fills only an empty, unfocused field; existing text and active typing are preserved.
+- Pasteboard autofill supports watch, youtu.be, shorts, live, and embed video links, retaining share parameters. Non-YouTube links, non-video pages, and malformed video IDs are ignored. URL-pattern detection precedes content access; iOS may ask permission to paste from another app. Denying permission leaves manual entry and system Paste available.
+- Each pasteboard change is checked once per sheet presentation, so clearing an autofilled URL does not immediately insert it again. Monitoring stops while the app is inactive or the sheet is dismissed; it never opens a video automatically. Native macOS keeps manual URL entry.
 - "Open Video" primary action
 - On iPad, sheet content is centered in a narrower form-width layout for easier scanning
 - On Mac, the sheet is at least 460 × 300 pt
@@ -450,6 +467,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - Storage starts fresh in the versioned Application Support library directory. Old Verse data is not migrated or restored; Development and Production have separate local stores. A failure opening the new store displays Library Unavailable and never automatically deletes the store
 - YouTube downloaded caches remain in Documents; imported originals are stored under the versioned library's Media directory
 - Imported Files URLs are used only while copying; persistent playback uses the app-managed copy
+- Dropped files are staged as a temporary copy, copied into the versioned library's Media directory like Files imports, and the staged copy is then removed; the original file is never modified
 - Subtitle import/export via Files
 - Provisioning must enable this container, CloudKit and Push Notifications for the Verse bundle on both platforms. Production schema deployment, signed device-to-device transfers, account changes, background pushes, quotas, and large-media behavior require live Apple-account verification before shipping
 
@@ -458,7 +476,6 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - No subtitle language selector yet
 - Download UI disabled in Release builds
 - On-device and live transcription require iOS 26+ physical device, or a Mac
-- Dropping media files onto the window is not supported yet
 - Explanations require leaving the app for ChatGPT (browser or ChatGPT app); there is no offline or in-app explanation
 
 ## Future Enhancements
@@ -466,7 +483,6 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - Subtitle filtering
 - Improved channel/author metadata
 - Dedicated subtitle library management
-- Drag-and-drop media import on iPad and Mac
 - Mac YouTube sign-in
 
 ---

@@ -1,0 +1,150 @@
+name: Publish Ad Hoc previews to Tuist
+
+on:
+  workflow_call:
+    secrets:
+      ASC_TEAM_KEY_ID:
+        required: true
+      ASC_TEAM_ISSUER_ID:
+        required: true
+      ASC_TEAM_KEY_CONTENT:
+        required: true
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: adhoc-distribution
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      schemes: ${{ steps.apps.outputs.schemes }}
+      build: ${{ steps.apps.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select preview builds unless a newer main revision affects them
+        id: apps
+        env:
+          PRIVATE_REPOSITORY: ${{ github.event.repository.private }}
+        run: |
+          set -euo pipefail
+          newer="$(python3 .mise/tools/deploy/changed_apps.py "$GITHUB_SHA" HEAD --adhoc)"
+          if [[ "$newer" != "[]" ]]; then
+            echo "Skipping superseded previews; newer changes affect: $newer"
+            echo 'schemes=[]' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "$PRIVATE_REPOSITORY" != true ]]; then
+            echo '::error::Staging signed IPAs as Actions artifacts requires a private repository.' >&2
+            exit 1
+          fi
+          git checkout --detach "$GITHUB_SHA"
+          schemes="$(jq -ce 'keys_unsorted' .mise/tools/adhoc/schemes.json)"
+          echo "schemes=$schemes" >> "$GITHUB_OUTPUT"
+          build="$(git rev-list --first-parent --count HEAD)"
+          # A fresh dispatch must be able to republish the same commit's binary.
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            (( GITHUB_RUN_NUMBER <= 9999 )) || { echo 'Manual build suffix exhausted' >&2; exit 1; }
+            build="$build.$((GITHUB_RUN_NUMBER / 100)).$((GITHUB_RUN_NUMBER % 100))"
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
+  archive:
+    needs: prepare
+    if: needs.prepare.outputs.schemes != '[]'
+    runs-on: xcode-27
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        scheme: ${{ fromJSON(needs.prepare.outputs.schemes) }}
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      SCHEME: ${{ matrix.scheme }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: jdx/mise-action@v3
+        with:
+          install_args: tuist xcbeautify
+      - name: Generate workspace
+        run: |
+          set -euo pipefail
+          tuist install
+          TUIST_TINYCURVE_INCLUDE_REVEAL=false tuist generate --no-open
+      - name: Prepare iOS archive
+        env:
+          BUILD: ${{ needs.prepare.outputs.build }}
+        run: bash .mise/tools/deploy/archive.sh "$SCHEME" iOS Release "$RUNNER_TEMP/archive" "CURRENT_PROJECT_VERSION=$BUILD"
+      - name: Export Ad Hoc IPA
+        env:
+          MUAPPS_ASC_KEY_ID: ${{ secrets.ASC_TEAM_KEY_ID }}
+          MUAPPS_ASC_ISSUER_ID: ${{ secrets.ASC_TEAM_ISSUER_ID }}
+          MUAPPS_ASC_PRIVATE_KEY: ${{ secrets.ASC_TEAM_KEY_CONTENT }}
+        run: bash .mise/tools/adhoc/export.sh "$RUNNER_TEMP/archive/$SCHEME.xcarchive" "$RUNNER_TEMP/ota/$SCHEME.ipa"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ota-${{ matrix.scheme }}
+          path: ${{ runner.temp }}/ota/${{ matrix.scheme }}.ipa
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+          overwrite: true
+
+  publish:
+    needs: [prepare, archive]
+    runs-on: xcode-27
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        scheme: ${{ fromJSON(needs.prepare.outputs.schemes) }}
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      SCHEME: ${{ matrix.scheme }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check revision immediately before deploying
+        id: latest
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_RUN_ATTEMPT" != 1 ]]; then
+            newer="$(python3 .mise/tools/deploy/changed_apps.py "$GITHUB_SHA" HEAD --adhoc)"
+            if [[ "$newer" != "[]" ]]; then
+              echo "Skipping retry: newer changes affect $newer"
+              echo 'publish=false' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          git checkout --detach "$GITHUB_SHA"
+          echo 'publish=true' >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        if: steps.latest.outputs.publish == 'true'
+        with:
+          name: ota-${{ matrix.scheme }}
+          path: ${{ runner.temp }}/ipas
+      - uses: jdx/mise-action@v3
+        if: steps.latest.outputs.publish == 'true'
+        with:
+          install_args: tuist
+      - name: Publish signed IPA to Tuist
+        if: steps.latest.outputs.publish == 'true'
+        run: bash .mise/tools/adhoc/share.sh "$RUNNER_TEMP/ipas/$SCHEME.ipa"

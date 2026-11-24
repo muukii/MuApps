@@ -2,9 +2,9 @@
 
 Use @coding-guide.md for coding.
 
-Use @PROJECT_MANAGEMENT.md for project-wide Notion specification, task, and
-decision tracking. It defines the shared Notion databases, the Notion/Git
-specification contract, Task status rules, and the completion gate.
+Use @PROJECT_MANAGEMENT.md for project-wide specifications, issue tracking,
+decisions, and lifecycle in Linear. It also defines when to update Git
+specifications and how to record verification before closing an issue.
 
 ## Session Management
 
@@ -54,6 +54,9 @@ When a module needs to be shared between apps:
 5. Run `tuist generate`
 
 ## Build Commands
+
+Use Xcode 27.2. With multiple Xcode installations, set `DEVELOPER_DIR` to
+the 27.2 installation's `Contents/Developer` directory for the build shell.
 
 Always run `tuist install` and `tuist generate` before building (the `.xcworkspace` and per-app `.xcodeproj` are gitignored).
 

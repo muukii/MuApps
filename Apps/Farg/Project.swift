@@ -182,6 +182,8 @@ let project = Project(
         .target(name: "ToneCurveUI"),
         .project(target: "MuComponents", path: "../../Shared"),
         .external(name: "StateGraph"),
+        .external(name: "ContinuedTaskManager"),
+        .external(name: "Camera"),
       ],
       settings: .settings(
         base: .appTarget.merging([

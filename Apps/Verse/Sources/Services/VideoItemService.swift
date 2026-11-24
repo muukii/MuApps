@@ -31,6 +31,20 @@ final class VideoItemService {
     }
     defer { sourceURL.stopAccessingSecurityScopedResource() }
 
+    return try await insertImportedMedia(from: sourceURL)
+  }
+
+  /// Imports an app-owned staged file, such as a dropped file.
+  ///
+  /// Drag and drop delivers file data rather than a security-scoped URL, so
+  /// ``DroppedMediaFile`` stages it in the app's temporary directory first.
+  /// The library copies the file into its store; the caller discards the
+  /// staged copy afterwards, whether or not the import succeeded.
+  func importMedia(fromStagedFile stagedFileURL: URL) async throws -> VideoItem.TypedID {
+    try await insertImportedMedia(from: stagedFileURL)
+  }
+
+  private func insertImportedMedia(from sourceURL: URL) async throws -> VideoItem.TypedID {
     let metadata = try await Task.detached(priority: .userInitiated) {
       let asset = AVURLAsset(url: sourceURL)
       let tracks = try await asset.load(.tracks)
