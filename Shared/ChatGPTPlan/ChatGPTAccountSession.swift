@@ -62,17 +62,21 @@ public actor ChatGPTAccountSession {
   }
 
   public func signIn(
-    newAccount: Bool,
+    accountID: String?,
     requestPlanConsent: Bool = false,
     openBrowser: @Sendable (URL) async -> Bool
   ) async throws {
+    try Task.checkCancellation()
     guard !signingIn, !signingOut, refreshTask == nil else {
       throw ChatGPTPlanError("Authentication is already in progress.")
     }
     signingIn = true
     defer { signingIn = false }
-    let existing = newAccount ? nil : selectedRegistration
-    let requestClientID = existing?.clientID ?? (newAccount ? nil : state.pendingClientID)
+    let existing = accountID == nil ? nil : selectedRegistration
+    guard existing?.clientID == accountID else {
+      throw ChatGPTPlanError("The selected ChatGPT account changed. Try again.")
+    }
+    let requestClientID = existing?.clientID ?? state.pendingClientID
     let oauthState = try OAuthUtilities.random()
     let nonce = try OAuthUtilities.random()
     let verifier = try OAuthUtilities.random()
@@ -223,9 +227,12 @@ public actor ChatGPTAccountSession {
 
   /// Clears local credentials before attempting remote revocation.
   /// Returns whether revocation was confirmed or no refresh token was stored.
-  public func signOut() async throws -> Bool {
+  public func signOut(accountID: String) async throws -> Bool {
     guard !signingIn, !signingOut, refreshTask == nil, let registration = selectedRegistration else {
       throw ChatGPTPlanError("Finish or cancel authentication and token refresh first.")
+    }
+    guard registration.clientID == accountID else {
+      throw ChatGPTPlanError("The selected ChatGPT account changed. Try again.")
     }
     signingOut = true
     defer { signingOut = false }

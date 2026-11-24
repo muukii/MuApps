@@ -176,6 +176,16 @@ struct TokenManagementTests {
     await #expect(throws: ChatGPTPlanError.self) {
       try await account.accessToken(for: "previous-account")
     }
+    await #expect(throws: ChatGPTPlanError.self) {
+      try await account.signOut(accountID: "previous-account")
+    }
+    await #expect(throws: ChatGPTPlanError.self) {
+      try await account.signIn(accountID: "previous-account") { _ in
+        Issue.record("Reauthorization must not open the browser for a different account.")
+        return false
+      }
+    }
+    #expect(try store.load().registrations.first?.tokens?.refreshToken == "old-fixture")
   }
 
   @Test func signOutRevokesAndRetainsHostAndRegistration() async throws {
@@ -184,7 +194,7 @@ struct TokenManagementTests {
     defer { remove(store) }
     let initial = try expiredState(store)
     let account = try session(store)
-    #expect(try await account.signOut())
+    #expect(try await account.signOut(accountID: "oaiapp_test"))
     let saved = try store.load()
     #expect(saved.registrations.first?.tokens == nil)
     #expect(saved.hostID == initial.hostID)
@@ -198,7 +208,7 @@ struct TokenManagementTests {
     defer { remove(store) }
     _ = try expiredState(store)
     let account = try session(store)
-    #expect(try await !account.signOut())
+    #expect(try await !account.signOut(accountID: "oaiapp_test"))
     #expect(try store.load().registrations.first?.tokens == nil)
   }
 

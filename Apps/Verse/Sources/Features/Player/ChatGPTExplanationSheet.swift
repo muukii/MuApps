@@ -13,9 +13,9 @@ struct ChatGPTExplanationSheet: View {
 
   private enum Action {
     case load
-    case signIn(newAccount: Bool, consent: Bool)
+    case signIn(accountID: String?, consent: Bool)
     case select(String)
-    case signOut
+    case signOut(String)
     case explain
   }
 
@@ -126,18 +126,18 @@ struct ChatGPTExplanationSheet: View {
       }
       HStack {
         let account = accounts.first { $0.id == accountID }
-        if account?.signedIn == true {
-          Button("Sign Out") { start(.signOut) }
-          if account?.canInfer == false {
-            Button("Enable ChatGPT Plan Usage") { start(.signIn(newAccount: false, consent: true)) }
+        if let account, account.signedIn {
+          Button("Sign Out") { start(.signOut(account.id)) }
+          if !account.canInfer {
+            Button("Enable ChatGPT Plan Usage") { start(.signIn(accountID: account.id, consent: true)) }
           } else if models.isEmpty {
             Button("Reload Models") { start(.load) }
           }
         } else {
-          Button("Continue with ChatGPT") { start(.signIn(newAccount: false, consent: false)) }
+          Button("Continue with ChatGPT") { start(.signIn(accountID: account?.id, consent: false)) }
         }
         if !accounts.isEmpty {
-          Button("Add Account") { start(.signIn(newAccount: true, consent: false)) }
+          Button("Add Account") { start(.signIn(accountID: nil, consent: false)) }
         }
       }
       if !models.isEmpty {
@@ -186,14 +186,14 @@ struct ChatGPTExplanationSheet: View {
         return
       case .load:
         break
-      case .signIn(let newAccount, let consent):
-        try await session.signIn(newAccount: newAccount, requestPlanConsent: consent) { url in
+      case .signIn(let accountID, let consent):
+        try await session.signIn(accountID: accountID, requestPlanConsent: consent) { url in
           await MainActor.run { NSWorkspace.shared.open(url) }
         }
       case .select(let id):
         try await session.select(id)
-      case .signOut:
-        if try await !session.signOut(), operation?.id == job.id {
+      case .signOut(let accountID):
+        if try await !session.signOut(accountID: accountID), operation?.id == job.id {
           message = "Signed out in Verse. ChatGPT could not confirm revocation."
         }
         output = ""
