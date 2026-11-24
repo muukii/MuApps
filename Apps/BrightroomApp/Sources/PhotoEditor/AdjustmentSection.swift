@@ -1,0 +1,518 @@
+//
+// Copyright (c) 2026 Hiroshi Kimura(Muukii) <muukii.app@gmail.com>
+//
+
+import BrightroomParametric
+import BrightroomUI
+import Foundation
+
+/// A group of adjustments the inspector shows as one card with one switch.
+/// `allCases` is the card order.
+///
+/// Each section owns a fixed set of the feature's members: its card shows
+/// them, its switch removes and restores them, and its reset removes them.
+/// No section owns `effects.preset`, `sharpen`, `unsharpMask`, `fade` or
+/// `custom`, the painted blur or the crop. When Brightroom adds a member to
+/// `ImageEditorFeature.Effects`, give it a section (an `Adjustment`, a row in
+/// `content` and a line in `copyMembers(from:to:)`) or add it to the kept list
+/// of `AdjustmentSectionTests`, which fails until one of them holds.
+enum AdjustmentSection: CaseIterable, Identifiable, Hashable, Sendable {
+
+  case whiteBalance
+  case basic
+  case color
+  case colorGrading
+  case blur
+  case vignette
+  case grain
+
+  /// The bar a slider draws behind its knob.
+  enum Track: Equatable, Sendable {
+    /// A bar filled from the neutral value to the knob.
+    case plain
+    /// Blue through gray to yellow.
+    case temperature
+    /// Green through gray to pink.
+    case tint
+  }
+
+  /// How a slider's value reads.
+  enum Unit: Equatable, Sendable {
+    case percent
+    case number
+  }
+
+  /// A slider that edits one parameter over its `sliderRange`, through
+  /// `Adjustment.apply(sliderValue:to:)`. Its neutral value is zero.
+  struct Row: Identifiable, Equatable {
+
+    let parameter: Adjustment
+    let title: String
+    let track: Track
+    let unit: Unit
+
+    var id: Adjustment { parameter }
+  }
+
+  /// What a section's card holds.
+  enum Content: Equatable {
+    /// One slider per row.
+    case adjustments([Row])
+    /// The grading wheels and `gradingAxes`.
+    case colorGrading
+    /// One slider per `grainAxes` entry.
+    case grain
+  }
+
+  /// A slider that edits one value of a member, such as the grain size.
+  struct Axis<Value>: Identifiable {
+
+    let id: String
+    let title: String
+    let keyPath: WritableKeyPath<Value, Double>
+    let range: ClosedRange<Double>
+    let neutralValue: Double
+    let unit: Unit
+    let track: Track
+  }
+
+  /// A section's switch: on while the feature has values in the section,
+  /// off while it has none but kept ones (`Switches`).
+  enum SwitchState: Equatable, Sendable {
+    case on
+    case off
+  }
+
+  var id: Self { self }
+
+  var title: String {
+    switch self {
+    case .whiteBalance:
+      return String(localized: "White Balance", bundle: #bundle, comment: "The title of the inspector's section of white balance adjustments.")
+    case .basic:
+      return String(localized: "Basic", bundle: #bundle, comment: "The title of the inspector's section of exposure and tone adjustments.")
+    case .color:
+      return String(localized: "Color", bundle: #bundle, comment: "The title of the inspector's section of color adjustments.")
+    case .colorGrading:
+      return String(localized: "Color Grading", bundle: #bundle, comment: "The title of the inspector's section of color grading wheels.")
+    case .blur:
+      return String(localized: "Blur", bundle: #bundle, comment: "The title of the inspector's section that blurs the whole photo.")
+    case .vignette:
+      return String(localized: "Vignette", bundle: #bundle, comment: "The title of the inspector's section that darkens the photo's edges.")
+    case .grain:
+      return String(localized: "Grain", bundle: #bundle, comment: "The title of the inspector's section of film grain.")
+    }
+  }
+
+  var content: Content {
+    switch self {
+    case .whiteBalance:
+      return .adjustments([
+        Row(
+          parameter: .warmth,
+          title: String(localized: "Temperature", bundle: #bundle, comment: "The inspector's slider that makes the photo warmer or cooler."),
+          track: .temperature,
+          unit: .percent
+        ),
+        Row(
+          parameter: .tint,
+          title: String(localized: "Tint", bundle: #bundle, comment: "The inspector's slider that shifts the photo between green and magenta."),
+          track: .tint,
+          unit: .percent
+        ),
+      ])
+    case .basic:
+      return .adjustments([
+        Row(
+          parameter: .exposure,
+          title: String(localized: "Exposure", bundle: #bundle, comment: "The inspector's slider of the photo's exposure."),
+          track: .plain,
+          unit: .percent
+        ),
+        Row(
+          parameter: .highlights,
+          title: String(localized: "Highlights", bundle: #bundle, comment: "The photo's bright tones: the inspector's slider that recovers them, and the color grading wheel of them."),
+          track: .plain,
+          unit: .percent
+        ),
+        Row(
+          parameter: .shadows,
+          title: String(localized: "Shadows", bundle: #bundle, comment: "The photo's dark tones: the inspector's slider that lifts or deepens them, and the color grading wheel of them."),
+          track: .plain,
+          unit: .percent
+        ),
+        Row(
+          parameter: .brightness,
+          title: String(localized: "Brightness", bundle: #bundle, comment: "The inspector's slider of the photo's brightness."),
+          track: .plain,
+          unit: .percent
+        ),
+        Row(
+          parameter: .contrast,
+          title: String(localized: "Contrast", bundle: #bundle, comment: "The inspector's slider of the photo's contrast."),
+          track: .plain,
+          unit: .percent
+        ),
+        Row(
+          parameter: .blackPoint,
+          title: String(localized: "Black Point", bundle: #bundle, comment: "The inspector's slider that deepens or lifts the photo's darkest tones."),
+          track: .plain,
+          unit: .percent
+        ),
+        Row(
+          parameter: .texture,
+          title: String(localized: "Texture", bundle: #bundle, comment: "The inspector's slider of the photo's fine detail."),
+          track: .plain,
+          unit: .percent
+        ),
+        Row(
+          parameter: .clarity,
+          title: String(localized: "Clarity", bundle: #bundle, comment: "The inspector's slider of the photo's midtone contrast."),
+          track: .plain,
+          unit: .percent
+        ),
+      ])
+    case .color:
+      return .adjustments([
+        Row(
+          parameter: .saturation,
+          title: String(localized: "Saturation", bundle: #bundle, comment: "Color saturation: the inspector's slider of the photo's, and what VoiceOver reads for a color grading wheel's."),
+          track: .plain,
+          unit: .percent
+        )
+      ])
+    case .colorGrading:
+      return .colorGrading
+    case .blur:
+      return .adjustments([
+        Row(
+          parameter: .gaussianBlur,
+          title: String(localized: "Radius", bundle: #bundle, comment: "The inspector's slider of how far the Blur section blurs the photo."),
+          track: .plain,
+          unit: .number
+        )
+      ])
+    case .vignette:
+      return .adjustments([
+        Row(
+          parameter: .vignette,
+          title: String(localized: "Amount", bundle: #bundle, comment: "The inspector's slider of how strong an effect is, such as the vignette or the grain."),
+          track: .plain,
+          unit: .percent
+        )
+      ])
+    case .grain:
+      return .grain
+    }
+  }
+
+  /// Whether the card starts expanded even when the section has no values.
+  var isExpandedByDefault: Bool {
+    switch self {
+    case .whiteBalance, .basic:
+      return true
+    case .color, .colorGrading, .blur, .vignette, .grain:
+      return false
+    }
+  }
+
+  var accessibilityIdentifier: String {
+    "image-editor.section.\(String(describing: self))"
+  }
+
+  /// The section whose card shows `parameter`.
+  static func section(containing parameter: Adjustment) -> Self {
+    switch parameter {
+    case .warmth, .tint:
+      return .whiteBalance
+    case .exposure, .highlights, .shadows, .brightness, .contrast, .blackPoint, .texture, .clarity:
+      return .basic
+    case .saturation:
+      return .color
+    case .colorGrading:
+      return .colorGrading
+    case .gaussianBlur:
+      return .blur
+    case .vignette:
+      return .vignette
+    case .grain:
+      return .grain
+    }
+  }
+
+  /// Whether `feature` sets any of this section's members.
+  func hasValues(in feature: ImageEditorFeature) -> Bool {
+    members(of: feature) != ImageEditorFeature(crop: feature.crop)
+  }
+
+  /// Removes this section's members from `feature`, and nothing else.
+  func clear(in feature: inout ImageEditorFeature) {
+    copyMembers(from: ImageEditorFeature(crop: feature.crop), to: &feature)
+  }
+
+  /// Sets this section's members of `feature` to those of `source`, and
+  /// nothing else.
+  func copyMembers(from source: ImageEditorFeature, to feature: inout ImageEditorFeature) {
+    switch self {
+    case .whiteBalance:
+      feature.effects.whiteBalance = source.effects.whiteBalance
+    case .basic:
+      feature.effects.exposure = source.effects.exposure
+      feature.effects.highlights = source.effects.highlights
+      feature.effects.shadows = source.effects.shadows
+      feature.effects.brightness = source.effects.brightness
+      feature.effects.contrast = source.effects.contrast
+      feature.effects.blacks = source.effects.blacks
+      feature.effects.texture = source.effects.texture
+      feature.effects.clarity = source.effects.clarity
+    case .color:
+      feature.effects.saturation = source.effects.saturation
+    case .colorGrading:
+      feature.effects.colorGrading = source.effects.colorGrading
+    case .blur:
+      feature.effects.gaussianBlur = source.effects.gaussianBlur
+    case .vignette:
+      feature.vignette = source.vignette
+    case .grain:
+      feature.effects.grain = source.effects.grain
+    }
+  }
+
+  /// This section's members over `feature`'s crop, nothing else: what its
+  /// card shows. Cards compare it, so a drag re-evaluates only the dragged
+  /// card.
+  func members(of feature: ImageEditorFeature) -> ImageEditorFeature {
+    var members = ImageEditorFeature(crop: feature.crop)
+    copyMembers(from: feature, to: &members)
+    return members
+  }
+
+  /// `feature` without any section's members: what the inspector's Reset
+  /// writes. The preset, `sharpen`, `unsharpMask`, `fade`, `custom`, the
+  /// painted blur and the crop stay.
+  static func clearingAll(in feature: ImageEditorFeature) -> ImageEditorFeature {
+    var cleared = feature
+    for section in allCases {
+      section.clear(in: &cleared)
+    }
+    return cleared
+  }
+
+  /// The Color Grading card's sliders under its 3-Way wheels. Their neutral
+  /// values are those of a neutral grading, which `AdjustmentChange` removes.
+  ///
+  /// Computed, because key paths are not `Sendable`.
+  static var gradingAxes: [Axis<ColorGradingFeature>] {
+    let neutral = ColorGradingFeature()
+    return [
+      Axis(
+        id: "blending",
+        title: String(localized: "Blending", bundle: #bundle, comment: "The Color Grading slider of how much the shadows, midtones and highlights corrections overlap."),
+        keyPath: \.blending,
+        range: 0...100,
+        neutralValue: neutral.blending,
+        unit: .percent,
+        track: .plain
+      ),
+      Axis(
+        id: "balance",
+        title: String(localized: "Balance", bundle: #bundle, comment: "The Color Grading slider that shifts the corrections toward the shadows or the highlights."),
+        keyPath: \.balance,
+        range: -100...100,
+        neutralValue: neutral.balance,
+        unit: .number,
+        track: .plain
+      ),
+    ]
+  }
+
+  /// The Grain card's sliders. Their neutral values are those of neutral
+  /// grain, which `AdjustmentChange` removes.
+  ///
+  /// Computed, because key paths are not `Sendable`.
+  static var grainAxes: [Axis<GrainFeature.CameraRaw>] {
+    let neutral = GrainFeature.CameraRaw(amount: 0)
+    return [
+      Axis(
+        id: "amount",
+        title: String(localized: "Amount", bundle: #bundle, comment: "The inspector's slider of how strong an effect is, such as the vignette or the grain."),
+        keyPath: \.amount,
+        range: 0...100,
+        neutralValue: neutral.amount,
+        unit: .number,
+        track: .plain
+      ),
+      Axis(
+        id: "size",
+        title: String(localized: "Size", bundle: #bundle, comment: "The Grain slider of the size of the grain."),
+        keyPath: \.size,
+        range: 0...100,
+        neutralValue: neutral.size,
+        unit: .number,
+        track: .plain
+      ),
+      Axis(
+        id: "roughness",
+        title: String(localized: "Roughness", bundle: #bundle, comment: "The Grain slider of how uneven the grain is."),
+        keyPath: \.roughness,
+        range: 0...100,
+        neutralValue: neutral.roughness,
+        unit: .number,
+        track: .plain
+      ),
+    ]
+  }
+}
+
+/// One change an inspector control makes.
+enum AdjustmentChange: Equatable {
+
+  /// A slider value, written by `Adjustment.apply(sliderValue:to:)`.
+  case slider(Adjustment, Double)
+  /// Every grading value at once. A neutral grading removes the member.
+  case colorGrading(ColorGradingFeature)
+  /// Every grain value at once. Neutral grain removes the member.
+  case grain(GrainFeature.CameraRaw)
+  /// The white balance a gray point solves for; nil removes the member.
+  case whiteBalance(WhiteBalanceFeature?)
+
+  /// The control an operation belongs to; the model keeps one operation live
+  /// at a time.
+  enum Key: Hashable, Sendable {
+    case slider(Adjustment)
+    case colorGrading
+    case grain
+    case whiteBalance
+  }
+
+  var key: Key {
+    switch self {
+    case .slider(let parameter, _):
+      return .slider(parameter)
+    case .colorGrading:
+      return .colorGrading
+    case .grain:
+      return .grain
+    case .whiteBalance:
+      return .whiteBalance
+    }
+  }
+
+  /// The section whose members the change edits.
+  var section: AdjustmentSection {
+    switch self {
+    case .slider(let parameter, _):
+      return .section(containing: parameter)
+    case .colorGrading:
+      return .colorGrading
+    case .grain:
+      return .grain
+    case .whiteBalance:
+      return .whiteBalance
+    }
+  }
+
+  func apply(to feature: inout ImageEditorFeature) {
+    switch self {
+    case .slider(let parameter, let sliderValue):
+      parameter.apply(sliderValue: sliderValue, to: &feature)
+    case .colorGrading(let grading):
+      // Keep an authored hue at zero saturation so returning to the wheel
+      // keeps the selected hue. Only a complete reset removes the optional
+      // feature.
+      if grading == ColorGradingFeature() {
+        feature.effects.colorGrading = nil
+      } else {
+        feature.effects.colorGrading = grading
+      }
+    case .grain(let grain):
+      // Keep size, roughness and seed at zero amount so the next edit
+      // restores them.
+      if grain == GrainFeature.CameraRaw(amount: 0) {
+        feature.effects.grain = nil
+      } else {
+        feature.effects.grain = grain
+      }
+    case .whiteBalance(let balance):
+      feature.effects.whiteBalance = balance
+    }
+  }
+}
+
+extension AdjustmentSection {
+
+  /// The values of sections switched off while the editor is open. View
+  /// state: never in the document.
+  ///
+  /// Switching a section off keeps its members here and removes them from
+  /// the feature; switching it on copies them back.
+  struct Switches: Equatable {
+
+    /// The members of each switched-off section, as `members(of:)` gives
+    /// them.
+    private(set) var kept: [AdjustmentSection: ImageEditorFeature] = [:]
+
+    var isEmpty: Bool {
+      kept.isEmpty
+    }
+
+    /// `.on` while the section has values in `feature`, `.off` while it has
+    /// none but kept ones, and nil when there is nothing to switch.
+    func state(
+      of section: AdjustmentSection,
+      in feature: ImageEditorFeature
+    ) -> SwitchState? {
+      if section.hasValues(in: feature) {
+        return .on
+      }
+      if kept[section] != nil {
+        return .off
+      }
+      return nil
+    }
+
+    /// What the rows show: `feature`, with the kept members copied in while
+    /// the section is off.
+    func shownFeature(
+      for section: AdjustmentSection,
+      in feature: ImageEditorFeature
+    ) -> ImageEditorFeature {
+      guard section.hasValues(in: feature) == false, let keptMembers = kept[section] else {
+        return feature
+      }
+
+      var shown = feature
+      section.copyMembers(from: keptMembers, to: &shown)
+      return shown
+    }
+
+    func keptFeature(for section: AdjustmentSection) -> ImageEditorFeature? {
+      kept[section]
+    }
+
+    /// Keeps the section's members of `feature`, before switching it off
+    /// removes them. Does nothing when the section has no values in
+    /// `feature`.
+    mutating func keep(_ section: AdjustmentSection, from feature: ImageEditorFeature) {
+      guard section.hasValues(in: feature) else {
+        return
+      }
+
+      kept[section] = section.members(of: feature)
+    }
+
+    mutating func forget(_ section: AdjustmentSection) {
+      kept[section] = nil
+    }
+
+    mutating func forgetAll() {
+      kept.removeAll()
+    }
+
+    /// Forgets the sections that have values in `feature` (an undo brought
+    /// them back).
+    mutating func follow(_ feature: ImageEditorFeature) {
+      kept = kept.filter { section, _ in section.hasValues(in: feature) == false }
+    }
+  }
+}
