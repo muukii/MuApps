@@ -102,6 +102,11 @@ struct TimelineTests {
     try timeline.seek(to: 0.5)
     #expect(notified.withLock { $0 })
     try timeline.setRate(0.75)
+    try timeline.setLoop(0.9..<1)
+    #expect(timeline.loopRange == 0.9..<1)
+    #expect(throws: AudioTimeline.Failure.self) {
+      try timeline.setLoop(0.901..<1)
+    }
     try timeline.setLoop(0.1..<0.9)
     try timeline.suspend()
     #expect(timeline.position == 0.5)

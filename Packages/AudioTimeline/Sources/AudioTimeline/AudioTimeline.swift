@@ -150,7 +150,7 @@ public final class AudioTimeline {
     if let range {
       guard range.lowerBound.isFinite, range.upperBound.isFinite,
         range.lowerBound >= 0, range.upperBound <= document.duration,
-        range.upperBound - range.lowerBound >= 0.1
+        !range.isEmpty, range.upperBound >= (range.lowerBound + 0.1).nextDown
       else {
         throw Failure.invalidLoop
       }
