@@ -1,0 +1,289 @@
+//
+// Copyright (c) 2026 Hiroshi Kimura(Muukii) <muukii.app@gmail.com>
+//
+
+import BrightroomEngine
+import BrightroomUI
+import SwiftUI
+
+/**
+ The editor's commands in the menu bar. Add them to the scene that shows
+ `PhotoEditorView`, beside the system's `InspectorCommands`:
+
+ ```swift
+ WindowGroup {
+   ContentView()
+ }
+ .commands {
+   InspectorCommands()
+   PhotoEditorCommands()
+ }
+ ```
+
+ - The View menu gets Zoom In (Command-plus; the editor's window also takes
+   Command-equals), Zoom Out (Command-minus), Zoom to Fit (Command-0), and
+   Show Original, Show Histogram and Show Filters, which show a checkmark
+   while they are on. `InspectorCommands` adds Show Inspector
+   (Control-Command-I), which shows and hides the editor's adjustments.
+   These commands leave that item to it, because a scene that adds
+   `InspectorCommands` twice shows the item twice.
+ - A new Image menu gets Revert to Original, Reset Adjustments and Remove
+   Filter.
+ - The items act on the editor in the key window, wherever focus is in it,
+   through the actions of the editor's own controls. Each is enabled when
+   its control is, and Zoom to Fit when Zoom Out is. Without an editor in
+   the key window, they are disabled.
+ - The editor's keys work without these commands. With them, the editor's
+   window takes each key before the menu bar does, so a key runs its
+   command once.
+ */
+public struct PhotoEditorCommands: Commands {
+
+  @FocusedValue(\.photoEditor) private var editor
+
+  public init() {}
+
+  public var body: some Commands {
+    // After the toolbar's items and before the sidebar's, where
+    // `InspectorCommands` puts Show Inspector.
+    CommandGroup(after: .toolbar) {
+      Button {
+        editor?.actions.zoomIn()
+      } label: {
+        Text("Zoom In", bundle: #bundle, comment: "Zooms in on the photo: the toolbar button and the View menu item.")
+      }
+      .keyboardShortcut("+", modifiers: .command)
+      .disabled(editor?.canZoomIn != true)
+
+      Button {
+        editor?.actions.zoomOut()
+      } label: {
+        Text("Zoom Out", bundle: #bundle, comment: "Zooms out of the photo: the toolbar button and the View menu item.")
+      }
+      .keyboardShortcut("-", modifiers: .command)
+      .disabled(editor?.canZoomOut != true)
+
+      Button {
+        editor?.actions.zoomToFit()
+      } label: {
+        Text("Zoom to Fit", bundle: #bundle, comment: "The View menu item that zooms the photo to fit the window.")
+      }
+      .keyboardShortcut("0", modifiers: .command)
+      .disabled(editor?.canZoomOut != true)
+
+      Divider()
+
+      Toggle(
+        isOn: Binding {
+          editor?.showsOriginal ?? false
+        } set: {
+          editor?.actions.setComparing($0)
+        }
+      ) {
+        Text("Show Original", bundle: #bundle, comment: "Shows the photo without its edits, in its current crop: the toolbar toggle and the View menu item.")
+      }
+      .disabled(editor?.canShowOriginal != true)
+
+      Toggle(
+        isOn: Binding {
+          editor?.isHistogramVisible ?? false
+        } set: {
+          editor?.actions.setHistogramVisible($0)
+        }
+      ) {
+        Text("Show Histogram", bundle: #bundle, comment: "Shows the histogram over the photo: the More menu item and the View menu item.")
+      }
+      .disabled(editor == nil)
+
+      Toggle(
+        isOn: Binding {
+          editor?.isFilterStripVisible ?? false
+        } set: {
+          editor?.actions.setFilterStripVisible($0)
+        }
+      ) {
+        Text("Show Filters", bundle: #bundle, comment: "Shows the strip of filter presets under the photo: the More menu item and the View menu item.")
+      }
+      .disabled(editor?.hasFilters != true)
+    }
+
+    CommandMenu(Text("Image", bundle: #bundle, comment: "The menu bar's menu of Revert to Original, Reset Adjustments and Remove Filter.")) {
+      Button {
+        editor?.actions.revertToOriginal()
+      } label: {
+        Text("Revert to Original", bundle: #bundle, comment: "Removes every edit of the photo and returns its crop to the whole photo: the toolbar button and the Image menu item.")
+      }
+      .disabled(editor?.canRevert != true)
+
+      Button {
+        editor?.actions.resetAdjustments()
+      } label: {
+        Text("Reset Adjustments", bundle: #bundle, comment: "The Image menu item that returns every adjustment to neutral, as the inspector's Reset button does.")
+      }
+      .disabled(editor?.canResetAdjustments != true)
+
+      Divider()
+
+      Button {
+        editor?.actions.removeFilter()
+      } label: {
+        Text("Remove Filter", bundle: #bundle, comment: "Removes the photo's filter preset: the More menu item and the Image menu item.")
+      }
+      .disabled(editor?.canRemoveFilter != true)
+    }
+  }
+}
+
+extension PhotoEditorCommands {
+
+  /// An editor as its commands see it: which items are enabled, which show
+  /// a checkmark, and what they do. `FocusedEditor` publishes it for the
+  /// editor's scene.
+  ///
+  /// Values with the same states and the same actions are equal, so an
+  /// update that changes no item, such as a step of a slider drag, leaves
+  /// the menu bar alone.
+  struct Editor: Equatable {
+
+    /// Acts on one editor as its controls do, through the binding of the
+    /// editor's latest update. Equal only to itself.
+    @MainActor
+    final class Actions: Equatable {
+
+      let model: PhotoEditorModel
+      var document: Binding<ImageEditorDocument>
+
+      init(model: PhotoEditorModel, document: Binding<ImageEditorDocument>) {
+        self.model = model
+        self.document = document
+      }
+
+      nonisolated static func == (lhs: Actions, rhs: Actions) -> Bool {
+        lhs === rhs
+      }
+
+      func zoomIn() {
+        model.zoomIn()
+      }
+
+      func zoomOut() {
+        model.zoomOut()
+      }
+
+      func zoomToFit() {
+        model.zoomToFit()
+      }
+
+      /// Show Original, as the toolbar's toggle turns it on and off.
+      func setComparing(_ comparing: Bool) {
+        model.setComparing(comparing)
+      }
+
+      func setHistogramVisible(_ visible: Bool) {
+        model.setHistogramVisible(visible)
+      }
+
+      func setFilterStripVisible(_ visible: Bool) {
+        model.setFilterStripVisible(visible)
+      }
+
+      func revertToOriginal() {
+        model.revertToOriginal(in: document)
+      }
+
+      func resetAdjustments() {
+        model.resetAdjustments(in: document)
+      }
+
+      func removeFilter() {
+        model.selectPreset(nil, in: document)
+      }
+    }
+
+    let canZoomIn: Bool
+    /// Zoom Out, and Zoom to Fit: the canvas is zoomed in from the fit.
+    let canZoomOut: Bool
+    let canShowOriginal: Bool
+    /// Whether the canvas shows the original, from the toggle or a held M.
+    let showsOriginal: Bool
+    let isHistogramVisible: Bool
+    /// Show Filters is enabled: there are presets.
+    let hasFilters: Bool
+    /// Whether the filter strip shows.
+    let isFilterStripVisible: Bool
+    let canRevert: Bool
+    let canResetAdjustments: Bool
+    let canRemoveFilter: Bool
+    let actions: Actions
+
+    /// The states of the editor of `actions` over `document`, read as the
+    /// editor's controls read them.
+    @MainActor
+    init(actions: Actions, document: ImageEditorDocument, isLoaded: Bool, hasFilters: Bool) {
+      let model = actions.model
+      let zoom = model.zoom
+
+      self.canZoomIn = zoom.map { $0.isAtMaximum == false } ?? false
+      self.canZoomOut = zoom.map { $0.isFitted == false } ?? false
+      self.canShowOriginal = isLoaded
+      self.showsOriginal = model.showsOriginal
+      self.isHistogramVisible = model.isHistogramVisible
+      self.hasFilters = hasFilters
+      self.isFilterStripVisible = hasFilters && model.isFilterStripVisible
+      self.canRevert = model.canRevert(document, isLoaded: isLoaded)
+      self.canResetAdjustments = isLoaded && model.canResetAdjustments(in: document)
+      self.canRemoveFilter = model.canRemoveFilter(document, isLoaded: isLoaded)
+      self.actions = actions
+    }
+  }
+
+  /// Publishes the editor for its scene, so the commands follow it and act
+  /// on it whichever view of the window has focus.
+  ///
+  /// A view of its own: what changes during a drag re-evaluates it alone,
+  /// and the value it publishes changes only when an item's state does.
+  struct FocusedEditor: View {
+
+    private let actions: Editor.Actions
+    @Binding private var document: ImageEditorDocument
+    private let previewSourceLoader: PreviewSourceLoader
+    private let hasFilters: Bool
+
+    /// `actions` is the editor's one instance, so every view that publishes
+    /// the editor publishes equal values; each update hands it the current
+    /// binding.
+    init(
+      actions: Editor.Actions,
+      document: Binding<ImageEditorDocument>,
+      previewSourceLoader: PreviewSourceLoader,
+      hasFilters: Bool
+    ) {
+      self.actions = actions
+      self._document = document
+      self.previewSourceLoader = previewSourceLoader
+      self.hasFilters = hasFilters
+    }
+
+    var body: some View {
+      let _ = actions.document = $document
+
+      Color.clear
+        .frame(width: 0, height: 0)
+        .focusedSceneValue(
+          \.photoEditor,
+          Editor(
+            actions: actions,
+            document: document,
+            isLoaded: previewSourceLoader.previewSource != nil,
+            hasFilters: hasFilters
+          )
+        )
+    }
+  }
+}
+
+extension FocusedValues {
+
+  /// The editor in the focused scene, which `PhotoEditorCommands` acts on.
+  @Entry var photoEditor: PhotoEditorCommands.Editor?
+}
