@@ -88,7 +88,9 @@ final class RecordingCapture: Sendable {
         } else {
           gate = 0
         }
-        let first = Int(min(Double(buffer.frameLength), max(0, ceil(max(-elapsed, gate) * sampleRate))))
+        // Gate microphone time at the transport window, but trim aligned positions only at timeline zero.
+        let untilZero = -clock.start / clock.rate - elapsed
+        let first = Int(min(Double(buffer.frameLength), max(0, ceil(max(untilZero, gate) * sampleRate))))
         var last = Int(buffer.frameLength)
         if let end = window.end {
           if end <= time.hostTime {
@@ -123,9 +125,14 @@ final class RecordingCapture: Sendable {
           let position: TimeInterval
           let end: TimeInterval
           if let loop = clock.loop {
-            let length = loop.upperBound - loop.lowerBound
-            position = loop.lowerBound + (unwrapped - loop.lowerBound).truncatingRemainder(dividingBy: length)
-            end = loop.upperBound
+            if unwrapped < loop.lowerBound {
+              position = unwrapped
+              end = loop.lowerBound
+            } else {
+              let length = loop.upperBound - loop.lowerBound
+              position = loop.lowerBound + (unwrapped - loop.lowerBound).truncatingRemainder(dividingBy: length)
+              end = loop.upperBound
+            }
           } else {
             position = unwrapped
             end = clock.end
