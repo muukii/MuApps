@@ -290,7 +290,10 @@ struct TimelineCanvas: View {
     private static func readPeaks(for clip: AudioTimeline.Clip) async -> [Float] {
       do {
         let file = try AVAudioFile(forReading: clip.url, commonFormat: .pcmFormatFloat32, interleaved: false)
-        guard file.length > 0,
+        let sampleRate = file.processingFormat.sampleRate
+        let firstFrame = AVAudioFramePosition((clip.sourceStart * sampleRate).rounded())
+        let endFrame = min(file.length, AVAudioFramePosition(((clip.sourceStart + clip.sourceDuration) * sampleRate).rounded()))
+        guard endFrame > firstFrame,
           let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 1_024)
         else {
           return []
@@ -299,9 +302,9 @@ struct TimelineCanvas: View {
         // Sample small windows across the source range, not the entire file, off the UI executor.
         for index in 0..<128 {
           guard !Task.isCancelled else { return [] }
-          let time = clip.sourceStart + clip.sourceDuration * (Double(index) + 0.5) / 128
-          file.framePosition = min(file.length - 1, AVAudioFramePosition(time * file.processingFormat.sampleRate))
-          try file.read(into: buffer, frameCount: AVAudioFrameCount(min(1_024, file.length - file.framePosition)))
+          let offset = AVAudioFramePosition(Double(endFrame - firstFrame) * (Double(index) + 0.5) / 128)
+          file.framePosition = firstFrame + offset
+          try file.read(into: buffer, frameCount: AVAudioFrameCount(min(1_024, endFrame - file.framePosition)))
           var peak: Float = 0
           if let channels = buffer.floatChannelData {
             for channel in 0..<Int(buffer.format.channelCount) {
