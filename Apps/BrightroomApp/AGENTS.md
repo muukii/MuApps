@@ -145,11 +145,15 @@ xcodebuild test -workspace MuApps.xcworkspace -scheme PhotoEditorTests \
   for key status, the first responder and local event monitors. Xcode reads
   the scheme's setting; `-parallel-testing-enabled NO` covers the command
   line. Mark window suites `.serialized` as well.
-- Tests that render need a GPU, and window tests an active display (a
-  logged-in, unlocked session with the display awake). They guard themselves
-  with `.enabled(if:)` and skip otherwise; say so when you report a run.
-- `mise test` runs `PhotoEditorTests` in its macOS leg, after the iOS leg
-  (`docs/SPECIFICATION.md` at the repository root, "Local Build Coverage").
+- Tests that render need a GPU, and window tests a display awake. They
+  guard themselves with `.enabled(if:)` (`MTLCreateSystemDefaultDevice()`,
+  `hasActiveDisplay()`) and skip otherwise; say so when you report a run.
+  Run window tests in a logged-in, unlocked session.
+- `mise test` runs `PhotoEditorTests` in its macOS leg, after the iOS leg.
+  It skips the leg, saying why, when the session is not on the console, the
+  screen is locked or no display is awake, and it reports the tests the leg
+  skipped (`docs/SPECIFICATION.md` at the repository root, "Local Build
+  Coverage").
 - MuApps builds do not extract strings into the catalogs. After adding or
   changing a string, build the target with `SWIFT_EMIT_LOC_STRINGS=YES` into
   a DerivedData of its own, sync, and delete that DerivedData:

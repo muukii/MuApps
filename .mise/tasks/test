@@ -18,9 +18,15 @@ The macOS leg then runs PhotoEditorTests, Brightroom's macOS-only editor
 tests, on this Mac. It runs even when the iOS leg fails; the gate passes only
 when both legs pass.
 
+The macOS leg's window tests need this session on the console and unlocked,
+with a display awake. The script checks that just before the leg and skips
+the leg, saying why, when it does not hold. It also reports tests the leg
+skipped, such as window tests that found no display awake.
+
 Extra arguments go to the iOS leg's xcodebuild, typically as test filters, so
-the macOS leg is skipped when any are given. The script then prints the
-command that runs the macOS leg alone.
+the macOS leg is skipped when any are given. Whenever the macOS leg is
+skipped, the script prints the command that runs it alone, and the gate's
+last line says that it passed without that leg.
 
 Environment overrides:
   MUAPPS_TEST_DESTINATION        xcodebuild destination of the iOS leg
@@ -50,8 +56,7 @@ result_bundle_path="${MUAPPS_TEST_RESULT_BUNDLE_PATH:-/private/tmp/MuApps-TestRe
 macos_result_bundle_path="${result_bundle_path%.xcresult}-macOS.xcresult"
 
 # The workspace scheme runs on an iOS Simulator, so the macOS-only
-# PhotoEditorTests bundle gets a leg of its own. Window suites in that bundle
-# guard themselves with an active-display check, so the leg has none.
+# PhotoEditorTests bundle gets a leg of its own.
 macos_xcodebuild_arguments=(
   test
   -workspace MuApps.xcworkspace
@@ -69,6 +74,32 @@ if [[ "${MUAPPS_TEST_SKIP_MACOS:-false}" == "true" ]]; then
 elif (( $# > 0 )); then
   macos_skip_reason="extra arguments go to the iOS leg only"
 fi
+
+# Prints why this session cannot run PhotoEditorTests' window tests, or
+# nothing when it can. They need the session on the console and unlocked,
+# with a display awake, and skip themselves without a display awake, which
+# would otherwise leave a passing leg that ran none of them.
+window_test_blocker() {
+  local output
+  if output="$(xcrun swift - 2>&1 <<'SWIFT'
+import CoreGraphics
+
+let session = CGSessionCopyCurrentDictionary() as? [String: Any] ?? [:]
+var displayCount: UInt32 = 0
+if session[kCGSessionOnConsoleKey as String] as? Bool != true {
+  print("this session is not on the console")
+} else if session["CGSSessionScreenIsLocked"] as? Bool == true {
+  print("the screen is locked")
+} else if CGGetActiveDisplayList(0, nil, &displayCount) != .success || displayCount == 0 {
+  print("no display is awake")
+}
+SWIFT
+  )"; then
+    printf '%s' "$output"
+  else
+    printf 'the display check failed: %s' "${output%%$'\n'*}"
+  fi
+}
 
 result_bundle_paths=("$result_bundle_path")
 if [[ -z "$macos_skip_reason" ]]; then
@@ -128,10 +159,26 @@ set -o pipefail
 ios_status=0
 xcodebuild "${xcodebuild_arguments[@]}" "$@" | xcbeautify || ios_status=$?
 
+# Checked now rather than at the start: the iOS leg takes long enough for the
+# display to go to sleep.
+if [[ -z "$macos_skip_reason" ]]; then
+  window_test_blocker_reason="$(window_test_blocker)"
+  if [[ -n "$window_test_blocker_reason" ]]; then
+    macos_skip_reason="$window_test_blocker_reason; its window tests need a display awake in an unlocked session"
+  fi
+fi
+
 macos_status=0
+macos_skipped_tests=0
 if [[ -z "$macos_skip_reason" ]]; then
   xcodebuild "${macos_xcodebuild_arguments[@]}" -resultBundlePath "$macos_result_bundle_path" \
     | xcbeautify || macos_status=$?
+  # Tests that skip themselves, such as window tests once the display sleeps,
+  # still let the leg pass, so the summary names them.
+  macos_skipped_tests="$(
+    xcrun xcresulttool get test-results summary --path "$macos_result_bundle_path" 2>/dev/null \
+      | plutil -extract skippedTests raw -o - - 2>/dev/null
+  )" || macos_skipped_tests=0
 fi
 
 printf '\n'
@@ -146,10 +193,13 @@ if [[ -n "$macos_skip_reason" ]]; then
   printf 'Run it alone from the repository root with:\n  xcodebuild'
   printf ' %q' "${macos_xcodebuild_arguments[@]}"
   printf '\n'
-elif (( macos_status == 0 )); then
-  printf 'macOS leg passed. Result bundle: %s\n' "$macos_result_bundle_path"
-else
+elif (( macos_status != 0 )); then
   printf 'macOS leg failed. Result bundle: %s\n' "$macos_result_bundle_path"
+elif (( macos_skipped_tests > 0 )); then
+  printf 'macOS leg passed, but %d of its tests skipped themselves: window tests need a display awake, and rendering tests a Metal device. Result bundle: %s\n' \
+    "$macos_skipped_tests" "$macos_result_bundle_path"
+else
+  printf 'macOS leg passed. Result bundle: %s\n' "$macos_result_bundle_path"
 fi
 
 if (( ios_status != 0 )); then
@@ -159,4 +209,10 @@ if (( macos_status != 0 )); then
   exit "$macos_status"
 fi
 
-printf 'MuApps test gate passed.\n'
+if [[ -n "$macos_skip_reason" ]]; then
+  printf 'MuApps test gate passed without its macOS leg.\n'
+elif (( macos_skipped_tests > 0 )); then
+  printf 'MuApps test gate passed, with %d macOS tests skipped.\n' "$macos_skipped_tests"
+else
+  printf 'MuApps test gate passed.\n'
+fi
