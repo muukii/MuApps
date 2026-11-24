@@ -158,6 +158,12 @@ struct PhotoEditorContent: View {
 
 extension PhotoEditorContent {
 
+  /// The canvas's name, which VoiceOver reads for the photo with the zoom as
+  /// its value. Window tests find the canvas by it.
+  static var canvasAccessibilityLabel: String {
+    String(localized: "Photo", bundle: #bundle, comment: "What VoiceOver reads for the photo; it reads the zoom, such as 36%, as its value.")
+  }
+
   /// The canvas, with the histogram over its top leading corner once the
   /// image has loaded and the status badge at its top centre. While the gray
   /// point is on, a click on the image samples it. Until the image has loaded
@@ -199,7 +205,7 @@ extension PhotoEditorContent {
             .editingTarget(nil)
             // The photo keeps the column's margin at the fit.
             .fitMargin(12)
-            .canvasAccessibilityLabel(String(localized: "Photo", bundle: #bundle, comment: "What VoiceOver reads for the photo; it reads the zoom, such as 36%, as its value."))
+            .canvasAccessibilityLabel(PhotoEditorContent.canvasAccessibilityLabel)
             .onZoomChange { model.canvasDidReportZoom($0) }
             .onPointerChange { model.canvasDidReportPointer($0) }
             .pointSampling(grayPointSampling)
