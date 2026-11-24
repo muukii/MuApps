@@ -405,7 +405,10 @@ struct PlaygroundView: View {
         .disabled(isEditingLocked)
 
         if let error = timeline.recordingError {
-          Text("Audio error: \(String(describing: error)). Finish the take; its file is retained in Files.")
+          let guidance = timeline.isRecording
+            ? " Finish the take; its file is retained in Files."
+            : ""
+          Text("Audio error: \(String(describing: error)).\(guidance)")
             .font(.caption)
             .foregroundStyle(TimelineStyle.recording)
         }
