@@ -16,8 +16,8 @@ import SwiftUI
 /// knob, reports nothing, so a double-click on the knob ends once. A key
 /// pressed with Command steps nothing, because AppKit delivers no key-up while
 /// Command is down. A key step that focus or the window leaves, or that the
-/// window resigning key cuts short, ends through `onEndLater` instead.
-/// Reported values are whole numbers.
+/// window resigning key cuts short, ends through `onDeferredEnd` instead, a
+/// deferred end. Reported values are whole numbers.
 struct AdjustmentSlider: NSViewRepresentable {
 
   let value: Double
@@ -38,7 +38,7 @@ struct AdjustmentSlider: NSViewRepresentable {
   /// Ends a key step that focus or the window left, or that the window
   /// resigning key cut short, on the next main-actor turn, so that nothing
   /// is written inside a view update. It carries no value.
-  let onEndLater: () -> Void
+  let onDeferredEnd: () -> Void
 
   func makeCoordinator() -> Coordinator {
     Coordinator()
@@ -65,7 +65,7 @@ struct AdjustmentSlider: NSViewRepresentable {
     control.shownValue = value
     control.onChange = onChange
     control.onEnd = onEnd
-    control.onEndLater = onEndLater
+    control.onDeferredEnd = onDeferredEnd
     control.valueDescription = valueDescription
 
     if control.minValue != range.lowerBound {
@@ -116,7 +116,7 @@ struct AdjustmentSlider: NSViewRepresentable {
 
     var onChange: ((Double) -> Void)?
     var onEnd: ((Double) -> Void)?
-    var onEndLater: (() -> Void)?
+    var onDeferredEnd: (() -> Void)?
     var valueDescription: ((Double) -> String)?
 
     /// Whether AppKit's mouse tracking loop is running.
@@ -303,7 +303,7 @@ struct AdjustmentSlider: NSViewRepresentable {
       showShownValue()
     }
 
-    /// Ends the open key step through `onEndLater` on the next turn; does
+    /// Ends the open key step through `onDeferredEnd` on the next turn; does
     /// nothing when none is open. Focus can leave, and SwiftUI can remove
     /// the slider, inside a view update, where nothing may be written.
     private func endKeyStepLater() {
@@ -313,9 +313,9 @@ struct AdjustmentSlider: NSViewRepresentable {
 
       isKeyStepping = false
       showShownValue()
-      let onEndLater = onEndLater
+      let onDeferredEnd = onDeferredEnd
       Task { @MainActor in
-        onEndLater?()
+        onDeferredEnd?()
       }
     }
 

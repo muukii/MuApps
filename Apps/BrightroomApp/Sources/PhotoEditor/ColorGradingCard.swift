@@ -30,22 +30,23 @@ struct ColorGradingCard: View {
   private let isLoaded: Bool
   private let onChange: (ColorGradingFeature) -> Void
   private let onEnd: (ColorGradingFeature) -> Void
-  private let onEndLater: () -> Void
+  private let onDeferredEnd: () -> Void
   private let onReset: () -> Void
 
   @State private var mode: Mode
 
-  /// The callbacks follow `AdjustmentSlider`'s: `onChange` previews a
-  /// grading in progress, `onEnd` ends an operation with its grading, and
-  /// `onEndLater` ends a key step that focus or the window left, or a wheel's
-  /// drag that ended without its end. `onReset` resets the section.
+  /// The callbacks follow `AdjustmentSlider`'s and `ColorGradingWheel`'s:
+  /// `onChange` previews a grading in progress, `onEnd` ends an operation
+  /// with its grading, and `onDeferredEnd` ends, without a value, a key step
+  /// that focus or the window left, or a wheel's drag that ended without its
+  /// end. `onReset` resets the section.
   init(
     grading: ColorGradingFeature,
     canReset: Bool,
     isLoaded: Bool,
     onChange: @escaping (ColorGradingFeature) -> Void,
     onEnd: @escaping (ColorGradingFeature) -> Void,
-    onEndLater: @escaping () -> Void,
+    onDeferredEnd: @escaping () -> Void,
     onReset: @escaping () -> Void
   ) {
     self.grading = grading
@@ -53,7 +54,7 @@ struct ColorGradingCard: View {
     self.isLoaded = isLoaded
     self.onChange = onChange
     self.onEnd = onEnd
-    self.onEndLater = onEndLater
+    self.onDeferredEnd = onDeferredEnd
     self.onReset = onReset
     self._mode = State(initialValue: Self.initialMode(for: grading))
   }
@@ -137,7 +138,7 @@ struct ColorGradingCard: View {
               valueDescription: AdjustmentSection.Unit.percent.text(for:),
               onChange: { onChange(changing(luminanceOf: range, to: $0)) },
               onEnd: { onEnd(changing(luminanceOf: range, to: $0)) },
-              onEndLater: onEndLater
+              onDeferredEnd: onDeferredEnd
             )
             .controlSize(.mini)
             .frame(height: 20)
@@ -157,7 +158,7 @@ struct ColorGradingCard: View {
           accessibilityIdentifier: "image-editor.grading.\(axis.id)",
           onChange: onChange,
           onEnd: onEnd,
-          onEndLater: onEndLater
+          onDeferredEnd: onDeferredEnd
         )
       }
     }
@@ -180,7 +181,7 @@ struct ColorGradingCard: View {
         accessibilityIdentifier: "image-editor.grading.global.luminance",
         onChange: { onChange(changing(luminanceOf: .global, to: $0)) },
         onEnd: { onEnd(changing(luminanceOf: .global, to: $0)) },
-        onEndLater: onEndLater
+        onDeferredEnd: onDeferredEnd
       )
     }
   }
@@ -194,7 +195,7 @@ struct ColorGradingCard: View {
       interaction: .pointer,
       onChange: { onChange(changing(range, to: $0)) },
       onEnd: { onEnd(changing(range, to: $0)) },
-      onDeferredEnd: { onEndLater() }
+      onDeferredEnd: { onDeferredEnd() }
     )
     .disabled(isLoaded == false)
     .contextMenu {

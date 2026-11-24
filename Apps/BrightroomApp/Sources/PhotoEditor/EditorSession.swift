@@ -11,8 +11,9 @@ import BrightroomUI
 ///
 /// - Every write changes the feature. A completed operation produces one
 ///   write, and a write that would only change the history is never made, so
-///   a window that registers an undo step per write gets one step per visible
-///   change.
+///   a window that registers an undo action per write never gets one that
+///   changes nothing visible. (AppKit groups the actions of one event, so a
+///   live value an action writes first undoes together with that action.)
 /// - Every write commits the document before applying its change, so each
 ///   write is a step of the document's history. The inspector stays open
 ///   beside the image, so the steps are operations, not tool visits. The last
@@ -62,7 +63,7 @@ struct EditorSession: Equatable {
   /// The document to write after a completed operation, or nil when the
   /// operation leaves the feature unchanged: an equal write would still
   /// invalidate the window, and a write that changes only the history would
-  /// register an undo step that changes nothing visible.
+  /// register an undo action that changes nothing visible.
   ///
   /// The value shown by a control in progress is applied, then `change`,
   /// which changes the feature only. The live value is consumed.

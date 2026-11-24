@@ -80,7 +80,7 @@ struct EditorWindow: View {
     } else {
       ContentUnavailableView {
         Label {
-          Text("No Image", comment: "The title of a window that shows no photo.")
+          Text("No Image", comment: "The heading in a window that shows no photo, above the line that asks the user to open one. The window's title stays the app's name.")
         } icon: {
           Image(systemName: "photo")
         }

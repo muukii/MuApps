@@ -151,7 +151,7 @@ struct AdjustmentInspectorTests {
       canReset: Bool = true,
       isLoaded: Bool = true,
       onReset: @escaping () -> Void = {}
-    ) -> AdjustmentCard<EmptyView, EmptyView> {
+    ) -> AdjustmentCard<EmptyView> {
       AdjustmentCard(
         section: .basic,
         members: members,
@@ -163,8 +163,6 @@ struct AdjustmentInspectorTests {
         onSetSwitch: { _ in },
         onReset: onReset
       ) {
-        EmptyView()
-      } accessory: {
         EmptyView()
       }
     }

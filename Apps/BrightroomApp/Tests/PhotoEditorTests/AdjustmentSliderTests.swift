@@ -37,7 +37,7 @@ struct AdjustmentSliderTests {
     var ends: [Double] = []
     /// Whether AppKit's tracking loop was running at each end.
     var endsWhileTracking: [Bool] = []
-    var laterEnds = 0
+    var deferredEnds = 0
 
     let window: StateWindow
     let control = AdjustmentSlider.Control(frame: CGRect(x: 10, y: 10, width: 200, height: 22))
@@ -80,8 +80,8 @@ struct AdjustmentSliderTests {
           self.ends.append($0)
           self.endsWhileTracking.append(self.control.isTracking)
         },
-        onEndLater: { [weak self] in
-          self?.laterEnds += 1
+        onDeferredEnd: { [weak self] in
+          self?.deferredEnds += 1
         }
       )
     }
@@ -287,12 +287,12 @@ struct AdjustmentSliderTests {
 
     fixture.control.step(by: 1, modifiers: [])
     #expect(fixture.control.resignFirstResponder())
-    #expect(fixture.laterEnds == 0)
+    #expect(fixture.deferredEnds == 0)
 
-    for _ in 0..<100 where fixture.laterEnds == 0 {
+    for _ in 0..<100 where fixture.deferredEnds == 0 {
       await Task.yield()
     }
-    #expect(fixture.laterEnds == 1)
+    #expect(fixture.deferredEnds == 1)
     #expect(fixture.ends.isEmpty)
 
     // The step is over: its key-up ends nothing, and focus leaving again
@@ -303,7 +303,7 @@ struct AdjustmentSliderTests {
       await Task.yield()
     }
     #expect(fixture.ends.isEmpty)
-    #expect(fixture.laterEnds == 1)
+    #expect(fixture.deferredEnds == 1)
   }
 
   @Test func `Leaving the window during a key step ends it on the next turn, without a value`() async throws {
@@ -316,12 +316,12 @@ struct AdjustmentSliderTests {
     // resign.
     fixture.control.removeFromSuperview()
     #expect(fixture.control.isKeyStepping == false)
-    #expect(fixture.laterEnds == 0)
+    #expect(fixture.deferredEnds == 0)
 
-    for _ in 0..<100 where fixture.laterEnds == 0 {
+    for _ in 0..<100 where fixture.deferredEnds == 0 {
       await Task.yield()
     }
-    #expect(fixture.laterEnds == 1)
+    #expect(fixture.deferredEnds == 1)
     #expect(fixture.ends.isEmpty)
   }
 
@@ -336,12 +336,12 @@ struct AdjustmentSliderTests {
     fixture.window.reportsKey = false
     NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: fixture.window)
     #expect(fixture.control.isKeyStepping == false)
-    #expect(fixture.laterEnds == 0)
+    #expect(fixture.deferredEnds == 0)
 
-    for _ in 0..<100 where fixture.laterEnds == 0 {
+    for _ in 0..<100 where fixture.deferredEnds == 0 {
       await Task.yield()
     }
-    #expect(fixture.laterEnds == 1)
+    #expect(fixture.deferredEnds == 1)
     #expect(fixture.ends.isEmpty)
 
     // Resigning key again ends nothing more.
@@ -349,7 +349,7 @@ struct AdjustmentSliderTests {
     for _ in 0..<10 {
       await Task.yield()
     }
-    #expect(fixture.laterEnds == 1)
+    #expect(fixture.deferredEnds == 1)
     #expect(fixture.ends.isEmpty)
   }
 
@@ -400,11 +400,11 @@ struct AdjustmentSliderTests {
     fixture.slider(value: 20).update(fixture.control)
     #expect(fixture.control.resignFirstResponder())
     #expect(fixture.control.doubleValue == 20)
-    for _ in 0..<100 where fixture.laterEnds == 0 {
+    for _ in 0..<100 where fixture.deferredEnds == 0 {
       await Task.yield()
     }
     #expect(fixture.ends == [1, 3])
-    #expect(fixture.laterEnds == 1)
+    #expect(fixture.deferredEnds == 1)
   }
 
   // MARK: - VoiceOver
@@ -490,7 +490,7 @@ struct AdjustmentSliderTests {
       valueDescription: { "\(Int($0)) percent" },
       onChange: { _ in },
       onEnd: { _ in },
-      onEndLater: {}
+      onDeferredEnd: {}
     )
     .update(fixture.control)
 

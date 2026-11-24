@@ -126,8 +126,8 @@ struct EditorSessionTests {
     #expect(second.history.undoStack == [Fixtures.exposure(-1)], "The second write commits the first.")
   }
 
-  /// A write that changes only the history would register an undo step that
-  /// changes nothing visible.
+  /// A write that changes only the history would register an undo action
+  /// that changes nothing visible.
   @Test func `An operation that changes nothing produces no write, not even a commit`() throws {
     var document = try Fixtures.makeDocument()
     document.feature = Fixtures.exposure(1)

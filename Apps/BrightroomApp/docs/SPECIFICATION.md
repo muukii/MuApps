@@ -255,7 +255,8 @@ The inspector shows a card for each section, in this order:
 | Escape | Turn the gray point off while it is on; otherwise it reaches the window |
 | Arrows, ⌥-arrows | Pan the zoomed-in photo while it has the keyboard |
 | Left, Right | Select the previous or next preset while the filter strip has focus |
-| Arrows, Page Up, Page Down | Step a focused slider; the arrows also move a focused color grading wheel |
+| Arrows, ⇧-arrows | Step a focused slider by 1, or by 10 with Shift: Up and Right raise it (Right lowers it in a right-to-left layout). On a focused color grading wheel, Left and Right turn the hue by 1° and Up and Down move the saturation by 1, ten times as far with Shift |
+| Page Up, Page Down | Move a focused slider to its maximum or its minimum |
 
 ## Not yet
 

@@ -48,7 +48,7 @@
       "comment" : "A filter preset that removes the photo's colors."
     },
     "No Image" : {
-      "comment" : "The title of a window that shows no photo."
+      "comment" : "The heading in a window that shows no photo, above the line that asks the user to open one. The window's title stays the app's name."
     },
     "Noir" : {
       "comment" : "A filter preset that removes the photo's colors and adds contrast."

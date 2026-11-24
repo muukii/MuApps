@@ -15,7 +15,7 @@ import SwiftUI
 /// included, from an earlier update, so its content shows nothing but those
 /// inputs, `members` above all, and what a view of its own reads from the
 /// model.
-struct AdjustmentCard<Content: View, Accessory: View>: View, Equatable {
+struct AdjustmentCard<Content: View>: View, Equatable {
 
   private let section: AdjustmentSection
   /// The section's members (`AdjustmentSection.members(of:)`): the values the
@@ -30,13 +30,11 @@ struct AdjustmentCard<Content: View, Accessory: View>: View, Equatable {
   private let onSetSwitch: (Bool) -> Void
   private let onReset: () -> Void
   private let content: Content
-  private let accessory: Accessory
 
   @State private var isHovering = false
   @FocusState private var isHeaderFocused: Bool
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  /// `accessory` sits in the header, before the switch.
   init(
     section: AdjustmentSection,
     members: ImageEditorFeature,
@@ -47,8 +45,7 @@ struct AdjustmentCard<Content: View, Accessory: View>: View, Equatable {
     onToggleExpanded: @escaping () -> Void,
     onSetSwitch: @escaping (Bool) -> Void,
     onReset: @escaping () -> Void,
-    @ViewBuilder content: () -> Content,
-    @ViewBuilder accessory: () -> Accessory
+    @ViewBuilder content: () -> Content
   ) {
     self.section = section
     self.members = members
@@ -60,7 +57,6 @@ struct AdjustmentCard<Content: View, Accessory: View>: View, Equatable {
     self.onSetSwitch = onSetSwitch
     self.onReset = onReset
     self.content = content()
-    self.accessory = accessory()
   }
 
   nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
@@ -135,8 +131,6 @@ struct AdjustmentCard<Content: View, Accessory: View>: View, Equatable {
       .accessibilityAddTraits(.isHeader)
       .accessibilityValue(isExpanded ? Self.expandedValue : Self.collapsedValue)
 
-      accessory
-
       if switchState != nil {
         Toggle(section.title, isOn: switchBinding)
           .toggleStyle(.switch)
@@ -189,11 +183,11 @@ struct AdjustmentRow: View {
   private let accessibilityIdentifier: String
   private let onChange: (Double) -> Void
   private let onEnd: (Double) -> Void
-  private let onEndLater: () -> Void
+  private let onDeferredEnd: () -> Void
 
   /// The callbacks are the slider's: `onChange` previews a value in
-  /// progress, `onEnd` ends an operation with its value, and `onEndLater`
-  /// ends a key step that focus or the window left.
+  /// progress, `onEnd` ends an operation with its value, and `onDeferredEnd`
+  /// ends a key step that focus or the window left, without a value.
   init(
     title: String,
     value: Double,
@@ -205,7 +199,7 @@ struct AdjustmentRow: View {
     accessibilityIdentifier: String,
     onChange: @escaping (Double) -> Void,
     onEnd: @escaping (Double) -> Void,
-    onEndLater: @escaping () -> Void
+    onDeferredEnd: @escaping () -> Void
   ) {
     self.title = title
     self.value = value
@@ -217,7 +211,7 @@ struct AdjustmentRow: View {
     self.accessibilityIdentifier = accessibilityIdentifier
     self.onChange = onChange
     self.onEnd = onEnd
-    self.onEndLater = onEndLater
+    self.onDeferredEnd = onDeferredEnd
   }
 
   var body: some View {
@@ -246,7 +240,7 @@ struct AdjustmentRow: View {
         valueDescription: unit.text(for:),
         onChange: onChange,
         onEnd: onEnd,
-        onEndLater: onEndLater
+        onDeferredEnd: onDeferredEnd
       )
       .controlSize(.mini)
       .frame(height: 20)
@@ -268,7 +262,7 @@ extension AdjustmentRow {
     accessibilityIdentifier: String,
     onChange: @escaping (Value) -> Void,
     onEnd: @escaping (Value) -> Void,
-    onEndLater: @escaping () -> Void
+    onDeferredEnd: @escaping () -> Void
   ) {
     func setting(_ value: Double) -> Value {
       var next = base
@@ -287,7 +281,7 @@ extension AdjustmentRow {
       accessibilityIdentifier: accessibilityIdentifier,
       onChange: { onChange(setting($0)) },
       onEnd: { onEnd(setting($0)) },
-      onEndLater: onEndLater
+      onDeferredEnd: onDeferredEnd
     )
   }
 }

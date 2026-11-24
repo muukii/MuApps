@@ -216,7 +216,8 @@ extension PhotoEditorContent {
             ProgressView()
               .frame(maxWidth: .infinity, maxHeight: .infinity)
           case .failed:
-            // Nothing to edit; closing the window is the way out.
+            // Nothing to edit, and no action here: what comes next is the
+            // window's, which can still open another image or close.
             ContentUnavailableView(
               String(localized: "The image could not be loaded", bundle: #bundle, comment: "Shown in place of the photo when its pixels cannot be decoded."),
               systemImage: "exclamationmark.triangle"

@@ -15,8 +15,9 @@ import SwiftUI
 /// White Balance's gray point, a row that reads the gray point's state in a
 /// view of its own. Controls preview their values with
 /// `PhotoEditorModel.preview(_:in:)` and end each operation with
-/// `commit(_:to:)`, or with `endOperation(_:in:)` when focus or the window
-/// leaves a key step or a grading wheel's drag ends without its end.
+/// `commit(_:to:)`, or, at a deferred end (focus or the window left a key
+/// step, or a grading wheel's drag ended without its end), with
+/// `endOperation(_:in:)`.
 struct AdjustmentInspector: View {
 
   /// The binding of the inspector's latest update. The controls' closures
@@ -54,8 +55,6 @@ struct AdjustmentInspector: View {
     let _ = documentBinding.current = $document
 
     VStack(spacing: 0) {
-      // The layer picker's slot, empty while the editor has no layers.
-
       ScrollView {
         VStack(spacing: 8) {
           ForEach(AdjustmentSection.allCases) { section in
@@ -66,8 +65,6 @@ struct AdjustmentInspector: View {
       }
 
       Divider()
-
-      // The Intensity slider's slot, empty while filters have no intensity.
 
       footer
     }
@@ -89,8 +86,6 @@ struct AdjustmentInspector: View {
       onReset: { model.resetSection(section, in: documentBinding.current) }
     ) {
       content(of: section, members: members, canReset: canReset)
-    } accessory: {
-      EmptyView()
     }
     .equatable()
   }
@@ -117,7 +112,7 @@ struct AdjustmentInspector: View {
         isLoaded: isLoaded,
         onChange: { model.preview(.colorGrading($0), in: documentBinding.current) },
         onEnd: { model.commit(.colorGrading($0), to: documentBinding.current) },
-        onEndLater: { model.endOperation(.colorGrading, in: documentBinding.current) },
+        onDeferredEnd: { model.endOperation(.colorGrading, in: documentBinding.current) },
         onReset: { model.resetSection(.colorGrading, in: documentBinding.current) }
       )
     case .grain:
@@ -143,7 +138,7 @@ struct AdjustmentInspector: View {
         accessibilityIdentifier: parameter.accessibilityIdentifier,
         onChange: { model.preview(.slider(parameter, $0), in: documentBinding.current) },
         onEnd: { model.commit(.slider(parameter, $0), to: documentBinding.current) },
-        onEndLater: { model.endOperation(.slider(parameter), in: documentBinding.current) }
+        onDeferredEnd: { model.endOperation(.slider(parameter), in: documentBinding.current) }
       )
     }
   }
@@ -158,7 +153,7 @@ struct AdjustmentInspector: View {
         accessibilityIdentifier: "image-editor.grain.\(axis.id)",
         onChange: { model.preview(.grain($0), in: documentBinding.current) },
         onEnd: { model.commit(.grain($0), to: documentBinding.current) },
-        onEndLater: { model.endOperation(.grain, in: documentBinding.current) }
+        onDeferredEnd: { model.endOperation(.grain, in: documentBinding.current) }
       )
     }
   }

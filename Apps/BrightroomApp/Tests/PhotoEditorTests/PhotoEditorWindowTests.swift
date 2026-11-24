@@ -766,7 +766,11 @@ struct PhotoEditorWindowTests {
     #expect(mounted.host.document.feature.effects.colorGrading == next)
   }
 
-  @Test func `A write by the window is shown and analysed, and nothing is written back`() async throws {
+  /// The canvas area hands the canvas and the histogram one feature, the
+  /// model's `canvasFeature(of:)`; the test checks the histogram's request
+  /// and that feature. That the canvas draws the feature it is given is
+  /// Brightroom's to test: no public API reads what the canvas draws.
+  @Test func `A write by the window reaches the histogram's request and the canvas's feature, and nothing is written back`() async throws {
     let requests = AnalysisRequests()
     let mounted = try await Self.mountLoaded(analyze: { request in
       await requests.record(request)
@@ -775,8 +779,7 @@ struct PhotoEditorWindowTests {
     defer { mounted.close() }
     _ = try await mounted.drawnCanvas()
 
-    // The window's own change, as an undo would make it. The canvas area
-    // passes the canvas what the histogram analyses.
+    // The window's own change, as an undo would make it.
     mounted.host.document.feature.effects.exposure = ExposureFeature(ev: 0.5)
     let written = mounted.host.document.feature
     try await mounted.wait(
