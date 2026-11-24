@@ -39,7 +39,8 @@ extension [FilterGroup] {
     return filter { $0.filters.isEmpty == false }
   }
 
-  /// Whether any group holds a preset: the strip, and Show Filters, need one.
+  /// Whether any group holds a preset: the strip, and the item that shows
+  /// and hides it, need one.
   var hasFilters: Bool {
     contains { $0.filters.isEmpty == false }
   }

@@ -20,7 +20,7 @@ struct PhotoEditorToolbar: ToolbarContent {
   private let previewSourceLoader: PreviewSourceLoader
   private let hasFilters: Bool
 
-  /// `hasFilters` shows Show Filters in More.
+  /// `hasFilters` shows the filter strip's item in More.
   init(
     model: PhotoEditorModel,
     document: Binding<ImageEditorDocument>,
@@ -204,9 +204,10 @@ extension PhotoEditorToolbar {
     }
   }
 
-  /// More: Show Histogram, and Show Filters when there are presets; then
-  /// Remove Filter while a preset is applied, one write, enabled once the
-  /// image has loaded.
+  /// More: the item that shows and hides the histogram, and the filter
+  /// strip's when there are presets, titled as in the View menu by what they
+  /// do now (Hide Histogram while the histogram shows); then Remove Filter
+  /// while a preset is applied, one write, enabled once the image has loaded.
   private struct MoreMenu: View {
 
     let model: PhotoEditorModel
@@ -223,13 +224,13 @@ extension PhotoEditorToolbar {
       let isFilterStripVisible = model.isFilterStripVisible
 
       Menu {
-        Toggle(isOn: Binding { isHistogramVisible } set: { model.setHistogramVisible($0) }) {
-          Text("Show Histogram", bundle: #bundle, comment: "Shows the histogram over the photo: the More menu item and the View menu item.")
+        Button(PhotoEditorCommands.histogramItemTitle(isVisible: isHistogramVisible)) {
+          model.setHistogramVisible(isHistogramVisible == false)
         }
 
         if hasFilters {
-          Toggle(isOn: Binding { isFilterStripVisible } set: { model.setFilterStripVisible($0) }) {
-            Text("Show Filters", bundle: #bundle, comment: "Shows the strip of filter presets under the photo: the More menu item and the View menu item.")
+          Button(PhotoEditorCommands.filterStripItemTitle(isVisible: isFilterStripVisible)) {
+            model.setFilterStripVisible(isFilterStripVisible == false)
           }
         }
 

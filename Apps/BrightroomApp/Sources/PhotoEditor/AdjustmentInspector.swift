@@ -187,7 +187,7 @@ struct AdjustmentInspector: View {
         }
       } label: {
         Label {
-          Text("Reset Section", bundle: #bundle, comment: "The menu beside the inspector's Reset button, which resets one section.")
+          Text("Reset Section", bundle: #bundle, comment: "The menu that resets one section of the adjustments: beside the inspector's Reset button, and in the Image menu.")
         } icon: {
           Image(systemName: "ellipsis.circle")
         }
@@ -197,7 +197,7 @@ struct AdjustmentInspector: View {
       .buttonStyle(.borderless)
       .menuIndicator(.hidden)
       .fixedSize()
-      .help(String(localized: "Reset Section", bundle: #bundle, comment: "The menu beside the inspector's Reset button, which resets one section."))
+      .help(String(localized: "Reset Section", bundle: #bundle, comment: "The menu that resets one section of the adjustments: beside the inspector's Reset button, and in the Image menu."))
     }
     // A section can be reset exactly when Reset has something to reset, so
     // the button and the menu are enabled together.
@@ -223,7 +223,7 @@ extension AdjustmentInspector {
       let isSampling = model.grayPointSampling != .off
 
       HStack {
-        Text("Gray Point", bundle: #bundle, comment: "The White Balance row whose eyedropper sets the white balance from a neutral area the user clicks in the photo.")
+        Text("Gray Point", bundle: #bundle, comment: "White Balance's eyedropper, which sets the white balance from a neutral area the user clicks in the photo: its row in the inspector, and the Image menu item that turns it on and off.")
           .foregroundStyle(isEnabled ? .primary : .tertiary)
           .accessibilityHidden(true)
 
@@ -231,7 +231,7 @@ extension AdjustmentInspector {
 
         Toggle(isOn: Binding { isSampling } set: { setSampling($0) }) {
           Label {
-            Text("Gray Point", bundle: #bundle, comment: "The White Balance row whose eyedropper sets the white balance from a neutral area the user clicks in the photo.")
+            Text("Gray Point", bundle: #bundle, comment: "White Balance's eyedropper, which sets the white balance from a neutral area the user clicks in the photo: its row in the inspector, and the Image menu item that turns it on and off.")
           } icon: {
             Image(systemName: "eyedropper")
           }

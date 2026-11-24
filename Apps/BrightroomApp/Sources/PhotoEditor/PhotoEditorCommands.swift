@@ -21,14 +21,20 @@ import SwiftUI
  ```
 
  - The View menu gets Zoom In (Command-plus; the editor's window also takes
-   Command-equals), Zoom Out (Command-minus), Zoom to Fit (Command-0), and
-   Show Original, Show Histogram and Show Filters, which show a checkmark
-   while they are on. `InspectorCommands` adds Show Inspector
-   (Control-Command-I), which shows and hides the editor's adjustments.
-   These commands leave that item to it, because a scene that adds
-   `InspectorCommands` twice shows the item twice.
- - A new Image menu gets Revert to Original, Reset Adjustments and Remove
-   Filter.
+   Command-equals), Zoom Out (Command-minus), Zoom to Fit (Command-0), Show
+   Original, which shows a checkmark while it is on, and the items that show
+   and hide the histogram and the filter strip. Their titles say what they
+   do now, as the HIG asks of show and hide items: Hide Histogram while the
+   histogram shows, Show Histogram while it is hidden, and Hide Filters and
+   Show Filters likewise. `InspectorCommands` adds Show Inspector and Hide
+   Inspector (Control-Command-I), which shows and hides the editor's
+   adjustments. These commands leave that item to it, because a scene that
+   adds `InspectorCommands` twice shows the item twice.
+ - A new Image menu gets Revert to Original, Reset Adjustments, Reset
+   Section (a submenu of the sections, as the inspector's footer has),
+   Remove Filter, and Gray Point, the White Balance eyedropper, which shows
+   a checkmark while it is on. The menu bar lists them although the toolbar
+   and the inspector have them too, so the keyboard reaches them all.
  - The items act on the editor in the key window, wherever focus is in it,
    through the actions of the editor's own controls. Each is enabled when
    its control is, and Zoom to Fit when Zoom Out is. Without an editor in
@@ -45,7 +51,7 @@ public struct PhotoEditorCommands: Commands {
 
   public var body: some Commands {
     // After the toolbar's items and before the sidebar's, where
-    // `InspectorCommands` puts Show Inspector.
+    // `InspectorCommands` puts its inspector item.
     CommandGroup(after: .toolbar) {
       Button {
         editor?.actions.zoomIn()
@@ -84,30 +90,18 @@ public struct PhotoEditorCommands: Commands {
       }
       .disabled(editor?.canShowOriginal != true)
 
-      Toggle(
-        isOn: Binding {
-          editor?.isHistogramVisible ?? false
-        } set: {
-          editor?.actions.setHistogramVisible($0)
-        }
-      ) {
-        Text("Show Histogram", bundle: #bundle, comment: "Shows the histogram over the photo: the More menu item and the View menu item.")
+      Button(Self.histogramItemTitle(isVisible: editor?.isHistogramVisible ?? false)) {
+        editor?.toggleHistogram()
       }
       .disabled(editor == nil)
 
-      Toggle(
-        isOn: Binding {
-          editor?.isFilterStripVisible ?? false
-        } set: {
-          editor?.actions.setFilterStripVisible($0)
-        }
-      ) {
-        Text("Show Filters", bundle: #bundle, comment: "Shows the strip of filter presets under the photo: the More menu item and the View menu item.")
+      Button(Self.filterStripItemTitle(isVisible: editor?.isFilterStripVisible ?? false)) {
+        editor?.toggleFilterStrip()
       }
       .disabled(editor?.hasFilters != true)
     }
 
-    CommandMenu(Text("Image", bundle: #bundle, comment: "The menu bar's menu of Revert to Original, Reset Adjustments and Remove Filter.")) {
+    CommandMenu(Text("Image", bundle: #bundle, comment: "The menu bar's menu of Revert to Original, Reset Adjustments, Reset Section, Remove Filter and Gray Point.")) {
       Button {
         editor?.actions.revertToOriginal()
       } label: {
@@ -122,6 +116,19 @@ public struct PhotoEditorCommands: Commands {
       }
       .disabled(editor?.canResetAdjustments != true)
 
+      // Enabled as the inspector footer's menu and its items are.
+      Menu {
+        ForEach(AdjustmentSection.allCases) { section in
+          Button(section.title) {
+            editor?.actions.resetSection(section)
+          }
+          .disabled(editor?.canReset(section) != true)
+        }
+      } label: {
+        Text("Reset Section", bundle: #bundle, comment: "The menu that resets one section of the adjustments: beside the inspector's Reset button, and in the Image menu.")
+      }
+      .disabled(editor?.canResetAdjustments != true)
+
       Divider()
 
       Button {
@@ -130,6 +137,44 @@ public struct PhotoEditorCommands: Commands {
         Text("Remove Filter", bundle: #bundle, comment: "Removes the photo's filter preset: the More menu item and the Image menu item.")
       }
       .disabled(editor?.canRemoveFilter != true)
+
+      Divider()
+
+      Toggle(
+        isOn: Binding {
+          editor?.isSamplingGrayPoint ?? false
+        } set: {
+          editor?.actions.setGrayPointSampling($0)
+        }
+      ) {
+        Text("Gray Point", bundle: #bundle, comment: "White Balance's eyedropper, which sets the white balance from a neutral area the user clicks in the photo: its row in the inspector, and the Image menu item that turns it on and off.")
+      }
+      .disabled(editor?.canSampleGrayPoint != true)
+    }
+  }
+}
+
+extension PhotoEditorCommands {
+
+  /// The title of the item that shows and hides the histogram, in the View
+  /// menu and in the toolbar's More menu: what the item does now, as the HIG
+  /// asks of show and hide items.
+  static func histogramItemTitle(isVisible: Bool) -> String {
+    if isVisible {
+      String(localized: "Hide Histogram", bundle: #bundle, comment: "Hides the histogram over the photo: the View menu item and the toolbar's More menu item while the histogram shows.")
+    } else {
+      String(localized: "Show Histogram", bundle: #bundle, comment: "Shows the histogram over the photo: the View menu item and the toolbar's More menu item while the histogram is hidden.")
+    }
+  }
+
+  /// The title of the item that shows and hides the filter strip, in the
+  /// View menu and in the toolbar's More menu: what the item does now, as
+  /// the HIG asks of show and hide items.
+  static func filterStripItemTitle(isVisible: Bool) -> String {
+    if isVisible {
+      String(localized: "Hide Filters", bundle: #bundle, comment: "Hides the strip of filter presets under the photo: the View menu item and the toolbar's More menu item while the strip shows.")
+    } else {
+      String(localized: "Show Filters", bundle: #bundle, comment: "Shows the strip of filter presets under the photo: the View menu item and the toolbar's More menu item while the strip is hidden.")
     }
   }
 }
@@ -137,8 +182,8 @@ public struct PhotoEditorCommands: Commands {
 extension PhotoEditorCommands {
 
   /// An editor as its commands see it: which items are enabled, which show
-  /// a checkmark, and what they do. `FocusedEditor` publishes it for the
-  /// editor's scene.
+  /// a checkmark, what the show and hide items read, and what the items do.
+  /// `FocusedEditor` publishes it for the editor's scene.
   ///
   /// Values with the same states and the same actions are equal, so an
   /// update that changes no item, such as a step of a slider drag, leaves
@@ -195,8 +240,23 @@ extension PhotoEditorCommands {
         model.resetAdjustments(in: document)
       }
 
+      /// Reset Section's item for `section`, as the inspector footer's menu
+      /// resets it.
+      func resetSection(_ section: AdjustmentSection) {
+        model.resetSection(section, in: document)
+      }
+
       func removeFilter() {
         model.selectPreset(nil, in: document)
+      }
+
+      /// Gray Point, as White Balance's eyedropper turns it on and off.
+      func setGrayPointSampling(_ isOn: Bool) {
+        if isOn {
+          model.beginGrayPointSampling()
+        } else {
+          model.cancelGrayPointSampling()
+        }
       }
     }
 
@@ -207,14 +267,39 @@ extension PhotoEditorCommands {
     /// Whether the canvas shows the original, from the toggle or a held M.
     let showsOriginal: Bool
     let isHistogramVisible: Bool
-    /// Show Filters is enabled: there are presets.
+    /// The filter strip's item is enabled: there are presets.
     let hasFilters: Bool
     /// Whether the filter strip shows.
     let isFilterStripVisible: Bool
     let canRevert: Bool
     let canResetAdjustments: Bool
+    /// The sections Reset Section can reset; none until the image has loaded.
+    let resettableSections: Set<AdjustmentSection>
     let canRemoveFilter: Bool
+    /// Gray Point is enabled: the image has loaded.
+    let canSampleGrayPoint: Bool
+    /// Whether the gray point is on: waiting for a click, solving one, or
+    /// showing why one gave no white balance.
+    let isSamplingGrayPoint: Bool
     let actions: Actions
+
+    func canReset(_ section: AdjustmentSection) -> Bool {
+      resettableSections.contains(section)
+    }
+
+    /// Hides the histogram while it shows, and shows it while it is hidden,
+    /// as the item's title says.
+    @MainActor
+    func toggleHistogram() {
+      actions.setHistogramVisible(isHistogramVisible == false)
+    }
+
+    /// Hides the filter strip while it shows, and shows it while it is
+    /// hidden, as the item's title says.
+    @MainActor
+    func toggleFilterStrip() {
+      actions.setFilterStripVisible(isFilterStripVisible == false)
+    }
 
     /// The states of the editor of `actions` over `document`, read as the
     /// editor's controls read them.
@@ -232,7 +317,14 @@ extension PhotoEditorCommands {
       self.isFilterStripVisible = hasFilters && model.isFilterStripVisible
       self.canRevert = model.canRevert(document, isLoaded: isLoaded)
       self.canResetAdjustments = isLoaded && model.canResetAdjustments(in: document)
+      self.resettableSections = if isLoaded {
+        Set(AdjustmentSection.allCases.filter { model.canReset($0, in: document) })
+      } else {
+        []
+      }
       self.canRemoveFilter = model.canRemoveFilter(document, isLoaded: isLoaded)
+      self.canSampleGrayPoint = isLoaded
+      self.isSamplingGrayPoint = model.grayPointSampling != .off
       self.actions = actions
     }
   }

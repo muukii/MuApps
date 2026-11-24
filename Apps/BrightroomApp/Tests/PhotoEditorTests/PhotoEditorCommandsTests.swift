@@ -10,8 +10,8 @@ import Testing
 @testable import PhotoEditor
 
 /// What the editor publishes for `PhotoEditorCommands`: each item's enabled
-/// and checked state against the editor's own controls, and the writes its
-/// actions make. Then, in a window that is never ordered on screen, a reader
+/// and checked state against the editor's own controls, the titles of the
+/// show and hide items, and the writes its actions make. Then, in a window that is never ordered on screen, a reader
 /// of the scene's focused values beside the editor, as the commands read
 /// them: it finds the editor whatever has focus, follows it, drives it, and
 /// loses it when the editor goes. Keys and clicks go to the window
@@ -64,39 +64,49 @@ struct PhotoEditorCommandsTests {
   // MARK: - The published value
 
   @Test func `Each item is enabled when its control in the editor is`() throws {
-    // Without an edit the Image menu is disabled, and Show Original is
-    // enabled once the image has loaded.
+    // Without an edit the Image menu is disabled but for Gray Point, and Show
+    // Original and Gray Point are enabled once the image has loaded.
     let (plainHost, plainModel, plainActions) = try makeEditor()
     let unloaded = Editor(actions: plainActions, document: plainHost.document, isLoaded: false, hasFilters: true)
     let loaded = Editor(actions: plainActions, document: plainHost.document, isLoaded: true, hasFilters: true)
     #expect(unloaded.canShowOriginal == false)
     #expect(loaded.canShowOriginal)
+    #expect(unloaded.canSampleGrayPoint == false)
+    #expect(loaded.canSampleGrayPoint)
     for editor in [unloaded, loaded] {
       #expect(editor.canRevert == false)
       #expect(editor.canResetAdjustments == false)
+      #expect(editor.resettableSections.isEmpty)
       #expect(editor.canRemoveFilter == false)
     }
 
-    // A slider's live value counts for Revert and Reset, as the toolbar and
-    // the inspector count it.
+    // A slider's live value counts for Revert and Reset, and for its
+    // section's reset, as the toolbar and the inspector count it.
     plainModel.preview(.slider(.exposure, 40), in: plainHost.binding)
     let dragging = Editor(actions: plainActions, document: plainHost.document, isLoaded: true, hasFilters: true)
     #expect(dragging.canRevert)
     #expect(dragging.canResetAdjustments)
+    #expect(dragging.resettableSections == [.basic])
     #expect(dragging.canRemoveFilter == false)
 
     let (host, model, actions) = try makeEditor(Self.edited)
     let editedLoaded = Editor(actions: actions, document: host.document, isLoaded: true, hasFilters: true)
     #expect(editedLoaded.canRevert)
     #expect(editedLoaded.canResetAdjustments)
+    // The preset belongs to no section.
+    #expect(editedLoaded.resettableSections == [.basic])
     #expect(editedLoaded.canRemoveFilter)
 
-    // Each matches its twin: Revert to Original in the toolbar, Reset in the
-    // inspector's footer, and Remove Filter in the More menu.
+    // Each matches its twin: Revert to Original in the toolbar, Reset and
+    // Reset Section's items in the inspector's footer, and Remove Filter in
+    // the More menu.
     for isLoaded in [false, true] {
       let editor = Editor(actions: actions, document: host.document, isLoaded: isLoaded, hasFilters: true)
       #expect(editor.canRevert == model.canRevert(host.document, isLoaded: isLoaded))
       #expect(editor.canResetAdjustments == (isLoaded && model.canResetAdjustments(in: host.document)))
+      for section in AdjustmentSection.allCases {
+        #expect(editor.canReset(section) == (isLoaded && model.canReset(section, in: host.document)))
+      }
       #expect(editor.canRemoveFilter == model.canRemoveFilter(host.document, isLoaded: isLoaded))
     }
   }
@@ -124,7 +134,7 @@ struct PhotoEditorCommandsTests {
     #expect(editor().canZoomOut)
   }
 
-  @Test func `The checkmarks follow Show Original, the histogram and the filter strip, and turning them writes nothing`() throws {
+  @Test func `Show Original's checkmark follows the original, the show and hide items say what they do and do it, and none writes`() throws {
     let (host, model, actions) = try makeEditor()
     func editor() -> Editor {
       Editor(actions: actions, document: host.document, isLoaded: true, hasFilters: true)
@@ -145,20 +155,64 @@ struct PhotoEditorCommandsTests {
     #expect(editor().showsOriginal)
     model.setHoldingOriginal(false)
 
-    actions.setHistogramVisible(false)
+    // While the histogram shows, its item reads Hide Histogram and hides it;
+    // then it reads Show Histogram and shows it.
+    #expect(PhotoEditorCommands.histogramItemTitle(isVisible: editor().isHistogramVisible) == "Hide Histogram")
+    editor().toggleHistogram()
     #expect(model.isHistogramVisible == false)
-    #expect(editor().isHistogramVisible == false)
+    #expect(PhotoEditorCommands.histogramItemTitle(isVisible: editor().isHistogramVisible) == "Show Histogram")
+    editor().toggleHistogram()
+    #expect(model.isHistogramVisible)
 
-    actions.setFilterStripVisible(false)
+    // An item does what its title said, although the histogram was hidden
+    // from elsewhere, such as More, after the menu bar read it.
+    let read = editor()
+    model.setHistogramVisible(false)
+    read.toggleHistogram()
+    #expect(model.isHistogramVisible == false)
+
+    #expect(PhotoEditorCommands.filterStripItemTitle(isVisible: editor().isFilterStripVisible) == "Hide Filters")
+    editor().toggleFilterStrip()
     #expect(model.isFilterStripVisible == false)
-    #expect(editor().isFilterStripVisible == false)
+    #expect(PhotoEditorCommands.filterStripItemTitle(isVisible: editor().isFilterStripVisible) == "Show Filters")
+    editor().toggleFilterStrip()
+    #expect(model.isFilterStripVisible)
     #expect(host.writes == 0)
 
-    // Without presets there is no strip: Show Filters is off and disabled.
+    // Without presets there is no strip: the item reads Show Filters and is
+    // disabled.
     let (bareHost, _, bareActions) = try makeEditor()
     let bare = Editor(actions: bareActions, document: bareHost.document, isLoaded: true, hasFilters: false)
     #expect(bare.hasFilters == false)
     #expect(bare.isFilterStripVisible == false)
+    #expect(PhotoEditorCommands.filterStripItemTitle(isVisible: bare.isFilterStripVisible) == "Show Filters")
+  }
+
+  @Test func `Gray Point turns the eyedropper on and off, and Reset Section resets one section, as the inspector's do`() throws {
+    let (host, model, actions) = try makeEditor(Self.edited)
+    func editor() -> Editor {
+      Editor(actions: actions, document: host.document, isLoaded: true, hasFilters: true)
+    }
+
+    // The gray point ends Show Original as it starts, and shows the item on
+    // until it is turned off; neither writes.
+    actions.setComparing(true)
+    actions.setGrayPointSampling(true)
+    #expect(model.grayPointSampling == .waiting)
+    #expect(model.isComparing == false)
+    #expect(editor().isSamplingGrayPoint)
+    actions.setGrayPointSampling(false)
+    #expect(model.grayPointSampling == .off)
+    #expect(editor().isSamplingGrayPoint == false)
+    #expect(host.writes == 0)
+
+    // Basic's item removes Basic's values in one write, and keeps the preset.
+    #expect(editor().canReset(.basic))
+    actions.resetSection(.basic)
+    #expect(host.writes == 1)
+    #expect(host.document.feature.effects.exposure == nil)
+    #expect(host.document.feature.effects.preset == Self.preset)
+    #expect(editor().canReset(.basic) == false)
   }
 
   @Test func `The Image menu's actions write as the editor's controls do`() throws {
@@ -383,11 +437,12 @@ struct PhotoEditorCommandsTests {
       "Zoom Out and Zoom to Fit did not follow the fit"
     )
 
-    try #require(mounted.editor).actions.setHistogramVisible(false)
+    // Hide Histogram hides it, and the item then reads Show Histogram.
+    try #require(mounted.editor).toggleHistogram()
     #expect(mounted.model.isHistogramVisible == false)
     try await mounted.wait(
       until: { mounted.editor?.isHistogramVisible == false },
-      "Show Histogram did not follow the histogram"
+      "The histogram's item did not follow the histogram"
     )
 
     // The window's own change, as an undo would make it.

@@ -73,8 +73,9 @@ apps stay in the Brightroom library.
 - Trailing:
   - **Adjust**, a toggle that shows and hides the inspector (⌃⌘I). Hiding
     the inspector by dragging its edge deselects Adjust too.
-  - **More**: Show Histogram and Show Filters, which show a checkmark while
-    on, then **Remove Filter** while a filter is applied.
+  - **More**: **Hide Histogram** and **Hide Filters**, which read **Show
+    Histogram** and **Show Filters** while the histogram or the strip is
+    hidden, then **Remove Filter** while a filter is applied.
 
 ## Photo
 
@@ -115,8 +116,8 @@ The inspector shows a card for each section, in this order:
   example). A switched-off card shows its kept values dimmed, and editing one
   switches the section back on.
 - **Reset.** The footer's **Reset** returns every section to neutral in one
-  write, and its **Reset Section** menu resets one section. Reset keeps the
-  filter and the crop.
+  write, and its **Reset Section** menu, like Image > Reset Section, resets
+  one section. Reset keeps the filter and the crop.
 - **Sliders.** Values read in whole numbers, as a percentage or a number
   ("12%", "12"). Most run from −100 to 100 with neutral at 0; Highlights,
   Blur's Radius, Vignette's Amount and Grain's three sliders run from 0 to
@@ -131,13 +132,14 @@ The inspector shows a card for each section, in this order:
   keys; a double-click on it, or its context menu, resets its range. The
   card has a **Reset** button for the section.
 - **Gray Point.** White Balance's eyedropper (tooltip "Click a neutral gray
-  area in the photo"). While it is on, the badge over the photo says the
-  same, and a click on the photo, under a crosshair, sets the white balance
-  that makes that area neutral, in one write, and turns the gray point off. A
-  click on an area too dark or too bright, or off the photo, shows "Choose a
-  gray area that is neither black nor white" for two seconds and waits for
-  another click. Escape, the eyedropper and Revert to Original turn the gray
-  point off.
+  area in the photo"), which Image > Gray Point also turns on and off. While
+  it is on, the badge over the photo says the same, and a click on the
+  photo, under a crosshair, sets the white balance that makes that area
+  neutral, in one write, and turns the gray point off. A click on an area too
+  dark or too bright, or off the photo, shows "Choose a gray area that is
+  neither black nor white" for two seconds and waits for another click.
+  Escape, the eyedropper, Image > Gray Point and Revert to Original turn the
+  gray point off.
 - **What a write is.** Each completed operation is written once and is one
   undo action: a drag or a click on a slider or a wheel (at the mouse-up), a
   key press or a held key on a focused slider or wheel (at the key-up), a
@@ -168,8 +170,9 @@ The inspector shows a card for each section, in this order:
   undo, scrolls its tile to the centre. A click leaves the strip where it is,
   unless its tile is cut off at an end, which then scrolls only as far as
   shows it.
-- More > Show Filters and View > Show Filters show and hide the strip; it
-  shows by default.
+- View > Hide Filters, and the same item in More, hide the strip; while it
+  is hidden the item reads Show Filters and shows it. The strip shows by
+  default.
 
 ## Histogram
 
@@ -182,8 +185,8 @@ The inspector shows a card for each section, in this order:
   every 100 ms while the photo changes.
 - VoiceOver reads it as "Histogram", with the share of the photo clipped to
   black and to white; the readout is left out.
-- More > Show Histogram and View > Show Histogram show and hide it; it shows
-  by default.
+- View > Hide Histogram, and the same item in More, hide it; while it is
+  hidden the item reads Show Histogram and shows it. It shows by default.
 - A badge at the top centre of the photo says "Original" while the original
   shows, and gives the gray point's messages. VoiceOver announces each
   message. The badge takes no clicks.
@@ -221,14 +224,21 @@ The inspector shows a card for each section, in this order:
 - **File:** New Window (⌘N), Open Image… (⌘O), Close (⌘W).
 - **Edit:** Undo and Redo.
 - **View:** Zoom In (⌘+; the editor's window also takes ⌘=), Zoom Out (⌘−),
-  Zoom to Fit (⌘0), Show Original, Show Histogram and Show Filters (with a
-  checkmark while on), and Show Inspector (⌃⌘I), which shows and hides the
-  adjustments.
-- **Image:** Revert to Original, Reset Adjustments and Remove Filter.
+  Zoom to Fit (⌘0), Show Original (with a checkmark while on), Hide
+  Histogram, Hide Filters, and Hide Inspector (⌃⌘I), which hides the
+  adjustments. Each show and hide item's title says what it does now: while
+  the histogram, the strip or the inspector is hidden, its item reads Show
+  Histogram, Show Filters or Show Inspector.
+- **Image:** Revert to Original, Reset Adjustments, Reset Section (a submenu
+  of the sections), Remove Filter, and Gray Point (with a checkmark while
+  on).
 - The View and Image items act on the editor in the key window, wherever
-  focus is in it, through the actions of the editor's own controls. Each is
-  enabled when its control is, and Zoom to Fit when Zoom Out is. In a window
-  without an image they are disabled.
+  focus is in it, through the actions of the editor's own controls, so the
+  keyboard reaches each of them. Each is enabled when its control is: Zoom to
+  Fit when Zoom Out is, Reset Section and its items as the inspector footer's
+  menu and its items are, and Gray Point once the photo has loaded, whether
+  or not the inspector shows. In a window without an image they are
+  disabled.
 - The editor's keys work without the menu bar. While its window is key, the
   window takes each key before the menu bar does, so a key runs once.
 
