@@ -212,4 +212,19 @@ struct TokenManagementTests {
     #expect(try store.load().registrations.first?.tokens == nil)
   }
 
+  @Test func signOutRevokesEvenWhenCallerIsCanceled() async throws {
+    TokenProtocol.fixture.withLock { $0 = .init(response: "") }
+    let store = store()
+    defer { remove(store) }
+    _ = try expiredState(store)
+    let account = try session(store)
+    let revoked = try await Task {
+      withUnsafeCurrentTask { $0?.cancel() }
+      return try await account.signOut(accountID: "oaiapp_test")
+    }.value
+    #expect(revoked)
+    #expect(TokenProtocol.fixture.withLock { $0.requests } == 2)
+    #expect(try store.load().registrations.first?.tokens == nil)
+  }
+
 }

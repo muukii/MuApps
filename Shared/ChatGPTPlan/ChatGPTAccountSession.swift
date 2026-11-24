@@ -238,31 +238,33 @@ public actor ChatGPTAccountSession {
     defer { signingOut = false }
     try replaceSelectedTokens(nil)
     revision += 1
-    var confirmed = registration.tokens?.refreshToken == nil
-    if let refreshToken = registration.tokens?.refreshToken {
-      for attempt in 0..<3 {
-        if Task.isCancelled { break }
-        do {
-          let configuration = try await HTTPClient.data(URLRequest(url: URL(string: "https://auth.openai.com/.well-known/openid-configuration")!), session: session)
-          struct Discovery: Decodable { let revocation_endpoint: URL }
-          let endpoint = try JSONDecoder().decode(Discovery.self, from: configuration).revocation_endpoint
-          guard endpoint.scheme == "https", endpoint.host == "auth.openai.com",
-            endpoint.user == nil, endpoint.password == nil, endpoint.port == nil
-          else {
-            throw ChatGPTPlanError("Unexpected revocation endpoint.")
-          }
-          _ = try await HTTPClient.data(HTTPClient.postForm(endpoint, fields: [
-            "token": refreshToken, "token_type_hint": "refresh_token", "client_id": registration.clientID,
-          ]), session: session)
-          confirmed = true
-          break
-        } catch {
-          if let failure = error as? HTTPFailure, failure.status < 500 { break }
-          if attempt < 2 { try? await Task.sleep(for: .seconds(1 << attempt)) }
-        }
+    guard let refreshToken = registration.tokens?.refreshToken else { return true }
+    // Once local credentials are removed, finish revocation even if the caller dismisses its UI.
+    return await Task {
+      await revoke(refreshToken, clientID: registration.clientID)
+    }.value
+  }
+
+  private func revoke(_ refreshToken: String, clientID: String) async -> Bool {
+    for attempt in 0..<3 {
+      do {
+        let discoveryURL = URL(string: "https://auth.openai.com/.well-known/openid-configuration")!
+        let configuration = try await HTTPClient.data(URLRequest(url: discoveryURL), session: session)
+        struct Discovery: Decodable { let revocation_endpoint: URL }
+        let endpoint = try JSONDecoder().decode(Discovery.self, from: configuration).revocation_endpoint
+        guard endpoint.scheme == "https", endpoint.host == "auth.openai.com",
+          endpoint.user == nil, endpoint.password == nil, endpoint.port == nil
+        else { return false }
+        _ = try await HTTPClient.data(HTTPClient.postForm(endpoint, fields: [
+          "token": refreshToken, "token_type_hint": "refresh_token", "client_id": clientID,
+        ]), session: session)
+        return true
+      } catch {
+        if let failure = error as? HTTPFailure, failure.status < 500 { break }
+        if attempt < 2 { try? await Task.sleep(for: .seconds(1 << attempt)) }
       }
     }
-    return confirmed
+    return false
   }
 
   private func replaceSelectedTokens(_ tokens: Tokens?) throws {
