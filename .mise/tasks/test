@@ -8,18 +8,31 @@ print_usage() {
   cat <<'EOF'
 Usage: mise test [-- <xcodebuild test arguments>]
 
-Runs the generated MuApps workspace's complete unit-test gate. The workspace
-scheme builds every release app and active experiment for testing, then runs
-all unit-test bundles. Tinycurve UI tests are not executed by default.
+Runs the generated MuApps workspace's complete unit-test gate in two legs.
+
+The iOS leg builds every release app and active experiment for testing through
+the workspace scheme, then runs all unit-test bundles on an iOS Simulator.
+Tinycurve UI tests are not executed by default.
+
+The macOS leg then runs PhotoEditorTests, Brightroom's macOS-only editor
+tests, on this Mac. It runs even when the iOS leg fails; the gate passes only
+when both legs pass.
+
+Extra arguments go to the iOS leg's xcodebuild, typically as test filters, so
+the macOS leg is skipped when any are given. The script then prints the
+command that runs the macOS leg alone.
 
 Environment overrides:
-  MUAPPS_TEST_DESTINATION         xcodebuild destination
-  MUAPPS_TEST_RESULT_BUNDLE_PATH xcresult output path
+  MUAPPS_TEST_DESTINATION        xcodebuild destination of the iOS leg
+  MUAPPS_TEST_RESULT_BUNDLE_PATH xcresult output path of the iOS leg; the macOS
+                                 leg writes <path without .xcresult>-macOS.xcresult
   MUAPPS_TEST_SKIP_UI_TESTS      Set to false to execute UI tests
+  MUAPPS_TEST_SKIP_MACOS         Set to true to skip the macOS leg
 
 Examples:
   mise test
   mise test -- -only-testing:FargTests
+  MUAPPS_TEST_SKIP_MACOS=true mise test
 EOF
 }
 
@@ -34,18 +47,52 @@ cd "$repository_root"
 destination="${MUAPPS_TEST_DESTINATION:-platform=iOS Simulator,name=iPhone 17 Pro}"
 result_timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
 result_bundle_path="${MUAPPS_TEST_RESULT_BUNDLE_PATH:-/private/tmp/MuApps-TestResults-${result_timestamp}.xcresult}"
+macos_result_bundle_path="${result_bundle_path%.xcresult}-macOS.xcresult"
 
-if [[ -e "$result_bundle_path" ]]; then
-  printf 'Test result path already exists: %s\n' "$result_bundle_path" >&2
-  printf 'Choose a new MUAPPS_TEST_RESULT_BUNDLE_PATH or remove it explicitly.\n' >&2
-  exit 1
+# The workspace scheme runs on an iOS Simulator, so the macOS-only
+# PhotoEditorTests bundle gets a leg of its own. Window suites in that bundle
+# guard themselves with an active-display check, so the leg has none.
+macos_xcodebuild_arguments=(
+  test
+  -workspace MuApps.xcworkspace
+  -scheme PhotoEditorTests
+  -destination 'platform=macOS'
+  -parallel-testing-enabled NO
+  -skipMacroValidation
+)
+
+# Extra arguments are the iOS leg's, such as -only-testing:FargTests, which
+# would fail the macOS leg.
+macos_skip_reason=""
+if [[ "${MUAPPS_TEST_SKIP_MACOS:-false}" == "true" ]]; then
+  macos_skip_reason="MUAPPS_TEST_SKIP_MACOS=true"
+elif (( $# > 0 )); then
+  macos_skip_reason="extra arguments go to the iOS leg only"
 fi
+
+result_bundle_paths=("$result_bundle_path")
+if [[ -z "$macos_skip_reason" ]]; then
+  result_bundle_paths+=("$macos_result_bundle_path")
+fi
+
+for path in "${result_bundle_paths[@]}"; do
+  if [[ -e "$path" ]]; then
+    printf 'Test result path already exists: %s\n' "$path" >&2
+    printf 'Choose a new MUAPPS_TEST_RESULT_BUNDLE_PATH or remove it explicitly.\n' >&2
+    exit 1
+  fi
+done
 
 mkdir -p "$(dirname "$result_bundle_path")"
 
 printf 'Xcode: %s\n' "$(xcodebuild -version | paste -sd ' ' -)"
 printf 'Destination: %s\n' "$destination"
 printf 'Result bundle: %s\n' "$result_bundle_path"
+if [[ -z "$macos_skip_reason" ]]; then
+  printf 'macOS result bundle: %s\n' "$macos_result_bundle_path"
+else
+  printf 'macOS leg: skipped (%s)\n' "$macos_skip_reason"
+fi
 
 tuist install
 tuist generate --no-open
@@ -61,11 +108,55 @@ xcodebuild_arguments=(
   -resultBundlePath "$result_bundle_path"
 )
 
+# The workspace scheme also builds the macOS-only targets, such as
+# BrightroomApp and PhotoEditor, for macOS. Build them for this Mac's
+# architecture only, as Xcode and the macOS leg do: a universal build links
+# against the single-architecture eager-linking stubs (.tbd) those builds leave
+# in DerivedData, and fails for the other architecture.
+xcconfig_directory="$(mktemp -d -t muapps-test)"
+trap 'rm -rf "$xcconfig_directory"' EXIT
+macos_architecture_xcconfig="$xcconfig_directory/MacArchitecture.xcconfig"
+printf 'ARCHS[sdk=macosx*] = $(NATIVE_ARCH_ACTUAL)\n' > "$macos_architecture_xcconfig"
+xcodebuild_arguments+=(-xcconfig "$macos_architecture_xcconfig")
+
 if [[ "${MUAPPS_TEST_SKIP_UI_TESTS:-true}" != "false" ]]; then
   xcodebuild_arguments+=("-skip-testing:TinycurveUITests")
 fi
 
 set -o pipefail
-xcodebuild "${xcodebuild_arguments[@]}" "$@" | xcbeautify
 
-printf 'MuApps test gate passed. Result bundle: %s\n' "$result_bundle_path"
+ios_status=0
+xcodebuild "${xcodebuild_arguments[@]}" "$@" | xcbeautify || ios_status=$?
+
+macos_status=0
+if [[ -z "$macos_skip_reason" ]]; then
+  xcodebuild "${macos_xcodebuild_arguments[@]}" -resultBundlePath "$macos_result_bundle_path" \
+    | xcbeautify || macos_status=$?
+fi
+
+printf '\n'
+if (( ios_status == 0 )); then
+  printf 'iOS leg passed. Result bundle: %s\n' "$result_bundle_path"
+else
+  printf 'iOS leg failed. Result bundle: %s\n' "$result_bundle_path"
+fi
+
+if [[ -n "$macos_skip_reason" ]]; then
+  printf 'macOS leg skipped: %s.\n' "$macos_skip_reason"
+  printf 'Run it alone from the repository root with:\n  xcodebuild'
+  printf ' %q' "${macos_xcodebuild_arguments[@]}"
+  printf '\n'
+elif (( macos_status == 0 )); then
+  printf 'macOS leg passed. Result bundle: %s\n' "$macos_result_bundle_path"
+else
+  printf 'macOS leg failed. Result bundle: %s\n' "$macos_result_bundle_path"
+fi
+
+if (( ios_status != 0 )); then
+  exit "$ios_status"
+fi
+if (( macos_status != 0 )); then
+  exit "$macos_status"
+fi
+
+printf 'MuApps test gate passed.\n'
