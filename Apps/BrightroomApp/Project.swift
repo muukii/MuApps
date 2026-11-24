@@ -88,6 +88,7 @@ let project = Project(
       dependencies: [
         .target(name: "PhotoEditor"),
         .external(name: "BrightroomEngine"),
+        .external(name: "BrightroomParametric"),
         .external(name: "BrightroomUI"),
       ],
       settings: .settings(configurations: configurations)
