@@ -2,7 +2,7 @@ import SwiftData
 import SwiftUI
 import TipKit
 import VerseLibrary
-#if os(macOS) && DEBUG
+#if DEBUG
 import ChatGPTPlan
 #endif
 
@@ -36,7 +36,7 @@ struct YouTubeSubtitleApp: App {
           .environment(services.history)
           .environment(services.library)
           .environment(services.library.sessions)
-          #if os(macOS) && DEBUG
+          #if DEBUG
             .environment(\.verseChatGPT, services.chatGPT)
           #endif
           .task {
@@ -90,7 +90,7 @@ private final class VerseAppServices {
   let library: VerseLibraryRuntime
   let downloads: DownloadManager
   let history: VideoItemService
-  #if os(macOS) && DEBUG
+  #if DEBUG
   let chatGPT = VerseChatGPTSession()
   #endif
   private var hasStarted = false
@@ -118,7 +118,7 @@ private final class VerseAppServices {
   }
 }
 
-#if os(macOS) && DEBUG
+#if DEBUG
 extension EnvironmentValues {
   @Entry var verseChatGPT: VerseChatGPTSession?
 }

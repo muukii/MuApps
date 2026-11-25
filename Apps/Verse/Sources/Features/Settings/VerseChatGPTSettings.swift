@@ -1,4 +1,4 @@
-#if os(macOS) && DEBUG
+#if DEBUG
 import SwiftUI
 
 struct VerseChatGPTSettings: View {

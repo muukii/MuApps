@@ -47,7 +47,7 @@ struct PlayerView: View {
   @State private var showDownloadView: Bool = false
   @State private var showBookmarkList: Bool = false
   @State private var showSubtitleSearch: Bool = false
-  #if os(macOS) && DEBUG
+  #if DEBUG
     @AppStorage(VerseChatGPTSettings.enabledKey) private var inAppChatGPTEnabled = false
     @State private var explanation: ChatGPTExplanationSheet.Request?
   #endif
@@ -293,7 +293,7 @@ struct PlayerView: View {
       .navigationTitle(videoItem.title ?? "Verse")
       #endif
       .focusedSceneValue(\.playerCommandTarget, commandTarget(model: model))
-      #if os(macOS) && DEBUG
+      #if DEBUG
         .sheet(item: $explanation) { request in
           ChatGPTExplanationSheet(request: request)
         }
@@ -918,7 +918,7 @@ struct PlayerView: View {
   // MARK: - Ask ChatGPT
 
   private func askChatGPT(text: String, context: String) {
-    #if os(macOS) && DEBUG
+    #if DEBUG
       if inAppChatGPTEnabled {
         explanation = .init(text: text, context: context)
         return

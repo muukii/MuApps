@@ -1,5 +1,9 @@
-#if os(macOS) && DEBUG
+#if DEBUG
+#if os(macOS)
 import AppKit
+#else
+import SafariServices
+#endif
 import ChatGPTPlan
 import SwiftUI
 
@@ -41,6 +45,9 @@ struct ChatGPTExplanationSheet: View {
   @State private var modelID: String?
   @State private var output = ""
   @State private var message: String?
+  #if os(iOS)
+    @State private var signInBrowser = SignInBrowser()
+  #endif
 
   init(request: Request) {
     self.request = request
@@ -67,44 +74,25 @@ struct ChatGPTExplanationSheet: View {
           }
         }
       }
-      HStack {
-        Button("Open in ChatGPT") {
-          if let url = ChatGPTURLBuilder.buildURL(text: request.text, context: request.context) {
-            openURL(url)
-          }
+      ViewThatFits(in: .horizontal) {
+        HStack {
+          openInChatGPT
+          Spacer()
+          requestControls
         }
-        .disabled(operation != nil || modelLoad != nil)
-        Spacer()
-        if let operation {
-          ProgressView().controlSize(.small)
-          switch operation.action {
-          case .signIn, .explain:
-            Button("Cancel") {
-              self.operation = nil
-              message = "Canceled."
-            }
-          case .select, .signOut:
-            EmptyView()
-          }
-        } else if modelLoad != nil {
-          ProgressView().controlSize(.small)
-          Button("Cancel") {
-            modelLoad = nil
-            message = "Canceled."
-          }
+        VStack(alignment: .trailing) {
+          requestControls
+          openInChatGPT
         }
-        Button("Done") { dismiss() }
-        Button(output.isEmpty ? "Explain" : "Explain Again") {
-          if let account = accounts?.selected, account.canInfer, let modelID {
-            start(.explain(accountID: account.id, modelID: modelID))
-          }
-        }
-        .buttonStyle(.borderedProminent)
-        .disabled(modelID == nil || operation != nil || modelLoad != nil)
       }
+      .frame(maxWidth: .infinity, alignment: .trailing)
     }
     .padding(20)
-    .frame(minWidth: 500, idealWidth: 560, minHeight: 360, idealHeight: 440)
+    #if os(macOS)
+      .frame(minWidth: 500, idealWidth: 560, minHeight: 360, idealHeight: 440)
+    #else
+      .background { SignInBrowser.PresentationAnchor(browser: signInBrowser).frame(width: 0, height: 0) }
+    #endif
     .task(id: operation?.id) { [operation] in
       if let operation { await run(operation) }
     }
@@ -112,6 +100,42 @@ struct ChatGPTExplanationSheet: View {
       if let modelLoad { await loadModels(modelLoad) }
     }
     .task(id: accountLoadAttempt) { await observeAccounts() }
+  }
+
+  private var openInChatGPT: some View {
+    Button("Open in ChatGPT") {
+      if let url = ChatGPTURLBuilder.buildURL(text: request.text, context: request.context) {
+        openURL(url)
+      }
+    }
+    .disabled(operation != nil || modelLoad != nil)
+  }
+
+  @ViewBuilder
+  private var requestControls: some View {
+    if let operation {
+      ProgressView().controlSize(.small)
+      switch operation.action {
+      case .signIn, .explain:
+        Button("Cancel") { cancelOperation() }
+      case .select, .signOut:
+        EmptyView()
+      }
+    } else if modelLoad != nil {
+      ProgressView().controlSize(.small)
+      Button("Cancel") {
+        modelLoad = nil
+        message = "Canceled."
+      }
+    }
+    Button("Done") { dismiss() }
+    Button(output.isEmpty ? "Explain" : "Explain Again") {
+      if let account = accounts?.selected, account.canInfer, let modelID {
+        start(.explain(accountID: account.id, modelID: modelID))
+      }
+    }
+    .buttonStyle(.borderedProminent)
+    .disabled(modelID == nil || operation != nil || modelLoad != nil)
   }
 
   private var scrollContent: some View {
@@ -154,26 +178,9 @@ struct ChatGPTExplanationSheet: View {
           }
         }
       }
-      HStack {
-        let account = accounts?.selected
-        if let account, account.signedIn || account.requiresSignIn {
-          Button("Sign Out") { start(.signOut(account.id)) }
-          if account.requiresSignIn {
-            Button("Sign In Again") { start(.signIn(accountID: account.id, consent: false)) }
-          } else if !account.canInfer {
-            Button("Enable ChatGPT Plan Usage") { start(.signIn(accountID: account.id, consent: true)) }
-          } else if models.isEmpty {
-            Button("Reload Models") {
-              message = nil
-              modelLoad = .init(accountID: account.id)
-            }
-          }
-        } else {
-          Button("Continue with ChatGPT") { start(.signIn(accountID: account?.id, consent: false)) }
-        }
-        if !saved.isEmpty {
-          Button("Add Account") { start(.signIn(accountID: nil, consent: false)) }
-        }
+      ViewThatFits(in: .horizontal) {
+        HStack { accountActions }
+        VStack(alignment: .leading) { accountActions }
       }
       if !models.isEmpty {
         Picker("Model", selection: $modelID) {
@@ -185,9 +192,37 @@ struct ChatGPTExplanationSheet: View {
     }
   }
 
+  @ViewBuilder
+  private var accountActions: some View {
+    let account = accounts?.selected
+    if let account, account.signedIn || account.requiresSignIn {
+      Button("Sign Out") { start(.signOut(account.id)) }
+      if account.requiresSignIn {
+        Button("Sign In Again") { start(.signIn(accountID: account.id, consent: false)) }
+      } else if !account.canInfer {
+        Button("Enable ChatGPT Plan Usage") { start(.signIn(accountID: account.id, consent: true)) }
+      } else if models.isEmpty {
+        Button("Reload Models") {
+          message = nil
+          modelLoad = .init(accountID: account.id)
+        }
+      }
+    } else {
+      Button("Continue with ChatGPT") { start(.signIn(accountID: account?.id, consent: false)) }
+    }
+    if accounts?.saved.isEmpty == false {
+      Button("Add Account") { start(.signIn(accountID: nil, consent: false)) }
+    }
+  }
+
   private func start(_ action: Action) {
     message = nil
     operation = .init(action: action)
+  }
+
+  private func cancelOperation() {
+    operation = nil
+    message = "Canceled."
   }
 
   private func observeAccounts() async {
@@ -254,8 +289,17 @@ struct ChatGPTExplanationSheet: View {
           }
         }
       case .signIn(let accountID, let consent):
+        #if os(iOS)
+          defer { signInBrowser.close(id: job.id) }
+        #endif
         try await session.signIn(accountID: accountID, requestPlanConsent: consent) { url in
-          await MainActor.run { NSWorkspace.shared.open(url) }
+          #if os(macOS)
+            await MainActor.run { !Task.isCancelled && NSWorkspace.shared.open(url) }
+          #else
+            await signInBrowser.open(url, id: job.id) {
+              if operation?.id == job.id { cancelOperation() }
+            }
+          #endif
         }
       case .select(let id):
         try await session.select(id)
@@ -287,4 +331,51 @@ struct ChatGPTExplanationSheet: View {
   }
 
 }
+
+#if os(iOS)
+@MainActor
+private final class SignInBrowser: NSObject, SFSafariViewControllerDelegate {
+
+  struct PresentationAnchor: UIViewControllerRepresentable {
+    let browser: SignInBrowser
+
+    func makeUIViewController(context: Context) -> UIViewController {
+      UIViewController()
+    }
+
+    func updateUIViewController(_ controller: UIViewController, context: Context) {
+      browser.presenter = controller
+    }
+  }
+
+  private weak var presenter: UIViewController?
+  private var presentation: (id: UUID, safari: SFSafariViewController, onDismiss: @MainActor () -> Void)?
+
+  func open(_ url: URL, id: UUID, onDismiss: @escaping @MainActor () -> Void) -> Bool {
+    guard !Task.isCancelled, presentation == nil,
+      let presenter, presenter.viewIfLoaded?.window != nil, presenter.presentedViewController == nil
+    else { return false }
+
+    let safari = SFSafariViewController(url: url)
+    safari.delegate = self
+    // Keep the explanation sheet and its callback task presented while Safari is open.
+    safari.modalPresentationStyle = .overFullScreen
+    presentation = (id, safari, onDismiss)
+    presenter.present(safari, animated: true)
+    return true
+  }
+
+  func close(id: UUID) {
+    guard let presentation, presentation.id == id else { return }
+    self.presentation = nil
+    presentation.safari.dismiss(animated: true)
+  }
+
+  func safariViewControllerDidFinish(_ controller: SFSafariViewController) {
+    guard let presentation, presentation.safari === controller else { return }
+    self.presentation = nil
+    presentation.onDismiss()
+  }
+}
+#endif
 #endif

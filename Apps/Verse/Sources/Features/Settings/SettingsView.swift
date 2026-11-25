@@ -20,7 +20,7 @@ enum Settings {
         Form {
           LibrarySyncSection()
           languageSection
-          #if os(macOS) && DEBUG
+          #if DEBUG
             Section {
               VerseChatGPTSettings()
             } header: {

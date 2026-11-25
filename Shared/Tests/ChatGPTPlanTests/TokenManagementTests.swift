@@ -1,3 +1,5 @@
+#if os(macOS)
+// These tests use the Keychain. The hostless iOS test runner has no app Keychain access.
 import Foundation
 import os
 import Security
@@ -368,3 +370,4 @@ struct TokenManagementTests {
   }
 
 }
+#endif
