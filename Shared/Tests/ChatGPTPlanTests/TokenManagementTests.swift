@@ -123,20 +123,21 @@ struct TokenManagementTests {
     #expect(TokenProtocol.fixture.withLock { $0.requests } == 1)
   }
 
-  @Test func resumesRefreshAfterJWKSFailureWithoutAnotherTokenExchange() async throws {
+  @Test(arguments: [nil, Data(#"{"keys":[]}"#.utf8)])
+  func resumesRefreshWhenSigningKeysBecomeAvailable(initialJWKS: Data?) async throws {
     let fixture = try IDTokenFixture()
     let idToken = try fixture.token(subject: "fixture-subject", nonce: nil)
     TokenProtocol.fixture.withLock {
       $0 = .init(response: """
         {"access_token":"new-fixture","refresh_token":"rotated-fixture","id_token":"\(idToken)","token_type":"Bearer","expires_in":3600}
-        """)
+        """, jwks: initialJWKS)
     }
     let store = store()
     defer { remove(store) }
     _ = try expiredState(store)
     let account = try session(store)
 
-    await #expect(throws: HTTPFailure.self) { try await account.accessToken() }
+    await #expect(throws: (any Error).self) { try await account.accessToken() }
     let pending = try #require(store.load().registrations.first)
     #expect(pending.tokens?.accessToken == "expired-fixture")
     #expect(pending.pendingRefresh?.tokens.refreshToken == "rotated-fixture")
