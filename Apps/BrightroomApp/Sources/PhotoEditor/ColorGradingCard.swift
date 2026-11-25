@@ -28,6 +28,7 @@ struct ColorGradingCard: View {
   private let grading: ColorGradingFeature
   private let canReset: Bool
   private let isLoaded: Bool
+  private let onModeChange: (Mode) -> Void
   private let onChange: (ColorGradingFeature) -> Void
   private let onEnd: (ColorGradingFeature) -> Void
   private let onDeferredEnd: () -> Void
@@ -35,15 +36,21 @@ struct ColorGradingCard: View {
 
   @State private var mode: Mode
 
-  /// The callbacks follow `AdjustmentSlider`'s and `ColorGradingWheel`'s:
-  /// `onChange` previews a grading in progress, `onEnd` ends an operation
-  /// with its grading, and `onDeferredEnd` ends, without a value, a key step
-  /// that focus or the window left, or a wheel's drag that ended without its
-  /// end. `onReset` resets the section.
+  /// The layout starts as `mode`, or with nil as `initialMode(for:)` gives
+  /// it, and `onModeChange` reports the layout the card shows, as it first
+  /// shows and at each change, so a card built again can start from it.
+  ///
+  /// The other callbacks follow `AdjustmentSlider`'s and
+  /// `ColorGradingWheel`'s: `onChange` previews a grading in progress, `onEnd`
+  /// ends an operation with its grading, and `onDeferredEnd` ends, without a
+  /// value, a key step that focus or the window left, or a wheel's drag that
+  /// ended without its end. `onReset` resets the section.
   init(
     grading: ColorGradingFeature,
+    mode: Mode?,
     canReset: Bool,
     isLoaded: Bool,
+    onModeChange: @escaping (Mode) -> Void,
     onChange: @escaping (ColorGradingFeature) -> Void,
     onEnd: @escaping (ColorGradingFeature) -> Void,
     onDeferredEnd: @escaping () -> Void,
@@ -52,11 +59,12 @@ struct ColorGradingCard: View {
     self.grading = grading
     self.canReset = canReset
     self.isLoaded = isLoaded
+    self.onModeChange = onModeChange
     self.onChange = onChange
     self.onEnd = onEnd
     self.onDeferredEnd = onDeferredEnd
     self.onReset = onReset
-    self._mode = State(initialValue: Self.initialMode(for: grading))
+    self._mode = State(initialValue: mode ?? Self.initialMode(for: grading))
   }
 
   /// Global when only the global correction is set; otherwise 3-Way.
@@ -96,6 +104,9 @@ struct ColorGradingCard: View {
       case .global:
         global
       }
+    }
+    .onChange(of: mode, initial: true) { _, mode in
+      onModeChange(mode)
     }
   }
 

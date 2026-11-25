@@ -189,6 +189,18 @@ final class PhotoEditorModel {
   /// tests set their own.
   var canvasCommands: CanvasCommands = .inactive
 
+  // What the adjustments inspector's views hold, kept here because crop mode
+  // replaces the inspector with the crop panel: the inspector built when crop
+  // mode ends starts from these, so it comes back as it was. Not observed,
+  // as the inspector reads them only when it builds its views.
+
+  /// How far the adjustments inspector is scrolled: the top of its visible
+  /// area, in its content.
+  var adjustmentsScrollOffset: CGFloat = 0
+
+  /// The Color Grading layout the card last showed; nil until it shows.
+  var colorGradingMode: ColorGradingCard.Mode?
+
   /// The tool selected when crop mode began, which leaving crop mode selects
   /// again; nil when the inspector was hidden.
   private var toolBeforeCrop: Tool?
@@ -617,13 +629,16 @@ final class PhotoEditorModel {
   /// A document of another image is ignored. A feature other than the one the
   /// editor last wrote is an outside change, such as the window's undo: the
   /// document wins, and the live value is dropped. In crop mode it also ends
-  /// the straighten slider's operation, as the canvas drops the edit and
-  /// reloads the crop; outside crop mode, a change that turns the output
-  /// sideways or back turns the locked aspect ratio with it, as a rotation
-  /// does, because the canvas turns its lock only in crop editing. A write is
-  /// reported once, so a later change back to its feature, such as the
-  /// window's redo, is an outside change too. Kept values of sections the
-  /// document has values in again are forgotten.
+  /// the straighten slider's operation: the canvas drops the edit when the
+  /// change moved the crop, and otherwise records it at the angle it shows
+  /// and writes it after the change (Command-Z and Shift-Command-Z have it
+  /// written before the window's undo or redo, `applyPendingCrop()`).
+  /// Outside crop mode, a change that turns the output sideways or back turns
+  /// the locked aspect ratio with it, as a rotation does, because the canvas
+  /// turns its lock only in crop editing. A write is reported once, so a
+  /// later change back to its feature, such as the window's redo, is an
+  /// outside change too. Kept values of sections the document has values in
+  /// again are forgotten.
   func documentDidChange(from old: ImageEditorDocument, to new: ImageEditorDocument) {
     guard new.source == source else {
       return
@@ -921,10 +936,16 @@ final class PhotoEditorModel {
   }
 
   /// In crop mode, ends a crop operation in progress, written as its own
-  /// step, before an action writes the document: the straighten slider's,
-  /// and on the canvas a guide resize, an image move or a run of arrow keys,
-  /// which a write of the document would otherwise drop.
-  private func applyPendingCrop() {
+  /// step: the straighten slider's, and on the canvas a guide resize, an
+  /// image move or a run of arrow keys.
+  ///
+  /// An action calls it before it writes the document, which would otherwise
+  /// drop the operation. Command-Z and Shift-Command-Z call it before the
+  /// window's undo or redo runs (`UndoKeyMonitor`): to the canvas an undo is
+  /// an outside change, which drops the operation when it moves the crop, and
+  /// otherwise lets the operation end and write after the undo, clearing
+  /// Redo. Written first, the operation is the step Undo takes back.
+  func applyPendingCrop() {
     guard isCropping else {
       return
     }

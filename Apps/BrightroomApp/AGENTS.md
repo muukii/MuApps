@@ -126,10 +126,10 @@ changing crop here.
   the crop) through `model.canvasBinding(for:)`, and nothing for a load, a
   reload (the window's undo), the first lock, an unlock or the guide's way
   back to the centre. Each write is an `EditorSession` commit and one undo
-  action of the window, as the model's writes are. Keep the opt-in: without
-  it the canvas writes only when the crop is applied or crop mode ends, and
-  the window's undo would drop a pending crop and undo an earlier step at
-  once.
+  action of the window, as the model's writes are. Keep the opt-in: it makes
+  each crop operation an undo action of its own. Without it the canvas
+  writes only when the crop is applied or crop mode ends, so one Undo would
+  take back every crop operation since then.
 - **A crop operation in progress is written before any other action.**
   `beginAction` writes the live value, then in crop mode calls
   `canvasCommands.applyPendingCrop()`, which has the canvas write a crop
@@ -141,6 +141,18 @@ changing crop here.
   same way. The writes of such an event are two `History` steps and, under
   AppKit's `groupsByEvent`, one undo action: never call them undo steps of
   their own.
+- **Command-Z and Shift-Command-Z write a crop operation in progress
+  first.** To the canvas the window's undo or redo is an outside change: one
+  that moves the crop drops an operation in progress, and one that keeps the
+  crop (the undo of an exposure, say) lets it finish and write afterwards,
+  which registers a new undo action and clears Redo. Either way Undo would
+  take back a step under the operation. So `UndoKeyMonitor` calls
+  `applyPendingCrop()` as either key goes down, before the menu bar's Undo
+  or Redo runs, and the operation becomes the step that Undo takes back. It
+  passes the key on, and the editor touches no `UndoManager`. Undo chosen
+  from the Edit menu with the pointer passes no key, so it is not covered;
+  an operation is rarely still in progress by then, since the canvas writes
+  an image move 0.2 seconds after its last input.
 - **Leaving crop mode needs no command.** The canvas writes an operation in
   progress as its editing target leaves `.crop`, so the model only changes
   the tool. Never call into the canvas from the inspector's binding setter
@@ -179,7 +191,22 @@ changing crop here.
   shows the key. AppKit offers an unmodified key equivalent to the menu bar
   before the first responder, so the Image menu's Crop would take C from
   text being edited, enabled or not; `KeyPressMonitor` hands the key to the
-  window itself then.
+  window itself then. The monitor guards only the editor's window: a C
+  typed in another window of the app reaches the menu bar's Crop. The
+  system's Open panel (`.fileImporter`, a sheet run by another process
+  under the sandbox) is the one such window with text fields; whether its
+  keys pass through this app's menu bar is not verified, since no test may
+  type into it. If they do, drop Crop's key equivalent, as a disabled item
+  swallows the key as well.
+- **Control-Command-I is the inspector's key**, as View > Show Inspector and
+  Hide Inspector show it: it hides the inspector, which in crop mode leaves
+  crop mode, and shows it with the adjustments. Adjust's tooltip names it
+  only outside crop mode, where the key does what Adjust does.
+- **The adjustments come back as they were.** Crop mode replaces the
+  adjustment inspector with the crop panel, which loses the views' own
+  state, so the model keeps what must come back, unobserved: the column's
+  scroll offset (`adjustmentsScrollOffset`) and the Color Grading layout
+  (`colorGradingMode`), as it keeps the expanded cards.
 - **Return and Escape** are hidden buttons (`.defaultAction`,
   `.cancelAction`), always present and disabled while they have nothing to
   do, so the keys reach the window then. A window test that leaves and
@@ -191,9 +218,13 @@ changing crop here.
   `CropCanvasPublicAPITests`). The app tests its routes, gating and writes
   with fake `CanvasCommands` (`CropModelTests`), and the panel, the keys and
   the menu bar's values in a window, with the real canvas where the panel
-  follows it (`CropWindowTests`). SwiftUI draws the aspect ratio menu and
-  the panel's buttons out of AppKit's reach, so their actions are tested
-  through the model.
+  follows it and where Command-Z meets an image move still settling, under
+  an `UndoManager` the test's window document registers with
+  (`CropWindowTests`). SwiftUI draws the aspect ratio menu and the panel's
+  buttons out of AppKit's reach, so their actions are tested through the
+  model. A test window is never the application's key window, so a key
+  sent through `NSApplication.sendEvent(_:)` reaches the local monitors and
+  no further.
 
 ## When Brightroom adds a feature member
 

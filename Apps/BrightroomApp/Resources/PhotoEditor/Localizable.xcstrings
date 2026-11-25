@@ -16,10 +16,10 @@
       "comment" : "The Color Grading layout with a wheel for each of shadows, midtones and highlights."
     },
     "Adjust" : {
-      "comment" : "The toolbar's tool that shows the adjustments in the inspector."
+      "comment" : "The toolbar's tool that shows the adjustments in the inspector, and its tooltip in crop mode."
     },
     "Adjust (⌃⌘I)" : {
-      "comment" : "The tooltip of the toolbar's Adjust tool, which names its key."
+      "comment" : "The tooltip of the toolbar's Adjust tool outside crop mode, which names its key."
     },
     "Amount" : {
       "comment" : "The inspector's slider of how strong an effect is, such as the vignette or the grain."
@@ -67,7 +67,7 @@
       "comment" : "The inspector's slider of the photo's contrast."
     },
     "Crop" : {
-      "comment" : "Crop mode, where the photo's crop is edited: the toolbar's tool and the Image menu item that enter and leave it, and the hidden buttons that Return and Escape press to leave it."
+      "comment" : "Crop mode, where the photo's crop is edited: the toolbar's tool and the Image menu item that enter and leave it, and the hidden button that Return presses to leave it."
     },
     "Crop (C)" : {
       "comment" : "The tooltip of the toolbar's Crop tool, which names its key."
@@ -109,7 +109,7 @@
       "comment" : "What VoiceOver reads for a color grading wheel's hue."
     },
     "Image" : {
-      "comment" : "The menu bar's menu of Crop, the rotations, Revert to Original, Reset Adjustments, Reset Section, Remove Filter and Gray Point."
+      "comment" : "The menu bar's menu of Crop, the rotations, Reset Crop, Revert to Original, Reset Adjustments, Reset Section, Remove Filter and Gray Point."
     },
     "Landscape" : {
       "comment" : "The crop panel's orientation of an aspect ratio that is wider than tall."
@@ -130,7 +130,7 @@
       "comment" : "VoiceOver's name for the crop panel's control of whether the aspect ratio is locked landscape or portrait."
     },
     "Original" : {
-      "comment" : "The photo without its edits: the badge over the photo while it shows the original, which VoiceOver announces, and the filter strip's first tile, which removes the filter. Also the crop panel's aspect ratio of the photo's own proportions."
+      "comment" : "The photo without its edits: the badge over the photo while it shows the original, which VoiceOver announces, and the filter strip's first tile, which removes the filter."
     },
     "Photo" : {
       "comment" : "What VoiceOver reads for the photo; it reads the zoom, such as 36%, as its value, or in crop mode the crop's size and angle."
@@ -162,7 +162,7 @@
       "comment" : "The Image menu item that returns every adjustment to neutral, as the inspector's Reset button does."
     },
     "Reset Crop" : {
-      "comment" : "The crop panel's button that returns the crop to the whole photo, level and unturned, and unlocks its aspect ratio."
+      "comment" : "Returns the crop to the whole photo, level and unturned, and unlocks its aspect ratio: the crop panel's button and the Image menu item."
     },
     "Reset Section" : {
       "comment" : "The menu that resets one section of the adjustments: beside the inspector's Reset button, and in the Image menu."
@@ -270,6 +270,18 @@
     },
     "Zoom to Fit" : {
       "comment" : "The View menu item that zooms the photo to fit the window."
+    },
+    "aspect-ratio.original" : {
+      "comment" : "The crop panel's aspect ratio of the photo's own proportions.",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Original"
+          }
+        }
+      }
     },
     "collapsed" : {
       "comment" : "What VoiceOver reads for an inspector section's header while the section is collapsed."

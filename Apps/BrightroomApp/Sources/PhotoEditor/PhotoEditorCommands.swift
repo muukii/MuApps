@@ -32,12 +32,12 @@ import SwiftUI
    adds `InspectorCommands` twice shows the item twice.
  - A new Image menu gets Crop (C), which shows a checkmark in crop mode,
    Rotate Counterclockwise (Command-R) and Rotate Clockwise
-   (Option-Command-R), as in Photos; then Revert to Original, Reset
-   Adjustments, Reset Section (a submenu of the sections, as the inspector's
-   footer has), Remove Filter, and Gray Point, the White Balance eyedropper,
-   which shows a checkmark while it is on. The menu bar lists them although
-   the toolbar and the inspector have them too, so the keyboard reaches them
-   all.
+   (Option-Command-R), as in Photos, and Reset Crop, as the crop panel has;
+   then Revert to Original, Reset Adjustments, Reset Section (a submenu of
+   the sections, as the inspector's footer has), Remove Filter, and Gray
+   Point, the White Balance eyedropper, which shows a checkmark while it is
+   on. The menu bar lists them although the toolbar and the inspector have
+   them too, so the keyboard reaches them all.
  - In crop mode the zoom items, Show Original, the histogram's and the
    filter strip's items and Gray Point are disabled: the canvas edits the
    crop, and the histogram and the filter strip are hidden, keeping their
@@ -48,8 +48,9 @@ import SwiftUI
    the key window, they are disabled.
  - The editor's keys work without these commands. With them, the editor's
    window takes each key before the menu bar does, so a key runs its
-   command once. C is the editor window's own key, which leaves text being
-   edited alone; the menu shows it.
+   command once. C is the editor window's own key, which in that window
+   leaves text being edited alone; the menu shows it. A C typed in another
+   window of the app reaches the menu bar's Crop unguarded.
  */
 public struct PhotoEditorCommands: Commands {
 
@@ -109,10 +110,10 @@ public struct PhotoEditorCommands: Commands {
       .disabled(editor?.canToggleFilterStrip != true)
     }
 
-    CommandMenu(Text("Image", bundle: #bundle, comment: "The menu bar's menu of Crop, the rotations, Revert to Original, Reset Adjustments, Reset Section, Remove Filter and Gray Point.")) {
+    CommandMenu(Text("Image", bundle: #bundle, comment: "The menu bar's menu of Crop, the rotations, Reset Crop, Revert to Original, Reset Adjustments, Reset Section, Remove Filter and Gray Point.")) {
       // The editor's window takes a plain C itself (`KeyPressMonitor`), so
-      // the item's key never reaches the menu bar from the editor; it shows
-      // the key.
+      // the item's key never reaches the menu bar from that window; it shows
+      // the key. The monitor guards no other window.
       Toggle(
         isOn: Binding {
           editor?.isCropping ?? false
@@ -120,7 +121,7 @@ public struct PhotoEditorCommands: Commands {
           editor?.actions.setCropping($0)
         }
       ) {
-        Text("Crop", bundle: #bundle, comment: "Crop mode, where the photo's crop is edited: the toolbar's tool and the Image menu item that enter and leave it, and the hidden buttons that Return and Escape press to leave it.")
+        Text("Crop", bundle: #bundle, comment: "Crop mode, where the photo's crop is edited: the toolbar's tool and the Image menu item that enter and leave it, and the hidden button that Return presses to leave it.")
       }
       .keyboardShortcut("c", modifiers: [])
       .disabled(editor?.canCrop != true)
@@ -140,6 +141,14 @@ public struct PhotoEditorCommands: Commands {
       }
       .keyboardShortcut("r", modifiers: [.option, .command])
       .disabled(editor?.canRotate != true)
+
+      // Enabled as the crop panel's button is.
+      Button {
+        editor?.actions.resetCrop()
+      } label: {
+        Text("Reset Crop", bundle: #bundle, comment: "Returns the crop to the whole photo, level and unturned, and unlocks its aspect ratio: the crop panel's button and the Image menu item.")
+      }
+      .disabled(editor?.canResetCrop != true)
 
       Divider()
 
@@ -288,6 +297,11 @@ extension PhotoEditorCommands {
         model.rotate(direction, in: document)
       }
 
+      /// Reset Crop, as the crop panel's button resets the crop.
+      func resetCrop() {
+        model.resetCrop()
+      }
+
       func revertToOriginal() {
         model.revertToOriginal(in: document)
       }
@@ -343,6 +357,10 @@ extension PhotoEditorCommands {
     let canCrop: Bool
     /// The rotations are enabled: the image has loaded.
     let canRotate: Bool
+    /// Reset Crop is enabled as the crop panel's button is: in crop mode,
+    /// once the image has loaded, while the crop differs from the whole
+    /// image or its aspect ratio is locked.
+    let canResetCrop: Bool
     let canRevert: Bool
     let canResetAdjustments: Bool
     /// The sections Reset Section can reset; none until the image has loaded.
@@ -392,6 +410,7 @@ extension PhotoEditorCommands {
       self.isCropping = model.isCropping
       self.canCrop = isLoaded
       self.canRotate = isLoaded
+      self.canResetCrop = isLoaded && model.isCropping && model.canResetCrop(in: document)
       self.canRevert = model.canRevert(document, isLoaded: isLoaded)
       self.canResetAdjustments = isLoaded && model.canResetAdjustments(in: document)
       self.resettableSections = if isLoaded {

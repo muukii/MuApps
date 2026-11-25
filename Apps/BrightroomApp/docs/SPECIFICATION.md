@@ -76,9 +76,10 @@ apps stay in the Brightroom library.
     crop guide instead.
 - Trailing:
   - **Adjust**, a toggle that shows and hides the inspector with the
-    adjustments (⌃⌘I); in crop mode it shows the adjustments, which leaves
-    crop mode. Hiding the inspector by dragging its edge deselects the tool
-    too.
+    adjustments, as ⌃⌘I does (tooltip "Adjust (⌃⌘I)"). In crop mode it
+    shows the adjustments, which leaves crop mode, and its tooltip reads
+    "Adjust": ⌃⌘I hides the inspector there. Hiding the inspector by
+    dragging its edge deselects the tool too.
   - **Crop**, a toggle (tooltip "Crop (C)") that enters and leaves crop
     mode, enabled once the photo has loaded; see "Crop".
   - **More**: **Hide Histogram** and **Hide Filters**, which read **Show
@@ -139,10 +140,12 @@ The inspector shows a card for each section, in this order:
 - **Color Grading.** A picker chooses 3-Way (a wheel and a luminance slider
   for each of shadows, midtones and highlights, then Blending and Balance) or
   Global (one wheel for the whole image and its luminance); both edit the
-  same grading, and the card opens in Global when only the global wheel is
-  set. A wheel takes the pointer and, with Full Keyboard Access, the arrow
-  keys; a double-click on it, or its context menu, resets its range. The
-  card has a **Reset** button for the section.
+  same grading. The card first opens in Global when only the global wheel
+  is set, and afterwards keeps the layout it last showed, also when it is
+  collapsed and expanded or comes back after crop mode. A wheel takes the
+  pointer and, with Full Keyboard Access, the arrow keys; a double-click on
+  it, or its context menu, resets its range. The card has a **Reset**
+  button for the section.
 - **Gray Point.** White Balance's eyedropper (tooltip "Click a neutral gray
   area in the photo"), which Image > Gray Point also turns on and off. While
   it is on, the badge over the photo says the same, and a click on the
@@ -215,11 +218,13 @@ The inspector shows a card for each section, in this order:
   vignette follows the guide.
 - **Leaving.** Return, Escape, C, Crop and Image > Crop leave crop mode for
   what the inspector showed before it: the adjustments, or nothing (the
-  inspector hidden). Adjust and ⌃⌘I leave it for the adjustments, and
-  hiding the inspector (View > Hide Inspector, or dragging its edge) leaves
-  it with the inspector hidden. A crop operation still in progress is
-  written as crop mode ends. The photo then shows the cropped result, fitted
-  when the crop's size changed and otherwise at the zoom it had.
+  inspector hidden). Adjust leaves it for the adjustments, and hiding the
+  inspector (⌃⌘I, View > Hide Inspector, or dragging its edge) leaves it
+  with the inspector hidden. A crop operation still in progress is written
+  as crop mode ends. The photo then shows the cropped result, fitted when
+  the crop's size changed and otherwise at the zoom it had. The adjustments
+  come back as they were: scrolled where they were, and with Color Grading
+  in the layout it showed.
 - **What crop mode turns off.** Show Original (the toggle, View > Show
   Original and holding M), the zoom controls (the toolbar's, ⌘+, ⌘=, ⌘−, ⌘0
   and the View menu's) and Gray Point are disabled. The histogram and the
@@ -276,9 +281,9 @@ The inspector shows a card for each section, in this order:
   Right** (tooltips "Rotate Left (⌘R)" and "Rotate Right (⌥⌘R)") turn the
   photo a quarter counterclockwise or clockwise, and a locked ratio turns
   with it: 16:9 becomes 9:16, and Original stays Original.
-- **Reset Crop**, in the footer: the whole photo, level and unturned, with
-  the ratio unlocked (Freeform). It is enabled while the crop differs from
-  that or a ratio is locked.
+- **Reset Crop**, in the footer and in the Image menu: the whole photo,
+  level and unturned, with the ratio unlocked (Freeform). It is enabled
+  while the crop differs from that or a ratio is locked.
 - The panel follows the photo: a turn turns the orientation, a reset shows
   Freeform, and Straighten shows the crop's angle, also after an undo.
 
@@ -296,11 +301,17 @@ The inspector shows a card for each section, in this order:
 - An action while a crop operation is still in progress, such as Revert to
   Original, a turn or Reset Crop while the image settles after a scroll,
   first writes that operation; the two writes undo together (see "Undo").
-- An undo or a redo in crop mode shows the restored crop and drops a crop
-  operation in progress; a Straighten drag in progress then turns the image
-  no further until it ends. Under a locked ratio, a restored crop turned the
-  other way turns the ratio with it, and one that lacks the ratio unlocks
-  it (Freeform), so the guide shows the crop as it is.
+- ⌘Z and ⇧⌘Z in crop mode first write a crop operation still in progress,
+  such as an image still settling after a scroll, and then undo or redo:
+  Undo takes back that operation, not the step before it, and Redo then has
+  nothing to redo, as after any new edit. Undo or Redo chosen from the Edit
+  menu with the pointer does not write it first: an undo or a redo that
+  changes the crop drops the operation, and one that keeps the crop lets it
+  finish and write, which clears Redo.
+- An undo or a redo in crop mode shows the restored crop. Under a locked
+  ratio, a restored crop turned the other way turns the ratio with it, and
+  one that lacks the ratio unlocks it (Freeform), so the guide shows the
+  crop as it is.
 
 ### Rotating outside crop mode
 
@@ -340,7 +351,8 @@ The inspector shows a card for each section, in this order:
   scroll when Revert to Original is clicked or ⌘R is pressed, one Undo
   reverts both.
 - An undo while a value is in progress drops that value: the photo shows the
-  undone state. In crop mode that includes a crop operation in progress.
+  undone state. In crop mode, ⌘Z and ⇧⌘Z instead write a crop operation in
+  progress first (see "Crop writes").
 - Each window has its own undo history. Opening another image in the window,
   or closing it, clears it.
 
@@ -351,40 +363,42 @@ The inspector shows a card for each section, in this order:
 - **View:** Zoom In (⌘+; the editor's window also takes ⌘=), Zoom Out (⌘−),
   Zoom to Fit (⌘0), Show Original (with a checkmark while on), Hide
   Histogram, Hide Filters, and Hide Inspector (⌃⌘I), which hides the
-  adjustments, or in crop mode the crop panel, leaving crop mode. Each show
-  and hide item's title says what it does now: while the histogram, the
-  strip or the inspector is hidden, its item reads Show Histogram, Show
-  Filters or Show Inspector. In crop mode the zoom items, Show Original and
-  the histogram's and the strip's items are disabled; the last two then read
-  Show Histogram and Show Filters.
+  adjustments, or in crop mode the crop panel, leaving crop mode; the key
+  does the same. Each show and hide item's title says what it does now:
+  while the histogram, the strip or the inspector is hidden, its item reads
+  Show Histogram, Show Filters or Show Inspector. In crop mode the zoom
+  items, Show Original and the histogram's and the strip's items are
+  disabled; the last two then read Show Histogram and Show Filters.
 - **Image:** Crop (C; with a checkmark in crop mode), Rotate Counterclockwise
-  (⌘R), Rotate Clockwise (⌥⌘R), Revert to Original, Reset Adjustments, Reset
-  Section (a submenu of the sections), Remove Filter, and Gray Point (with a
-  checkmark while on).
+  (⌘R), Rotate Clockwise (⌥⌘R), Reset Crop, Revert to Original, Reset
+  Adjustments, Reset Section (a submenu of the sections), Remove Filter, and
+  Gray Point (with a checkmark while on).
 - The View and Image items act on the editor in the key window, wherever
   focus is in it, through the actions of the editor's own controls, so the
   keyboard reaches each of them. Each is enabled when its control is: Zoom to
   Fit when Zoom Out is, Reset Section and its items as the inspector footer's
   menu and its items are, Crop and the rotations once the photo has loaded,
-  and Gray Point once the photo has loaded and outside crop mode, whether or
-  not the inspector shows. In a window without an image they are disabled.
+  Reset Crop as the crop panel's button is (so only in crop mode), and Gray
+  Point once the photo has loaded and outside crop mode, whether or not the
+  inspector shows. In a window without an image they are disabled.
 - The editor's keys work without the menu bar. While its window is key, the
   window takes each key before the menu bar does, so a key runs once. C is
-  the editor's own key, which text being edited keeps; the menu only shows
-  it.
+  the editor window's own key: while that window is key the editor takes
+  it, unless text is being edited there, and the menu item only shows it.
 
 ## Keyboard
 
 | Key | Action |
 | --- | --- |
 | ⌘O | Open Image… |
+| ⌘Z, ⇧⌘Z | Undo, Redo; in crop mode a crop operation in progress is written first, so Undo takes it back |
 | ⌘+ or ⌘= | Zoom In, outside crop mode |
 | ⌘− | Zoom Out, outside crop mode |
 | ⌘0 | Zoom to Fit, outside crop mode |
 | ⌘R | Rotate Counterclockwise |
 | ⌥⌘R | Rotate Clockwise |
-| C | Enter or leave crop mode once the photo has loaded, unless text is being edited; a held C does it once |
-| ⌃⌘I | Show or hide the adjustments, also after the inspector was collapsed by dragging; in crop mode, show the adjustments |
+| C | Enter or leave crop mode once the photo has loaded, unless text is being edited in the editor's window; a held C does it once |
+| ⌃⌘I | Show or hide the inspector, as View > Show Inspector and Hide Inspector do, also after it was collapsed by dragging: it shows with the adjustments, and hiding it leaves crop mode |
 | M, held | Show Original while held, unless text is being edited, outside crop mode |
 | Return | Leave crop mode; outside it, Return reaches the window |
 | Escape | Leave crop mode; outside it, turn the gray point off while it is on, and otherwise Escape reaches the window |

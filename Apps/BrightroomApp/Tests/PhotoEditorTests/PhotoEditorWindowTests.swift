@@ -33,12 +33,32 @@ struct PhotoEditorWindowTests {
     var document: ImageEditorDocument
     private(set) var writes = 0
 
+    /// Takes the reverse of each write that changes the document, as the
+    /// app's window registers it with its own; nil takes nothing.
+    @ObservationIgnored var undoManager: UndoManager?
+
     init(_ document: ImageEditorDocument) {
       self.document = document
     }
 
     var binding: Binding<ImageEditorDocument> {
-      Binding(get: { self.document }, set: { self.document = $0; self.writes += 1 })
+      Binding(get: { self.document }, set: { self.write($0) })
+    }
+
+    /// Writes `new` and registers its reverse right here, as the app's
+    /// `EditorWindow` does, so an undo records the redo.
+    private func write(_ new: ImageEditorDocument) {
+      let old = document
+      document = new
+      writes += 1
+      guard old != new else {
+        return
+      }
+      undoManager?.registerUndo(withTarget: self) { host in
+        MainActor.assumeIsolated {
+          host.write(old)
+        }
+      }
     }
   }
 

@@ -2,8 +2,6 @@
 // Copyright (c) 2026 Hiroshi Kimura(Muukii) <muukii.app@gmail.com>
 //
 
-import BrightroomEngine
-import BrightroomParametric
 import BrightroomUI
 import SwiftUI
 
@@ -168,7 +166,7 @@ struct CropInspector: View {
     Button {
       model.resetCrop()
     } label: {
-      Text("Reset Crop", bundle: #bundle, comment: "The crop panel's button that returns the crop to the whole photo, level and unturned, and unlocks its aspect ratio.")
+      Text("Reset Crop", bundle: #bundle, comment: "Returns the crop to the whole photo, level and unturned, and unlocks its aspect ratio: the crop panel's button and the Image menu item.")
         .frame(maxWidth: .infinity)
     }
     .disabled(model.canResetCrop(in: document) == false)
@@ -238,7 +236,9 @@ extension AspectRatioSelection.Choice {
     case .freeform:
       return String(localized: "Freeform", bundle: #bundle, comment: "The crop panel's aspect ratio that leaves the crop free.")
     case .original:
-      return String(localized: "Original", bundle: #bundle, comment: "The photo without its edits: the badge over the photo while it shows the original, which VoiceOver announces, and the filter strip's first tile, which removes the filter. Also the crop panel's aspect ratio of the photo's own proportions.")
+      // A key of its own: "Original" elsewhere names the photo without its
+      // edits, which other languages may word apart from this ratio.
+      return String(localized: "aspect-ratio.original", defaultValue: "Original", bundle: #bundle, comment: "The crop panel's aspect ratio of the photo's own proportions.")
     case .square:
       return String(localized: "Square", bundle: #bundle, comment: "The crop panel's aspect ratio of a square crop.")
     case .ratio(let ratio):

@@ -226,7 +226,7 @@ struct FilterStrip: View {
     case .original:
       Thumbnail(
         preset: nil,
-        name: String(localized: "Original", bundle: #bundle, comment: "The photo without its edits: the badge over the photo while it shows the original, which VoiceOver announces, and the filter strip's first tile, which removes the filter. Also the crop panel's aspect ratio of the photo's own proportions."),
+        name: String(localized: "Original", bundle: #bundle, comment: "The photo without its edits: the badge over the photo while it shows the original, which VoiceOver announces, and the filter strip's first tile, which removes the filter."),
         previewSource: previewSource,
         shape: tile.shape,
         isSelected: selectedPresetID == nil

@@ -18,6 +18,11 @@ import SwiftUI
 /// `commit(_:to:)`, or, at a deferred end (focus or the window left a key
 /// step, or a grading wheel's drag ended without its end), with
 /// `endOperation(_:in:)`.
+///
+/// Crop mode replaces the inspector with the crop panel, so the column keeps
+/// its scroll offset, and the Color Grading card its layout, in the model
+/// (`adjustmentsScrollOffset`, `colorGradingMode`), and the inspector built
+/// afterwards starts from them.
 struct AdjustmentInspector: View {
 
   /// The binding of the inspector's latest update. The controls' closures
@@ -36,6 +41,9 @@ struct AdjustmentInspector: View {
   private let model: PhotoEditorModel
   @Binding private var document: ImageEditorDocument
   @State private var documentBinding: DocumentBinding
+  /// Where the column is scrolled. It starts where the model says the
+  /// inspector before it was scrolled.
+  @State private var scrollPosition: ScrollPosition
   private let isLoaded: Bool
 
   /// The controls are disabled until `isLoaded`.
@@ -47,6 +55,7 @@ struct AdjustmentInspector: View {
     self.model = model
     self._document = document
     self._documentBinding = State(initialValue: DocumentBinding(document))
+    self._scrollPosition = State(initialValue: ScrollPosition(y: model.adjustmentsScrollOffset))
     self.isLoaded = isLoaded
   }
 
@@ -62,6 +71,12 @@ struct AdjustmentInspector: View {
           }
         }
         .padding(12)
+      }
+      .scrollPosition($scrollPosition)
+      .onScrollGeometryChange(for: CGFloat.self) { geometry in
+        geometry.contentOffset.y + geometry.contentInsets.top
+      } action: { _, offset in
+        model.adjustmentsScrollOffset = offset
       }
 
       Divider()
@@ -108,8 +123,10 @@ struct AdjustmentInspector: View {
     case .colorGrading:
       ColorGradingCard(
         grading: members.effects.colorGrading ?? .init(),
+        mode: model.colorGradingMode,
         canReset: canReset,
         isLoaded: isLoaded,
+        onModeChange: { model.colorGradingMode = $0 },
         onChange: { model.preview(.colorGrading($0), in: documentBinding.current) },
         onEnd: { model.commit(.colorGrading($0), to: documentBinding.current) },
         onDeferredEnd: { model.endOperation(.colorGrading, in: documentBinding.current) },

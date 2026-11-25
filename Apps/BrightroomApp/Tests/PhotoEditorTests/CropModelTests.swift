@@ -274,6 +274,32 @@ struct CropModelTests {
     #expect(undone.feature == Self.edited)
   }
 
+  /// What Command-Z and Shift-Command-Z do before the window's undo or redo
+  /// runs (`UndoKeyMonitor`).
+  @Test func `Before the window's undo or redo, crop mode has the canvas write a crop operation in progress as its own step`() throws {
+    let (host, model, canvas) = try makeEditor(Self.edited)
+    // Outside crop mode the canvas holds nothing.
+    model.applyPendingCrop()
+    #expect(canvas.commands.isEmpty)
+
+    model.enterCrop(in: host.binding)
+    // An image move that has not settled yet.
+    canvas.pendingCrop = Self.partialCrop
+    model.applyPendingCrop()
+    #expect(canvas.commands == [.applyPendingCrop])
+    #expect(host.writes == 1)
+    var moved = Self.edited
+    moved.crop = Self.partialCrop
+    #expect(host.document.feature == moved)
+    var undone = host.document
+    undone.undo()
+    #expect(undone.feature == Self.edited, "The window's undo then takes back the operation alone.")
+
+    // With nothing in progress, nothing is written.
+    model.applyPendingCrop()
+    #expect(host.writes == 1)
+  }
+
   @Test func `Outside crop mode an action asks the canvas for nothing`() throws {
     let (host, model, canvas) = try makeEditor(Self.edited)
     model.resetAdjustments(in: host.binding)
@@ -474,6 +500,32 @@ struct CropModelTests {
     #expect(croppedModel.canResetCrop(in: croppedHost.document))
   }
 
+  @Test func `Image > Reset Crop is enabled as the crop panel's button is, and resets through the canvas`() throws {
+    let (host, model, canvas) = try makeEditor()
+    let actions = PhotoEditorCommands.Editor.Actions(model: model, document: host.binding)
+    func editor(isLoaded: Bool = true) -> PhotoEditorCommands.Editor {
+      .init(actions: actions, document: host.document, isLoaded: isLoaded, hasFilters: true)
+    }
+
+    // A locked ratio kept after crop mode: outside it there is no panel.
+    model.enterCrop(in: host.binding)
+    model.selectAspectRatio(.square)
+    model.leaveCrop()
+    #expect(model.canResetCrop(in: host.document))
+    #expect(editor().canResetCrop == false)
+
+    model.enterCrop(in: host.binding)
+    #expect(editor().canResetCrop)
+    #expect(editor(isLoaded: false).canResetCrop == false)
+    actions.resetCrop()
+    #expect(canvas.commands == [.resetCrop])
+    #expect(host.writes == 0, "The canvas writes the reset crop.")
+
+    // The canvas reports the reset guide, unlocked: nothing is left to reset.
+    model.cropGuideDidChange(Self.guide(Fixtures.wholeImageCrop, lock: nil))
+    #expect(editor().canResetCrop == false)
+  }
+
   // MARK: - Straighten
 
   @Test func `Straighten previews each angle, ends once, and levels within half a degree`() throws {
@@ -524,6 +576,7 @@ struct CropModelTests {
     case resetCrop
     case revert
     case windowUndo
+    case undoKey
     case leavingCrop
   }
 
@@ -553,6 +606,9 @@ struct CropModelTests {
     case .windowUndo:
       host.document.feature.effects.exposure = nil
       host.update(model)
+    case .undoKey:
+      // Command-Z, before the window's undo runs.
+      model.applyPendingCrop()
     case .leavingCrop:
       model.leaveCrop()
     }

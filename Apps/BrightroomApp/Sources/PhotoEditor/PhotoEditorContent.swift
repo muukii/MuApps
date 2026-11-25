@@ -122,12 +122,19 @@ struct PhotoEditorContent: View {
       HoldKeyMonitor(key: "m", isEnabled: model.canShowOriginal(isLoaded: isLoaded)) { model.setHoldingOriginal($0) }
 
       // C enters and leaves crop mode, as Photos' does. A plain letter
-      // reaches the window through a monitor rather than the menu bar, so it
-      // never takes the letter from text being edited.
+      // reaches the window through a monitor rather than the menu bar, so in
+      // this window it never takes the letter from text being edited.
       KeyPressMonitor(key: "c", isEnabled: isLoaded) {
         withAnimation(reduceMotion ? nil : .default) {
           model.toggleCrop(in: $document)
         }
+      }
+
+      // Command-Z and Shift-Command-Z run the window's Undo and Redo from the
+      // menu bar. In crop mode a crop operation in progress is written first,
+      // so Undo takes back that operation rather than a step under it.
+      UndoKeyMonitor(isEnabled: model.isCropping) {
+        model.applyPendingCrop()
       }
 
       focusedEditor

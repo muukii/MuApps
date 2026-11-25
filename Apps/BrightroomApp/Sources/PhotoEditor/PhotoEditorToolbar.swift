@@ -170,7 +170,9 @@ extension PhotoEditorToolbar {
   /// A toggle for each tool: selecting one shows the inspector with its
   /// controls. Deselecting Adjust hides the inspector; deselecting Crop
   /// leaves crop mode for the tool selected before it. Crop is enabled once
-  /// the image has loaded.
+  /// the image has loaded. Adjust's tooltip names Control-Command-I outside
+  /// crop mode only: the key shows and hides the inspector, which in crop
+  /// mode is not what Adjust does.
   private struct ToolToggles: View {
 
     let model: PhotoEditorModel
@@ -204,18 +206,22 @@ extension PhotoEditorToolbar {
         case .adjust:
           Toggle(isOn: isSelected) {
             Label {
-              Text("Adjust", bundle: #bundle, comment: "The toolbar's tool that shows the adjustments in the inspector.")
+              Text("Adjust", bundle: #bundle, comment: "The toolbar's tool that shows the adjustments in the inspector, and its tooltip in crop mode.")
             } icon: {
               Image(systemName: "slider.horizontal.3")
             }
           }
           .toggleStyle(.button)
-          .help(String(localized: "Adjust (⌃⌘I)", bundle: #bundle, comment: "The tooltip of the toolbar's Adjust tool, which names its key."))
+          .help(
+            model.isCropping
+              ? String(localized: "Adjust", bundle: #bundle, comment: "The toolbar's tool that shows the adjustments in the inspector, and its tooltip in crop mode.")
+              : String(localized: "Adjust (⌃⌘I)", bundle: #bundle, comment: "The tooltip of the toolbar's Adjust tool outside crop mode, which names its key.")
+          )
           .accessibilityIdentifier("image-editor.tool.adjust")
         case .crop:
           Toggle(isOn: isSelected) {
             Label {
-              Text("Crop", bundle: #bundle, comment: "Crop mode, where the photo's crop is edited: the toolbar's tool and the Image menu item that enter and leave it, and the hidden buttons that Return and Escape press to leave it.")
+              Text("Crop", bundle: #bundle, comment: "Crop mode, where the photo's crop is edited: the toolbar's tool and the Image menu item that enter and leave it, and the hidden button that Return presses to leave it.")
             } icon: {
               Image(systemName: "crop")
             }

@@ -15,8 +15,9 @@ import Testing
 /// go to the window in-process; nothing is posted to the system.
 ///
 /// Fake canvas commands record what the editor asks of the canvas where the
-/// canvas's answer is Brightroom's to test; one test drives the real canvas
-/// to check that the crop panel follows it.
+/// canvas's answer is Brightroom's to test. Two tests drive the real canvas:
+/// the crop panel follows it, and Command-Z meets an image move still
+/// settling under the test window's own `UndoManager`.
 @MainActor
 @Suite(
   .serialized,
@@ -37,6 +38,7 @@ struct CropWindowTests {
     let model: PhotoEditorModel
     let canvasCommands: CanvasCommands?
     let reader: Reader.Box
+    let editsText: Bool
 
     var body: some View {
       PhotoEditorContent(
@@ -49,8 +51,24 @@ struct CropWindowTests {
       )
       .background {
         Reader(box: reader)
+
+        if editsText {
+          TextEditingView()
+            .frame(width: 100, height: 20)
+        }
       }
     }
+  }
+
+  /// A text view in the editor's window, for keys while text is being
+  /// edited. SwiftUI hosts it: a hosting view takes no subview of its own.
+  struct TextEditingView: NSViewRepresentable {
+
+    func makeNSView(context: Context) -> NSTextView {
+      NSTextView(frame: CGRect(x: 0, y: 0, width: 100, height: 20))
+    }
+
+    func updateNSView(_ view: NSTextView, context: Context) {}
   }
 
   /// The editor and the reader hosted in a 1200 × 800 window.
@@ -69,6 +87,7 @@ struct CropWindowTests {
     ///     SwiftUI handles clicks in it.
     ///   - reportsKey: The window reports itself key, as the key monitors
     ///     require.
+    ///   - editsText: Hosts a text view beside the editor (`textView`).
     ///   - canvasCommands: The model's zoom and crop commands; nil sends
     ///     them to the canvas.
     init(
@@ -76,6 +95,7 @@ struct CropWindowTests {
       loader: PreviewSourceLoader,
       receivesClicks: Bool = false,
       reportsKey: Bool = false,
+      editsText: Bool = false,
       canvasCommands: CanvasCommands? = nil,
       analyze: @escaping @Sendable (PhotoEditorModel.AnalysisRequest) async -> PhotoEditorModel.AnalysisResult? = {
         _ in nil
@@ -90,7 +110,8 @@ struct CropWindowTests {
           loader: loader,
           model: model,
           canvasCommands: canvasCommands,
-          reader: reader
+          reader: reader,
+          editsText: editsText
         )
       )
       // The window takes the editor's toolbar items.
@@ -115,6 +136,24 @@ struct CropWindowTests {
 
     var cropKeyMonitor: KeyPressMonitor.EventView? {
       Self.all(KeyPressMonitor.EventView.self, in: hostingView).first
+    }
+
+    var undoKeyMonitor: UndoKeyMonitor.EventView? {
+      Self.all(UndoKeyMonitor.EventView.self, in: hostingView).first
+    }
+
+    /// The text view `editsText` hosts.
+    var textView: NSTextView? {
+      Self.all(NSTextView.self, in: hostingView).first
+    }
+
+    /// The scroll view of the adjustments: the inspector's that holds their
+    /// exposure slider.
+    var adjustmentsScrollView: NSScrollView? {
+      guard let exposure = sliders["image-editor.adjust.exposure"] else {
+        return nil
+      }
+      return inspectorViews(NSScrollView.self).first { exposure.isDescendant(of: $0) }
     }
 
     /// The toolbar's Zoom Out and Zoom In, the toolbar's only borderless
@@ -173,22 +212,33 @@ struct CropWindowTests {
     }
   }
 
-  private static func document() throws -> ImageEditorDocument {
-    ImageEditorDocument(
-      source: SourceImage(cgImage: try Fixtures.makeCGImage(width: 400, height: 200))
+  /// The pixel size of the documents' image.
+  private static let imageSize = CGSize(width: 400, height: 200)
+
+  /// A document of a new 400 × 200 image, with `change` made to its
+  /// feature.
+  private static func document(
+    _ change: (inout ImageEditorFeature) -> Void = { _ in }
+  ) throws -> ImageEditorDocument {
+    var document = ImageEditorDocument(
+      source: SourceImage(cgImage: try Fixtures.makeCGImage(width: Int(imageSize.width), height: Int(imageSize.height)))
     )
+    change(&document.feature)
+    return document
   }
 
   /// The editor over a document whose image has already loaded.
   private static func mountLoaded(
     receivesClicks: Bool = false,
     reportsKey: Bool = false,
+    editsText: Bool = false,
     canvasCommands: CanvasCommands? = nil,
     analyze: @escaping @Sendable (PhotoEditorModel.AnalysisRequest) async -> PhotoEditorModel.AnalysisResult? = {
       _ in nil
-    }
+    },
+    editing change: (inout ImageEditorFeature) -> Void = { _ in }
   ) async throws -> Mounted {
-    let document = try document()
+    let document = try document(change)
     let loader = PreviewSourceLoader(source: document.source)
     await loader.load()
     try #require(loader.previewSource != nil, "The image did not load")
@@ -197,6 +247,7 @@ struct CropWindowTests {
       loader: loader,
       receivesClicks: receivesClicks,
       reportsKey: reportsKey,
+      editsText: editsText,
       canvasCommands: canvasCommands,
       analyze: analyze
     )
@@ -453,7 +504,7 @@ struct CropWindowTests {
 
   // MARK: - Keys
 
-  @Test func `Hiding the inspector leaves crop mode, and Control-Command-I shows the adjustments from it`() async throws {
+  @Test func `Hiding the inspector leaves crop mode, also by Control-Command-I, as the menu item that shows the key does`() async throws {
     let mounted = try await Self.mountLoaded()
     defer { mounted.close() }
     _ = try await mounted.drawnCanvas()
@@ -477,8 +528,15 @@ struct CropWindowTests {
     try await mounted.settleInspector()
 
     // From the hidden inspector, crop mode shows it with the crop panel.
+    // Control-Command-I, View > Hide Inspector's key, hides it again.
     try await mounted.enterCrop()
     try await mounted.settleInspector()
+    #expect(try mounted.pressKeyEquivalent("i", modifiers: [.control, .command], keyCode: 34))
+    #expect(mounted.model.selectedTool == nil)
+    #expect(mounted.model.isCropping == false)
+    try await mounted.settleInspector()
+
+    // Pressed again, it shows the inspector with the adjustments.
     #expect(try mounted.pressKeyEquivalent("i", modifiers: [.control, .command], keyCode: 34))
     #expect(mounted.model.selectedTool == .adjust)
     try await mounted.wait(
@@ -489,7 +547,7 @@ struct CropWindowTests {
   }
 
   @Test func `C enters and leaves crop mode, and goes to text being edited instead`() async throws {
-    let mounted = try await Self.mountLoaded(reportsKey: true)
+    let mounted = try await Self.mountLoaded(reportsKey: true, editsText: true)
     defer { mounted.close() }
     _ = try await mounted.drawnCanvas()
     let monitor = try #require(mounted.cropKeyMonitor)
@@ -524,9 +582,7 @@ struct CropWindowTests {
     #expect(mounted.model.isCropping == false)
 
     // Text being edited takes the key.
-    let textView = NSTextView(frame: CGRect(x: 0, y: 0, width: 100, height: 20))
-    mounted.hostingView.addSubview(textView)
-    defer { textView.removeFromSuperview() }
+    let textView = try #require(mounted.textView)
     try #require(mounted.window.makeFirstResponder(textView))
     #expect(monitor.consumes(try c(.keyDown)))
     #expect(textView.string == "c")
@@ -595,5 +651,164 @@ struct CropWindowTests {
       "The reset crop did not reach the window's document"
     )
     #expect(mounted.model.crop.aspectRatio.orientation == .landscape)
+  }
+
+  /// The window's undo is an outside change to the canvas: one that keeps
+  /// the crop would leave an image move still settling to write afterwards,
+  /// clearing Redo, and one that moves the crop would drop it. Command-Z has
+  /// the move written first, so Undo takes back the move.
+  @Test func `With the real canvas, Command-Z writes an image move still settling, so the window's undo takes back the move and not the step under it`() async throws {
+    let mounted = try await Self.mountLoaded(reportsKey: true, editing: { $0.crop = Self.middleCrop })
+    defer { mounted.close() }
+    let undoManager = UndoManager()
+    mounted.host.undoManager = undoManager
+    let canvas = try await mounted.drawnCanvas()
+    let monitor = try #require(mounted.undoKeyMonitor)
+
+    // A step before crop mode, in an event of its own.
+    mounted.model.commit(.slider(.exposure, 40), to: mounted.host.binding)
+    let exposed = mounted.host.document.feature
+    try await mounted.settle()
+    try #require(undoManager.groupingLevel == 0, "The exposure's undo group is still open")
+
+    try await mounted.enterCrop()
+    try await mounted.wait(
+      until: { (canvas.accessibilityValue() as? String)?.contains("×") == true },
+      "The canvas does not edit the crop"
+    )
+
+    // The canvas writes the move 0.2 seconds after its last input; Command-Z
+    // goes down before then, and the menu bar's Undo runs after it.
+    try Self.scrollGesture(on: canvas)
+    #expect(mounted.host.document.feature == exposed, "The move has not been written yet.")
+    #expect(monitor.handle(try Self.undoKey(in: mounted.window)))
+    undoManager.undo()
+    #expect(mounted.host.document.feature == exposed, "Undo takes back the move, and the exposure stays.")
+    #expect(undoManager.canRedo)
+
+    try await mounted.settle()
+    #expect(mounted.host.document.feature == exposed, "Nothing is written once the image would have rested.")
+    #expect(undoManager.canRedo, "The move can be redone.")
+
+    // Redo brings the move back; Undo during a second move takes back only
+    // the second.
+    undoManager.redo()
+    let moved = mounted.host.document.feature
+    #expect(moved.crop != Self.middleCrop)
+    try await mounted.settle()
+    try Self.scrollGesture(on: canvas)
+    #expect(monitor.handle(try Self.undoKey(in: mounted.window)))
+    undoManager.undo()
+    #expect(mounted.host.document.feature == moved, "Undo takes back the second move, and the first stays.")
+    try await mounted.settle()
+    #expect(mounted.host.document.feature == moved)
+  }
+
+  // MARK: - The adjustments around crop mode
+
+  /// Crop mode replaces the adjustments with the crop panel; the
+  /// adjustments built when it ends start where the ones before it were.
+  @Test func `Leaving crop mode brings the adjustments back as they were: scrolled, and in their Color Grading layout`() async throws {
+    // Only the global correction is set, so the card opens in Global.
+    let mounted = try await Self.mountLoaded(editing: {
+      $0.effects.colorGrading = ColorGradingFeature(global: .init(hue: 30, saturation: 40))
+    })
+    defer { mounted.close() }
+    _ = try await mounted.drawnCanvas()
+    for section in AdjustmentSection.allCases where mounted.model.expandedSections.contains(section) == false {
+      mounted.model.toggleExpansion(of: section)
+    }
+    _ = try await mounted.slider("image-editor.grading.global.luminance")
+
+    // Reset in Global, the card stays in Global, which a new card would not
+    // open in for a grading without values.
+    mounted.model.resetSection(.colorGrading, in: mounted.host.binding)
+    try await mounted.settle()
+    try #require(mounted.sliders["image-editor.grading.global.luminance"] != nil)
+    try #require(mounted.sliders["image-editor.grading.shadows.luminance"] == nil)
+
+    // Scrolled down the column, which the open cards make taller than it.
+    let scrollView = try #require(mounted.adjustmentsScrollView)
+    let clip = scrollView.contentView
+    let contentHeight = try #require(scrollView.documentView).frame.height
+    let target = min(400, contentHeight - clip.bounds.height - 1)
+    try #require(target > 100, "The column is too short to scroll: \(contentHeight) in \(clip.bounds.height)")
+    clip.scroll(to: CGPoint(x: clip.bounds.minX, y: target))
+    scrollView.reflectScrolledClipView(clip)
+    try await mounted.settle()
+    let offset = clip.bounds.minY
+    try #require(abs(offset - target) < 1, "The column did not scroll: \(offset)")
+
+    try await mounted.enterCrop()
+    mounted.model.leaveCrop()
+    try await mounted.waitForAdjustments()
+    try await mounted.settle()
+
+    let restored = try #require(mounted.adjustmentsScrollView)
+    #expect(restored !== scrollView, "Crop mode built the adjustments again.")
+    #expect(abs(restored.contentView.bounds.minY - offset) < 1, "The adjustments are scrolled to \(restored.contentView.bounds.minY), not \(offset).")
+    #expect(mounted.sliders["image-editor.grading.global.luminance"] != nil, "The card came back in Global.")
+    #expect(mounted.sliders["image-editor.grading.shadows.luminance"] == nil)
+
+    // Collapsing the card and expanding it builds it again too.
+    mounted.model.toggleExpansion(of: .colorGrading)
+    try await mounted.wait(
+      until: { mounted.sliders["image-editor.grading.global.luminance"] == nil },
+      "Color Grading did not collapse"
+    )
+    mounted.model.toggleExpansion(of: .colorGrading)
+    _ = try await mounted.slider("image-editor.grading.global.luminance")
+    #expect(mounted.sliders["image-editor.grading.shadows.luminance"] == nil, "The card expanded in Global.")
+    #expect(mounted.host.writes == 1)
+  }
+
+  // MARK: - Events
+
+  /// A crop of the middle of the documents' image, which leaves the image
+  /// room to move under the guide.
+  private static let middleCrop = CropFeature(
+    topLeftRect: CGRect(x: 100, y: 50, width: 200, height: 100),
+    imageSize: imageSize
+  )
+
+  /// Passes `canvas` a trackpad scroll gesture over its middle, as the
+  /// trackpad sends one: a begin and a change of 20 points each, then an
+  /// end, without momentum. In crop editing it moves the image under the
+  /// guide, which the canvas writes 0.2 seconds after this last input.
+  private static func scrollGesture(on canvas: NSView) throws {
+    let window = try #require(canvas.window)
+    // CGEvent scroll phases: began, changed, ended.
+    for (phase, delta) in [(Int64(1), Int32(20)), (2, 20), (4, 0)] {
+      let cgEvent = try #require(
+        CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: delta, wheel2: 0, wheel3: 0)
+      )
+      cgEvent.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
+      // The event has no window, so its location in window is its location
+      // on the screen, where this window's content starts at the origin.
+      let middle = CGPoint(x: canvas.bounds.midX, y: canvas.bounds.midY)
+      let screenPoint = window.convertPoint(toScreen: canvas.convert(middle, to: nil))
+      let screenHeight = NSScreen.screens.first?.frame.height ?? 0
+      cgEvent.location = CGPoint(x: screenPoint.x, y: screenHeight - screenPoint.y)
+      canvas.scrollWheel(with: try #require(NSEvent(cgEvent: cgEvent)))
+    }
+  }
+
+  /// A key-down of Command-Z, the menu bar's Undo, in `window`.
+  private static func undoKey(in window: NSWindow) throws -> NSEvent {
+    try #require(
+      NSEvent.keyEvent(
+        with: .keyDown,
+        location: .zero,
+        modifierFlags: .command,
+        timestamp: ProcessInfo.processInfo.systemUptime,
+        windowNumber: window.windowNumber,
+        context: nil,
+        characters: "z",
+        charactersIgnoringModifiers: "z",
+        isARepeat: false,
+        // kVK_ANSI_Z
+        keyCode: 6
+      )
+    )
   }
 }

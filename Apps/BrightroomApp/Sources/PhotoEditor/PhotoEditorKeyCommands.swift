@@ -2,7 +2,6 @@
 // Copyright (c) 2026 Hiroshi Kimura(Muukii) <muukii.app@gmail.com>
 //
 
-import BrightroomEngine
 import BrightroomUI
 import SwiftUI
 
@@ -10,8 +9,9 @@ import SwiftUI
 /// Command-plus (or Command-equals) and Command-minus zoom in and out,
 /// Command-0 zooms to fit, Command-R and Option-Command-R rotate
 /// counterclockwise and clockwise, Control-Command-I shows or hides the
-/// adjustments, also after the inspector was collapsed by dragging, Return
-/// and Escape leave crop mode, and Escape ends the gray point while it is on.
+/// inspector, as the View menu's Show Inspector and Hide Inspector do, also
+/// after it was collapsed by dragging, Return and Escape leave crop mode, and
+/// Escape ends the gray point while it is on.
 ///
 /// Each shortcut sits on exactly one hidden button, because two buttons with
 /// one shortcut match either of them unpredictably. The shortcuts work while
@@ -22,7 +22,8 @@ import SwiftUI
 /// runs here and its menu item's action does not run too.
 ///
 /// In crop mode the zoom shortcuts are off, as a pinch zooms the image under
-/// the crop guide there, and Control-Command-I shows the adjustments.
+/// the crop guide there, and Control-Command-I hides the inspector, which
+/// leaves crop mode.
 struct PhotoEditorKeyCommands: View {
 
   private let model: PhotoEditorModel
@@ -93,9 +94,9 @@ struct PhotoEditorKeyCommands: View {
       .disabled(isLoaded == false)
 
       Button {
-        toggleAdjustments()
+        toggleInspector()
       } label: {
-        Text("Adjust", bundle: #bundle, comment: "The toolbar's tool that shows the adjustments in the inspector.")
+        Text("Adjust", bundle: #bundle, comment: "The toolbar's tool that shows the adjustments in the inspector, and its tooltip in crop mode.")
       }
       .keyboardShortcut("i", modifiers: [.control, .command])
 
@@ -105,7 +106,7 @@ struct PhotoEditorKeyCommands: View {
       Button {
         leaveCrop()
       } label: {
-        Text("Crop", bundle: #bundle, comment: "Crop mode, where the photo's crop is edited: the toolbar's tool and the Image menu item that enter and leave it, and the hidden buttons that Return and Escape press to leave it.")
+        Text("Crop", bundle: #bundle, comment: "Crop mode, where the photo's crop is edited: the toolbar's tool and the Image menu item that enter and leave it, and the hidden button that Return presses to leave it.")
       }
       .keyboardShortcut(.defaultAction)
       .disabled(model.isCropping == false)
@@ -124,16 +125,12 @@ struct PhotoEditorKeyCommands: View {
     .accessibilityHidden(true)
   }
 
-  /// Hides the adjustments while they show, and shows them otherwise, as the
-  /// toolbar's Adjust toggle does; in crop mode that leaves crop mode.
-  private func toggleAdjustments() {
+  /// Hides the inspector while it shows, and shows it with the adjustments
+  /// otherwise, as the View menu's item that shows the key does. Hiding it
+  /// in crop mode leaves crop mode.
+  private func toggleInspector() {
     withAnimation(reduceMotion ? nil : .default) {
-      switch model.selectedTool {
-      case .adjust:
-        model.select(nil, in: $document)
-      case .crop, nil:
-        model.select(.adjust, in: $document)
-      }
+      model.setInspectorPresented(model.selectedTool == nil)
     }
   }
 
