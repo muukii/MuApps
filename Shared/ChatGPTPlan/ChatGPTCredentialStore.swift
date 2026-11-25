@@ -31,12 +31,24 @@ final class CredentialLease: Sendable {
 
 struct ChatGPTCredentialStore: Sendable {
 
+  private static var accessibility: CFString {
+    #if os(iOS)
+      // A refresh started during playback can rotate its token after the device locks.
+      kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+    #else
+      kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+    #endif
+  }
+
   let service: String
 
   func load() throws -> CredentialState {
     var query = key
     query[kSecReturnData] = true
     query[kSecMatchLimit] = kSecMatchLimitOne
+    #if os(iOS)
+      query[kSecReturnAttributes] = true
+    #endif
     var item: CFTypeRef?
     let status = SecItemCopyMatching(query as CFDictionary, &item)
     if status == errSecItemNotFound {
@@ -44,10 +56,25 @@ struct ChatGPTCredentialStore: Sendable {
       try save(initial)
       return initial
     }
-    guard status == errSecSuccess, let data = item as? Data else {
+    #if os(iOS)
+      let attributes = item as? [CFString: Any]
+      let data = attributes?[kSecValueData] as? Data
+    #else
+      let data = item as? Data
+    #endif
+    guard status == errSecSuccess, let data else {
       throw ChatGPTPlanError("Keychain read failed (\(status)).")
     }
-    return try JSONDecoder().decode(CredentialState.self, from: data)
+    let state = try JSONDecoder().decode(CredentialState.self, from: data)
+    #if os(iOS)
+      if (attributes?[kSecAttrAccessible] as? String) != (Self.accessibility as String) {
+        let status = SecItemUpdate(key as CFDictionary, [kSecAttrAccessible: Self.accessibility] as CFDictionary)
+        guard status == errSecSuccess else {
+          throw ChatGPTPlanError("Could not update ChatGPT Keychain accessibility (\(status)).")
+        }
+      }
+    #endif
+    return state
   }
 
   func save(_ state: CredentialState) throws {
@@ -56,7 +83,7 @@ struct ChatGPTCredentialStore: Sendable {
     if status == errSecItemNotFound {
       var item = key
       item[kSecValueData] = data
-      item[kSecAttrAccessible] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+      item[kSecAttrAccessible] = Self.accessibility
       guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else {
         throw ChatGPTPlanError("Keychain write failed.")
       }
