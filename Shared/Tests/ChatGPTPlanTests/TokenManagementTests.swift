@@ -11,6 +11,7 @@ private final class TokenProtocol: URLProtocol, @unchecked Sendable {
     var status = 200
     var response = #"{"access_token":"new-fixture","refresh_token":"rotated-fixture","token_type":"Bearer","expires_in":3600}"#
     var jwks: Data?
+    var lastRefreshBody: String?
   }
 
   static let fixture = OSAllocatedUnfairLock(initialState: State())
@@ -19,8 +20,10 @@ private final class TokenProtocol: URLProtocol, @unchecked Sendable {
   override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
   override func startLoading() {
+    let refreshBody = request.url?.path == "/api/accounts/oauth/token" ? formBody() : nil
     let state = Self.fixture.withLock {
       $0.requests += 1
+      if let refreshBody { $0.lastRefreshBody = refreshBody }
       return $0
     }
     var body = Data(state.response.utf8)
@@ -38,6 +41,21 @@ private final class TokenProtocol: URLProtocol, @unchecked Sendable {
   }
 
   override func stopLoading() {}
+
+  private func formBody() -> String? {
+    if let data = request.httpBody { return String(decoding: data, as: UTF8.self) }
+    guard let stream = request.httpBodyStream else { return nil }
+    stream.open()
+    defer { stream.close() }
+    var data = Data()
+    var buffer = [UInt8](repeating: 0, count: 256)
+    while true {
+      let count = stream.read(&buffer, maxLength: buffer.count)
+      if count < 0 { return nil }
+      if count == 0 { return String(decoding: data, as: UTF8.self) }
+      data.append(contentsOf: buffer.prefix(count))
+    }
+  }
 
 }
 
@@ -157,6 +175,8 @@ struct TokenManagementTests {
     let account = try session(store)
     #expect(try await account.accessToken() == "new-fixture")
     #expect(TokenProtocol.fixture.withLock { $0.requests } == 2)
+    let body = try #require(TokenProtocol.fixture.withLock { $0.lastRefreshBody })
+    #expect(body.split(separator: "&").contains("refresh_token=pending-refresh-fixture"))
     let saved = try #require(store.load().registrations.first)
     #expect(saved.pendingRefresh == nil)
     #expect(saved.tokens?.refreshToken == "rotated-fixture")
