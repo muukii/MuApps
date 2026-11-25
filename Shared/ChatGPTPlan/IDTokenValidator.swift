@@ -3,11 +3,25 @@ import Security
 
 struct IDTokenValidator {
 
-  struct Rejection: Error {
-    let message: String
+  enum Rejection: LocalizedError {
+    case missingToken
+    case malformedToken
+    case unsupportedHeader
+    case invalidSignature
+    case invalidClaims
+    case subjectMismatch
+    case nonceMismatch
 
-    init(_ message: String) {
-      self.message = message
+    var errorDescription: String? {
+      switch self {
+      case .missingToken: "The pending session is missing its ID token."
+      case .malformedToken: "Malformed ID token."
+      case .unsupportedHeader: "Unsupported ID-token header."
+      case .invalidSignature: "ID-token signature validation failed."
+      case .invalidClaims: "ID-token issuer, audience, or expiry validation failed."
+      case .subjectMismatch: "Refreshed identity changed."
+      case .nonceMismatch: "ID-token nonce mismatch."
+      }
     }
   }
 
@@ -72,11 +86,11 @@ struct IDTokenValidator {
       let claimsData = Data(base64URL: parts[1]),
       let signature = Data(base64URL: parts[2])
     else {
-      throw Rejection("Malformed ID token.")
+      throw Rejection.malformedToken
     }
     let decoder = JSONDecoder()
     guard let header = try? decoder.decode(Header.self, from: headerData), header.alg == "RS256" else {
-      throw Rejection("Unsupported ID-token header.")
+      throw Rejection.unsupportedHeader
     }
     let keys = try decoder.decode(KeySet.self, from: jwks)
     guard let key = keys.keys.first(where: { $0.kid == header.kid && $0.kty == "RSA" }),
@@ -98,7 +112,7 @@ struct IDTokenValidator {
       publicKey, .rsaSignatureMessagePKCS1v15SHA256,
       Data("\(parts[0]).\(parts[1])".utf8) as CFData, signature as CFData, &error
     ) else {
-      throw Rejection("ID-token signature validation failed.")
+      throw Rejection.invalidSignature
     }
     guard let claims = try? decoder.decode(Claims.self, from: claimsData),
       claims.iss == "https://auth.openai.com", !claims.sub.isEmpty,
@@ -106,10 +120,10 @@ struct IDTokenValidator {
       claims.aud.values.count == 1 || claims.azp == clientID,
       claims.azp == nil || claims.azp == clientID
     else {
-      throw Rejection("ID-token issuer, audience, or expiry validation failed.")
+      throw Rejection.invalidClaims
     }
     if let nonce, claims.nonce != nonce {
-      throw Rejection("ID-token nonce mismatch.")
+      throw Rejection.nonceMismatch
     }
     return claims
   }
