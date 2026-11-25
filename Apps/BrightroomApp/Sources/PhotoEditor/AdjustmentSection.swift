@@ -40,6 +40,19 @@ enum AdjustmentSection: CaseIterable, Identifiable, Hashable, Sendable {
   enum Unit: Equatable, Sendable {
     case percent
     case number
+    /// An angle in degrees, to a tenth: the crop panel's Straighten.
+    case degrees
+
+    /// The digits after the point of a value in this unit, which the slider
+    /// reports and the inspector shows.
+    var fractionDigits: Int {
+      switch self {
+      case .percent, .number:
+        0
+      case .degrees:
+        1
+      }
+    }
   }
 
   /// A slider that edits one parameter over its `sliderRange`, through

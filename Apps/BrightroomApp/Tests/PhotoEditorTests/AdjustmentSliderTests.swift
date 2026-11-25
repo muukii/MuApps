@@ -60,12 +60,18 @@ struct AdjustmentSliderTests {
       control.doubleValue = value
     }
 
-    func slider(value: Double, neutralValue: Double = 0, isEnabled: Bool = true) -> AdjustmentSlider {
+    func slider(
+      value: Double,
+      neutralValue: Double = 0,
+      fractionDigits: Int = 0,
+      isEnabled: Bool = true
+    ) -> AdjustmentSlider {
       AdjustmentSlider(
         value: value,
         range: -100...100,
         neutralValue: neutralValue,
         track: .plain,
+        fractionDigits: fractionDigits,
         isEnabled: isEnabled,
         accessibilityLabel: "Exposure",
         accessibilityIdentifier: "image-editor.adjust.exposure",
@@ -440,6 +446,37 @@ struct AdjustmentSliderTests {
     defer { fixture.close() }
 
     #expect(fixture.control.accessibilityValueDescription() == "12 percent")
+  }
+
+  // MARK: - Digits after the point
+
+  /// The crop panel's Straighten reports tenths of a degree.
+  @Test func `With one digit after the point it reports tenths, steps by one, and an update within half a tenth leaves the value`() throws {
+    let fixture = Fixture()
+    defer { fixture.close() }
+    fixture.slider(value: 0, fractionDigits: 1).update(fixture.control)
+
+    fixture.control.doubleValue = 12.34
+    fixture.control.step(by: 1, modifiers: [])
+    #expect(fixture.changes == [13.3])
+    fixture.control.keyUp(with: try fixture.rightArrowKeyUp())
+    #expect(fixture.ends == [13.3])
+
+    // The editor shows the value it ended with, then one within half a tenth
+    // of it, which leaves the knob alone, then another.
+    fixture.slider(value: 13.3, fractionDigits: 1).update(fixture.control)
+    #expect(fixture.control.doubleValue == 13.3)
+    fixture.slider(value: 13.32, fractionDigits: 1).update(fixture.control)
+    #expect(fixture.control.doubleValue == 13.3)
+    fixture.slider(value: 13.4, fractionDigits: 1).update(fixture.control)
+    #expect(fixture.control.doubleValue == 13.4)
+  }
+
+  @Test func `Degrees read to a tenth, and a value just under zero reads zero`() {
+    #expect(AdjustmentSection.Unit.degrees.text(for: 2.46) == "2.5°")
+    #expect(AdjustmentSection.Unit.degrees.text(for: -12.5) == "-12.5°")
+    #expect(AdjustmentSection.Unit.degrees.text(for: -0.04) == "0.0°")
+    #expect(AdjustmentSection.Unit.percent.text(for: 12.4) == "12%")
   }
 
   // MARK: - Updates

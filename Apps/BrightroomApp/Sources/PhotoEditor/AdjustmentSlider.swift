@@ -17,7 +17,9 @@ import SwiftUI
 /// pressed with Command steps nothing, because AppKit delivers no key-up while
 /// Command is down. A key step that focus or the window leaves, or that the
 /// window resigning key cuts short, ends through `onDeferredEnd` instead, a
-/// deferred end. Reported values are whole numbers.
+/// deferred end. Reported values have `fractionDigits` digits after the
+/// point: whole numbers by default. A key step moves by one, or ten with
+/// Shift, and a VoiceOver step by five, in the value's own unit.
 struct AdjustmentSlider: NSViewRepresentable {
 
   let value: Double
@@ -26,6 +28,9 @@ struct AdjustmentSlider: NSViewRepresentable {
   /// starts.
   let neutralValue: Double
   let track: AdjustmentSection.Track
+  /// The digits after the point of the values it reports, such as 1 for
+  /// tenths of a degree.
+  var fractionDigits = 0
   let isEnabled: Bool
   let accessibilityLabel: String
   let accessibilityIdentifier: String
@@ -67,6 +72,7 @@ struct AdjustmentSlider: NSViewRepresentable {
     control.onEnd = onEnd
     control.onDeferredEnd = onDeferredEnd
     control.valueDescription = valueDescription
+    control.fractionDigits = fractionDigits
 
     if control.minValue != range.lowerBound {
       control.minValue = range.lowerBound
@@ -93,7 +99,7 @@ struct AdjustmentSlider: NSViewRepresentable {
       control.setAccessibilityIdentifier(accessibilityIdentifier)
     }
 
-    if control.isTracking == false, control.isKeyStepping == false, abs(control.doubleValue - value) >= 0.5 {
+    if control.isTracking == false, control.isKeyStepping == false, control.isRoundedApart(control.doubleValue, value) {
       control.doubleValue = value
     }
   }
@@ -113,6 +119,9 @@ struct AdjustmentSlider: NSViewRepresentable {
 
     /// The value of the latest update: what the editor shows.
     var shownValue = 0.0
+
+    /// The digits after the point of the values it reports.
+    var fractionDigits = 0
 
     var onChange: ((Double) -> Void)?
     var onEnd: ((Double) -> Void)?
@@ -171,7 +180,7 @@ struct AdjustmentSlider: NSViewRepresentable {
       }
 
       isGestureOpen = true
-      gestureStartValue = doubleValue.rounded()
+      gestureStartValue = rounded(doubleValue)
       hasGestureMoved = false
       isTracking = true
       // AppKit's tracking loop returns after the mouse-up; outside a running
@@ -185,7 +194,7 @@ struct AdjustmentSlider: NSViewRepresentable {
     /// that moves nothing previews nothing. At a mouse-up, AppKit's last
     /// action of a gesture, it also ends the gesture.
     func actionDidFire(currentEventType: NSEvent.EventType?) {
-      let value = doubleValue.rounded()
+      let value = rounded(doubleValue)
       hasGestureMoved = hasGestureMoved || value != gestureStartValue
       if hasGestureMoved {
         onChange?(value)
@@ -205,7 +214,7 @@ struct AdjustmentSlider: NSViewRepresentable {
       }
 
       isGestureOpen = false
-      let value = doubleValue.rounded()
+      let value = rounded(doubleValue)
       guard hasGestureMoved || value != gestureStartValue else {
         return
       }
@@ -325,7 +334,7 @@ struct AdjustmentSlider: NSViewRepresentable {
     /// for the step's latest values is still to come, which then moves the
     /// knob to them.
     private func showShownValue() {
-      if abs(doubleValue - shownValue) >= 0.5 {
+      if isRoundedApart(doubleValue, shownValue) {
         doubleValue = shownValue
       }
     }
@@ -403,7 +412,19 @@ struct AdjustmentSlider: NSViewRepresentable {
 
     /// Moves the value to `target`, rounded and clamped to the range.
     private func move(to target: Double) {
-      doubleValue = min(max(target.rounded(), minValue), maxValue)
+      doubleValue = min(max(rounded(target), minValue), maxValue)
+    }
+
+    /// `value` rounded to `fractionDigits` digits after the point.
+    func rounded(_ value: Double) -> Double {
+      let scale = pow(10, Double(fractionDigits))
+      return (value * scale).rounded() / scale
+    }
+
+    /// Whether `value` and `other` are half a reported step apart or more, so
+    /// they round to different values.
+    func isRoundedApart(_ value: Double, _ other: Double) -> Bool {
+      abs(value - other) >= 0.5 / pow(10, Double(fractionDigits))
     }
 
     /// The right arrow's direction. Under right to left the minimum is at the

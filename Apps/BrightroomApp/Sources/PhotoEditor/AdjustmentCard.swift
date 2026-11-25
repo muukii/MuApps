@@ -3,6 +3,7 @@
 //
 
 import BrightroomUI
+import Foundation
 import SwiftUI
 
 /// A section of the inspector: a card whose header expands and collapses it
@@ -234,6 +235,7 @@ struct AdjustmentRow: View {
         range: range,
         neutralValue: neutralValue,
         track: track,
+        fractionDigits: unit.fractionDigits,
         isEnabled: isEnabled,
         accessibilityLabel: title,
         accessibilityIdentifier: accessibilityIdentifier,
@@ -288,20 +290,26 @@ extension AdjustmentRow {
 
 extension AdjustmentSection.Unit {
 
-  /// A value as the inspector shows it, in whole numbers: "12%" or "12".
-  /// VoiceOver reads the same text ("12 percent").
+  /// A value as the inspector shows it, to `fractionDigits` digits after the
+  /// point: "12%", "12" or "2.5°". VoiceOver reads the same text ("12
+  /// percent", "2.5 degrees").
   func text(for value: Double) -> String {
-    var whole = value.rounded()
-    if whole == 0 {
+    let scale = pow(10, Double(fractionDigits))
+    var rounded = (value * scale).rounded() / scale
+    if rounded == 0 {
       // A value just under zero rounds to -0, which reads "-0".
-      whole = 0
+      rounded = 0
     }
 
     switch self {
     case .percent:
-      return (whole / 100).formatted(.percent.precision(.fractionLength(0)))
+      return (rounded / 100).formatted(.percent.precision(.fractionLength(fractionDigits)))
     case .number:
-      return whole.formatted(.number.precision(.fractionLength(0)))
+      return rounded.formatted(.number.precision(.fractionLength(fractionDigits)))
+    case .degrees:
+      return Measurement(value: rounded, unit: UnitAngle.degrees).formatted(
+        .measurement(width: .narrow, numberFormatStyle: .number.precision(.fractionLength(fractionDigits)))
+      )
     }
   }
 }
