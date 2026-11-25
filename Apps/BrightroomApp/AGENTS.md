@@ -27,7 +27,8 @@ components), and the app uses only its public API. See Brightroom's
 - `Sources/PhotoEditor/`: the editor, a static framework. Its public API is
   `PhotoEditorView(document:filterGroups:)`, `PhotoEditorCommands` and
   `FilterGroup`; everything else is internal (`PhotoEditorModel`,
-  `EditorSession`, `Adjustment`, `AdjustmentSection`, the views).
+  `EditorSession`, `Adjustment`, `AdjustmentSection`,
+  `AspectRatioSelection`, the views).
 - `Tests/PhotoEditorTests/`: the editor's tests, a macOS unit-test bundle
   without a host, in Swift Testing.
 - `Resources/BrightroomApp/` and `Resources/PhotoEditor/`: each target's
@@ -72,7 +73,8 @@ These held in Brightroom's macOS editor and hold here.
   write.
 - **One operation is live at a time.** Any other action first writes it as
   its own step; an outside change (the window's undo, say) or the editor
-  disappearing drops it.
+  disappearing drops it. In crop mode the canvas holds the crop's operation
+  (see "Crop").
 - **Controls keep no value across time.** They end their operations at the
   mouse-up, the key-up (or when Command goes down, as AppKit then delivers no
   key-up) or each VoiceOver step. A deferred end (a key step that focus or
@@ -99,15 +101,99 @@ These held in Brightroom's macOS editor and hold here.
   redo (registering from `onChange(of:)` would record a new undo instead). It
   removes the window's actions when another image opens and when the window
   goes. AppKit's `groupsByEvent` default puts the writes of one event in one
-  undo group: a value in progress that an action writes first undoes
-  together with the action. Never describe such a write as an undo step of
-  its own.
+  undo group: a value in progress, or a crop operation in progress, that an
+  action writes first undoes together with the action. Never describe such a
+  write as an undo step of its own.
 - **Strings** are English, from String Catalogs, at their use sites:
   `Text("…", bundle: #bundle, comment: "…")` and
   `String(localized: "…", bundle: #bundle, comment: "…")` in `PhotoEditor`,
   and the main bundle in the app target. A format string takes positional
   arguments in the catalog, and no label is composed from words. A key used
   in several places has one comment that covers them all.
+
+## Crop
+
+Crop mode is Brightroom's crop component, `ImageEditorCanvas` with
+`.editingTarget(.crop)`. Its contract is Brightroom's `AGENTS.md`
+("Building an editor on macOS") and the docs of the canvas's crop
+modifiers, `CropGuide` and `ImageEditorCanvasProxy`; read them before
+changing crop here.
+
+- **The canvas writes the crop, once per completed operation.** The editor
+  passes `appliesCropAfterEachOperation()`, so the canvas writes each
+  completed crop operation (a guide resize, an image move once it rests, a
+  run of arrow keys, a straighten edit, a turn, a reset, a lock that changes
+  the crop) through `model.canvasBinding(for:)`, and nothing for a load, a
+  reload (the window's undo), the first lock, an unlock or the guide's way
+  back to the centre. Each write is an `EditorSession` commit and one undo
+  action of the window, as the model's writes are. Keep the opt-in: without
+  it the canvas writes only when the crop is applied or crop mode ends, and
+  the window's undo would drop a pending crop and undo an earlier step at
+  once.
+- **A crop operation in progress is written before any other action.**
+  `beginAction` writes the live value, then in crop mode calls
+  `canvasCommands.applyPendingCrop()`, which has the canvas write a crop
+  operation in progress as its own write, before the action's. Every action
+  that writes the document while cropping goes through `beginAction`: one
+  live operation at a time, and a crop the canvas did not write (Revert's)
+  is an outside change to it, which drops the operation. The canvas's own
+  commands (a turn, Reset Crop) write an operation in progress first in the
+  same way. The writes of such an event are two `History` steps and, under
+  AppKit's `groupsByEvent`, one undo action: never call them undo steps of
+  their own.
+- **Leaving crop mode needs no command.** The canvas writes an operation in
+  progress as its editing target leaves `.crop`, so the model only changes
+  the tool. Never call into the canvas from the inspector's binding setter
+  or during a view update.
+- **The panel's values are the canvas's inputs** (`CropControls`): the lock,
+  from `AspectRatioSelection`, and the straighten angle with `isEditing`.
+  The canvas changes them itself (a turn turns the lock, a reset unlocks it
+  and levels the crop, a loaded crop that lacks the locked ratio unlocks it)
+  and reports them through `onCropGuideChange`. `cropGuideDidChange(_:)`
+  follows the lock only in crop mode, because outside it the canvas only
+  holds the lock it was given, and the angle only while the straighten
+  slider is in no operation. Passing a value again never restores what the
+  canvas changed; follow its report.
+- **Straighten follows the control rule above.** Its previews pass
+  `isEditing: true`, so the canvas shows them and records nothing; its end,
+  or its deferred end, records. A rotation, a ratio, Reset Crop, another
+  action, the window's undo and leaving crop mode end it first
+  (`interruptStraightening()`), and the slider's later previews and end
+  change nothing until it ends.
+- **Rotating.** In crop mode the canvas turns its crop and its lock
+  (`rotateCounterclockwise()`, `rotateClockwise()`) and writes. Outside it
+  the canvas turns nothing: the model writes `crop.quarterTurn` turned
+  through `QuarterTurn.turned(_:)`, over the public cases (the canvas's own
+  helpers are internal), and turns its lock when `isSideways` changes;
+  `documentDidChange` turns the lock for the window's undo or redo of such a
+  turn.
+- **What crop mode turns off reads one property each.** The zoom controls
+  read `viewerZoom`, never `zoom`: the canvas reports no zoom in crop mode,
+  so `zoom` is stale there. Show Original reads `canShowOriginal(isLoaded:)`
+  and the gray point `canSampleGrayPoint(isLoaded:)`, and the model refuses
+  both in crop mode too. The histogram and the filter strip read
+  `showsHistogram` and `showsFilterStrip`, while `isHistogramVisible` and
+  `isFilterStripVisible` keep their state for afterwards.
+- **Plain-letter keys** (M, C) go through a local key monitor
+  (`HoldKeyMonitor`, `KeyPressMonitor`) while the menu item, if any, only
+  shows the key. AppKit offers an unmodified key equivalent to the menu bar
+  before the first responder, so the Image menu's Crop would take C from
+  text being edited, enabled or not; `KeyPressMonitor` hands the key to the
+  window itself then.
+- **Return and Escape** are hidden buttons (`.defaultAction`,
+  `.cancelAction`), always present and disabled while they have nothing to
+  do, so the keys reach the window then. A window test that leaves and
+  enters crop mode again waits for the window to update in between: in
+  probes, entering again in the same turn left the buttons unanswered,
+  intermittently.
+- **Tests.** What the canvas writes per operation is Brightroom's to test
+  (`CropCanvasModelTests`, `AppKitCropCanvasTests`,
+  `CropCanvasPublicAPITests`). The app tests its routes, gating and writes
+  with fake `CanvasCommands` (`CropModelTests`), and the panel, the keys and
+  the menu bar's values in a window, with the real canvas where the panel
+  follows it (`CropWindowTests`). SwiftUI draws the aspect ratio menu and
+  the panel's buttons out of AppKit's reach, so their actions are tested
+  through the model.
 
 ## When Brightroom adds a feature member
 
@@ -183,7 +269,8 @@ input to the session.
 3. Launch your own instance in the background:
    `open -g -n /private/tmp/MuApps-DerivedData-visual/Build/Products/Debug/BrightroomApp.app --args -openSampleImage YES -ApplePersistenceIgnoreState YES`.
    The last argument makes AppKit ignore windows saved by earlier runs: a
-   saved window that no longer restores leaves the app with no window.
+   saved window that no longer restores leaves the app with no window. Add
+   `-startTool crop` to open the editor in crop mode.
 4. Find its window id by its PID with a short Swift script over
    `CGWindowListCopyWindowInfo`, then
    `screencapture -x -o -l <window id> <file>.png`, and look at the PNG.

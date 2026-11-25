@@ -50,7 +50,9 @@ apps stay in the Brightroom library.
 
 - The editor fills the window: the photo on a dark column, a histogram over
   the photo's top leading corner, the filter strip under the photo, and the
-  adjustments in an inspector at the trailing edge.
+  adjustments in an inspector at the trailing edge. In crop mode the
+  inspector shows the crop panel instead, and the histogram and the filter
+  strip are hidden (see "Crop").
 - The inspector is full height, with its own part of the toolbar, and 280 to
   420 points wide (330 by default). The photo's column is at least 480 × 360
   points.
@@ -64,20 +66,30 @@ apps stay in the Brightroom library.
 
 - Leading:
   - **Show Original**, a toggle (tooltip "Show Original (hold M)"); see
-    "Show Original, Revert and Reset".
+    "Show Original, Revert and Reset". It is disabled in crop mode.
   - **Revert to Original**.
   - Zoom: **Zoom Out**, a slider from the fit to the largest zoom, and
     **Zoom In**. The buttons zoom by a factor of two about the centre, as ⌘−
     and ⌘+ do, and the slider zooms at once. Zoom Out is disabled at the fit
-    and Zoom In at the largest zoom; all three wait until the photo shows.
+    and Zoom In at the largest zoom; all three wait until the photo shows,
+    and are disabled in crop mode, where a pinch zooms the image under the
+    crop guide instead.
 - Trailing:
-  - **Adjust**, a toggle that shows and hides the inspector (⌃⌘I). Hiding
-    the inspector by dragging its edge deselects Adjust too.
+  - **Adjust**, a toggle that shows and hides the inspector with the
+    adjustments (⌃⌘I); in crop mode it shows the adjustments, which leaves
+    crop mode. Hiding the inspector by dragging its edge deselects the tool
+    too.
+  - **Crop**, a toggle (tooltip "Crop (C)") that enters and leaves crop
+    mode, enabled once the photo has loaded; see "Crop".
   - **More**: **Hide Histogram** and **Hide Filters**, which read **Show
     Histogram** and **Show Filters** while the histogram or the strip is
-    hidden, then **Remove Filter** while a filter is applied.
+    hidden, then **Remove Filter** while a filter is applied. In crop mode
+    the first two are disabled and read Show Histogram and Show Filters.
 
 ## Photo
+
+Outside crop mode the photo shows the edited result; crop mode shows the
+image uncropped under the crop guide instead (see "Crop").
 
 - The photo is fitted to its column inside a 12-point margin.
 - A pinch, a Command-scroll and a smart-magnify double tap on the trackpad
@@ -88,7 +100,7 @@ apps stay in the Brightroom library.
   with Option. With Full Keyboard Access on, a focus ring shows inside the
   photo's edges while it has the keyboard.
 - VoiceOver names the photo "Photo" and reads its zoom, such as "36%", as
-  its value.
+  its value; in crop mode it reads the crop's size and angle instead.
 
 ## Adjustments
 
@@ -145,8 +157,9 @@ The inspector shows a card for each section, in this order:
   key press or a held key on a focused slider or wheel (at the key-up), a
   double-click that resets a slider or a wheel (clicked on a slider's track,
   the click is written first), each VoiceOver step, a section switched off
-  or on, a reset, a filter choice and Revert to Original. A value in
-  progress shows on the photo and in the inspector but is not written.
+  or on, a reset, a filter choice and Revert to Original, and in crop mode
+  each crop operation (see "Crop writes"). A value in progress shows on the
+  photo and in the inspector but is not written.
 
 ## Filters
 
@@ -191,18 +204,128 @@ The inspector shows a card for each section, in this order:
   shows, and gives the gray point's messages. VoiceOver announces each
   message. The badge takes no clicks.
 
+## Crop
+
+- **Entering.** The toolbar's **Crop**, C and Image > Crop enter crop mode
+  once the photo has loaded. Entering is an action: a value still in
+  progress is written first, Show Original ends and the gray point turns
+  off. The inspector shows the crop panel, and the photo shows the image
+  uncropped, with its edits, straightened and turned as its crop is: the
+  crop fills the crop guide, and the rest shows dimmed around it. The
+  vignette follows the guide.
+- **Leaving.** Return, Escape, C, Crop and Image > Crop leave crop mode for
+  what the inspector showed before it: the adjustments, or nothing (the
+  inspector hidden). Adjust and ⌃⌘I leave it for the adjustments, and
+  hiding the inspector (View > Hide Inspector, or dragging its edge) leaves
+  it with the inspector hidden. A crop operation still in progress is
+  written as crop mode ends. The photo then shows the cropped result, fitted
+  when the crop's size changed and otherwise at the zoom it had.
+- **What crop mode turns off.** Show Original (the toggle, View > Show
+  Original and holding M), the zoom controls (the toolbar's, ⌘+, ⌘=, ⌘−, ⌘0
+  and the View menu's) and Gray Point are disabled. The histogram and the
+  filter strip are hidden, and their items in View and More are disabled
+  and read Show Histogram and Show Filters; both come back as they were when
+  crop mode ends. Revert to Original, Reset Adjustments, Reset Section and
+  Remove Filter stay available.
+
+### The crop guide
+
+- The guide rests centred in the photo's column, 20 points inside its
+  edges, as large as its aspect ratio allows: a 1-point frame with marks at
+  its corners and at the middle of its sides. The image outside the guide is
+  dimmed, less while the guide or the image moves, when a rule-of-thirds
+  grid shows inside it.
+- Dragging a corner or an edge resizes the guide over the still image; the
+  pointer shows the frame-resize cursors over them. 0.8 seconds after the
+  mouse-up, the guide eases back to the centre at its largest, taking the
+  image with it, so it shows the same selection; a press on the image
+  before then puts this off until 0.8 seconds after its mouse-up. The crop
+  keeps at least 128 pixels on its shorter side.
+- Dragging inside the guide, or on the image around it, moves the image
+  under the guide; a click without a drag changes nothing. A trackpad scroll
+  moves the image with momentum, and a mouse wheel moves it by steps. A
+  pinch, a Command-scroll or a Command-wheel zooms the image about the
+  pointer, which changes the crop. At rest the image covers the guide.
+- A click gives the photo the keyboard (Tab does too with Full Keyboard
+  Access, which also shows a focus ring inside its edges), and the arrow
+  keys then move the crop a point on screen, or 10 points with Shift. Other
+  keys, Return and Escape among them, reach the editor. Leaving crop mode
+  gives the keyboard back to the window, unless the photo is zoomed in and
+  its arrow keys pan it.
+- Only the pointer and the trackpad change the crop's size. VoiceOver reads
+  the crop's output size and straighten angle, such as "3,024 × 2,016,
+  2.5°", as the photo's value.
+
+### The crop panel
+
+- **Aspect Ratio.** A menu of **Freeform**, the default, and **Original**,
+  the photo's own proportions, then **Square**, **16:9**, **10:8**, **7:5**,
+  **4:3**, **5:3** and **3:2**; at the row's end, a control with
+  **Landscape** and **Portrait** segments. The ratios read in the chosen
+  orientation, such as 9:16 in portrait. Freeform and Square disable the
+  orientation control, which then shows the crop's own orientation, the one
+  a ratio chosen next takes. Choosing a ratio or an orientation locks the
+  guide to it: a crop that has the ratio keeps its place, and any other
+  becomes the largest crop of the ratio centred in the photo.
+- **Rotation.** **Straighten**, a slider from −45° to 45° that reads to a
+  tenth of a degree, such as "2.5°", and treats anything within half a
+  degree of 0 as level. While it moves, the image turns under the guide;
+  when its operation ends, the selection is fitted inside the straightened
+  image. With the keyboard it steps by 1°, or 10° with Shift, as the other
+  sliders step, and a double-click levels it. **Rotate Left** and **Rotate
+  Right** (tooltips "Rotate Left (⌘R)" and "Rotate Right (⌥⌘R)") turn the
+  photo a quarter counterclockwise or clockwise, and a locked ratio turns
+  with it: 16:9 becomes 9:16, and Original stays Original.
+- **Reset Crop**, in the footer: the whole photo, level and unturned, with
+  the ratio unlocked (Freeform). It is enabled while the crop differs from
+  that or a ratio is locked.
+- The panel follows the photo: a turn turns the orientation, a reset shows
+  Freeform, and Straighten shows the crop's angle, also after an undo.
+
+### Crop writes
+
+- Each completed crop operation is written once and is one undo action: a
+  guide resize (at the mouse-up), an image move once the image rests (0.2
+  seconds after its last input, momentum included), a run of arrow keys
+  (once the keys are up), a Straighten operation (at its end), a turn,
+  Reset Crop, and a ratio or an orientation that changes the crop. An
+  operation that leaves the crop on the same pixels, such as a click on a
+  corner, writes nothing. Loading the crop (entering crop mode, an undo),
+  the guide's way back to the centre and choosing Freeform write nothing
+  either.
+- An action while a crop operation is still in progress, such as Revert to
+  Original, a turn or Reset Crop while the image settles after a scroll,
+  first writes that operation; the two writes undo together (see "Undo").
+- An undo or a redo in crop mode shows the restored crop and drops a crop
+  operation in progress; a Straighten drag in progress then turns the image
+  no further until it ends. Under a locked ratio, a restored crop turned the
+  other way turns the ratio with it, and one that lacks the ratio unlocks
+  it (Freeform), so the guide shows the crop as it is.
+
+### Rotating outside crop mode
+
+- Image > Rotate Counterclockwise (⌘R) and Rotate Clockwise (⌥⌘R) also work
+  outside crop mode, once the photo has loaded: each turns the photo a
+  quarter in one write, keeping the selected area, after a value still in
+  progress as a write of its own. A locked ratio turns with the photo, also
+  when an undo or a redo turns it, so crop mode then shows the turned crop
+  under the turned ratio.
+
 ## Show Original, Revert and Reset
 
 - **Show Original** shows what Revert to Original would give, in the current
-  crop, and writes nothing; an edit ends it. Holding M does the same while it
-  is held, unless text is being edited: once the photo has loaded, the editor
-  takes plain M while its window is key. The toggle shows on whenever the
-  original shows, a held M included.
+  crop, and writes nothing; an edit ends it, and so does entering crop mode,
+  where it is disabled. Holding M does the same while it is held, unless text
+  is being edited: once the photo has loaded, and outside crop mode, the
+  editor takes plain M while its window is key. The toggle shows on whenever
+  the original shows, a held M included.
 - **Revert to Original** writes, in one step, the photo without any
   adjustment or filter, with its crop returned to the whole image, level and
-  unturned. It is enabled once the photo has loaded while an effect shows or
-  the crop differs from the whole image (a crop that covers the same pixels
-  as the whole image counts as unchanged). It also turns the gray point off.
+  unturned, and its aspect ratio unlocked (Freeform). It is enabled once the
+  photo has loaded while an effect shows or the crop differs from the whole
+  image (a crop that covers the same pixels as the whole image counts as
+  unchanged). It also turns the gray point off. In crop mode it first writes
+  a crop operation still in progress.
 - **Reset** and Image > Reset Adjustments return every section to neutral
   (see "Adjustments").
 
@@ -213,9 +336,11 @@ The inspector shows a card for each section, in this order:
 - Writes made in one event undo together, because AppKit groups the undo
   actions of each event. When an action first writes a value still in
   progress, such as a slider key held while Revert to Original is clicked,
-  one Undo reverts both.
+  or a crop operation in progress, such as an image still settling after a
+  scroll when Revert to Original is clicked or ⌘R is pressed, one Undo
+  reverts both.
 - An undo while a value is in progress drops that value: the photo shows the
-  undone state.
+  undone state. In crop mode that includes a crop operation in progress.
 - Each window has its own undo history. Opening another image in the window,
   or closing it, clears it.
 
@@ -226,45 +351,62 @@ The inspector shows a card for each section, in this order:
 - **View:** Zoom In (⌘+; the editor's window also takes ⌘=), Zoom Out (⌘−),
   Zoom to Fit (⌘0), Show Original (with a checkmark while on), Hide
   Histogram, Hide Filters, and Hide Inspector (⌃⌘I), which hides the
-  adjustments. Each show and hide item's title says what it does now: while
-  the histogram, the strip or the inspector is hidden, its item reads Show
-  Histogram, Show Filters or Show Inspector.
-- **Image:** Revert to Original, Reset Adjustments, Reset Section (a submenu
-  of the sections), Remove Filter, and Gray Point (with a checkmark while
-  on).
+  adjustments, or in crop mode the crop panel, leaving crop mode. Each show
+  and hide item's title says what it does now: while the histogram, the
+  strip or the inspector is hidden, its item reads Show Histogram, Show
+  Filters or Show Inspector. In crop mode the zoom items, Show Original and
+  the histogram's and the strip's items are disabled; the last two then read
+  Show Histogram and Show Filters.
+- **Image:** Crop (C; with a checkmark in crop mode), Rotate Counterclockwise
+  (⌘R), Rotate Clockwise (⌥⌘R), Revert to Original, Reset Adjustments, Reset
+  Section (a submenu of the sections), Remove Filter, and Gray Point (with a
+  checkmark while on).
 - The View and Image items act on the editor in the key window, wherever
   focus is in it, through the actions of the editor's own controls, so the
   keyboard reaches each of them. Each is enabled when its control is: Zoom to
   Fit when Zoom Out is, Reset Section and its items as the inspector footer's
-  menu and its items are, and Gray Point once the photo has loaded, whether
-  or not the inspector shows. In a window without an image they are
-  disabled.
+  menu and its items are, Crop and the rotations once the photo has loaded,
+  and Gray Point once the photo has loaded and outside crop mode, whether or
+  not the inspector shows. In a window without an image they are disabled.
 - The editor's keys work without the menu bar. While its window is key, the
-  window takes each key before the menu bar does, so a key runs once.
+  window takes each key before the menu bar does, so a key runs once. C is
+  the editor's own key, which text being edited keeps; the menu only shows
+  it.
 
 ## Keyboard
 
 | Key | Action |
 | --- | --- |
 | ⌘O | Open Image… |
-| ⌘+ or ⌘= | Zoom In |
-| ⌘− | Zoom Out |
-| ⌘0 | Zoom to Fit |
-| ⌃⌘I | Show or hide the adjustments, also after the inspector was collapsed by dragging |
-| M, held | Show Original while held, unless text is being edited |
-| Escape | Turn the gray point off while it is on; otherwise it reaches the window |
+| ⌘+ or ⌘= | Zoom In, outside crop mode |
+| ⌘− | Zoom Out, outside crop mode |
+| ⌘0 | Zoom to Fit, outside crop mode |
+| ⌘R | Rotate Counterclockwise |
+| ⌥⌘R | Rotate Clockwise |
+| C | Enter or leave crop mode once the photo has loaded, unless text is being edited; a held C does it once |
+| ⌃⌘I | Show or hide the adjustments, also after the inspector was collapsed by dragging; in crop mode, show the adjustments |
+| M, held | Show Original while held, unless text is being edited, outside crop mode |
+| Return | Leave crop mode; outside it, Return reaches the window |
+| Escape | Leave crop mode; outside it, turn the gray point off while it is on, and otherwise Escape reaches the window |
 | Arrows, ⌥-arrows | Pan the zoomed-in photo while it has the keyboard |
+| Arrows, ⇧-arrows, in crop mode | Move the crop a point on screen, or 10 points with Shift, while the photo has the keyboard |
 | Left, Right | Select the previous or next preset while the filter strip has focus |
 | Arrows, ⇧-arrows | Step a focused slider by 1, or by 10 with Shift: Up and Right raise it (Right lowers it in a right-to-left layout). On a focused color grading wheel, Left and Right turn the hue by 1° and Up and Down move the saturation by 1, ten times as far with Shift |
 | Page Up, Page Down | Move a focused slider to its maximum or its minimum |
 
 ## Not yet
 
-- Crop, straighten and rotate; the painted blur brush; export and saving;
-  Open Recent and drag and drop; languages other than English.
+- The painted blur brush; flipping and perspective correction; resizing the
+  crop from the keyboard or with VoiceOver, straightening with the
+  trackpad's rotate gesture, and Shift or Option while resizing the crop
+  guide; export and saving; Open Recent and drag and drop; languages other
+  than English.
 
 ## Debug launch arguments
 
 - In Debug builds only, `-openSampleImage YES` opens a generated photo, a
   2400 × 1600 landscape with a date taken, in each new window that shows no
   image. It needs no file, so visual checks need no file access.
+- In Debug builds only, `-startTool crop` opens each editor in crop mode,
+  which it leaves for the adjustments, so a visual check of crop mode needs
+  no input.
