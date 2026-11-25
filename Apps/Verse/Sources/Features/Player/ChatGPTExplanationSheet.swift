@@ -35,6 +35,7 @@ struct ChatGPTExplanationSheet: View {
   private let request: Request
   @State private var operation: Operation?
   @State private var accounts: ChatGPTAccountSession.AccountSnapshot?
+  @State private var accountLoadAttempt = 0
   @State private var modelLoad: ModelLoad?
   @State private var models: [ChatGPTModelClient.Model] = []
   @State private var modelID: String?
@@ -54,9 +55,17 @@ struct ChatGPTExplanationSheet: View {
       accountControls
         .disabled(operation != nil || modelLoad != nil || accounts == nil)
       if let message {
-        Text(message)
-          .font(.callout)
-          .foregroundStyle(.secondary)
+        HStack {
+          Text(message)
+            .font(.callout)
+            .foregroundStyle(.secondary)
+          if accounts == nil {
+            Button("Retry") {
+              self.message = nil
+              accountLoadAttempt += 1
+            }
+          }
+        }
       }
       HStack {
         Button("Open in ChatGPT") {
@@ -102,7 +111,7 @@ struct ChatGPTExplanationSheet: View {
     .task(id: modelLoad?.id) { [modelLoad] in
       if let modelLoad { await loadModels(modelLoad) }
     }
-    .task { await observeAccounts() }
+    .task(id: accountLoadAttempt) { await observeAccounts() }
   }
 
   private var scrollContent: some View {
