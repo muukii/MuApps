@@ -162,6 +162,34 @@ struct TokenManagementTests {
     #expect(saved.tokens?.refreshToken == "rotated-fixture")
   }
 
+  @Test func rejectedRefreshRequiresSignInAfterRestart() async throws {
+    let fixture = try IDTokenFixture()
+    let idToken = try fixture.token(subject: "different-subject", nonce: nil)
+    let jwks = fixture.jwks
+    TokenProtocol.fixture.withLock {
+      $0 = .init(response: """
+        {"access_token":"new-fixture","refresh_token":"rotated-fixture","id_token":"\(idToken)","token_type":"Bearer","expires_in":3600}
+        """, jwks: jwks)
+    }
+    let store = store()
+    defer { remove(store) }
+    _ = try expiredState(store)
+    let account = try session(store)
+
+    await #expect(throws: ChatGPTPlanError.self) { try await account.accessToken() }
+    let saved = try #require(store.load().registrations.first)
+    #expect(saved.tokens == nil)
+    #expect(saved.latestRefreshToken == "rotated-fixture")
+
+    let restarted = try session(store)
+    var updates = await restarted.accountUpdates().makeAsyncIterator()
+    let selected = await updates.next()?.selected
+    #expect(selected?.requiresSignIn == true)
+    #expect(selected?.canInfer == false)
+    await #expect(throws: ChatGPTPlanError.self) { try await restarted.accessToken() }
+    #expect(TokenProtocol.fixture.withLock { $0.requests } == 2)
+  }
+
   @Test func terminalRefreshErrorClearsTokensAndRetainsMapping() async throws {
     TokenProtocol.fixture.withLock {
       $0 = .init(requests: 0, status: 400, response: #"{"error":"invalid_grant"}"#)

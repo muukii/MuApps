@@ -6,6 +6,7 @@ public actor ChatGPTAccountSession {
     public let id: String
     public let label: String
     public let signedIn: Bool
+    public let requiresSignIn: Bool
     public let canInfer: Bool
   }
 
@@ -53,6 +54,7 @@ public actor ChatGPTAccountSession {
         id: $0.clientID,
         label: "\($0.email ?? "ChatGPT account") · \($0.clientID.suffix(8))",
         signedIn: $0.tokens != nil,
+        requiresSignIn: $0.tokens == nil && $0.pendingRefresh != nil,
         canInfer: $0.tokens?.canInfer == true
       )
     }
@@ -175,6 +177,9 @@ public actor ChatGPTAccountSession {
       revision += 1
     } catch {
       await listener.cancel()
+      if let rejection = error as? IDTokenValidator.Rejection {
+        throw ChatGPTPlanError(rejection.message)
+      }
       throw error
     }
   }
@@ -259,19 +264,25 @@ public actor ChatGPTAccountSession {
   }
 
   private func validateRefreshIdentity(_ pending: PendingRefresh, for registration: Registration) async throws {
-    guard let idToken = pending.tokens.idToken else {
-      throw ChatGPTPlanError("The pending session is missing its ID token.")
-    }
-    let jwks = try await HTTPClient.data(URLRequest(url: Self.jwksURL), session: session)
-    // The ID token attests to the exchange at receipt. Access-token freshness is checked separately.
-    let claims = try IDTokenValidator.validate(
-      idToken, clientID: registration.clientID, nonce: nil, jwks: jwks, now: pending.receivedAt
-    )
-    guard claims.sub == registration.subject else {
-      throw ChatGPTPlanError("Refreshed identity changed.")
-    }
-    if let nonce = claims.nonce, nonce != registration.tokens?.nonce {
-      throw ChatGPTPlanError("Refreshed ID-token nonce changed.")
+    do {
+      guard let idToken = pending.tokens.idToken else {
+        throw IDTokenValidator.Rejection("The pending session is missing its ID token.")
+      }
+      let jwks = try await HTTPClient.data(URLRequest(url: Self.jwksURL), session: session)
+      // The ID token attests to the exchange at receipt. Access-token freshness is checked separately.
+      let claims = try IDTokenValidator.validate(
+        idToken, clientID: registration.clientID, nonce: nil, jwks: jwks, now: pending.receivedAt
+      )
+      guard claims.sub == registration.subject else {
+        throw IDTokenValidator.Rejection("Refreshed identity changed.")
+      }
+      if let nonce = claims.nonce, nonce != registration.tokens?.nonce {
+        throw IDTokenValidator.Rejection("Refreshed ID-token nonce changed.")
+      }
+    } catch let rejection as IDTokenValidator.Rejection {
+      // Keep the rotated refresh token for sign-out and require reauthentication for inference.
+      try replaceSelectedTokens(nil, pendingRefresh: pending)
+      throw ChatGPTPlanError(rejection.message)
     }
   }
 

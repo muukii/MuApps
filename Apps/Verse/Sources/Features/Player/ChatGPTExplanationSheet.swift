@@ -147,9 +147,11 @@ struct ChatGPTExplanationSheet: View {
       }
       HStack {
         let account = accounts?.selected
-        if let account, account.signedIn {
+        if let account, account.signedIn || account.requiresSignIn {
           Button("Sign Out") { start(.signOut(account.id)) }
-          if !account.canInfer {
+          if account.requiresSignIn {
+            Button("Sign In Again") { start(.signIn(accountID: account.id, consent: false)) }
+          } else if !account.canInfer {
             Button("Enable ChatGPT Plan Usage") { start(.signIn(accountID: account.id, consent: true)) }
           } else if models.isEmpty {
             Button("Reload Models") {

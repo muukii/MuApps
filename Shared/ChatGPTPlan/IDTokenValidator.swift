@@ -3,6 +3,14 @@ import Security
 
 struct IDTokenValidator {
 
+  struct Rejection: Error {
+    let message: String
+
+    init(_ message: String) {
+      self.message = message
+    }
+  }
+
   struct Claims: Decodable {
     let iss: String
     let sub: String
@@ -64,13 +72,14 @@ struct IDTokenValidator {
       let claimsData = Data(base64URL: parts[1]),
       let signature = Data(base64URL: parts[2])
     else {
-      throw ChatGPTPlanError("Malformed ID token.")
+      throw Rejection("Malformed ID token.")
     }
     let decoder = JSONDecoder()
-    let header = try decoder.decode(Header.self, from: headerData)
+    guard let header = try? decoder.decode(Header.self, from: headerData), header.alg == "RS256" else {
+      throw Rejection("Unsupported ID-token header.")
+    }
     let keys = try decoder.decode(KeySet.self, from: jwks)
-    guard header.alg == "RS256",
-      let key = keys.keys.first(where: { $0.kid == header.kid && $0.kty == "RSA" }),
+    guard let key = keys.keys.first(where: { $0.kid == header.kid && $0.kty == "RSA" }),
       key.alg == nil || key.alg == "RS256",
       key.use == nil || key.use == "sig",
       let modulus = Data(base64URL: key.n), let exponent = Data(base64URL: key.e)
@@ -82,24 +91,25 @@ struct IDTokenValidator {
     guard let publicKey = SecKeyCreateWithData(publicDER as CFData, [
       kSecAttrKeyType: kSecAttrKeyTypeRSA,
       kSecAttrKeyClass: kSecAttrKeyClassPublic,
-    ] as CFDictionary, &error),
-      SecKeyVerifySignature(
-        publicKey, .rsaSignatureMessagePKCS1v15SHA256,
-        Data("\(parts[0]).\(parts[1])".utf8) as CFData, signature as CFData, &error
-      )
-    else {
-      throw ChatGPTPlanError("ID-token signature validation failed.")
+    ] as CFDictionary, &error) else {
+      throw ChatGPTPlanError("Invalid ID-token signing key.")
     }
-    let claims = try decoder.decode(Claims.self, from: claimsData)
-    guard claims.iss == "https://auth.openai.com", !claims.sub.isEmpty,
+    guard SecKeyVerifySignature(
+      publicKey, .rsaSignatureMessagePKCS1v15SHA256,
+      Data("\(parts[0]).\(parts[1])".utf8) as CFData, signature as CFData, &error
+    ) else {
+      throw Rejection("ID-token signature validation failed.")
+    }
+    guard let claims = try? decoder.decode(Claims.self, from: claimsData),
+      claims.iss == "https://auth.openai.com", !claims.sub.isEmpty,
       claims.aud.values.contains(clientID), claims.exp > now.timeIntervalSince1970,
       claims.aud.values.count == 1 || claims.azp == clientID,
       claims.azp == nil || claims.azp == clientID
     else {
-      throw ChatGPTPlanError("ID-token issuer, audience, or expiry validation failed.")
+      throw Rejection("ID-token issuer, audience, or expiry validation failed.")
     }
     if let nonce, claims.nonce != nonce {
-      throw ChatGPTPlanError("ID-token nonce mismatch.")
+      throw Rejection("ID-token nonce mismatch.")
     }
     return claims
   }

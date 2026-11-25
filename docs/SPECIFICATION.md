@@ -221,6 +221,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
   - Ask ChatGPT (trailing) — by default, opens the default browser with the explanation prompt pre-filled in a temporary chat (surrounding cues included as context)
 - In macOS Debug, enable **Settings → ChatGPT → Explain Subtitles in Verse** to open the explanation sheet from the player's Ask ChatGPT actions. The sheet previews the target and context, connects a ChatGPT account, and offers the account's available models. **Explain** sends the subtitle and context to OpenAI and streams the answer in the sheet using the selected account's ChatGPT plan. **Cancel** stops an active request. **Open in ChatGPT** opens the existing temporary chat. **Sign Out** clears the selected account's local authorization and attempts to revoke it with OpenAI.
   - ChatGPT account selection and sign-in status update in every open explanation sheet. Switching accounts or losing plan access clears the previous answer and model list.
+  - If ChatGPT returns a refreshed ID token that fails identity verification, the account offers **Sign In Again**.
 - Context menu per cue:
   - Bookmark / Remove Bookmark
   - Copy
