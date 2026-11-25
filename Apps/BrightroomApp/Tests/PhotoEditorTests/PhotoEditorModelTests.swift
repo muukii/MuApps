@@ -843,7 +843,11 @@ struct PhotoEditorModelTests {
       zoomIn: { calls.log.append("in") },
       zoomOut: { calls.log.append("out") },
       zoomToFit: { calls.log.append("fit") },
-      zoomToFraction: { calls.log.append("fraction \($0)") }
+      zoomToFraction: { calls.log.append("fraction \($0)") },
+      resetCrop: { calls.log.append("reset crop") },
+      rotateCounterclockwise: { calls.log.append("rotate counterclockwise") },
+      rotateClockwise: { calls.log.append("rotate clockwise") },
+      applyPendingCrop: { calls.log.append("apply pending crop") }
     )
     model.zoomIn()
     model.zoomOut()

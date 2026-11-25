@@ -8,25 +8,37 @@ import SwiftUI
 
 /**
  The Brightroom app's photo editor: the image on a dark column, with a
- histogram over it and a filter strip under it, its adjustments in an
- inspector beside it, and its items in the window's toolbar.
+ histogram over it and a filter strip under it, its adjustments or its crop
+ panel in an inspector beside it, and its items in the window's toolbar.
 
  It edits an `ImageEditorDocument` the window owns, through a binding.
 
  - Each completed operation (a filter click, a slider drag or key press, a
-   wheel drag, a section switched off or on, a reset) is written to the
-   binding once; values in progress, such as a slider being dragged, are not.
-   Every write changes the feature and is a step of the document's history.
-   The editor never registers anything with an `UndoManager`, and never
-   changes the document's source image. A window that registers each write
-   with its undo manager, in the binding's setter, gets an undo action per
-   write; AppKit groups the actions of one event, so a value in progress
-   that an action writes first, such as a held slider key when Revert is
-   clicked, is undone together with that action.
+   wheel drag, a section switched off or on, a reset, and in crop mode a
+   guide resize, an image move once it rests, a run of arrow keys, a
+   straighten edit, a turn, a crop reset or an aspect ratio that changes the
+   crop) is written to the binding once; values in progress, such as a
+   slider being dragged, are not. Every write changes the feature and is a
+   step of the document's history. The editor never registers anything with
+   an `UndoManager`, and never changes the document's source image. A window
+   that registers each write with its undo manager, in the binding's setter,
+   gets an undo action per write; AppKit groups the actions of one event, so
+   writes made in one event undo together: a value in progress that an
+   action writes first, such as a held slider key when Revert is clicked, or
+   a crop operation in progress that an action has the canvas write first,
+   is undone with that action.
+ - Crop mode (the toolbar's Crop, C, or the Image menu's Crop) has the
+   canvas edit the crop, with the crop panel in the inspector; Return,
+   Escape, C, Crop again or Adjust leave it, and so does hiding the
+   inspector. Meanwhile Show Original, zoom, the histogram, the filter strip
+   and the gray point are off; the histogram and the filter strip come back
+   as they were. Rotate Counterclockwise and Rotate Clockwise turn the output
+   in either mode.
  - Revert to Original removes every adjustment, the filter, the painted blur
    and the vignette, and returns the crop to the whole image, level and
-   unturned; effects the document holds in `effects.custom` stay. Show
-   Original shows that, in the current crop, and writes nothing.
+   unturned, with its aspect ratio unlocked; effects the document holds in
+   `effects.custom` stay. Show Original shows that, in the current crop, and
+   writes nothing.
  - Until the image has loaded, the image column shows a progress indicator,
    and a message if the image cannot be loaded; the toolbar and the
    inspector show meanwhile, with the controls that need the image disabled.

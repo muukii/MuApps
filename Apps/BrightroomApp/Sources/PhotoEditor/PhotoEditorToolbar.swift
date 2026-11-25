@@ -8,7 +8,9 @@ import SwiftUI
 
 /// The editor's items in the window's toolbar, around the window's title and
 /// subtitle. Leading: Show Original, Revert to Original and zoom. Trailing:
-/// the tools, which show the inspector, and More.
+/// the tools, Adjust and Crop, which show the inspector, and More. In crop
+/// mode Show Original, zoom and More's histogram and filter strip items are
+/// disabled.
 ///
 /// The content reads nothing itself: each item that reads the model, the
 /// document or the loader is a view of its own, so a drag re-evaluates only
@@ -43,7 +45,7 @@ struct PhotoEditorToolbar: ToolbarContent {
     }
 
     ToolbarItemGroup(placement: .primaryAction) {
-      ToolToggles(model: model)
+      ToolToggles(model: model, document: $document, previewSourceLoader: previewSourceLoader)
 
       MoreMenu(
         model: model,
@@ -60,7 +62,8 @@ extension PhotoEditorToolbar {
   /// Show Original: the canvas shows what Revert to Original restores, in the
   /// current crop, until the toggle or an edit ends it. Holding M does the
   /// same while it is held. The toggle shows on whenever the canvas shows the
-  /// original, a held M included; a click sets the toggle's own state.
+  /// original, a held M included; a click sets the toggle's own state. It is
+  /// disabled in crop mode.
   private struct CompareToggle: View {
 
     let model: PhotoEditorModel
@@ -78,7 +81,7 @@ extension PhotoEditorToolbar {
       }
       .toggleStyle(.button)
       .help(String(localized: "Show Original (hold M)", bundle: #bundle, comment: "The tooltip of the toolbar's Show Original toggle, which names the key that shows the original while it is held."))
-      .disabled(previewSourceLoader.previewSource == nil)
+      .disabled(model.canShowOriginal(isLoaded: previewSourceLoader.previewSource != nil) == false)
       .accessibilityIdentifier("image-editor.compare")
     }
   }
@@ -107,13 +110,14 @@ extension PhotoEditorToolbar {
   /// Zoom out, a slider from the fit to the largest zoom, and zoom in. The
   /// buttons zoom by a factor of two, as Command-minus and Command-plus do,
   /// and the slider zooms at once. All three wait for the canvas's first
-  /// zoom report.
+  /// zoom report, and are disabled in crop mode, where a pinch zooms the
+  /// image under the crop guide.
   private struct ZoomControl: View {
 
     let model: PhotoEditorModel
 
     var body: some View {
-      let zoom = model.zoom
+      let zoom = model.viewerZoom
 
       // A borderless button is otherwise only as large as its glyph, so
       // each takes a 24 × 24 target.
@@ -164,10 +168,14 @@ extension PhotoEditorToolbar {
   }
 
   /// A toggle for each tool: selecting one shows the inspector with its
-  /// controls, and deselecting it hides the inspector.
+  /// controls. Deselecting Adjust hides the inspector; deselecting Crop
+  /// leaves crop mode for the tool selected before it. Crop is enabled once
+  /// the image has loaded.
   private struct ToolToggles: View {
 
     let model: PhotoEditorModel
+    @Binding var document: ImageEditorDocument
+    let previewSourceLoader: PreviewSourceLoader
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -179,10 +187,15 @@ extension PhotoEditorToolbar {
           selectedTool == tool
         } set: { isOn in
           withAnimation(reduceMotion ? nil : .default) {
-            if isOn {
-              model.select(tool)
-            } else {
-              model.select(nil)
+            switch tool {
+            case .adjust:
+              model.select(isOn ? .adjust : nil, in: $document)
+            case .crop:
+              if isOn {
+                model.enterCrop(in: $document)
+              } else {
+                model.leaveCrop()
+              }
             }
           }
         }
@@ -199,6 +212,18 @@ extension PhotoEditorToolbar {
           .toggleStyle(.button)
           .help(String(localized: "Adjust (⌃⌘I)", bundle: #bundle, comment: "The tooltip of the toolbar's Adjust tool, which names its key."))
           .accessibilityIdentifier("image-editor.tool.adjust")
+        case .crop:
+          Toggle(isOn: isSelected) {
+            Label {
+              Text("Crop", bundle: #bundle, comment: "Crop mode, where the photo's crop is edited: the toolbar's tool and the Image menu item that enter and leave it, and the hidden buttons that Return and Escape press to leave it.")
+            } icon: {
+              Image(systemName: "crop")
+            }
+          }
+          .toggleStyle(.button)
+          .help(String(localized: "Crop (C)", bundle: #bundle, comment: "The tooltip of the toolbar's Crop tool, which names its key."))
+          .disabled(previewSourceLoader.previewSource == nil)
+          .accessibilityIdentifier("image-editor.tool.crop")
         }
       }
     }
@@ -206,8 +231,9 @@ extension PhotoEditorToolbar {
 
   /// More: the item that shows and hides the histogram, and the filter
   /// strip's when there are presets, titled as in the View menu by what they
-  /// do now (Hide Histogram while the histogram shows); then Remove Filter
-  /// while a preset is applied, one write, enabled once the image has loaded.
+  /// do now (Hide Histogram while the histogram shows) and disabled in crop
+  /// mode, which hides both; then Remove Filter while a preset is applied,
+  /// one write, enabled once the image has loaded.
   private struct MoreMenu: View {
 
     let model: PhotoEditorModel
@@ -220,18 +246,20 @@ extension PhotoEditorToolbar {
       // change it.
       let hasPreset = document.feature.effects.preset != nil
       let isLoaded = previewSourceLoader.previewSource != nil
-      let isHistogramVisible = model.isHistogramVisible
-      let isFilterStripVisible = model.isFilterStripVisible
+      let showsHistogram = model.showsHistogram
+      let showsFilterStrip = model.showsFilterStrip
 
       Menu {
-        Button(PhotoEditorCommands.histogramItemTitle(isVisible: isHistogramVisible)) {
-          model.setHistogramVisible(isHistogramVisible == false)
+        Button(PhotoEditorCommands.histogramItemTitle(isVisible: showsHistogram)) {
+          model.setHistogramVisible(showsHistogram == false)
         }
+        .disabled(model.isCropping)
 
         if hasFilters {
-          Button(PhotoEditorCommands.filterStripItemTitle(isVisible: isFilterStripVisible)) {
-            model.setFilterStripVisible(isFilterStripVisible == false)
+          Button(PhotoEditorCommands.filterStripItemTitle(isVisible: showsFilterStrip)) {
+            model.setFilterStripVisible(showsFilterStrip == false)
           }
+          .disabled(model.isCropping)
         }
 
         if hasPreset {

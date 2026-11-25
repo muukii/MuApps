@@ -1,6 +1,17 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%lld:%lld" : {
+      "comment" : "An aspect ratio of the crop panel: its width, a colon, and its height, such as 16:9.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld:%2$lld"
+          }
+        }
+      }
+    },
     "3-Way" : {
       "comment" : "The Color Grading layout with a wheel for each of shadows, midtones and highlights."
     },
@@ -12,6 +23,9 @@
     },
     "Amount" : {
       "comment" : "The inspector's slider of how strong an effect is, such as the vignette or the grain."
+    },
+    "Aspect Ratio" : {
+      "comment" : "The crop panel's section of the aspect ratio the crop is locked to, and VoiceOver's name for its menu."
     },
     "Balance" : {
       "comment" : "The Color Grading slider that shifts the corrections toward the shadows or the highlights."
@@ -32,7 +46,7 @@
       "comment" : "The inspector's slider of the photo's brightness."
     },
     "Cancel" : {
-      "comment" : "Ends the gray point without a white balance. The button is hidden; Escape presses it."
+      "comment" : "Leaves crop mode, or ends the gray point without a white balance. The button is hidden; Escape presses it."
     },
     "Choose a gray area that is neither black nor white" : {
       "comment" : "The badge over the photo for a moment after a gray point click it cannot use (too dark, clipped or off the photo), and its VoiceOver announcement."
@@ -52,11 +66,20 @@
     "Contrast" : {
       "comment" : "The inspector's slider of the photo's contrast."
     },
+    "Crop" : {
+      "comment" : "Crop mode, where the photo's crop is edited: the toolbar's tool and the Image menu item that enter and leave it, and the hidden buttons that Return and Escape press to leave it."
+    },
+    "Crop (C)" : {
+      "comment" : "The tooltip of the toolbar's Crop tool, which names its key."
+    },
     "Exposure" : {
       "comment" : "The inspector's slider of the photo's exposure."
     },
     "Filters" : {
       "comment" : "What VoiceOver reads for the strip of filter presets under the photo."
+    },
+    "Freeform" : {
+      "comment" : "The crop panel's aspect ratio that leaves the crop free."
     },
     "Global" : {
       "comment" : "The color grading of the whole photo: the Color Grading layout with one wheel, and that wheel's name."
@@ -86,7 +109,10 @@
       "comment" : "What VoiceOver reads for a color grading wheel's hue."
     },
     "Image" : {
-      "comment" : "The menu bar's menu of Revert to Original, Reset Adjustments, Reset Section, Remove Filter and Gray Point."
+      "comment" : "The menu bar's menu of Crop, the rotations, Revert to Original, Reset Adjustments, Reset Section, Remove Filter and Gray Point."
+    },
+    "Landscape" : {
+      "comment" : "The crop panel's orientation of an aspect ratio that is wider than tall."
     },
     "Luminance" : {
       "comment" : "The luminance slider under the color grading wheel of the whole photo."
@@ -100,11 +126,17 @@
     "More" : {
       "comment" : "The toolbar menu of the histogram, the filter strip and Remove Filter."
     },
+    "Orientation" : {
+      "comment" : "VoiceOver's name for the crop panel's control of whether the aspect ratio is locked landscape or portrait."
+    },
     "Original" : {
-      "comment" : "The photo without its edits: the badge over the photo while it shows the original, which VoiceOver announces, and the filter strip's first tile, which removes the filter."
+      "comment" : "The photo without its edits: the badge over the photo while it shows the original, which VoiceOver announces, and the filter strip's first tile, which removes the filter. Also the crop panel's aspect ratio of the photo's own proportions."
     },
     "Photo" : {
-      "comment" : "What VoiceOver reads for the photo; it reads the zoom, such as 36%, as its value."
+      "comment" : "What VoiceOver reads for the photo; it reads the zoom, such as 36%, as its value, or in crop mode the crop's size and angle."
+    },
+    "Portrait" : {
+      "comment" : "The crop panel's orientation of an aspect ratio that is taller than wide."
     },
     "R: %@   G: %@   B: %@" : {
       "comment" : "The readout under the histogram: the red, green and blue values (0 to 255) of the pixel under the pointer, or three dashes each off the photo.",
@@ -129,11 +161,35 @@
     "Reset Adjustments" : {
       "comment" : "The Image menu item that returns every adjustment to neutral, as the inspector's Reset button does."
     },
+    "Reset Crop" : {
+      "comment" : "The crop panel's button that returns the crop to the whole photo, level and unturned, and unlocks its aspect ratio."
+    },
     "Reset Section" : {
       "comment" : "The menu that resets one section of the adjustments: beside the inspector's Reset button, and in the Image menu."
     },
     "Revert to Original" : {
       "comment" : "Removes every edit of the photo and returns its crop to the whole photo: the toolbar button and the Image menu item."
+    },
+    "Rotate Clockwise" : {
+      "comment" : "The Image menu item that turns the photo a quarter clockwise."
+    },
+    "Rotate Counterclockwise" : {
+      "comment" : "The Image menu item that turns the photo a quarter counterclockwise."
+    },
+    "Rotate Left" : {
+      "comment" : "The crop panel's button that turns the photo a quarter counterclockwise."
+    },
+    "Rotate Left (⌘R)" : {
+      "comment" : "The tooltip of the crop panel's Rotate Left button, which names its key."
+    },
+    "Rotate Right" : {
+      "comment" : "The crop panel's button that turns the photo a quarter clockwise."
+    },
+    "Rotate Right (⌥⌘R)" : {
+      "comment" : "The tooltip of the crop panel's Rotate Right button, which names its key."
+    },
+    "Rotation" : {
+      "comment" : "The crop panel's section that straightens the photo and turns it a quarter."
     },
     "Roughness" : {
       "comment" : "The Grain slider of how uneven the grain is."
@@ -172,6 +228,12 @@
     },
     "Size" : {
       "comment" : "The Grain slider of the size of the grain."
+    },
+    "Square" : {
+      "comment" : "The crop panel's aspect ratio of a square crop."
+    },
+    "Straighten" : {
+      "comment" : "The crop panel's slider that turns the photo by up to 45 degrees either way, to level it."
     },
     "Temperature" : {
       "comment" : "The inspector's slider that makes the photo warmer or cooler."

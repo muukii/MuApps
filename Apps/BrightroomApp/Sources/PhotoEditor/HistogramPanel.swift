@@ -174,7 +174,7 @@ struct StatusBadge: View {
 
   private var message: String? {
     if model.showsOriginal {
-      return String(localized: "Original", bundle: #bundle, comment: "The photo without its edits: the badge over the photo while it shows the original, which VoiceOver announces, and the filter strip's first tile, which removes the filter.")
+      return String(localized: "Original", bundle: #bundle, comment: "The photo without its edits: the badge over the photo while it shows the original, which VoiceOver announces, and the filter strip's first tile, which removes the filter. Also the crop panel's aspect ratio of the photo's own proportions.")
     }
     switch model.grayPointSampling {
     case .off:

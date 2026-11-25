@@ -28,20 +28,28 @@ import SwiftUI
    histogram shows, Show Histogram while it is hidden, and Hide Filters and
    Show Filters likewise. `InspectorCommands` adds Show Inspector and Hide
    Inspector (Control-Command-I), which shows and hides the editor's
-   adjustments. These commands leave that item to it, because a scene that
+   inspector. These commands leave that item to it, because a scene that
    adds `InspectorCommands` twice shows the item twice.
- - A new Image menu gets Revert to Original, Reset Adjustments, Reset
-   Section (a submenu of the sections, as the inspector's footer has),
-   Remove Filter, and Gray Point, the White Balance eyedropper, which shows
-   a checkmark while it is on. The menu bar lists them although the toolbar
-   and the inspector have them too, so the keyboard reaches them all.
+ - A new Image menu gets Crop (C), which shows a checkmark in crop mode,
+   Rotate Counterclockwise (Command-R) and Rotate Clockwise
+   (Option-Command-R), as in Photos; then Revert to Original, Reset
+   Adjustments, Reset Section (a submenu of the sections, as the inspector's
+   footer has), Remove Filter, and Gray Point, the White Balance eyedropper,
+   which shows a checkmark while it is on. The menu bar lists them although
+   the toolbar and the inspector have them too, so the keyboard reaches them
+   all.
+ - In crop mode the zoom items, Show Original, the histogram's and the
+   filter strip's items and Gray Point are disabled: the canvas edits the
+   crop, and the histogram and the filter strip are hidden, keeping their
+   state for afterwards.
  - The items act on the editor in the key window, wherever focus is in it,
    through the actions of the editor's own controls. Each is enabled when
    its control is, and Zoom to Fit when Zoom Out is. Without an editor in
    the key window, they are disabled.
  - The editor's keys work without these commands. With them, the editor's
    window takes each key before the menu bar does, so a key runs its
-   command once.
+   command once. C is the editor window's own key, which leaves text being
+   edited alone; the menu shows it.
  */
 public struct PhotoEditorCommands: Commands {
 
@@ -93,15 +101,48 @@ public struct PhotoEditorCommands: Commands {
       Button(Self.histogramItemTitle(isVisible: editor?.isHistogramVisible ?? false)) {
         editor?.toggleHistogram()
       }
-      .disabled(editor == nil)
+      .disabled(editor?.canToggleHistogram != true)
 
       Button(Self.filterStripItemTitle(isVisible: editor?.isFilterStripVisible ?? false)) {
         editor?.toggleFilterStrip()
       }
-      .disabled(editor?.hasFilters != true)
+      .disabled(editor?.canToggleFilterStrip != true)
     }
 
-    CommandMenu(Text("Image", bundle: #bundle, comment: "The menu bar's menu of Revert to Original, Reset Adjustments, Reset Section, Remove Filter and Gray Point.")) {
+    CommandMenu(Text("Image", bundle: #bundle, comment: "The menu bar's menu of Crop, the rotations, Revert to Original, Reset Adjustments, Reset Section, Remove Filter and Gray Point.")) {
+      // The editor's window takes a plain C itself (`KeyPressMonitor`), so
+      // the item's key never reaches the menu bar from the editor; it shows
+      // the key.
+      Toggle(
+        isOn: Binding {
+          editor?.isCropping ?? false
+        } set: {
+          editor?.actions.setCropping($0)
+        }
+      ) {
+        Text("Crop", bundle: #bundle, comment: "Crop mode, where the photo's crop is edited: the toolbar's tool and the Image menu item that enter and leave it, and the hidden buttons that Return and Escape press to leave it.")
+      }
+      .keyboardShortcut("c", modifiers: [])
+      .disabled(editor?.canCrop != true)
+
+      Button {
+        editor?.actions.rotate(.counterclockwise)
+      } label: {
+        Text("Rotate Counterclockwise", bundle: #bundle, comment: "The Image menu item that turns the photo a quarter counterclockwise.")
+      }
+      .keyboardShortcut("r", modifiers: .command)
+      .disabled(editor?.canRotate != true)
+
+      Button {
+        editor?.actions.rotate(.clockwise)
+      } label: {
+        Text("Rotate Clockwise", bundle: #bundle, comment: "The Image menu item that turns the photo a quarter clockwise.")
+      }
+      .keyboardShortcut("r", modifiers: [.option, .command])
+      .disabled(editor?.canRotate != true)
+
+      Divider()
+
       Button {
         editor?.actions.revertToOriginal()
       } label: {
@@ -232,6 +273,21 @@ extension PhotoEditorCommands {
         model.setFilterStripVisible(visible)
       }
 
+      /// Crop, as the toolbar's Crop tool enters and leaves crop mode.
+      func setCropping(_ isCropping: Bool) {
+        if isCropping {
+          model.enterCrop(in: document)
+        } else {
+          model.leaveCrop()
+        }
+      }
+
+      /// Rotate Counterclockwise and Rotate Clockwise, as the crop panel's
+      /// Rotate Left and Rotate Right; outside crop mode too.
+      func rotate(_ direction: PhotoEditorModel.RotationDirection) {
+        model.rotate(direction, in: document)
+      }
+
       func revertToOriginal() {
         model.revertToOriginal(in: document)
       }
@@ -260,23 +316,39 @@ extension PhotoEditorCommands {
       }
     }
 
+    /// Zoom In: the canvas reported a zoom below the largest; never in crop
+    /// mode.
     let canZoomIn: Bool
-    /// Zoom Out, and Zoom to Fit: the canvas is zoomed in from the fit.
+    /// Zoom Out, and Zoom to Fit: the canvas is zoomed in from the fit; never
+    /// in crop mode.
     let canZoomOut: Bool
+    /// Show Original is enabled: the image has loaded, outside crop mode.
     let canShowOriginal: Bool
     /// Whether the canvas shows the original, from the toggle or a held M.
     let showsOriginal: Bool
+    /// Whether the histogram shows; not in crop mode.
     let isHistogramVisible: Bool
-    /// The filter strip's item is enabled: there are presets.
+    /// The histogram's item is enabled: outside crop mode.
+    let canToggleHistogram: Bool
+    /// There are presets, so the editor has a filter strip.
     let hasFilters: Bool
-    /// Whether the filter strip shows.
+    /// Whether the filter strip shows; not in crop mode.
     let isFilterStripVisible: Bool
+    /// The filter strip's item is enabled: there are presets, outside crop
+    /// mode.
+    let canToggleFilterStrip: Bool
+    /// Whether the editor is in crop mode, which Crop's checkmark shows.
+    let isCropping: Bool
+    /// Crop is enabled: the image has loaded.
+    let canCrop: Bool
+    /// The rotations are enabled: the image has loaded.
+    let canRotate: Bool
     let canRevert: Bool
     let canResetAdjustments: Bool
     /// The sections Reset Section can reset; none until the image has loaded.
     let resettableSections: Set<AdjustmentSection>
     let canRemoveFilter: Bool
-    /// Gray Point is enabled: the image has loaded.
+    /// Gray Point is enabled: the image has loaded, outside crop mode.
     let canSampleGrayPoint: Bool
     /// Whether the gray point is on: waiting for a click, solving one, or
     /// showing why one gave no white balance.
@@ -306,15 +378,20 @@ extension PhotoEditorCommands {
     @MainActor
     init(actions: Actions, document: ImageEditorDocument, isLoaded: Bool, hasFilters: Bool) {
       let model = actions.model
-      let zoom = model.zoom
+      let zoom = model.viewerZoom
 
       self.canZoomIn = zoom.map { $0.isAtMaximum == false } ?? false
       self.canZoomOut = zoom.map { $0.isFitted == false } ?? false
-      self.canShowOriginal = isLoaded
+      self.canShowOriginal = model.canShowOriginal(isLoaded: isLoaded)
       self.showsOriginal = model.showsOriginal
-      self.isHistogramVisible = model.isHistogramVisible
+      self.isHistogramVisible = model.showsHistogram
+      self.canToggleHistogram = model.isCropping == false
       self.hasFilters = hasFilters
-      self.isFilterStripVisible = hasFilters && model.isFilterStripVisible
+      self.isFilterStripVisible = hasFilters && model.showsFilterStrip
+      self.canToggleFilterStrip = hasFilters && model.isCropping == false
+      self.isCropping = model.isCropping
+      self.canCrop = isLoaded
+      self.canRotate = isLoaded
       self.canRevert = model.canRevert(document, isLoaded: isLoaded)
       self.canResetAdjustments = isLoaded && model.canResetAdjustments(in: document)
       self.resettableSections = if isLoaded {
@@ -323,7 +400,7 @@ extension PhotoEditorCommands {
         []
       }
       self.canRemoveFilter = model.canRemoveFilter(document, isLoaded: isLoaded)
-      self.canSampleGrayPoint = isLoaded
+      self.canSampleGrayPoint = model.canSampleGrayPoint(isLoaded: isLoaded)
       self.isSamplingGrayPoint = model.grayPointSampling != .off
       self.actions = actions
     }

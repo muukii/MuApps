@@ -22,14 +22,48 @@ import SwiftUI
 /// applied or dropped), never writes a document of another image, and never
 /// registers anything with an `UndoManager`: the window that hosts the editor
 /// does.
+///
+/// In crop mode the canvas edits the crop and writes each completed crop
+/// operation itself (`ImageEditorCanvas.appliesCropAfterEachOperation(_:)`),
+/// through the binding the model gives it. The crop panel's controls change
+/// the canvas's crop inputs (`crop`) or send it commands (`canvasCommands`),
+/// and the model follows the crop guide the canvas reports. Any other action
+/// while cropping first has the canvas write a crop operation in progress, as
+/// its own write.
 @MainActor
 final class PhotoEditorModel {
 
   /// The toolbar's tools; the inspector shows the selected tool's controls.
   enum Tool: CaseIterable, Identifiable, Sendable {
     case adjust
+    /// Crop mode: the canvas edits the crop, and the inspector shows the
+    /// crop panel.
+    case crop
 
     var id: Self { self }
+  }
+
+  /// A quarter turn's direction on screen.
+  enum RotationDirection: Sendable {
+    case counterclockwise
+    case clockwise
+  }
+
+  /// The crop panel's state, which the canvas's crop inputs take.
+  struct CropControls: Equatable {
+
+    var aspectRatio: AspectRatioSelection = .init()
+
+    /// The straighten angle the canvas takes: the straighten slider's while
+    /// it is in an operation, otherwise the canvas's own, as its crop guide
+    /// last reported it. nil until the canvas has reported a guide, which
+    /// leaves the canvas's angle as it is.
+    var straightenAngle: Angle?
+
+    /// Whether the straighten slider is in an operation: the canvas then
+    /// shows each angle without recording the crop, and records it when the
+    /// operation ends.
+    var isStraightening = false
   }
 
   /// Where White Balance's gray point is. Every state but `off` samples: a
@@ -107,6 +141,13 @@ final class PhotoEditorModel {
   /// click again.
   static let grayPointRejectionDuration: Duration = .seconds(2)
 
+  /// The straighten slider's range, in degrees, as the iOS editor's.
+  static let straightenRange: ClosedRange<Double> = -45...45
+
+  /// How close to level, in degrees, the straighten slider levels the crop,
+  /// as the iOS editor's slider does.
+  static let straightenDeadZone = 0.5
+
   /// The image this model edits. `PhotoEditorView` gives each image a model
   /// of its own (`.id(document.source)`).
   let source: SourceImage
@@ -119,7 +160,13 @@ final class PhotoEditorModel {
   @GraphStored private(set) var switches: AdjustmentSection.Switches = .init()
   @GraphStored private(set) var expandedSections: Set<AdjustmentSection>
   /// The tool whose controls the inspector shows; nil while it is hidden.
-  @GraphStored private(set) var selectedTool: Tool? = .adjust
+  @GraphStored private(set) var selectedTool: Tool?
+  /// The tool whose controls the inspector holds: the selected tool, and
+  /// while the inspector hides, the one it showed, so that it hides with
+  /// what it showed.
+  @GraphStored private(set) var inspectorTool: Tool
+  /// The crop panel's state.
+  @GraphStored private(set) var crop: CropControls = .init()
   /// Show Original, as the toolbar toggles it.
   @GraphStored private(set) var isComparing: Bool = false
   /// Show Original while M is held.
@@ -137,10 +184,20 @@ final class PhotoEditorModel {
   /// The latest analysis of what the canvas shows; nil until one arrives.
   @GraphStored private(set) var analysis: AnalysisResult?
 
-  /// The zoom commands of the canvas the editor shows. The canvas area fills
-  /// them from its `ImageEditorCanvasReader` when it appears; tests set their
-  /// own.
+  /// The zoom and crop commands of the canvas the editor shows. The canvas
+  /// area fills them from its `ImageEditorCanvasReader` when it appears;
+  /// tests set their own.
   var canvasCommands: CanvasCommands = .inactive
+
+  /// The tool selected when crop mode began, which leaving crop mode selects
+  /// again; nil when the inspector was hidden.
+  private var toolBeforeCrop: Tool?
+
+  /// Whether the model ended the straighten slider's operation before the
+  /// slider did: another action, or an outside change. Until the slider ends
+  /// it, its previews and its end change nothing, so a key held across the
+  /// action brings back no angle from before it.
+  private var hasEndedStraightening = false
 
   /// The control whose operation has previewed and not ended; nil while none
   /// has. Its value is live unless it leaves the document's feature as it is,
@@ -191,12 +248,15 @@ final class PhotoEditorModel {
   /// every initialization.
   ///
   /// - Parameters:
+  ///   - selectedTool: The tool the editor opens with. An editor that opens
+  ///     in crop mode leaves it for Adjust.
   ///   - analyze: Analyses a request off the main actor; tests pass their
   ///     own.
   ///   - solveGrayPoint: Solves a gray-point click off the main actor; tests
   ///     pass their own.
   init(
     documentAtStart: ImageEditorDocument,
+    selectedTool: Tool? = .adjust,
     analyze: @escaping @Sendable (AnalysisRequest) async -> AnalysisResult? = { request in
       await OutputAnalysis.analyze(request.feature, over: request.previewSource)
         .map(AnalysisResult.init)
@@ -221,6 +281,14 @@ final class PhotoEditorModel {
         $0.isExpandedByDefault || $0.hasValues(in: documentAtStart.feature)
       }
     )
+    self.selectedTool = selectedTool
+    self.inspectorTool = selectedTool ?? .adjust
+    switch selectedTool {
+    case .crop:
+      self.toolBeforeCrop = .adjust
+    case .adjust, nil:
+      break
+    }
     self.analyze = analyze
     self.solveGrayPoint = solveGrayPoint
   }
@@ -241,6 +309,80 @@ final class PhotoEditorModel {
   /// Whether the canvas shows the original, from the toggle or a held M.
   var showsOriginal: Bool {
     isComparing || isHoldingOriginal
+  }
+
+  /// Whether the editor is in crop mode: the canvas edits the crop, and the
+  /// inspector shows the crop panel.
+  var isCropping: Bool {
+    switch selectedTool {
+    case .crop:
+      true
+    case .adjust, nil:
+      false
+    }
+  }
+
+  /// What the canvas edits: the crop in crop mode, and otherwise nothing, so
+  /// it views the output.
+  var canvasTarget: ImageEditorCanvas.Target? {
+    switch selectedTool {
+    case .crop:
+      .crop
+    case .adjust, nil:
+      nil
+    }
+  }
+
+  /// The aspect ratio the canvas locks the crop to; nil for Freeform.
+  var lockedAspectRatio: AspectRatio? {
+    crop.aspectRatio.lockedAspectRatio(original: AspectRatio(source.pixelSize))
+  }
+
+  /// The zoom the zoom controls show and act from: the canvas's, as it last
+  /// reported it, and nil in crop mode, where a pinch zooms the image under
+  /// the crop guide instead, and the canvas reports no zoom and ignores the
+  /// zoom commands. Its last zoom stays, so it is current again when crop
+  /// mode ends.
+  var viewerZoom: ImageEditorCanvas.Zoom? {
+    switch selectedTool {
+    case .crop:
+      nil
+    case .adjust, nil:
+      zoom
+    }
+  }
+
+  /// Whether Show Original can be turned on, from the toggle, the menu bar or
+  /// a held M: once the image has loaded, and not in crop mode, where the
+  /// canvas shows the whole image to crop.
+  func canShowOriginal(isLoaded: Bool) -> Bool {
+    isLoaded && isCropping == false
+  }
+
+  /// Whether the histogram shows. It is hidden in crop mode, where it would
+  /// cover the crop guide's corner and describe an output the canvas does not
+  /// show; `isHistogramVisible` keeps its state for afterwards.
+  var showsHistogram: Bool {
+    isHistogramVisible && isCropping == false
+  }
+
+  /// Whether the filter strip shows. It is hidden in crop mode, so the crop
+  /// has the room and no filter changes in the middle of a crop;
+  /// `isFilterStripVisible` keeps its state for afterwards.
+  var showsFilterStrip: Bool {
+    isFilterStripVisible && isCropping == false
+  }
+
+  /// Whether the gray point can start: once the image has loaded, and not in
+  /// crop mode, where a click on the image edits the crop.
+  func canSampleGrayPoint(isLoaded: Bool) -> Bool {
+    isLoaded && isCropping == false
+  }
+
+  /// Whether Reset Crop has something to reset: the crop differs from the
+  /// whole image, level and unturned, or its aspect ratio is locked.
+  func canResetCrop(in document: ImageEditorDocument) -> Bool {
+    document.hasCropChanges || lockedAspectRatio != nil
   }
 
   /// What Show Original shows: no preset, adjustments, painted blur or
@@ -446,8 +588,10 @@ final class PhotoEditorModel {
     reset(document, to: cleared)
   }
 
-  /// Writes the document's `revertFeature` as a step of its own, and ends the
-  /// gray point.
+  /// Writes the document's `revertFeature` as a step of its own, ends the
+  /// gray point, and unlocks the crop's aspect ratio: the whole image the
+  /// crop returns to has no ratio to keep, as the iOS editor's Reset releases
+  /// a ratio the user picked.
   func revertToOriginal(in document: Binding<ImageEditorDocument>) {
     guard beginAction(on: document) else {
       return
@@ -455,6 +599,7 @@ final class PhotoEditorModel {
     updateSwitches { $0.forgetAll() }
     cancelGrayPointSampling()
     reset(document, to: document.wrappedValue.revertFeature)
+    updateCrop { $0.aspectRatio.choice = .freeform }
   }
 
   /// Selects `preset`, or removes the filter with nil. Selecting the selected
@@ -471,10 +616,14 @@ final class PhotoEditorModel {
   ///
   /// A document of another image is ignored. A feature other than the one the
   /// editor last wrote is an outside change, such as the window's undo: the
-  /// document wins, and the live value is dropped. A write is reported once,
-  /// so a later change back to its feature, such as the window's redo, is an
-  /// outside change too. Kept values of sections the document has values in
-  /// again are forgotten.
+  /// document wins, and the live value is dropped. In crop mode it also ends
+  /// the straighten slider's operation, as the canvas drops the edit and
+  /// reloads the crop; outside crop mode, a change that turns the output
+  /// sideways or back turns the locked aspect ratio with it, as a rotation
+  /// does, because the canvas turns its lock only in crop editing. A write is
+  /// reported once, so a later change back to its feature, such as the
+  /// window's redo, is an outside change too. Kept values of sections the
+  /// document has values in again are forgotten.
   func documentDidChange(from old: ImageEditorDocument, to new: ImageEditorDocument) {
     guard new.source == source else {
       return
@@ -482,6 +631,14 @@ final class PhotoEditorModel {
     if new.feature != old.feature {
       if new.feature != lastWrittenFeature {
         dropLiveValue()
+        switch selectedTool {
+        case .crop:
+          interruptStraightening()
+        case .adjust, nil:
+          if new.feature.crop.quarterTurn.isSideways != old.feature.crop.quarterTurn.isSideways {
+            updateCrop { $0.aspectRatio.turn() }
+          }
+        }
       }
       lastWrittenFeature = nil
     }
@@ -498,18 +655,30 @@ final class PhotoEditorModel {
     // The controls leave with the editor, so none is still in an operation
     // when it appears again.
     endedOperation = nil
+    hasEndedStraightening = false
+    updateCrop { $0.isStraightening = false }
     setHoldingOriginal(false)
   }
 
   // MARK: - View state
 
+  /// Turns Show Original on or off. It does not turn on in crop mode, where
+  /// the canvas shows the whole image to crop.
   func setComparing(_ comparing: Bool) {
+    if comparing, isCropping {
+      return
+    }
     if isComparing != comparing {
       isComparing = comparing
     }
   }
 
+  /// Starts or ends Show Original for a held M. It does not start in crop
+  /// mode.
   func setHoldingOriginal(_ holding: Bool) {
+    if holding, isCropping {
+      return
+    }
     if isHoldingOriginal != holding {
       isHoldingOriginal = holding
     }
@@ -519,19 +688,29 @@ final class PhotoEditorModel {
     expandedSections.formSymmetricDifference([section])
   }
 
-  func select(_ tool: Tool?) {
-    if selectedTool != tool {
-      selectedTool = tool
+  /// Selects `tool`, showing its controls in the inspector, or hides the
+  /// inspector with nil.
+  ///
+  /// Crop enters crop mode, as `enterCrop(in:)` does. Another tool, or nil,
+  /// leaves crop mode for it: the canvas writes a crop operation still in
+  /// progress as its editing target leaves the crop.
+  func select(_ tool: Tool?, in document: Binding<ImageEditorDocument>) {
+    switch tool {
+    case .crop:
+      enterCrop(in: document)
+    case .adjust, nil:
+      setTool(tool)
     }
   }
 
-  /// Follows the inspector's presentation: hiding it deselects the tool, and
-  /// showing it selects Adjust unless a tool is selected.
+  /// Follows the inspector's presentation: hiding it deselects the tool,
+  /// which leaves crop mode, and showing it selects Adjust unless a tool is
+  /// selected.
   func setInspectorPresented(_ presented: Bool) {
     if presented {
-      select(selectedTool ?? .adjust)
+      setTool(selectedTool ?? .adjust)
     } else {
-      select(nil)
+      setTool(nil)
     }
   }
 
@@ -558,6 +737,224 @@ final class PhotoEditorModel {
   func canvasDidReportPointer(_ point: CGPoint?) {
     if pointerOutputPoint != point {
       pointerOutputPoint = point
+    }
+  }
+
+  /// Follows the crop guide the canvas reports, so the crop panel shows the
+  /// canvas's own changes.
+  ///
+  /// In crop mode the panel takes the guide's lock: a reset unlocks it, a
+  /// turn turns it, and a crop the canvas loads without the locked ratio
+  /// unlocks it. Outside crop mode the canvas only holds the lock it is
+  /// given, so its lock is not followed there. In every mode the straighten
+  /// angle follows the guide's while the slider is in no operation, and a
+  /// choice without an orientation (Freeform, Square) takes the orientation
+  /// of the guide's output.
+  func cropGuideDidChange(_ guide: ImageEditorCanvas.CropGuide) {
+    let original = AspectRatio(source.pixelSize)
+    let isCropping = isCropping
+    updateCrop { crop in
+      if isCropping {
+        crop.aspectRatio.follow(guide.lockedAspectRatio, original: original)
+      }
+      guard let pendingCrop = guide.pendingCrop else {
+        return
+      }
+      crop.aspectRatio.followOutput(size: pendingCrop.outputGeometry(in: .zero).outputBounds.size)
+      // While the slider is in an operation it owns the angle, so a guide
+      // reported for an earlier angle cannot move it back.
+      if crop.isStraightening == false {
+        crop.straightenAngle = Angle(radians: pendingCrop.straightenRadians)
+      }
+    }
+  }
+
+  // MARK: - Crop
+
+  /// Enters crop mode, an action: a live value is first written as its own
+  /// step, Show Original and the gray point end, and the analysis stops while
+  /// the histogram is hidden. The canvas then edits the crop, and the
+  /// inspector shows the crop panel. Leaving crop mode selects the tool
+  /// selected now again.
+  func enterCrop(in document: Binding<ImageEditorDocument>) {
+    guard isCropping == false, beginAction(on: document) else {
+      return
+    }
+    cancelGrayPointSampling()
+    stopAnalysis()
+    toolBeforeCrop = selectedTool
+    setTool(.crop)
+  }
+
+  /// Leaves crop mode for the tool selected when it began: Adjust, or the
+  /// inspector hidden. The canvas writes a crop operation still in progress
+  /// as its editing target leaves the crop.
+  func leaveCrop() {
+    guard isCropping else {
+      return
+    }
+    setTool(toolBeforeCrop)
+  }
+
+  /// Leaves crop mode in crop mode, and enters it otherwise: C, and the
+  /// Image menu's Crop.
+  func toggleCrop(in document: Binding<ImageEditorDocument>) {
+    if isCropping {
+      leaveCrop()
+    } else {
+      enterCrop(in: document)
+    }
+  }
+
+  /// Turns the output a further quarter in `direction` on screen; the
+  /// selection keeps its pixels.
+  ///
+  /// In crop mode the canvas turns the crop it shows, turning a locked ratio
+  /// with it, writes it, and reports the turned lock. Otherwise it is an
+  /// action that writes `crop.quarterTurn` turned in one write, after a live
+  /// value as its own step; the locked ratio turns with an output that turns
+  /// sideways, so crop mode next loads the turned crop under the turned lock.
+  func rotate(_ direction: RotationDirection, in document: Binding<ImageEditorDocument>) {
+    switch selectedTool {
+    case .crop:
+      guard document.wrappedValue.source == source else {
+        return
+      }
+      interruptStraightening()
+      switch direction {
+      case .counterclockwise:
+        canvasCommands.rotateCounterclockwise()
+      case .clockwise:
+        canvasCommands.rotateClockwise()
+      }
+    case .adjust, nil:
+      guard beginAction(on: document) else {
+        return
+      }
+      let quarterTurn = document.wrappedValue.feature.crop.quarterTurn
+      let turned = quarterTurn.turned(direction)
+      write(document) { $0.feature.crop.quarterTurn = turned }
+      if turned.isSideways != quarterTurn.isSideways {
+        updateCrop { $0.aspectRatio.turn() }
+      }
+    }
+  }
+
+  /// Resets the crop to the whole image, level and unturned, and unlocks its
+  /// aspect ratio, in crop mode. The canvas writes the reset crop and reports
+  /// the guide, which the panel follows.
+  func resetCrop() {
+    guard isCropping else {
+      return
+    }
+    interruptStraightening()
+    canvasCommands.resetCrop()
+  }
+
+  /// Locks the crop to `choice`'s ratio, in the selection's orientation, or
+  /// unlocks it with Freeform. The canvas fits the crop and writes it.
+  func selectAspectRatio(_ choice: AspectRatioSelection.Choice) {
+    guard crop.aspectRatio.choice != choice else {
+      return
+    }
+    interruptStraightening()
+    updateCrop { $0.aspectRatio.choice = choice }
+  }
+
+  /// Locks the chosen ratio in `orientation`. The canvas fits the crop and
+  /// writes it.
+  func setAspectRatioOrientation(_ orientation: AspectRatioSelection.Orientation) {
+    guard crop.aspectRatio.orientation != orientation else {
+      return
+    }
+    interruptStraightening()
+    updateCrop { $0.aspectRatio.orientation = orientation }
+  }
+
+  /// Shows `degrees` of straightening on the canvas without recording the
+  /// crop: the straighten slider's value in progress. Within
+  /// `straightenDeadZone` of level is level. An operation the model ended
+  /// shows nothing.
+  func previewStraightenAngle(_ degrees: Double) {
+    guard hasEndedStraightening == false else {
+      return
+    }
+    updateCrop {
+      $0.straightenAngle = Self.straightenAngle(degrees)
+      $0.isStraightening = true
+    }
+  }
+
+  /// Ends the straighten slider's operation at `degrees`: the canvas records
+  /// the crop at that angle and writes it. The end of an operation the model
+  /// ended changes nothing.
+  func endStraightening(at degrees: Double) {
+    guard hasEndedStraightening == false else {
+      hasEndedStraightening = false
+      return
+    }
+    updateCrop {
+      $0.straightenAngle = Self.straightenAngle(degrees)
+      $0.isStraightening = false
+    }
+  }
+
+  /// Ends the straighten slider's operation at the angle it shows: a
+  /// deferred end, which carries no value. The end of an operation the model
+  /// ended changes nothing.
+  func endStraightening() {
+    guard hasEndedStraightening == false else {
+      hasEndedStraightening = false
+      return
+    }
+    updateCrop { $0.isStraightening = false }
+  }
+
+  /// The angle the straighten slider's `degrees` stand for: within
+  /// `straightenDeadZone` of level is level.
+  private static func straightenAngle(_ degrees: Double) -> Angle {
+    let clamped = min(max(degrees, straightenRange.lowerBound), straightenRange.upperBound)
+    if abs(clamped) < straightenDeadZone {
+      return .zero
+    }
+    return .degrees(clamped)
+  }
+
+  /// In crop mode, ends a crop operation in progress, written as its own
+  /// step, before an action writes the document: the straighten slider's,
+  /// and on the canvas a guide resize, an image move or a run of arrow keys,
+  /// which a write of the document would otherwise drop.
+  private func applyPendingCrop() {
+    guard isCropping else {
+      return
+    }
+    interruptStraightening()
+    canvasCommands.applyPendingCrop()
+  }
+
+  /// Ends the straighten slider's operation before the slider does. The
+  /// canvas ends the edit at the angle it shows, and the slider's later
+  /// previews and its end change nothing.
+  private func interruptStraightening() {
+    guard crop.isStraightening else {
+      return
+    }
+    hasEndedStraightening = true
+    updateCrop { $0.isStraightening = false }
+  }
+
+  /// Selects `tool`, and keeps it as what the inspector holds. Leaving crop
+  /// mode ends the straighten slider's operation.
+  private func setTool(_ tool: Tool?) {
+    guard selectedTool != tool else {
+      return
+    }
+    if isCropping {
+      interruptStraightening()
+    }
+    selectedTool = tool
+    if let tool, inspectorTool != tool {
+      inspectorTool = tool
     }
   }
 
@@ -639,9 +1036,10 @@ final class PhotoEditorModel {
   // MARK: - Gray point
 
   /// Starts White Balance's gray point: a click on the image then sets the
-  /// white balance that makes that area neutral. Ends Show Original.
+  /// white balance that makes that area neutral. Ends Show Original. It does
+  /// not start in crop mode, where a click on the image edits the crop.
   func beginGrayPointSampling() {
-    guard grayPointSampling == .off else {
+    guard grayPointSampling == .off, isCropping == false else {
       return
     }
     endComparing()
@@ -759,14 +1157,20 @@ final class PhotoEditorModel {
   // MARK: - Writing
 
   /// Begins an action other than a control's operation: writes the live value
-  /// as its own step and ends Show Original. Returns false, doing nothing,
-  /// when the binding shows another image.
+  /// as its own step, ends Show Original, and in crop mode has the canvas
+  /// write a crop operation in progress as its own step. Returns false, doing
+  /// nothing, when the binding shows another image.
+  ///
+  /// Each of those writes is a step of the document's history; a window that
+  /// registers each write with its `UndoManager` gets them in the action's
+  /// undo group, as AppKit groups the registrations of one event.
   private func beginAction(on document: Binding<ImageEditorDocument>) -> Bool {
     guard document.wrappedValue.source == source else {
       return false
     }
     flush(document)
     endComparing()
+    applyPendingCrop()
     return true
   }
 
@@ -873,6 +1277,49 @@ final class PhotoEditorModel {
     change(&switches)
     if switches != self.switches {
       self.switches = switches
+    }
+  }
+
+  /// Changes the crop panel's state, assigning it only when it changed: the
+  /// canvas reports its guide on every step of a drag.
+  private func updateCrop(_ change: (inout CropControls) -> Void) {
+    var crop = self.crop
+    change(&crop)
+    if crop != self.crop {
+      self.crop = crop
+    }
+  }
+}
+
+extension QuarterTurn {
+
+  /// The turn after one more quarter turn in `direction` on screen. The
+  /// canvas turns its crop with internal helpers, so the editor turns a crop
+  /// it writes itself through the public cases.
+  func turned(_ direction: PhotoEditorModel.RotationDirection) -> QuarterTurn {
+    switch direction {
+    case .counterclockwise:
+      switch self {
+      case .zero:
+        .counterclockwise90
+      case .counterclockwise90:
+        .counterclockwise180
+      case .counterclockwise180:
+        .counterclockwise270
+      case .counterclockwise270:
+        .zero
+      }
+    case .clockwise:
+      switch self {
+      case .zero:
+        .counterclockwise270
+      case .counterclockwise90:
+        .zero
+      case .counterclockwise180:
+        .counterclockwise90
+      case .counterclockwise270:
+        .counterclockwise180
+      }
     }
   }
 }

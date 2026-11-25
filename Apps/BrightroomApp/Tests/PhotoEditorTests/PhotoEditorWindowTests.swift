@@ -43,8 +43,9 @@ struct PhotoEditorWindowTests {
   }
 
   /// Canvas commands that record what the editor asks of the canvas, in
-  /// place of the canvas's own: the canvas's zoom is Brightroom's to test,
-  /// and the editor only asks for it and shows what the canvas reports.
+  /// place of the canvas's own: the canvas's zoom and crop are Brightroom's
+  /// to test, and the editor only asks for them and shows what the canvas
+  /// reports.
   @MainActor
   final class CanvasCommandRecorder {
 
@@ -53,6 +54,10 @@ struct PhotoEditorWindowTests {
       case zoomOut
       case zoomToFit
       case zoomToFraction(Double)
+      case resetCrop
+      case rotateCounterclockwise
+      case rotateClockwise
+      case applyPendingCrop
     }
 
     private(set) var commands: [Command] = []
@@ -62,7 +67,11 @@ struct PhotoEditorWindowTests {
         zoomIn: { [weak self] in self?.commands.append(.zoomIn) },
         zoomOut: { [weak self] in self?.commands.append(.zoomOut) },
         zoomToFit: { [weak self] in self?.commands.append(.zoomToFit) },
-        zoomToFraction: { [weak self] in self?.commands.append(.zoomToFraction($0)) }
+        zoomToFraction: { [weak self] in self?.commands.append(.zoomToFraction($0)) },
+        resetCrop: { [weak self] in self?.commands.append(.resetCrop) },
+        rotateCounterclockwise: { [weak self] in self?.commands.append(.rotateCounterclockwise) },
+        rotateClockwise: { [weak self] in self?.commands.append(.rotateClockwise) },
+        applyPendingCrop: { [weak self] in self?.commands.append(.applyPendingCrop) }
       )
     }
   }

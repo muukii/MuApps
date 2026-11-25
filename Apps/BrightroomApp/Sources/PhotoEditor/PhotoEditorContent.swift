@@ -5,6 +5,7 @@
 import BrightroomEngine
 import BrightroomParametric
 import BrightroomUI
+import Foundation
 import SwiftUI
 
 /// The editor of one image: the image on a dark column, with a histogram and
@@ -12,9 +13,13 @@ import SwiftUI
 /// in the window's toolbar; and the adjustments in an inspector beside the
 /// image.
 ///
-/// The model holds the editor's state and makes every write. The editor
-/// reports the binding's changes to it, so an outside change, such as the
-/// window's undo, drops a value in progress, as leaving the screen does.
+/// In crop mode the canvas edits the crop, the inspector shows the crop
+/// panel, and the histogram and the filter strip are hidden.
+///
+/// The model holds the editor's state and makes every write but the crop's,
+/// which the canvas writes through the model's binding. The editor reports
+/// the binding's changes to it, so an outside change, such as the window's
+/// undo, drops a value in progress, as leaving the screen does.
 struct PhotoEditorContent: View {
 
   @Binding private var document: ImageEditorDocument
@@ -30,6 +35,8 @@ struct PhotoEditorContent: View {
   /// first model.
   @State private var commandActions: PhotoEditorCommands.Editor.Actions
 
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
   init(
     document: Binding<ImageEditorDocument>,
     previewSourceLoader: PreviewSourceLoader,
@@ -39,7 +46,7 @@ struct PhotoEditorContent: View {
       document: document,
       previewSourceLoader: previewSourceLoader,
       filterGroups: filterGroups,
-      model: PhotoEditorModel(documentAtStart: document.wrappedValue),
+      model: PhotoEditorModel(documentAtStart: document.wrappedValue, selectedTool: Self.toolAtLaunch),
       areAnimationsEnabled: true,
       canvasCommands: nil
     )
@@ -48,10 +55,11 @@ struct PhotoEditorContent: View {
   /// Mounts the editor with `model`, so tests can drive it.
   ///
   /// - Parameters:
-  ///   - areAnimationsEnabled: Whether the canvas animates its zooms; with
-  ///     false, a zoom command reports its zoom before it returns.
-  ///   - canvasCommands: The model's zoom commands; nil sends them to the
-  ///     canvas.
+  ///   - areAnimationsEnabled: Whether the canvas animates its zooms and its
+  ///     crop guide; with false, a zoom command reports its zoom before it
+  ///     returns.
+  ///   - canvasCommands: The model's zoom and crop commands; nil sends them
+  ///     to the canvas.
   init(
     document: Binding<ImageEditorDocument>,
     previewSourceLoader: PreviewSourceLoader,
@@ -84,7 +92,7 @@ struct PhotoEditorContent: View {
         canvasCommands: canvasCommands
       )
 
-      if model.isFilterStripVisible, filterGroups.hasFilters, let previewSource = previewSourceLoader.previewSource {
+      if model.showsFilterStrip, filterGroups.hasFilters, let previewSource = previewSourceLoader.previewSource {
         FilterStrip(
           model: model,
           document: $document,
@@ -109,18 +117,38 @@ struct PhotoEditorContent: View {
       )
     }
     .background {
-      PhotoEditorKeyCommands(model: model, isLoaded: isLoaded)
+      PhotoEditorKeyCommands(model: model, document: $document, isLoaded: isLoaded)
 
-      HoldKeyMonitor(key: "m", isEnabled: isLoaded) { model.setHoldingOriginal($0) }
+      HoldKeyMonitor(key: "m", isEnabled: model.canShowOriginal(isLoaded: isLoaded)) { model.setHoldingOriginal($0) }
+
+      // C enters and leaves crop mode, as Photos' does. A plain letter
+      // reaches the window through a monitor rather than the menu bar, so it
+      // never takes the letter from text being edited.
+      KeyPressMonitor(key: "c", isEnabled: isLoaded) {
+        withAnimation(reduceMotion ? nil : .default) {
+          model.toggleCrop(in: $document)
+        }
+      }
 
       focusedEditor
     }
     .inspector(isPresented: Binding { isInspectorPresented } set: { model.setInspectorPresented($0) }) {
-      AdjustmentInspector(
-        model: model,
-        document: $document,
-        isLoaded: isLoaded
-      )
+      Group {
+        switch model.inspectorTool {
+        case .adjust:
+          AdjustmentInspector(
+            model: model,
+            document: $document,
+            isLoaded: isLoaded
+          )
+        case .crop:
+          CropInspector(
+            model: model,
+            document: $document,
+            isLoaded: isLoaded
+          )
+        }
+      }
       // The inspector's views are hosted apart from the column's. It
       // publishes the editor too, an equal value, so the menu bar finds the
       // editor wherever focus is, however SwiftUI hosts the inspector.
@@ -159,16 +187,34 @@ struct PhotoEditorContent: View {
 extension PhotoEditorContent {
 
   /// The canvas's name, which VoiceOver reads for the photo with the zoom as
-  /// its value. Window tests find the canvas by it.
+  /// its value, or in crop mode the crop's size and angle. Window tests find
+  /// the canvas by it.
   static var canvasAccessibilityLabel: String {
-    String(localized: "Photo", bundle: #bundle, comment: "What VoiceOver reads for the photo; it reads the zoom, such as 36%, as its value.")
+    String(localized: "Photo", bundle: #bundle, comment: "What VoiceOver reads for the photo; it reads the zoom, such as 36%, as its value, or in crop mode the crop's size and angle.")
   }
+
+  #if DEBUG
+  /// The tool the editor opens with: Crop with the launch argument
+  /// `-startTool crop`, so a visual check of crop mode needs no input, and
+  /// Adjust otherwise.
+  private static var toolAtLaunch: PhotoEditorModel.Tool {
+    if UserDefaults.standard.string(forKey: "startTool") == "crop" {
+      .crop
+    } else {
+      .adjust
+    }
+  }
+  #else
+  /// The tool the editor opens with.
+  private static let toolAtLaunch: PhotoEditorModel.Tool = .adjust
+  #endif
 
   /// The canvas, with the histogram over its top leading corner once the
   /// image has loaded and the status badge at its top centre. While the gray
-  /// point is on, a click on the image samples it. Until the image has loaded
-  /// it shows a progress indicator, and the editor's own message when the
-  /// image cannot be loaded.
+  /// point is on, a click on the image samples it. In crop mode it edits the
+  /// crop under the crop panel's inputs and reports the crop guide to the
+  /// model. Until the image has loaded it shows a progress indicator, and the
+  /// editor's own message when the image cannot be loaded.
   ///
   /// A view of its own, so a drag re-evaluates it and not the editor around
   /// it. It asks for an analysis of what the canvas shows whenever that
@@ -184,9 +230,9 @@ extension PhotoEditorContent {
 
     var body: some View {
       let feature = model.canvasFeature(of: document)
-      // Nothing to analyse while the histogram is hidden or the image has
-      // not loaded.
-      let request: PhotoEditorModel.AnalysisRequest? = if model.isHistogramVisible, let previewSource = previewSourceLoader.previewSource {
+      // Nothing to analyse while the histogram is hidden, crop mode
+      // included, or the image has not loaded.
+      let request: PhotoEditorModel.AnalysisRequest? = if model.showsHistogram, let previewSource = previewSourceLoader.previewSource {
         PhotoEditorModel.AnalysisRequest(previewSource: previewSource, feature: feature)
       } else {
         nil
@@ -202,7 +248,13 @@ extension PhotoEditorContent {
               areAnimationsEnabled: areAnimationsEnabled
             )
             .displayedFeature(feature)
-            .editingTarget(nil)
+            .editingTarget(model.canvasTarget)
+            // The window registers each write with its undo manager, so each
+            // completed crop operation is written, and undone, on its own.
+            .appliesCropAfterEachOperation()
+            .lockedAspectRatio(model.lockedAspectRatio)
+            .straightenAngle(model.crop.straightenAngle, isEditing: model.crop.isStraightening)
+            .onCropGuideChange { model.cropGuideDidChange($0) }
             // The photo keeps the column's margin at the fit.
             .fitMargin(12)
             .canvasAccessibilityLabel(PhotoEditorContent.canvasAccessibilityLabel)
@@ -225,7 +277,7 @@ extension PhotoEditorContent {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
           }
 
-          if model.isHistogramVisible, previewSourceLoader.previewSource != nil {
+          if model.showsHistogram, previewSourceLoader.previewSource != nil {
             HistogramPanel(model: model)
               .padding(12)
               .allowsHitTesting(false)
@@ -235,7 +287,8 @@ extension PhotoEditorContent {
           StatusBadge(model: model)
         }
         .onAppear {
-          // The zoom commands reach the canvas through the reader's proxy.
+          // The zoom and crop commands reach the canvas through the reader's
+          // proxy.
           model.canvasCommands = canvasCommands ?? CanvasCommands(canvas)
           model.requestAnalysis(request)
         }

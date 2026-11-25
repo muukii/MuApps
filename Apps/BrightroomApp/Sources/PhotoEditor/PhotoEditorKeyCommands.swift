@@ -2,13 +2,16 @@
 // Copyright (c) 2026 Hiroshi Kimura(Muukii) <muukii.app@gmail.com>
 //
 
+import BrightroomEngine
+import BrightroomUI
 import SwiftUI
 
 /// The editor's keyboard shortcuts that no visible control holds:
 /// Command-plus (or Command-equals) and Command-minus zoom in and out,
-/// Command-0 zooms to fit, Control-Command-I shows or hides the adjustments,
-/// also after the inspector was collapsed by dragging, and Escape ends the
-/// gray point while it is on.
+/// Command-0 zooms to fit, Command-R and Option-Command-R rotate
+/// counterclockwise and clockwise, Control-Command-I shows or hides the
+/// adjustments, also after the inspector was collapsed by dragging, Return
+/// and Escape leave crop mode, and Escape ends the gray point while it is on.
 ///
 /// Each shortcut sits on exactly one hidden button, because two buttons with
 /// one shortcut match either of them unpredictably. The shortcuts work while
@@ -17,17 +20,22 @@ import SwiftUI
 /// before the menu bar does. So with `PhotoEditorCommands` and
 /// `InspectorCommands` in the menu bar, whose items show the same keys, a key
 /// runs here and its menu item's action does not run too.
+///
+/// In crop mode the zoom shortcuts are off, as a pinch zooms the image under
+/// the crop guide there, and Control-Command-I shows the adjustments.
 struct PhotoEditorKeyCommands: View {
 
   private let model: PhotoEditorModel
+  @Binding private var document: ImageEditorDocument
   private let isLoaded: Bool
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  /// The zoom shortcuts work once `isLoaded`; until then the menu bar's
-  /// equivalents receive them.
-  init(model: PhotoEditorModel, isLoaded: Bool) {
+  /// The zoom and rotation shortcuts work once `isLoaded`; until then the
+  /// menu bar's equivalents receive them.
+  init(model: PhotoEditorModel, document: Binding<ImageEditorDocument>, isLoaded: Bool) {
     self.model = model
+    self._document = document
     self.isLoaded = isLoaded
   }
 
@@ -65,6 +73,23 @@ struct PhotoEditorKeyCommands: View {
         }
         .keyboardShortcut("0", modifiers: .command)
       }
+      .disabled(isLoaded == false || model.isCropping)
+
+      Group {
+        Button {
+          model.rotate(.counterclockwise, in: $document)
+        } label: {
+          Text("Rotate Counterclockwise", bundle: #bundle, comment: "The Image menu item that turns the photo a quarter counterclockwise.")
+        }
+        .keyboardShortcut("r", modifiers: .command)
+
+        Button {
+          model.rotate(.clockwise, in: $document)
+        } label: {
+          Text("Rotate Clockwise", bundle: #bundle, comment: "The Image menu item that turns the photo a quarter clockwise.")
+        }
+        .keyboardShortcut("r", modifiers: [.option, .command])
+      }
       .disabled(isLoaded == false)
 
       Button {
@@ -74,15 +99,24 @@ struct PhotoEditorKeyCommands: View {
       }
       .keyboardShortcut("i", modifiers: [.control, .command])
 
-      // Present only while sampling, so Escape reaches the window otherwise.
-      if model.grayPointSampling != .off {
-        Button {
-          model.cancelGrayPointSampling()
-        } label: {
-          Text("Cancel", bundle: #bundle, comment: "Ends the gray point without a white balance. The button is hidden; Escape presses it.")
-        }
-        .keyboardShortcut(.cancelAction)
+      // Disabled while they have nothing to do, so Return and Escape reach
+      // the window then. Escape's one button serves crop mode and the gray
+      // point, which does not run in crop mode.
+      Button {
+        leaveCrop()
+      } label: {
+        Text("Crop", bundle: #bundle, comment: "Crop mode, where the photo's crop is edited: the toolbar's tool and the Image menu item that enter and leave it, and the hidden buttons that Return and Escape press to leave it.")
       }
+      .keyboardShortcut(.defaultAction)
+      .disabled(model.isCropping == false)
+
+      Button {
+        escape()
+      } label: {
+        Text("Cancel", bundle: #bundle, comment: "Leaves crop mode, or ends the gray point without a white balance. The button is hidden; Escape presses it.")
+      }
+      .keyboardShortcut(.cancelAction)
+      .disabled(model.isCropping == false && model.grayPointSampling == .off)
     }
     .frame(width: 0, height: 0)
     .opacity(0)
@@ -91,15 +125,32 @@ struct PhotoEditorKeyCommands: View {
   }
 
   /// Hides the adjustments while they show, and shows them otherwise, as the
-  /// toolbar's Adjust toggle does.
+  /// toolbar's Adjust toggle does; in crop mode that leaves crop mode.
   private func toggleAdjustments() {
     withAnimation(reduceMotion ? nil : .default) {
       switch model.selectedTool {
       case .adjust:
-        model.select(nil)
-      case nil:
-        model.select(.adjust)
+        model.select(nil, in: $document)
+      case .crop, nil:
+        model.select(.adjust, in: $document)
       }
+    }
+  }
+
+  private func leaveCrop() {
+    withAnimation(reduceMotion ? nil : .default) {
+      model.leaveCrop()
+    }
+  }
+
+  /// Escape: leaves crop mode, or ends the gray point, which does not run in
+  /// crop mode.
+  private func escape() {
+    switch model.selectedTool {
+    case .crop:
+      leaveCrop()
+    case .adjust, nil:
+      model.cancelGrayPointSampling()
     }
   }
 }

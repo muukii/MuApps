@@ -31,23 +31,27 @@ extension WindowFixture {
   /// screen: titled and never ordered in, or, with `receivesClicks`,
   /// borderless and ordered in far off every screen, because SwiftUI handles
   /// clicks only in a window that is ordered in, and AppKit moves a titled
-  /// window onto a screen.
-  static func makeWindow(showing contentView: NSView, size: CGSize, receivesClicks: Bool) -> NSWindow {
+  /// window onto a screen. With `reportsKey` the window reports itself the
+  /// key window, as the editor's key monitors require, without being made
+  /// key.
+  static func makeWindow(
+    showing contentView: NSView,
+    size: CGSize,
+    receivesClicks: Bool,
+    reportsKey: Bool = false
+  ) -> NSWindow {
     _ = NSApplication.shared
+    func makeWindow(_ contentRect: CGRect, _ styleMask: NSWindow.StyleMask) -> NSWindow {
+      if reportsKey {
+        KeyReportingWindow(contentRect: contentRect, styleMask: styleMask, backing: .buffered, defer: false)
+      } else {
+        NSWindow(contentRect: contentRect, styleMask: styleMask, backing: .buffered, defer: false)
+      }
+    }
     let window = if receivesClicks {
-      NSWindow(
-        contentRect: CGRect(origin: CGPoint(x: -10_000, y: -10_000), size: size),
-        styleMask: [.borderless],
-        backing: .buffered,
-        defer: false
-      )
+      makeWindow(CGRect(origin: CGPoint(x: -10_000, y: -10_000), size: size), [.borderless])
     } else {
-      NSWindow(
-        contentRect: CGRect(origin: .zero, size: size),
-        styleMask: [.titled, .closable, .resizable],
-        backing: .buffered,
-        defer: false
-      )
+      makeWindow(CGRect(origin: .zero, size: size), [.titled, .closable, .resizable])
     }
     window.isReleasedWhenClosed = false
     window.contentView = contentView
@@ -212,10 +216,14 @@ extension WindowFixture {
   /// Delivers a key-down to the window's key equivalents, as the keyboard
   /// would while the window is key; returns whether one took it. AppKit
   /// offers the menu bar only a key the window does not take.
+  ///
+  /// - Parameter charactersIgnoringModifiers: The key's characters without
+  ///   its modifiers, such as "r" for Option-R's "®"; `characters` when nil.
   func pressKeyEquivalent(
     _ characters: String,
     modifiers: NSEvent.ModifierFlags = [],
-    keyCode: UInt16
+    keyCode: UInt16,
+    charactersIgnoringModifiers: String? = nil
   ) throws -> Bool {
     let event = try #require(
       NSEvent.keyEvent(
@@ -226,7 +234,7 @@ extension WindowFixture {
         windowNumber: window.windowNumber,
         context: nil,
         characters: characters,
-        charactersIgnoringModifiers: characters,
+        charactersIgnoringModifiers: charactersIgnoringModifiers ?? characters,
         isARepeat: false,
         keyCode: keyCode
       )
@@ -295,6 +303,16 @@ extension WindowFixture {
         keyCode: keyCode
       )
     )
+  }
+}
+
+/// A window that reports itself the key window without being made key, so
+/// a test window that never shows on a screen meets the key window checks of
+/// the editor's key monitors.
+final class KeyReportingWindow: NSWindow {
+
+  override var isKeyWindow: Bool {
+    true
   }
 }
 
