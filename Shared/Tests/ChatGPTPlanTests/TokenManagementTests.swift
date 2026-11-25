@@ -123,8 +123,8 @@ struct TokenManagementTests {
     #expect(TokenProtocol.fixture.withLock { $0.requests } == 1)
   }
 
-  @Test(arguments: [nil, Data(#"{"keys":[]}"#.utf8)])
-  func resumesRefreshWhenSigningKeysBecomeAvailable(initialJWKS: Data?) async throws {
+  @Test(arguments: [nil, Data(#"{"keys":[]}"#.utf8)], [false, true])
+  func resumesRefreshWhenSigningKeysBecomeAvailable(initialJWKS: Data?, restartSession: Bool) async throws {
     let fixture = try IDTokenFixture()
     let idToken = try fixture.token(subject: "fixture-subject", nonce: nil)
     TokenProtocol.fixture.withLock {
@@ -145,8 +145,8 @@ struct TokenManagementTests {
 
     let jwks = fixture.jwks
     TokenProtocol.fixture.withLock { $0.jwks = jwks }
-    let restarted = try session(store)
-    #expect(try await restarted.accessToken() == "new-fixture")
+    let retrySession = restartSession ? try session(store) : account
+    #expect(try await retrySession.accessToken() == "new-fixture")
     #expect(TokenProtocol.fixture.withLock { $0.requests } == 3)
     let saved = try #require(store.load().registrations.first)
     #expect(saved.pendingRefresh == nil)
