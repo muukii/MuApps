@@ -349,9 +349,9 @@ private final class SignInBrowser: NSObject, SFSafariViewControllerDelegate {
   }
 
   private weak var presenter: UIViewController?
-  private var presentation: (id: UUID, safari: SFSafariViewController, onDismiss: @MainActor () -> Void)?
+  private var presentation: (id: UUID, safari: SFSafariViewController, onDismiss: @MainActor @Sendable () -> Void)?
 
-  func open(_ url: URL, id: UUID, onDismiss: @escaping @MainActor () -> Void) -> Bool {
+  func open(_ url: URL, id: UUID, onDismiss: @escaping @MainActor @Sendable () -> Void) -> Bool {
     guard !Task.isCancelled, presentation == nil,
       let presenter, presenter.viewIfLoaded?.window != nil, presenter.presentedViewController == nil
     else { return false }
