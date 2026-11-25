@@ -55,6 +55,29 @@ struct OAuthTests {
   }
 
   @Test func verifiesSignatureAndClaims() throws {
+    let fixture = try IDTokenFixture()
+    let valid = try fixture.token()
+    #expect(try IDTokenValidator.validate(valid, clientID: "oaiapp_test", nonce: "nonce", jwks: fixture.jwks).sub == "test-subject")
+    for invalid in [try fixture.token(nonce: "wrong"), try fixture.token(audience: "wrong"), try fixture.token(expiry: 1)] {
+      #expect(throws: (any Error).self) {
+        try IDTokenValidator.validate(invalid, clientID: "oaiapp_test", nonce: "nonce", jwks: fixture.jwks)
+      }
+    }
+    let parts = valid.split(separator: ".")
+    let tampered = "\(parts[0]).\(Data(#"{"sub":"tampered"}"#.utf8).base64URL).\(parts[2])"
+    #expect(throws: (any Error).self) {
+      try IDTokenValidator.validate(tampered, clientID: "oaiapp_test", nonce: "nonce", jwks: fixture.jwks)
+    }
+  }
+
+}
+
+struct IDTokenFixture {
+
+  private let privateKey: SecKey
+  let jwks: Data
+
+  init() throws {
     let privateKey = try #require(SecKeyCreateRandomKey([
       kSecAttrKeyType: kSecAttrKeyTypeRSA, kSecAttrKeySizeInBits: 2048,
     ] as CFDictionary, nil))
@@ -80,31 +103,28 @@ struct OAuthTests {
     offset += modulusLength + 1
     let exponentLength = length()
     let exponent = external.subdata(in: offset..<(offset + exponentLength))
-    let jwks = try JSONSerialization.data(withJSONObject: ["keys": [[
+    self.privateKey = privateKey
+    self.jwks = try JSONSerialization.data(withJSONObject: ["keys": [[
       "kid": "fixture", "kty": "RSA", "alg": "RS256", "use": "sig",
       "n": modulus.base64URL, "e": exponent.base64URL,
     ]]])
-    func token(subject: String = "test-subject", nonce: String = "nonce", audience: String = "oaiapp_test", expiry: Double = Date().addingTimeInterval(3600).timeIntervalSince1970) throws -> String {
-      let header = Data(#"{"alg":"RS256","kid":"fixture"}"#.utf8).base64URL
-      let payload = try JSONSerialization.data(withJSONObject: [
-        "iss": "https://auth.openai.com", "sub": subject, "aud": audience, "exp": expiry, "nonce": nonce,
-      ]).base64URL
-      let message = "\(header).\(payload)"
-      let signature = try #require(SecKeyCreateSignature(privateKey, .rsaSignatureMessagePKCS1v15SHA256, Data(message.utf8) as CFData, nil)) as Data
-      return "\(message).\(signature.base64URL)"
-    }
-    let valid = try token()
-    #expect(try IDTokenValidator.validate(valid, clientID: "oaiapp_test", nonce: "nonce", jwks: jwks).sub == "test-subject")
-    for invalid in [try token(nonce: "wrong"), try token(audience: "wrong"), try token(expiry: 1)] {
-      #expect(throws: (any Error).self) {
-        try IDTokenValidator.validate(invalid, clientID: "oaiapp_test", nonce: "nonce", jwks: jwks)
-      }
-    }
-    let parts = valid.split(separator: ".")
-    let tampered = "\(parts[0]).\(Data(#"{"sub":"tampered"}"#.utf8).base64URL).\(parts[2])"
-    #expect(throws: (any Error).self) {
-      try IDTokenValidator.validate(tampered, clientID: "oaiapp_test", nonce: "nonce", jwks: jwks)
-    }
+  }
+
+  func token(
+    subject: String = "test-subject",
+    nonce: String? = "nonce",
+    audience: String = "oaiapp_test",
+    expiry: Double = Date().addingTimeInterval(3600).timeIntervalSince1970
+  ) throws -> String {
+    let header = Data(#"{"alg":"RS256","kid":"fixture"}"#.utf8).base64URL
+    var claims: [String: Any] = [
+      "iss": "https://auth.openai.com", "sub": subject, "aud": audience, "exp": expiry,
+    ]
+    claims["nonce"] = nonce
+    let payload = try JSONSerialization.data(withJSONObject: claims).base64URL
+    let message = "\(header).\(payload)"
+    let signature = try #require(SecKeyCreateSignature(privateKey, .rsaSignatureMessagePKCS1v15SHA256, Data(message.utf8) as CFData, nil)) as Data
+    return "\(message).\(signature.base64URL)"
   }
 
 }

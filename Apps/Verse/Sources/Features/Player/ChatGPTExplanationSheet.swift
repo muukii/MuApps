@@ -12,11 +12,10 @@ struct ChatGPTExplanationSheet: View {
   }
 
   private enum Action {
-    case load
     case signIn(accountID: String?, consent: Bool)
     case select(String)
     case signOut(String)
-    case explain
+    case explain(accountID: String, modelID: String)
   }
 
   private struct Operation: Identifiable {
@@ -24,15 +23,19 @@ struct ChatGPTExplanationSheet: View {
     let action: Action
   }
 
-  private static var connectedSession: ChatGPTAccountSession?
+  private struct ModelLoad: Identifiable {
+    let id = UUID()
+    let accountID: String
+  }
 
   @Environment(\.dismiss) private var dismiss
   @Environment(\.openURL) private var openURL
+  @Environment(\.verseChatGPT) private var chatGPT
 
   private let request: Request
-  @State private var operation: Operation? = .init(action: .load)
-  @State private var accounts: [ChatGPTAccountSession.Account] = []
-  @State private var accountID: String?
+  @State private var operation: Operation?
+  @State private var accounts: ChatGPTAccountSession.AccountSnapshot?
+  @State private var modelLoad: ModelLoad?
   @State private var models: [ChatGPTModelClient.Model] = []
   @State private var modelID: String?
   @State private var output = ""
@@ -49,7 +52,7 @@ struct ChatGPTExplanationSheet: View {
       scrollContent
       Divider()
       accountControls
-        .disabled(operation != nil)
+        .disabled(operation != nil || modelLoad != nil || accounts == nil)
       if let message {
         Text(message)
           .font(.callout)
@@ -61,21 +64,34 @@ struct ChatGPTExplanationSheet: View {
             openURL(url)
           }
         }
-        .disabled(operation != nil)
+        .disabled(operation != nil || modelLoad != nil)
         Spacer()
         if let operation {
           ProgressView().controlSize(.small)
           switch operation.action {
-          case .load, .signIn, .explain:
-            Button("Cancel", action: cancel)
+          case .signIn, .explain:
+            Button("Cancel") {
+              self.operation = nil
+              message = "Canceled."
+            }
           case .select, .signOut:
             EmptyView()
           }
+        } else if modelLoad != nil {
+          ProgressView().controlSize(.small)
+          Button("Cancel") {
+            modelLoad = nil
+            message = "Canceled."
+          }
         }
         Button("Done") { dismiss() }
-        Button(output.isEmpty ? "Explain" : "Explain Again") { start(.explain) }
-          .buttonStyle(.borderedProminent)
-          .disabled(modelID == nil || operation != nil)
+        Button(output.isEmpty ? "Explain" : "Explain Again") {
+          if let account = accounts?.selected, account.canInfer, let modelID {
+            start(.explain(accountID: account.id, modelID: modelID))
+          }
+        }
+        .buttonStyle(.borderedProminent)
+        .disabled(modelID == nil || operation != nil || modelLoad != nil)
       }
     }
     .padding(20)
@@ -83,6 +99,10 @@ struct ChatGPTExplanationSheet: View {
     .task(id: operation?.id) { [operation] in
       if let operation { await run(operation) }
     }
+    .task(id: modelLoad?.id) { [modelLoad] in
+      if let modelLoad { await loadModels(modelLoad) }
+    }
+    .task { await observeAccounts() }
   }
 
   private var scrollContent: some View {
@@ -114,29 +134,33 @@ struct ChatGPTExplanationSheet: View {
 
   private var accountControls: some View {
     VStack(alignment: .leading, spacing: 8) {
-      if !accounts.isEmpty {
+      let saved = accounts?.saved ?? []
+      if !saved.isEmpty {
         Picker("ChatGPT account", selection: Binding(
-          get: { accountID },
-          set: { if let id = $0, id != accountID { start(.select(id)) } }
+          get: { accounts?.selectedID },
+          set: { if let id = $0, id != accounts?.selectedID { start(.select(id)) } }
         )) {
-          ForEach(accounts) { account in
+          ForEach(saved) { account in
             Text(account.label).tag(Optional(account.id))
           }
         }
       }
       HStack {
-        let account = accounts.first { $0.id == accountID }
+        let account = accounts?.selected
         if let account, account.signedIn {
           Button("Sign Out") { start(.signOut(account.id)) }
           if !account.canInfer {
             Button("Enable ChatGPT Plan Usage") { start(.signIn(accountID: account.id, consent: true)) }
           } else if models.isEmpty {
-            Button("Reload Models") { start(.load) }
+            Button("Reload Models") {
+              message = nil
+              modelLoad = .init(accountID: account.id)
+            }
           }
         } else {
           Button("Continue with ChatGPT") { start(.signIn(accountID: account?.id, consent: false)) }
         }
-        if !accounts.isEmpty {
+        if !saved.isEmpty {
           Button("Add Account") { start(.signIn(accountID: nil, consent: false)) }
         }
       }
@@ -155,9 +179,44 @@ struct ChatGPTExplanationSheet: View {
     operation = .init(action: action)
   }
 
-  private func cancel() {
-    operation = nil
-    message = "Canceled."
+  private func observeAccounts() async {
+    do {
+      guard let chatGPT else { return }
+      let session = try chatGPT.accountSession()
+      for await snapshot in await session.accountUpdates() {
+        guard !Task.isCancelled else { return }
+        let previous = accounts?.selected
+        let current = snapshot.selected
+        accounts = snapshot
+        guard previous?.id != current?.id || previous?.canInfer != current?.canInfer else { continue }
+        if case .explain = operation?.action { operation = nil }
+        output = ""
+        models = []
+        modelID = nil
+        modelLoad = nil
+        if let current, current.canInfer { modelLoad = .init(accountID: current.id) }
+      }
+    } catch {
+      message = error.localizedDescription
+    }
+  }
+
+  private func loadModels(_ load: ModelLoad) async {
+    defer {
+      if modelLoad?.id == load.id { modelLoad = nil }
+    }
+    do {
+      guard let chatGPT else { return }
+      let session = try chatGPT.accountSession()
+      let available = try await ChatGPTModelClient().models(account: session, accountID: load.accountID)
+      guard modelLoad?.id == load.id, !Task.isCancelled else { return }
+      models = available
+      modelID = available.first?.id
+      if available.isEmpty { message = "No models are available for this account." }
+    } catch {
+      guard modelLoad?.id == load.id, !Task.isCancelled else { return }
+      showError(error)
+    }
   }
 
   private func run(_ job: Operation) async {
@@ -166,10 +225,10 @@ struct ChatGPTExplanationSheet: View {
       if operation?.id == job.id { operation = nil }
     }
     do {
-      let session = try Self.accountSession()
+      guard let chatGPT else { return }
+      let session = try chatGPT.accountSession()
       switch job.action {
-      case .explain:
-        guard let accountID, let modelID else { return }
+      case .explain(let accountID, let modelID):
         output = ""
         let input = try ExplanationPrompt.buildUserPrompt(text: request.text, context: request.context)
         try await ChatGPTInferenceClient().stream(
@@ -183,9 +242,6 @@ struct ChatGPTExplanationSheet: View {
             await append(delta, for: job.id)
           }
         }
-        return
-      case .load:
-        break
       case .signIn(let accountID, let consent):
         try await session.signIn(accountID: accountID, requestPlanConsent: consent) { url in
           await MainActor.run { NSWorkspace.shared.open(url) }
@@ -196,56 +252,22 @@ struct ChatGPTExplanationSheet: View {
         if try await !session.signOut(accountID: accountID), operation?.id == job.id {
           message = "Signed out in Verse. ChatGPT could not confirm revocation."
         }
-        output = ""
-      }
-      await readAccounts(session, for: job.id)
-      guard operation?.id == job.id else { return }
-      let previousModelID = modelID
-      models = []
-      modelID = nil
-      if let accountID, accounts.first(where: { $0.id == accountID })?.canInfer == true {
-        let available = try await ChatGPTModelClient().models(account: session, accountID: accountID)
-        guard operation?.id == job.id else { return }
-        models = available
-        modelID = available.first(where: { $0.id == previousModelID })?.id ?? available.first?.id
-        if available.isEmpty { message = "No models are available for this account." }
       }
     } catch {
       guard operation?.id == job.id, !Task.isCancelled else { return }
-      if let session = Self.connectedSession {
-        await readAccounts(session, for: job.id)
-      }
-      guard operation?.id == job.id else { return }
-      switch error {
-      case let error as ChatGPTPlanError:
-        message = error.localizedDescription
-      case let error as HTTPFailure:
-        message = error.localizedDescription
-      default:
-        message = "Verse couldn’t finish the ChatGPT request."
-      }
+      showError(error)
     }
   }
 
-  private static func accountSession() throws -> ChatGPTAccountSession {
-    if let connectedSession { return connectedSession }
-    let session = try ChatGPTAccountSession(
-      appName: "Verse", keychainService: "app.muukii.verse.chatgpt-plan"
-    )
-    connectedSession = session
-    return session
-  }
-
-  private func readAccounts(_ session: ChatGPTAccountSession, for id: UUID) async {
-    let (accounts, activeID) = await session.accounts()
-    guard operation?.id == id else { return }
-    if activeID != accountID || accounts.first(where: { $0.id == activeID })?.canInfer != true {
-      models = []
-      modelID = nil
+  private func showError(_ error: any Error) {
+    switch error {
+    case let error as ChatGPTPlanError:
+      message = error.localizedDescription
+    case let error as HTTPFailure:
+      message = error.localizedDescription
+    default:
+      message = "Verse couldn’t finish the ChatGPT request."
     }
-    if activeID != accountID { output = "" }
-    self.accounts = accounts
-    accountID = activeID
   }
 
   private func append(_ delta: String, for id: UUID) {

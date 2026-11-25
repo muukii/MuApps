@@ -10,6 +10,7 @@ private final class TokenProtocol: URLProtocol, @unchecked Sendable {
     var requests = 0
     var status = 200
     var response = #"{"access_token":"new-fixture","refresh_token":"rotated-fixture","token_type":"Bearer","expires_in":3600}"#
+    var jwks: Data?
   }
 
   static let fixture = OSAllocatedUnfairLock(initialState: State())
@@ -22,13 +23,17 @@ private final class TokenProtocol: URLProtocol, @unchecked Sendable {
       $0.requests += 1
       return $0
     }
-    var body = state.response
+    var body = Data(state.response.utf8)
+    var status = state.status
     if request.url?.path == "/.well-known/openid-configuration" {
-      body = #"{"revocation_endpoint":"https://auth.openai.com/api/accounts/oauth/revoke"}"#
+      body = Data(#"{"revocation_endpoint":"https://auth.openai.com/api/accounts/oauth/revoke"}"#.utf8)
+    } else if request.url?.path == "/.well-known/jwks.json" {
+      body = state.jwks ?? Data()
+      status = state.jwks == nil ? 503 : 200
     }
-    let response = HTTPURLResponse(url: request.url!, statusCode: state.status, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!
+    let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!
     client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-    client?.urlProtocol(self, didLoad: Data(body.utf8))
+    client?.urlProtocol(self, didLoad: body)
     client?.urlProtocolDidFinishLoading(self)
   }
 
@@ -98,6 +103,63 @@ struct TokenManagementTests {
     let restarted = try session(store)
     #expect(try await restarted.accessToken() == "new-fixture")
     #expect(TokenProtocol.fixture.withLock { $0.requests } == 1)
+  }
+
+  @Test func resumesRefreshAfterJWKSFailureWithoutAnotherTokenExchange() async throws {
+    let fixture = try IDTokenFixture()
+    let idToken = try fixture.token(subject: "fixture-subject", nonce: nil)
+    TokenProtocol.fixture.withLock {
+      $0 = .init(response: """
+        {"access_token":"new-fixture","refresh_token":"rotated-fixture","id_token":"\(idToken)","token_type":"Bearer","expires_in":3600}
+        """)
+    }
+    let store = store()
+    defer { remove(store) }
+    _ = try expiredState(store)
+    let account = try session(store)
+
+    await #expect(throws: HTTPFailure.self) { try await account.accessToken() }
+    let pending = try #require(store.load().registrations.first)
+    #expect(pending.tokens?.accessToken == "expired-fixture")
+    #expect(pending.pendingRefresh?.tokens.refreshToken == "rotated-fixture")
+    #expect(TokenProtocol.fixture.withLock { $0.requests } == 2)
+
+    let jwks = fixture.jwks
+    TokenProtocol.fixture.withLock { $0.jwks = jwks }
+    let restarted = try session(store)
+    #expect(try await restarted.accessToken() == "new-fixture")
+    #expect(TokenProtocol.fixture.withLock { $0.requests } == 3)
+    let saved = try #require(store.load().registrations.first)
+    #expect(saved.pendingRefresh == nil)
+    #expect(saved.tokens?.refreshToken == "rotated-fixture")
+    #expect(saved.tokens?.idToken == idToken)
+  }
+
+  @Test func rotatesAgainWhenThePendingAccessTokenHasExpired() async throws {
+    let fixture = try IDTokenFixture()
+    let jwks = fixture.jwks
+    TokenProtocol.fixture.withLock { $0 = .init(jwks: jwks) }
+    let store = store()
+    defer { remove(store) }
+    var state = try expiredState(store)
+    let receivedAt = Date(timeIntervalSince1970: 1_000)
+    let expiry = receivedAt.addingTimeInterval(3_600)
+    let idToken = try fixture.token(subject: "fixture-subject", nonce: nil, expiry: expiry.timeIntervalSince1970)
+    state.registrations[0].pendingRefresh = PendingRefresh(
+      tokens: Tokens(
+        accessToken: "pending-expired-fixture", refreshToken: "pending-refresh-fixture", idToken: idToken,
+        scopes: ["resource.invoke", "chatgpt.tokens.use.direct"], expiresAt: expiry
+      ),
+      receivedAt: receivedAt
+    )
+    try store.save(state)
+
+    let account = try session(store)
+    #expect(try await account.accessToken() == "new-fixture")
+    #expect(TokenProtocol.fixture.withLock { $0.requests } == 2)
+    let saved = try #require(store.load().registrations.first)
+    #expect(saved.pendingRefresh == nil)
+    #expect(saved.tokens?.refreshToken == "rotated-fixture")
   }
 
   @Test func terminalRefreshErrorClearsTokensAndRetainsMapping() async throws {
@@ -186,6 +248,35 @@ struct TokenManagementTests {
       }
     }
     #expect(try store.load().registrations.first?.tokens?.refreshToken == "old-fixture")
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func publishesSelectionAndSignOutToEverySubscriber() async throws {
+    TokenProtocol.fixture.withLock { $0 = .init(response: "") }
+    let store = store()
+    defer { remove(store) }
+    var state = try expiredState(store)
+    let firstRegistration = try #require(state.registrations.first)
+    state.registrations.append(.init(
+      clientID: "oaiapp_other", subject: "other-subject", email: nil, tokens: firstRegistration.tokens
+    ))
+    try store.save(state)
+    let account = try session(store)
+    var first = await account.accountUpdates().makeAsyncIterator()
+    var second = await account.accountUpdates().makeAsyncIterator()
+    #expect(await first.next()?.selectedID == "oaiapp_test")
+    #expect(await second.next()?.selectedID == "oaiapp_test")
+
+    try await account.select("oaiapp_other")
+    try await account.select("oaiapp_test")
+    #expect(await first.next()?.selectedID == "oaiapp_other")
+    #expect(await second.next()?.selectedID == "oaiapp_other")
+    #expect(await first.next()?.selectedID == "oaiapp_test")
+    #expect(await second.next()?.selectedID == "oaiapp_test")
+
+    #expect(try await account.signOut(accountID: "oaiapp_test"))
+    #expect(await first.next()?.selected?.signedIn == false)
+    #expect(await second.next()?.selected?.signedIn == false)
   }
 
   @Test func signOutRevokesAndRetainsHostAndRegistration() async throws {

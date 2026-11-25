@@ -2,11 +2,20 @@ import Foundation
 
 public actor ChatGPTAccountSession {
 
-  public struct Account: Identifiable, Sendable {
+  public struct Account: Identifiable, Equatable, Sendable {
     public let id: String
     public let label: String
     public let signedIn: Bool
     public let canInfer: Bool
+  }
+
+  public struct AccountSnapshot: Equatable, Sendable {
+    public let saved: [Account]
+    public let selectedID: String?
+
+    public var selected: Account? {
+      saved.first { $0.id == selectedID }
+    }
   }
 
   private let store: ChatGPTCredentialStore
@@ -18,6 +27,7 @@ public actor ChatGPTAccountSession {
   private var revision = 0
   private var signingIn = false
   private var signingOut = false
+  private var accountObservers: [UUID: AsyncStream<AccountSnapshot>.Continuation] = [:]
 
   /// Use a distinct, stable Keychain service for each consuming app.
   public init(appName: String, keychainService: String) throws {
@@ -37,7 +47,7 @@ public actor ChatGPTAccountSession {
     self.session = session
   }
 
-  public func accounts() -> (saved: [Account], selectedID: String?) {
+  private func accounts() -> AccountSnapshot {
     let saved = state.registrations.map {
       Account(
         id: $0.clientID,
@@ -46,7 +56,19 @@ public actor ChatGPTAccountSession {
         canInfer: $0.tokens?.canInfer == true
       )
     }
-    return (saved, state.activeID)
+    return AccountSnapshot(saved: saved, selectedID: state.activeID)
+  }
+
+  /// Delivers the current accounts and subsequent changes in order until canceled.
+  public func accountUpdates() -> AsyncStream<AccountSnapshot> {
+    let id = UUID()
+    let (stream, continuation) = AsyncStream.makeStream(of: AccountSnapshot.self)
+    continuation.onTermination = { [weak self] _ in
+      Task { await self?.removeAccountObserver(id) }
+    }
+    accountObservers[id] = continuation
+    continuation.yield(accounts())
+    return stream
   }
 
   public func select(_ clientID: String) throws {
@@ -179,50 +201,78 @@ public actor ChatGPTAccountSession {
     guard renewed.canInfer else {
       throw ChatGPTPlanError("Refreshed credentials no longer grant ChatGPT plan usage.")
     }
+    guard renewed.expiresAt > Date() else {
+      throw ChatGPTPlanError("The access token expired during refresh. Try again.")
+    }
     return renewed.accessToken
   }
 
   private func refresh() async throws -> Tokens {
     if let refreshTask { return try await refreshTask.value }
     guard let registration = selectedRegistration, let oldTokens = registration.tokens,
-      let refreshToken = oldTokens.refreshToken
+      let refreshToken = registration.latestRefreshToken
     else {
       throw ChatGPTPlanError("No renewable session. Sign in again.")
     }
     let task = Task {
       defer { refreshTask = nil }
+      var previous = oldTokens
+      if let pending = registration.pendingRefresh {
+        try await validateRefreshIdentity(pending, for: registration)
+        try replaceSelectedTokens(pending.tokens)
+        if pending.tokens.expiresAt.timeIntervalSinceNow > 60 || !pending.tokens.canInfer {
+          return pending.tokens
+        }
+        previous = pending.tokens
+      }
+      let response: TokenResponse
       do {
         let request = HTTPClient.postForm(Self.tokenURL, fields: [
           "grant_type": "refresh_token", "client_id": registration.clientID,
           "refresh_token": refreshToken, "resource": OAuthUtilities.resource,
         ])
-        let response = try JSONDecoder().decode(TokenResponse.self, from: await HTTPClient.data(request, session: session))
-        let receivedAt = Date()
-        if let idToken = response.id_token {
-          let jwks = try await HTTPClient.data(URLRequest(url: Self.jwksURL), session: session)
-          let claims = try IDTokenValidator.validate(idToken, clientID: registration.clientID, nonce: nil, jwks: jwks)
-          guard claims.sub == registration.subject else {
-            throw ChatGPTPlanError("Refreshed identity changed.")
-          }
-          if let nonce = claims.nonce, nonce != oldTokens.nonce {
-            throw ChatGPTPlanError("Refreshed ID-token nonce changed.")
-          }
-        }
-        guard response.refresh_token != nil else {
-          throw ChatGPTPlanError("Refresh response omitted the rotating refresh token.")
-        }
-        let tokens = try response.tokens(previous: oldTokens, now: receivedAt)
-        try replaceSelectedTokens(tokens)
-        return tokens
+        response = try JSONDecoder().decode(TokenResponse.self, from: await HTTPClient.data(request, session: session))
       } catch {
-        if let failure = error as? HTTPFailure, Self.terminalRefreshCodes.contains(failure.code) {
+        if let failure = error as? HTTPFailure, (400..<500).contains(failure.status),
+          Self.terminalRefreshCodes.contains(failure.code)
+        {
           try replaceSelectedTokens(nil)
         }
         throw error
       }
+      guard let replacement = response.refresh_token, !replacement.isEmpty else {
+        throw ChatGPTPlanError("Refresh response omitted the rotating refresh token.")
+      }
+      let receivedAt = Date()
+      let refreshed = try response.tokens(previous: previous, now: receivedAt)
+      if response.id_token != nil {
+        // Keep the rotation across process restarts while the new identity is still unverified.
+        let pending = PendingRefresh(tokens: refreshed, receivedAt: receivedAt)
+        try replaceSelectedTokens(previous, pendingRefresh: pending)
+        try await validateRefreshIdentity(pending, for: registration)
+      }
+      try replaceSelectedTokens(refreshed)
+      return refreshed
     }
     refreshTask = task
     return try await task.value
+  }
+
+  private func validateRefreshIdentity(_ pending: PendingRefresh, for registration: Registration) async throws {
+    guard let idToken = pending.tokens.idToken else {
+      throw ChatGPTPlanError("The pending session is missing its ID token.")
+    }
+    let jwks = try await HTTPClient.data(URLRequest(url: Self.jwksURL), session: session)
+    // The ID token attests to the exchange at receipt. Access-token freshness is checked separately.
+    let claims = try IDTokenValidator.validate(
+      idToken, clientID: registration.clientID, nonce: nil, jwks: jwks, now: pending.receivedAt
+    )
+    guard claims.sub == registration.subject else {
+      throw ChatGPTPlanError("Refreshed identity changed.")
+    }
+    if let nonce = claims.nonce, nonce != registration.tokens?.nonce {
+      throw ChatGPTPlanError("Refreshed ID-token nonce changed.")
+    }
   }
 
   /// Clears local credentials before attempting remote revocation.
@@ -238,7 +288,7 @@ public actor ChatGPTAccountSession {
     defer { signingOut = false }
     try replaceSelectedTokens(nil)
     revision += 1
-    guard let refreshToken = registration.tokens?.refreshToken else { return true }
+    guard let refreshToken = registration.latestRefreshToken else { return true }
     // Once local credentials are removed, finish revocation even if the caller dismisses its UI.
     return await Task {
       await revoke(refreshToken, clientID: registration.clientID)
@@ -267,17 +317,31 @@ public actor ChatGPTAccountSession {
     return false
   }
 
-  private func replaceSelectedTokens(_ tokens: Tokens?) throws {
+  private func replaceSelectedTokens(_ tokens: Tokens?, pendingRefresh: PendingRefresh? = nil) throws {
     guard let index = state.registrations.firstIndex(where: { $0.clientID == state.activeID })
     else { throw ChatGPTPlanError("No account is selected.") }
     var updated = state
     updated.registrations[index].tokens = tokens
+    updated.registrations[index].pendingRefresh = pendingRefresh
     try save(updated)
   }
 
   private func save(_ updated: CredentialState) throws {
+    let previousAccounts = accountObservers.isEmpty ? nil : accounts()
     try store.save(updated)
     state = updated
+    if let previousAccounts {
+      let currentAccounts = accounts()
+      if currentAccounts != previousAccounts {
+        for observer in accountObservers.values {
+          observer.yield(currentAccounts)
+        }
+      }
+    }
+  }
+
+  private func removeAccountObserver(_ id: UUID) {
+    accountObservers.removeValue(forKey: id)
   }
 
   private var selectedRegistration: Registration? {

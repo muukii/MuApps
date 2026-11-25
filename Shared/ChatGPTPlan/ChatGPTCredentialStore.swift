@@ -86,7 +86,17 @@ struct Registration: Codable, Sendable {
   let subject: String
   let email: String?
   var tokens: Tokens?
+  var pendingRefresh: PendingRefresh?
 
+  var latestRefreshToken: String? {
+    pendingRefresh?.tokens.refreshToken ?? tokens?.refreshToken
+  }
+
+}
+
+struct PendingRefresh: Codable, Sendable {
+  let tokens: Tokens
+  let receivedAt: Date
 }
 
 struct Tokens: Codable, Sendable {
