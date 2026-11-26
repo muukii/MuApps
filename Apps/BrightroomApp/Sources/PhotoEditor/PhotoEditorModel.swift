@@ -452,6 +452,13 @@ final class PhotoEditorModel {
       || AdjustmentSection.clearingAll(in: feature) != feature
   }
 
+  /// Whether Reset Section has an item to enable: a section with values or
+  /// kept values. Brightness or the blur alone, which no section has, gives
+  /// Reset something to reset but Reset Section nothing.
+  func canResetAnySection(in document: ImageEditorDocument) -> Bool {
+    AdjustmentSection.allCases.contains { canReset($0, in: document) }
+  }
+
   /// Whether Revert to Original is enabled: the image has loaded, and an
   /// effect is shown or the crop differs from the whole image, level and
   /// unturned.
@@ -555,8 +562,9 @@ final class PhotoEditorModel {
   // MARK: - Actions
 
   /// Switches `section` off, keeping its values, or on, writing the kept values
-  /// back and expanding its card: one write either way. Switching on with
-  /// nothing kept writes nothing.
+  /// back and expanding its card, and the Color Grading group for a grading
+  /// it puts back: one write either way. Switching on with nothing kept writes
+  /// nothing.
   func setSection(
     _ section: AdjustmentSection,
     isOn: Bool,
@@ -573,6 +581,9 @@ final class PhotoEditorModel {
       write(document) { section.copyMembers(from: kept, to: &$0.feature) }
       if expandedSections.contains(section) == false {
         expandedSections.insert(section)
+      }
+      if section == .color, kept.effects.colorGrading != nil, isColorGradingExpanded == false {
+        isColorGradingExpanded = true
       }
     } else {
       let feature = document.wrappedValue.feature
@@ -592,6 +603,23 @@ final class PhotoEditorModel {
     }
     updateSwitches { $0.forget(section) }
     write(document) { section.clear(in: &$0.feature) }
+  }
+
+  /// Returns the color grading to neutral, as the Color Grading group's Reset
+  /// does: in one write, or, while Color is switched off, by forgetting the
+  /// kept grading and writing nothing, as resetting a section with only kept
+  /// values does. It never puts the card's other kept values back on the
+  /// photo.
+  func resetColorGrading(in document: Binding<ImageEditorDocument>) {
+    guard beginAction(on: document) else {
+      return
+    }
+    switch switchState(of: .color, in: document.wrappedValue) {
+    case .off:
+      updateSwitches { $0.forgetColorGrading() }
+    case .on, nil:
+      write(document) { $0.feature.effects.colorGrading = nil }
+    }
   }
 
   /// Removes every section's values, and brightness and the blur of the whole

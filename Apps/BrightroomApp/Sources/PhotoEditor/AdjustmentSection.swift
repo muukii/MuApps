@@ -550,6 +550,21 @@ extension AdjustmentSection {
       kept[section] = nil
     }
 
+    /// Forgets the color grading Color keeps, and Color itself when it then
+    /// keeps nothing else.
+    mutating func forgetColorGrading() {
+      guard var members = kept[.color] else {
+        return
+      }
+
+      members.effects.colorGrading = nil
+      if AdjustmentSection.color.hasValues(in: members) {
+        kept[.color] = members
+      } else {
+        kept[.color] = nil
+      }
+    }
+
     mutating func forgetAll() {
       kept.removeAll()
     }

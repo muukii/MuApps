@@ -653,12 +653,31 @@ struct PhotoEditorModelTests {
       let (host, model) = try makeEditor(opened)
       #expect(model.canResetAdjustments(in: host.document))
       #expect(Section.allCases.allSatisfy { model.canReset($0, in: host.document) == false })
+      #expect(model.canResetAnySection(in: host.document) == false, "Reset Section would open onto no item.")
 
       model.resetAdjustments(in: host.binding)
       #expect(host.writes == 1)
       #expect(host.document.feature == Self.plain)
       #expect(model.canResetAdjustments(in: host.document) == false)
     }
+  }
+
+  /// The Reset Section menus are enabled exactly while one of their items is.
+  @Test func `Reset Section is enabled exactly while a section can be reset`() throws {
+    let (plainHost, plainModel) = try makeEditor()
+    #expect(plainModel.canResetAnySection(in: plainHost.document) == false)
+    plainModel.preview(.slider(.exposure, 40), in: plainHost.binding)
+    #expect(plainModel.canResetAnySection(in: plainHost.document), "A live value counts.")
+
+    var brightness = Self.feature(.slider(.saturation, 50))
+    brightness.effects.brightness = BrightnessFeature(value: 0.1)
+    let (host, model) = try makeEditor(brightness)
+    #expect(model.canResetAnySection(in: host.document))
+    model.setSection(.color, isOn: false, in: host.binding)
+    #expect(model.canResetAnySection(in: host.document), "Kept values count.")
+    model.resetSection(.color, in: host.binding)
+    #expect(model.canResetAnySection(in: host.document) == false, "Brightness alone belongs to no section.")
+    #expect(model.canResetAdjustments(in: host.document))
   }
 
   @Test func `Resetting a section removes its values in one write, or only forgets kept ones`() throws {
@@ -676,6 +695,52 @@ struct PhotoEditorModelTests {
     model.resetSection(.color, in: host.binding)
     #expect(host.writes == 2, "Only kept values: nothing to write.")
     #expect(model.switchState(of: .color, in: host.document) == nil)
+  }
+
+  /// The Color Grading group's Reset, in a switched-on card, removes the
+  /// grading in one write and leaves the card's other values.
+  @Test func `The Color Grading group's Reset removes the grading in one write`() throws {
+    let saturation = Change.slider(.saturation, 50)
+    let grading = Change.colorGrading(ColorGradingFeature(midtones: .init(hue: 200, saturation: 40)))
+    let (host, model) = try makeEditor(Self.feature(saturation, grading))
+
+    model.resetColorGrading(in: host.binding)
+    #expect(host.writes == 1)
+    #expect(host.document.feature == Self.feature(saturation))
+    #expect(model.switchState(of: .color, in: host.document) == .on)
+
+    var undone = host.document
+    undone.undo()
+    #expect(undone.feature == Self.feature(saturation, grading))
+  }
+
+  /// In a switched-off Color card the group's Reset forgets the kept grading
+  /// and writes nothing, as a section's Reset does with only kept values: it
+  /// never puts the card's white balance, Vibrance or Saturation back on the
+  /// photo.
+  @Test func `The Color Grading group's Reset in a switched-off card forgets the kept grading`() throws {
+    let saturation = Change.slider(.saturation, 50)
+    let grading = Change.colorGrading(ColorGradingFeature(midtones: .init(hue: 200, saturation: 40)))
+    let (host, model) = try makeEditor(Self.feature(saturation, grading))
+    model.setSection(.color, isOn: false, in: host.binding)
+    #expect(host.writes == 1)
+
+    model.resetColorGrading(in: host.binding)
+    #expect(host.writes == 1, "Nothing on the photo to write.")
+    #expect(host.document.feature == Self.plain)
+    #expect(model.switchState(of: .color, in: host.document) == .off, "Saturation stays kept.")
+    #expect(model.shownFeature(for: .color, in: host.document) == Self.feature(saturation))
+
+    model.setSection(.color, isOn: true, in: host.binding)
+    #expect(host.document.feature == Self.feature(saturation), "Switching on puts back what stayed kept.")
+
+    // With only a grading kept, its switch goes.
+    let (gradingHost, gradingModel) = try makeEditor(Self.feature(grading))
+    gradingModel.setSection(.color, isOn: false, in: gradingHost.binding)
+    gradingModel.resetColorGrading(in: gradingHost.binding)
+    #expect(gradingHost.writes == 1)
+    #expect(gradingModel.switchState(of: .color, in: gradingHost.document) == nil)
+    #expect(gradingModel.switches.isEmpty)
   }
 
   /// Color's switch covers its white balance, Vibrance, Saturation and Color
@@ -878,6 +943,26 @@ struct PhotoEditorModelTests {
     #expect(model.isColorGradingExpanded, "Collapsing the card leaves the group as it was.")
     model.toggleColorGradingExpansion()
     #expect(model.isColorGradingExpanded == false)
+  }
+
+  /// Switching a section on expands its card so it shows the values it puts
+  /// back; switching Color on also expands the Color Grading group when it
+  /// puts a grading back.
+  @Test func `Switching Color on with a kept grading expands the Color Grading group`() throws {
+    let grading = Change.colorGrading(ColorGradingFeature(global: .init(hue: 30, saturation: 40)))
+    let (host, model) = try makeEditor(Self.feature(.slider(.saturation, 50), grading))
+    model.toggleColorGradingExpansion()
+    #expect(model.isColorGradingExpanded == false)
+
+    model.setSection(.color, isOn: false, in: host.binding)
+    model.setSection(.color, isOn: true, in: host.binding)
+    #expect(model.isColorGradingExpanded)
+
+    // Without a grading to put back, the group stays as it was.
+    let (plainHost, plainModel) = try makeEditor(Self.feature(.slider(.saturation, 50)))
+    plainModel.setSection(.color, isOn: false, in: plainHost.binding)
+    plainModel.setSection(.color, isOn: true, in: plainHost.binding)
+    #expect(plainModel.isColorGradingExpanded == false)
   }
 
   /// Crop mode replaces the adjustments with the crop panel; the inspector

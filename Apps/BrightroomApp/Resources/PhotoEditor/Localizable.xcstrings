@@ -34,16 +34,16 @@
       "comment" : "The Color Grading slider of how much the shadows, midtones and highlights corrections overlap."
     },
     "Cancel" : {
-      "comment" : "Leaves crop mode, or ends the gray point without a white balance. The button is hidden; Escape presses it."
+      "comment" : "Leaves crop mode, or turns the White Balance Selector off without a white balance. The button is hidden; Escape presses it."
     },
     "Choose a gray area that is neither black nor white" : {
-      "comment" : "The badge over the photo for a moment after a gray point click it cannot use (too dark, clipped or off the photo), and its VoiceOver announcement."
+      "comment" : "The badge over the photo for a moment after a White Balance Selector click it cannot use (too dark, clipped or off the photo), and its VoiceOver announcement."
     },
     "Clarity" : {
       "comment" : "The inspector's slider of the photo's midtone contrast."
     },
     "Click a neutral gray area in the photo" : {
-      "comment" : "Tells the user to click a neutral area while the gray point waits for a click: the eyedropper's tooltip, the badge over the photo and its VoiceOver announcement."
+      "comment" : "Tells the user to click a neutral area while the White Balance Selector waits for a click: the eyedropper's tooltip, the badge over the photo and its VoiceOver announcement."
     },
     "Color" : {
       "comment" : "The title of the inspector's card of white balance, color intensity and color grading, as Lightroom's Color panel."

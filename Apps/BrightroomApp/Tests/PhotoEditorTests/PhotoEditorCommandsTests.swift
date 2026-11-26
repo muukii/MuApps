@@ -78,6 +78,7 @@ struct PhotoEditorCommandsTests {
       #expect(editor.canRevert == false)
       #expect(editor.canResetAdjustments == false)
       #expect(editor.resettableSections.isEmpty)
+      #expect(editor.canResetSection == false)
       #expect(editor.canRemoveFilter == false)
     }
 
@@ -88,7 +89,17 @@ struct PhotoEditorCommandsTests {
     #expect(dragging.canRevert)
     #expect(dragging.canResetAdjustments)
     #expect(dragging.resettableSections == [.light])
+    #expect(dragging.canResetSection)
     #expect(dragging.canRemoveFilter == false)
+
+    // Brightness, which no section has, enables Reset Adjustments but not
+    // Reset Section, which would open onto no item.
+    var brightness = Self.plain
+    brightness.effects.brightness = BrightnessFeature(value: 0.1)
+    let (brightnessHost, _, brightnessActions) = try makeEditor(brightness)
+    let brightnessOnly = Editor(actions: brightnessActions, document: brightnessHost.document, isLoaded: true, hasFilters: true)
+    #expect(brightnessOnly.canResetAdjustments)
+    #expect(brightnessOnly.canResetSection == false)
 
     let (host, model, actions) = try makeEditor(Self.edited)
     let editedLoaded = Editor(actions: actions, document: host.document, isLoaded: true, hasFilters: true)
@@ -105,6 +116,7 @@ struct PhotoEditorCommandsTests {
       let editor = Editor(actions: actions, document: host.document, isLoaded: isLoaded, hasFilters: true)
       #expect(editor.canRevert == model.canRevert(host.document, isLoaded: isLoaded))
       #expect(editor.canResetAdjustments == (isLoaded && model.canResetAdjustments(in: host.document)))
+      #expect(editor.canResetSection == (isLoaded && model.canResetAnySection(in: host.document)))
       for section in AdjustmentSection.allCases {
         #expect(editor.canReset(section) == (isLoaded && model.canReset(section, in: host.document)))
       }
@@ -570,7 +582,7 @@ struct PhotoEditorCommandsTests {
     #expect(mounted.host.writes == 1)
   }
 
-  @Test func `Reset Adjustments is enabled exactly when the inspector's footer menu is`() async throws {
+  @Test func `Image > Reset Section is enabled exactly when the inspector's footer menu is`() async throws {
     let mounted = try await Self.mountLoaded()
     defer { mounted.close() }
     _ = try await mounted.drawnCanvas()
@@ -579,7 +591,7 @@ struct PhotoEditorCommandsTests {
     // `NSPopUpButton`.
     let footerMenu = try #require(Mounted.all(NSPopUpButton.self, in: mounted.hostingView).first)
     func agree(_ isEnabled: Bool) -> Bool {
-      footerMenu.isEnabled == isEnabled && mounted.editor?.canResetAdjustments == isEnabled
+      footerMenu.isEnabled == isEnabled && mounted.editor?.canResetSection == isEnabled
     }
     try await mounted.wait(until: { agree(false) }, "Something is enabled with nothing to reset")
 

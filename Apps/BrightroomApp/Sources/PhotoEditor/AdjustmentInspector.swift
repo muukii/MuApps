@@ -124,7 +124,8 @@ struct AdjustmentInspector: View {
           isLoaded: isLoaded,
           onChange: { model.preview(.colorGrading($0), in: documentBinding.current) },
           onEnd: { model.commit(.colorGrading($0), to: documentBinding.current) },
-          onDeferredEnd: { model.endOperation(.colorGrading, in: documentBinding.current) }
+          onDeferredEnd: { model.endOperation(.colorGrading, in: documentBinding.current) },
+          onReset: { model.resetColorGrading(in: documentBinding.current) }
         )
       case .grain:
         grainRows(members.effects.grain ?? .init(amount: 0))
@@ -178,6 +179,8 @@ struct AdjustmentInspector: View {
         Text("Reset", bundle: #bundle, comment: "Resets adjustments to neutral: all of them, one section's, the color grading, or one color grading wheel's.")
           .frame(maxWidth: .infinity)
       }
+      // Enabled while Reset has something to reset.
+      .disabled(isLoaded == false || model.canResetAdjustments(in: document) == false)
 
       // The section names stand under a "Reset" header, so no string is
       // composed from a reset title and a section name.
@@ -205,11 +208,11 @@ struct AdjustmentInspector: View {
       .menuIndicator(.hidden)
       .fixedSize()
       .help(String(localized: "Reset Section", bundle: #bundle, comment: "The menu that resets one section of the adjustments: beside the inspector's Reset button, and in the Image menu."))
+      // Enabled while one of its items is: each item while its section has
+      // something to reset. Brightness or the blur alone enables Reset
+      // only, as no section has them.
+      .disabled(isLoaded == false || model.canResetAnySection(in: document) == false)
     }
-    // The button and the menu are enabled together, while Reset has
-    // something to reset; each of the menu's items is enabled while its
-    // section has.
-    .disabled(isLoaded == false || model.canResetAdjustments(in: document) == false)
     .padding(12)
   }
 }
@@ -247,7 +250,7 @@ extension AdjustmentInspector {
         .toggleStyle(.button)
         .labelStyle(.iconOnly)
         .controlSize(.small)
-        .help(String(localized: "Click a neutral gray area in the photo", bundle: #bundle, comment: "Tells the user to click a neutral area while the gray point waits for a click: the eyedropper's tooltip, the badge over the photo and its VoiceOver announcement."))
+        .help(String(localized: "Click a neutral gray area in the photo", bundle: #bundle, comment: "Tells the user to click a neutral area while the White Balance Selector waits for a click: the eyedropper's tooltip, the badge over the photo and its VoiceOver announcement."))
         .accessibilityIdentifier("image-editor.adjust.grayPoint")
       }
       // A slider row below it starts with its title, so the gap keeps the
@@ -271,7 +274,10 @@ extension AdjustmentInspector {
   ///
   /// It reads whether it is expanded itself, so it follows the model although
   /// the card around it compares only its members, and it builds the controls
-  /// as it expands, from the layout they last showed.
+  /// as it expands, from the layout they last showed. Its context menu's
+  /// Reset, like its Reset button, returns the grading alone to neutral
+  /// (`onReset`): within the card's context menu, which resets the section,
+  /// and around the wheels', which reset a range.
   private struct ColorGradingGroup: View {
 
     let model: PhotoEditorModel
@@ -280,6 +286,7 @@ extension AdjustmentInspector {
     let onChange: (ColorGradingFeature) -> Void
     let onEnd: (ColorGradingFeature) -> Void
     let onDeferredEnd: () -> Void
+    let onReset: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -298,9 +305,17 @@ extension AdjustmentInspector {
             onModeChange: { model.colorGradingMode = $0 },
             onChange: onChange,
             onEnd: onEnd,
-            onDeferredEnd: onDeferredEnd
+            onDeferredEnd: onDeferredEnd,
+            onReset: onReset
           )
         }
+      }
+      .contextMenu {
+        Button(action: onReset) {
+          Text("Reset", bundle: #bundle, comment: "Resets adjustments to neutral: all of them, one section's, the color grading, or one color grading wheel's.")
+        }
+        // As the Reset button is.
+        .disabled(grading == ColorGradingFeature() || isLoaded == false)
       }
       // VoiceOver names the group, so its wheels read apart from the Light
       // card's sliders of the same names.

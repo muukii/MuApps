@@ -180,8 +180,10 @@ struct AdjustmentSectionTests {
   }
 
   /// The names and the order of Lightroom's Light, Color and Effects panels.
-  /// Lightroom's white balance presets, Color Mixer, and the vignette's
-  /// Midpoint, Roundness, Feather and Highlights have no counterpart.
+  /// Lightroom's Curve, its white balance presets, its Color Mixer, the
+  /// Shadows, Midtones and Highlights views of its Color Grading, its Glow,
+  /// and the vignette's Midpoint, Roundness, Feather and Highlights have no
+  /// counterpart.
   @Test func `Each card's rows read as Lightroom's, in its order`() {
     #expect(Self.titles(of: .light) == ["Exposure", "Contrast", "Highlights", "Shadows", "Whites", "Blacks"])
     #expect(Self.titles(of: .color) == ["White Balance", "Temp", "Tint", "Vibrance", "Saturation", "Color Grading"])

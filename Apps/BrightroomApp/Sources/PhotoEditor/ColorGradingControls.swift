@@ -32,19 +32,22 @@ struct ColorGradingControls: View {
   private let onChange: (ColorGradingFeature) -> Void
   private let onEnd: (ColorGradingFeature) -> Void
   private let onDeferredEnd: () -> Void
+  private let onReset: () -> Void
 
   @State private var mode: Mode
 
   /// The layout starts as `mode`, or with nil as `initialMode(for:)` gives
-  /// it, and `onModeChange` reports the layout the card shows, as it first
-  /// shows and at each change, so a card built again can start from it.
+  /// it, and `onModeChange` reports the layout the controls show, as they
+  /// first show and at each change, so controls built again can start from
+  /// it.
   ///
-  /// The other callbacks follow `AdjustmentSlider`'s and
+  /// The editing callbacks follow `AdjustmentSlider`'s and
   /// `ColorGradingWheel`'s: `onChange` previews a grading in progress, `onEnd`
   /// ends an operation with its grading, and `onDeferredEnd` ends, without a
   /// value, a key step that focus or the window left, or a wheel's drag that
-  /// ended without its end. The reset button and a wheel's reset end an
-  /// operation of their own with the reset grading.
+  /// ended without its end. A wheel's reset ends an operation of its own with
+  /// the reset grading. The reset button calls `onReset`, which returns the
+  /// whole grading to neutral.
   init(
     grading: ColorGradingFeature,
     mode: Mode?,
@@ -52,7 +55,8 @@ struct ColorGradingControls: View {
     onModeChange: @escaping (Mode) -> Void,
     onChange: @escaping (ColorGradingFeature) -> Void,
     onEnd: @escaping (ColorGradingFeature) -> Void,
-    onDeferredEnd: @escaping () -> Void
+    onDeferredEnd: @escaping () -> Void,
+    onReset: @escaping () -> Void
   ) {
     self.grading = grading
     self.isLoaded = isLoaded
@@ -60,6 +64,7 @@ struct ColorGradingControls: View {
     self.onChange = onChange
     self.onEnd = onEnd
     self.onDeferredEnd = onDeferredEnd
+    self.onReset = onReset
     self._mode = State(initialValue: mode ?? Self.initialMode(for: grading))
   }
 
@@ -79,7 +84,7 @@ struct ColorGradingControls: View {
         modePicker
 
         Button {
-          onEnd(ColorGradingFeature())
+          onReset()
         } label: {
           // A borderless button is otherwise only as large as its glyph.
           Label {

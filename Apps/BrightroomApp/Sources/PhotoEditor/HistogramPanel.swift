@@ -180,9 +180,9 @@ struct StatusBadge: View {
     case .off:
       return nil
     case .waiting, .solving:
-      return String(localized: "Click a neutral gray area in the photo", bundle: #bundle, comment: "Tells the user to click a neutral area while the gray point waits for a click: the eyedropper's tooltip, the badge over the photo and its VoiceOver announcement.")
+      return String(localized: "Click a neutral gray area in the photo", bundle: #bundle, comment: "Tells the user to click a neutral area while the White Balance Selector waits for a click: the eyedropper's tooltip, the badge over the photo and its VoiceOver announcement.")
     case .rejected:
-      return String(localized: "Choose a gray area that is neither black nor white", bundle: #bundle, comment: "The badge over the photo for a moment after a gray point click it cannot use (too dark, clipped or off the photo), and its VoiceOver announcement.")
+      return String(localized: "Choose a gray area that is neither black nor white", bundle: #bundle, comment: "The badge over the photo for a moment after a White Balance Selector click it cannot use (too dark, clipped or off the photo), and its VoiceOver announcement.")
     }
   }
 }

@@ -396,7 +396,7 @@ struct AdjustmentInspectorTests {
     #expect(buttons.allSatisfy { $0.frame.size == CGSize(width: 24, height: 24) })
   }
 
-  @Test func `The footer's section menu is enabled exactly when Reset is`() async throws {
+  @Test func `The footer's section menu is enabled exactly while a section can be reset`() async throws {
     let unloaded = Mounted(try Self.document { $0.effects.exposure = ExposureFeature(ev: 0.9) }, isLoaded: false)
     defer { unloaded.close() }
     _ = try await unloaded.slider("image-editor.adjust.exposure")
@@ -421,6 +421,15 @@ struct AdjustmentInspectorTests {
 
     mounted.model.resetSection(.light, in: mounted.host.binding)
     try await mounted.wait(until: { menu.isEnabled == false }, "The menu stayed enabled with nothing to reset")
+
+    // Brightness, which no section has, gives Reset something to reset but
+    // the menu no item to enable.
+    mounted.host.document.feature.effects.brightness = BrightnessFeature(value: 0.1)
+    mounted.host.document.feature.effects.exposure = ExposureFeature(ev: 0.9)
+    try await mounted.wait(until: { menu.isEnabled }, "The menu stayed disabled with a value to reset")
+    mounted.model.resetSection(.light, in: mounted.host.binding)
+    try await mounted.wait(until: { menu.isEnabled == false }, "Brightness alone enabled the menu")
+    #expect(mounted.model.canResetAdjustments(in: mounted.host.document))
   }
 
   @Test func `A key step on a slider previews its value, and the key-up writes it once`() async throws {

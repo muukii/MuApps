@@ -115,11 +115,14 @@ Classic), with their controls' English names, in Lightroom's order:
 | Color | White Balance (the White Balance Selector), Temp, Tint, Vibrance, Saturation; Color Grading, a group within the card: 3-Way or Global wheels with their luminance, and Blending and Balance (3-Way) |
 | Effects | Texture, Clarity, Dehaze, Vignette, Grain, Size, Roughness |
 
-- **What Lightroom has and the editor has not.** Lightroom's white balance
-  presets, its Color Mixer, and its vignette's Midpoint, Roundness, Feather
-  and Highlights have no counterpart here. The editor has no control for
-  brightness or for a blur of the whole photo, which Lightroom has neither
-  of; Reset removes them from a photo that has them.
+- **What Lightroom has and the editor has not.** Lightroom's Curve (in its
+  Light panel), its white balance presets, its Color Mixer, the Shadows,
+  Midtones and Highlights views of its Color Grading (beside 3-Way and
+  Global), its Glow (in the Effects panel of its current versions), and its
+  vignette's Midpoint, Roundness, Feather and Highlights have no counterpart
+  here. The editor has no control for brightness or for a blur of the whole
+  photo, which Lightroom has neither of; Reset removes them from a photo
+  that has them.
 - **Cards.** Light and Color start expanded, and Effects collapsed unless
   the photo opens with values in it. Clicking a card's header expands or
   collapses it; its chevron shows while the pointer is over the header or
@@ -136,24 +139,31 @@ Classic), with their controls' English names, in Lightroom's order:
 - **Reset.** The footer's **Reset** returns every section to neutral in one
   write, and also removes brightness and a blur of the whole photo, which no
   card shows; it is enabled while there is any of that to reset. Its **Reset
-  Section** menu, like Image > Reset Section, resets one section, each item
-  enabled while its section has values or kept values. Reset keeps the
-  filter and the crop.
+  Section** menu, like Image > Reset Section, resets one section: each item
+  is enabled while its section has values or kept values, and the menu while
+  one of its items is, so brightness or a blur alone enables Reset only.
+  Reset keeps the filter and the crop.
 - **Sliders.** Values read in whole numbers, as a percentage or a number
   ("12%", "12"), on the editor's own scales rather than Lightroom's. Most
   run from −100 to 100 with neutral at 0; Highlights, Vignette and the three
   grain sliders run from 0 to 100, Blending from 0 to 100 and Balance from
   −100 to 100. Whites, Blacks, Vibrance, Texture, Clarity and Dehaze read
   their amount as a percentage. Blacks above 0 lifts the darkest tones and
-  below 0 deepens them, as Lightroom's Blacks does. Temp draws a
+  below 0 deepens them, as Lightroom's Blacks does. Highlights and Vignette
+  move the other way from Lightroom's sliders of the same names: moving
+  right, Highlights recovers (darkens) the brightest tones and Vignette
+  darkens the edges, where Lightroom recovers highlights to the left of 0
+  and darkens the edges below 0. Neither brightens: Brightroom's highlights
+  adjustment only recovers, and its vignette only darkens. Temp draws a
   blue-to-yellow track and Tint a green-to-pink one. Grain, Size and
   Roughness read as numbers, and Size and Roughness are disabled until
   Grain is above 0.
 - **Color Grading.** A group at the end of the Color card, under a **Color
   Grading** header whose chevron turns as a click anywhere on it expands or
   collapses the group. It starts expanded when the photo opens with a
-  grading, keeps its state when the card is collapsed and expanded, and
-  comes back as it was after crop mode. A picker chooses 3-Way (a wheel and
+  grading, expands when switching Color on puts a grading back, keeps its
+  state when the card is collapsed and expanded, and comes back as it was
+  after crop mode. A picker chooses 3-Way (a wheel and
   a luminance slider for each of shadows, midtones and highlights, then
   Blending and Balance) or Global (one wheel for the whole image and its
   luminance); both edit the same grading. The group first opens in Global
@@ -161,9 +171,11 @@ Classic), with their controls' English names, in Lightroom's order:
   showed, also when it or the card is collapsed and expanded or comes back
   after crop mode. A wheel takes the pointer and, with Full Keyboard Access,
   the arrow keys; a double-click on it, or its context menu, resets its
-  range. The group's **Reset** button returns the grading to neutral in one
-  write; in a switched-off card it switches the section back on, as editing
-  any of its values does.
+  range. The group's **Reset** button, and **Reset** in the group's context
+  menu (elsewhere in the card the context menu resets the section), return
+  the grading to neutral in one write. In a switched-off card they forget
+  the kept grading instead and write nothing, as a section's Reset does with
+  only kept values, so the card's other kept values stay off.
 - **White Balance Selector.** The eyedropper in the Color card's White
   Balance row (tooltip "Click a neutral gray area in the photo"), which
   Image > White Balance Selector also turns on and off. While it is on, the

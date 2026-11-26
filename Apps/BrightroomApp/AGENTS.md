@@ -238,7 +238,12 @@ Lightroom's name for a control you add, and leave out what has no counterpart
 rather than naming it anew. Brightness and the blur of the whole photo have
 no card, as Lightroom has neither; Reset still removes them
 (`AdjustmentSection.clearingAll(in:)`). The sliders keep the editor's own
-scales and read in percent (or as numbers), not Lightroom's values.
+scales and read in percent (or as numbers), not Lightroom's values. Blacks
+follows Lightroom's sign, but Highlights and Vignette run from 0 to 100 and
+recover or darken to the right, the opposite of Lightroom's sliders, which
+recover highlights to the left and darken the edges below 0; Brightroom's
+features cannot brighten either, so matching Lightroom there needs a library
+change.
 
 ## When Brightroom adds a feature member
 

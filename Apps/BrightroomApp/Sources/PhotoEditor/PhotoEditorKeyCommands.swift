@@ -114,7 +114,7 @@ struct PhotoEditorKeyCommands: View {
       Button {
         escape()
       } label: {
-        Text("Cancel", bundle: #bundle, comment: "Leaves crop mode, or ends the gray point without a white balance. The button is hidden; Escape presses it.")
+        Text("Cancel", bundle: #bundle, comment: "Leaves crop mode, or turns the White Balance Selector off without a white balance. The button is hidden; Escape presses it.")
       }
       .keyboardShortcut(.cancelAction)
       .disabled(model.isCropping == false && model.grayPointSampling == .off)

@@ -177,7 +177,7 @@ public struct PhotoEditorCommands: Commands {
       } label: {
         Text("Reset Section", bundle: #bundle, comment: "The menu that resets one section of the adjustments: beside the inspector's Reset button, and in the Image menu.")
       }
-      .disabled(editor?.canResetAdjustments != true)
+      .disabled(editor?.canResetSection != true)
 
       Divider()
 
@@ -377,6 +377,11 @@ extension PhotoEditorCommands {
 
     func canReset(_ section: AdjustmentSection) -> Bool {
       resettableSections.contains(section)
+    }
+
+    /// Reset Section is enabled while one of its items is.
+    var canResetSection: Bool {
+      resettableSections.isEmpty == false
     }
 
     /// Hides the histogram while it shows, and shows it while it is hidden,
