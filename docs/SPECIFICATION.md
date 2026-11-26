@@ -218,7 +218,12 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 #### 2.4 Subtitle Actions
 - Swipe actions:
   - Translate, Bookmark (leading)
-  - Ask ChatGPT (trailing) — opens the default browser with the explanation prompt pre-filled in a temporary chat (surrounding cues included as context)
+  - Ask ChatGPT (trailing) — by default, opens the default browser with the explanation prompt pre-filled in a temporary chat (surrounding cues included as context)
+- In iOS and macOS Debug, enable **Settings → ChatGPT → Explain Subtitles in Verse** to open the explanation sheet from the player's Ask ChatGPT actions. The sheet previews the target and context, connects a ChatGPT account, and offers the account's available models. **Explain** sends the subtitle and context to OpenAI and streams the answer in the sheet using the selected account's ChatGPT plan. **Cancel** stops an active request. **Open in ChatGPT** opens the existing temporary chat. **Sign Out** clears the selected account's local authorization and attempts to revoke it with OpenAI.
+  - On iOS, sign-in opens a Safari view over the explanation sheet. Safari's **Done** cancels sign-in. Verse dismisses the Safari view when the sign-in attempt finishes.
+  - ChatGPT account selection and sign-in status update in every open explanation sheet. Switching accounts or losing plan access clears the previous answer and model list.
+  - If a refreshed ID token is rejected, the account offers **Sign In Again**. If the signing key is unavailable, Verse retries verification on the next request.
+  - If Verse cannot load the account session, **Retry** attempts to reopen it.
 - Context menu per cue:
   - Bookmark / Remove Bookmark
   - Copy
@@ -288,11 +293,11 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - On Mac, Space and ←/→ still reach Play/Pause and Skip while a subtitle text selection has focus; text fields (search, URL input) keep these keys for typing
 
 ### 4. AI and Language Tools
-- Context-aware English explanations are delegated to ChatGPT; the app builds a versioned prompt and opens it externally
+- Verse builds a versioned prompt for context-aware English explanations from ChatGPT
   - The `verse.explanation.v1` prompt preserves the selected Target, uses surrounding Context only to resolve its intended meaning, and adapts the explanation to a word, multiword expression, clause, sentence, or subtitle fragment
   - The prompt requests exactly the Markdown sections `Input`, `Translation`, and `Explanation`; Translation prefers one natural contextual rendering and may include an alternative only for material ambiguity or nuance
-  - Opens in the default browser with `temporary-chat=true`, so the ChatGPT app takes over when it is installed and handles the link as a temporary chat
-  - There is no in-app explanation UI and no on-device generation
+  - By default, opens in the default browser with `temporary-chat=true`. The ChatGPT app takes over when it is installed and handles the link as a temporary chat
+  - The iOS and macOS Debug [subtitle explanation sheet](#24-subtitle-actions) can stream explanations using the selected account's ChatGPT plan
 - AI Response Language (Settings > Language): System / English / Japanese
   - The language the ChatGPT prompt asks for answers in
   - System (default) follows the device language

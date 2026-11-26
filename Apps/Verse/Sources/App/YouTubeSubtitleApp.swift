@@ -2,6 +2,9 @@ import SwiftData
 import SwiftUI
 import TipKit
 import VerseLibrary
+#if DEBUG
+import ChatGPTPlan
+#endif
 
 @main
 struct YouTubeSubtitleApp: App {
@@ -33,6 +36,9 @@ struct YouTubeSubtitleApp: App {
           .environment(services.history)
           .environment(services.library)
           .environment(services.library.sessions)
+          #if DEBUG
+            .environment(\.verseChatGPT, services.chatGPT)
+          #endif
           .task {
             appDelegate.library = services.library
             appDelegate.registerForRemoteNotifications()
@@ -84,6 +90,9 @@ private final class VerseAppServices {
   let library: VerseLibraryRuntime
   let downloads: DownloadManager
   let history: VideoItemService
+  #if DEBUG
+  let chatGPT = VerseChatGPTSession()
+  #endif
   private var hasStarted = false
 
   init() throws {
@@ -108,3 +117,25 @@ private final class VerseAppServices {
     await library.refresh()
   }
 }
+
+#if DEBUG
+extension EnvironmentValues {
+  @Entry var verseChatGPT: VerseChatGPTSession?
+}
+
+@MainActor
+final class VerseChatGPTSession {
+
+  private var session: ChatGPTAccountSession?
+
+  func accountSession() throws -> ChatGPTAccountSession {
+    if let session { return session }
+    let session = try ChatGPTAccountSession(
+      appName: "Verse", keychainService: "app.muukii.verse.chatgpt-plan"
+    )
+    self.session = session
+    return session
+  }
+
+}
+#endif
