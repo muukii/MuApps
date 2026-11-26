@@ -6,8 +6,9 @@ import BrightroomParametric
 import BrightroomUI
 import SwiftUI
 
-/// The Color Grading card's content: a picker between two layouts of the
-/// grading wheels, a button that resets the section, and the layout.
+/// The controls of the Color card's Color Grading group: a picker between two
+/// layouts of the grading wheels, a button that resets the grading, and the
+/// layout.
 ///
 /// 3-Way shows a wheel and a luminance slider for each of shadows, midtones
 /// and highlights, then Blending and Balance; Global shows one wheel for the
@@ -15,7 +16,7 @@ import SwiftUI
 /// layouts edit the same grading. A wheel takes a pointer and, through Full
 /// Keyboard Access, the arrow keys (`ColorGradingWheel.Interaction.pointer`),
 /// and a double-click on it or its context menu resets its range.
-struct ColorGradingCard: View {
+struct ColorGradingControls: View {
 
   enum Mode: Hashable {
     case threeWay
@@ -26,13 +27,11 @@ struct ColorGradingCard: View {
   private static let luminanceRange: ClosedRange<Double> = -100...100
 
   private let grading: ColorGradingFeature
-  private let canReset: Bool
   private let isLoaded: Bool
   private let onModeChange: (Mode) -> Void
   private let onChange: (ColorGradingFeature) -> Void
   private let onEnd: (ColorGradingFeature) -> Void
   private let onDeferredEnd: () -> Void
-  private let onReset: () -> Void
 
   @State private var mode: Mode
 
@@ -44,26 +43,23 @@ struct ColorGradingCard: View {
   /// `ColorGradingWheel`'s: `onChange` previews a grading in progress, `onEnd`
   /// ends an operation with its grading, and `onDeferredEnd` ends, without a
   /// value, a key step that focus or the window left, or a wheel's drag that
-  /// ended without its end. `onReset` resets the section.
+  /// ended without its end. The reset button and a wheel's reset end an
+  /// operation of their own with the reset grading.
   init(
     grading: ColorGradingFeature,
     mode: Mode?,
-    canReset: Bool,
     isLoaded: Bool,
     onModeChange: @escaping (Mode) -> Void,
     onChange: @escaping (ColorGradingFeature) -> Void,
     onEnd: @escaping (ColorGradingFeature) -> Void,
-    onDeferredEnd: @escaping () -> Void,
-    onReset: @escaping () -> Void
+    onDeferredEnd: @escaping () -> Void
   ) {
     self.grading = grading
-    self.canReset = canReset
     self.isLoaded = isLoaded
     self.onModeChange = onModeChange
     self.onChange = onChange
     self.onEnd = onEnd
     self.onDeferredEnd = onDeferredEnd
-    self.onReset = onReset
     self._mode = State(initialValue: mode ?? Self.initialMode(for: grading))
   }
 
@@ -82,10 +78,12 @@ struct ColorGradingCard: View {
       HStack(spacing: 8) {
         modePicker
 
-        Button(action: onReset) {
+        Button {
+          onEnd(ColorGradingFeature())
+        } label: {
           // A borderless button is otherwise only as large as its glyph.
           Label {
-            Text("Reset", bundle: #bundle, comment: "Resets adjustments to neutral: all of them, one section's, or one color grading wheel's.")
+            Text("Reset", bundle: #bundle, comment: "Resets adjustments to neutral: all of them, one section's, the color grading, or one color grading wheel's.")
           } icon: {
             Image(systemName: "arrow.counterclockwise")
           }
@@ -94,8 +92,8 @@ struct ColorGradingCard: View {
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
-        .help(String(localized: "Reset", bundle: #bundle, comment: "Resets adjustments to neutral: all of them, one section's, or one color grading wheel's."))
-        .disabled(canReset == false || isLoaded == false)
+        .help(String(localized: "Reset", bundle: #bundle, comment: "Resets adjustments to neutral: all of them, one section's, the color grading, or one color grading wheel's."))
+        .disabled(grading == ColorGradingFeature() || isLoaded == false)
       }
 
       switch mode {
@@ -113,7 +111,7 @@ struct ColorGradingCard: View {
   /// Full width: a pop-up button keeps to its content's width unless its
   /// sizing is flexible.
   private var modePicker: some View {
-    Picker(AdjustmentSection.colorGrading.title, selection: $mode) {
+    Picker(AdjustmentSection.colorGradingTitle, selection: $mode) {
       Text("3-Way", bundle: #bundle, comment: "The Color Grading layout with a wheel for each of shadows, midtones and highlights.")
         .tag(Mode.threeWay)
       Text("Global", bundle: #bundle, comment: "The color grading of the whole photo: the Color Grading layout with one wheel, and that wheel's name.")
@@ -213,7 +211,7 @@ struct ColorGradingCard: View {
       Button {
         onEnd(changing(range, to: .init()))
       } label: {
-        Text("Reset", bundle: #bundle, comment: "Resets adjustments to neutral: all of them, one section's, or one color grading wheel's.")
+        Text("Reset", bundle: #bundle, comment: "Resets adjustments to neutral: all of them, one section's, the color grading, or one color grading wheel's.")
       }
       .disabled(grading[range] == .init() || isLoaded == false)
     }

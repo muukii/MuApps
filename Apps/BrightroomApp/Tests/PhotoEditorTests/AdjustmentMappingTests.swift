@@ -6,8 +6,8 @@ import Testing
 @testable import PhotoEditor
 
 /// How `Adjustment` maps slider values onto the feature's members, for the
-/// sliders the app adds to Brightroom's: Tint, Black Point, Texture and
-/// Clarity, and Warmth beside Tint.
+/// sliders the app adds to Brightroom's: Tint, Whites, Blacks, Vibrance,
+/// Texture, Clarity and Dehaze, and Temp beside Tint.
 struct AdjustmentMappingTests {
 
   private static let imageSize = CGSize(width: 40, height: 20)
@@ -32,7 +32,7 @@ struct AdjustmentMappingTests {
     #expect(Adjustment.tint.sliderValue(in: feature) == -45)
   }
 
-  @Test func `Neutral Warmth keeps the tint, and neutral Tint keeps the temperature`() {
+  @Test func `Neutral Temp keeps the tint, and neutral Tint keeps the temperature`() {
     let balance = WhiteBalanceFeature(temperature: 900, tint: 12)
     var feature = Self.plain
 
@@ -62,25 +62,66 @@ struct AdjustmentMappingTests {
     #expect(feature == Self.plain)
   }
 
-  /// A positive Black Point deepens the blacks, which `BlacksFeature` does
-  /// with a negative amount.
-  @Test func `Black Point stores the negated blacks amount and reads it back`() {
+  /// A positive Blacks lifts the blacks, as in Lightroom and as
+  /// `BlacksFeature` does with a positive amount.
+  @Test func `Blacks writes its amount one to one, with its own sign, and reads it back`() {
     var feature = Self.plain
 
-    Adjustment.blackPoint.apply(sliderValue: 30, to: &feature)
+    Adjustment.blacks.apply(sliderValue: 30, to: &feature)
 
-    #expect(feature.effects.blacks == BlacksFeature(amount: -30))
-    #expect(Adjustment.blackPoint.sliderValue(in: feature) == 30)
+    #expect(feature.effects.blacks == BlacksFeature(amount: 30))
+    #expect(Adjustment.blacks.sliderValue(in: feature) == 30)
 
-    Adjustment.blackPoint.apply(sliderValue: -25, to: &feature)
+    Adjustment.blacks.apply(sliderValue: -25, to: &feature)
 
-    #expect(feature.effects.blacks == BlacksFeature(amount: 25))
-    #expect(Adjustment.blackPoint.sliderValue(in: feature) == -25)
+    #expect(feature.effects.blacks == BlacksFeature(amount: -25))
+    #expect(Adjustment.blacks.sliderValue(in: feature) == -25)
 
-    Adjustment.blackPoint.apply(sliderValue: 0, to: &feature)
+    // An amount authored elsewhere reads back as it is.
+    feature.effects.blacks = BlacksFeature(amount: -100)
+    #expect(Adjustment.blacks.sliderValue(in: feature) == -100)
+
+    Adjustment.blacks.apply(sliderValue: 0, to: &feature)
 
     #expect(feature.effects.blacks == nil)
-    #expect(Adjustment.blackPoint.sliderValue(in: feature) == 0)
+    #expect(Adjustment.blacks.sliderValue(in: feature) == 0)
+    #expect(feature == Self.plain)
+  }
+
+  @Test func `Whites, Vibrance and Dehaze write their amounts one to one, read them back, and are removed at neutral`() {
+    var feature = Self.plain
+
+    Adjustment.whites.apply(sliderValue: 40, to: &feature)
+    Adjustment.vibrance.apply(sliderValue: -35, to: &feature)
+    Adjustment.dehaze.apply(sliderValue: 100, to: &feature)
+
+    #expect(feature.effects.whites == WhitesFeature(amount: 40))
+    #expect(feature.effects.vibrance == VibranceFeature(amount: -35))
+    #expect(feature.effects.dehaze == DehazeFeature(amount: 100))
+    #expect(Adjustment.whites.sliderValue(in: feature) == 40)
+    #expect(Adjustment.vibrance.sliderValue(in: feature) == -35)
+    #expect(Adjustment.dehaze.sliderValue(in: feature) == 100)
+
+    // Values past the slider's ends clamp to them.
+    Adjustment.whites.apply(sliderValue: -140, to: &feature)
+    #expect(feature.effects.whites == WhitesFeature(amount: -100))
+    #expect(Adjustment.whites.sliderValue(in: feature) == -100)
+
+    // Each writes only its own member.
+    var others = feature
+    others.effects.whites = nil
+    others.effects.vibrance = nil
+    others.effects.dehaze = nil
+    #expect(others == Self.plain)
+
+    Adjustment.whites.apply(sliderValue: 0, to: &feature)
+    Adjustment.vibrance.apply(sliderValue: 0.4, to: &feature)
+    Adjustment.dehaze.apply(sliderValue: 0, to: &feature)
+
+    #expect(feature.effects.whites == nil)
+    #expect(feature.effects.vibrance == nil)
+    #expect(feature.effects.dehaze == nil)
+    #expect(feature == Self.plain)
   }
 
   @Test func `Texture and Clarity write their amounts one to one and are removed at neutral`() {
@@ -104,20 +145,19 @@ struct AdjustmentMappingTests {
 
   /// Revert to Original removes them, so the editor counts them as effects,
   /// and the custom effects it keeps do not count.
-  @Test func `Black Point, Texture and Clarity each count as an effect, and custom effects do not`() {
-    var blacks = Self.plain
-    blacks.effects.blacks = BlacksFeature(amount: -30)
-    var clarity = Self.plain
-    clarity.effects.clarity = ClarityFeature(amount: 40)
-    var texture = Self.plain
-    texture.effects.texture = TextureFeature(amount: 20)
+  @Test func `The app's sliders' members each count as an effect, and custom effects do not`() {
+    let parameters: [Adjustment] = [.whites, .blacks, .tint, .vibrance, .texture, .clarity, .dehaze]
+    for parameter in parameters {
+      var feature = Self.plain
+      parameter.apply(sliderValue: 30, to: &feature)
+      #expect(feature != Self.plain, "\(parameter) wrote nothing.")
+      #expect(feature.hasAnyEffect, "\(parameter)")
+    }
+
     var custom = Self.plain
     custom.effects.custom = [AnyImageEffect(ExposureFeature(ev: 1))]
 
     #expect(Self.plain.hasAnyEffect == false)
-    #expect(blacks.hasAnyEffect)
-    #expect(clarity.hasAnyEffect)
-    #expect(texture.hasAnyEffect)
     #expect(custom.hasAnyEffect == false)
   }
 }

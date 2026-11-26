@@ -6,28 +6,32 @@ import BrightroomParametric
 import BrightroomUI
 import Foundation
 
-/// A group of adjustments the inspector shows as one card with one switch.
-/// `allCases` is the card order.
+/// A group of adjustments the inspector shows as one card with one switch,
+/// as Lightroom's Edit panel groups them: its panels, their controls' English
+/// names and their order. `allCases` is the card order.
 ///
 /// Each section owns a fixed set of the feature's members: its card shows
 /// them, its switch removes and restores them, and its reset removes them.
-/// No section owns `effects.preset`, `sharpen`, `unsharpMask`, `fade` or
-/// `custom`, the painted blur or the crop. When Brightroom adds a member to
-/// `ImageEditorFeature.Effects`, give it a section (an `Adjustment`, a row in
-/// `content` and a line in `copyMembers(from:to:)`) or add it to the kept list
-/// of `AdjustmentSectionTests`, which fails until one of them holds.
+/// No section owns `effects.preset`, `brightness`, `sharpen`, `unsharpMask`,
+/// `gaussianBlur`, `fade` or `custom`, the painted blur or the crop; the
+/// inspector's Reset also removes `brightness` and `gaussianBlur`
+/// (`clearingAll(in:)`). When Brightroom adds a member to
+/// `ImageEditorFeature.Effects`, give it a section (an `Adjustment`, an item
+/// in `items` and a line in `copyMembers(from:to:)`) or add it to the kept
+/// list of `AdjustmentSectionTests`, which fails until one of them holds.
 enum AdjustmentSection: CaseIterable, Identifiable, Hashable, Sendable {
 
-  case whiteBalance
-  case basic
+  /// Exposure and tone, as Lightroom's Light panel.
+  case light
+  /// White balance, color intensity and color grading, as Lightroom's Color
+  /// panel.
   case color
-  case colorGrading
-  case blur
-  case vignette
-  case grain
+  /// Texture, clarity, haze, vignette and grain, as Lightroom's Effects
+  /// panel.
+  case effects
 
   /// The bar a slider draws behind its knob.
-  enum Track: Equatable, Sendable {
+  enum Track: Hashable, Sendable {
     /// A bar filled from the neutral value to the knob.
     case plain
     /// Blue through gray to yellow.
@@ -37,7 +41,7 @@ enum AdjustmentSection: CaseIterable, Identifiable, Hashable, Sendable {
   }
 
   /// How a slider's value reads.
-  enum Unit: Equatable, Sendable {
+  enum Unit: Hashable, Sendable {
     case percent
     case number
     /// An angle in degrees, to a tenth: the crop panel's Straighten.
@@ -57,7 +61,7 @@ enum AdjustmentSection: CaseIterable, Identifiable, Hashable, Sendable {
 
   /// A slider that edits one parameter over its `sliderRange`, through
   /// `Adjustment.apply(sliderValue:to:)`. Its neutral value is zero.
-  struct Row: Identifiable, Equatable {
+  struct Row: Identifiable, Hashable {
 
     let parameter: Adjustment
     let title: String
@@ -67,13 +71,17 @@ enum AdjustmentSection: CaseIterable, Identifiable, Hashable, Sendable {
     var id: Adjustment { parameter }
   }
 
-  /// What a section's card holds.
-  enum Content: Equatable {
-    /// One slider per row.
-    case adjustments([Row])
-    /// The grading wheels and `gradingAxes`.
+  /// One part of a section's card, in the card's order.
+  enum Item: Hashable {
+    /// White balance's row (`whiteBalanceTitle`) with the White Balance
+    /// Selector, the eyedropper that starts the gray point.
+    case grayPoint
+    /// A slider that edits one parameter.
+    case slider(Row)
+    /// The Color Grading group (`colorGradingTitle`), which expands and
+    /// collapses within its card: the grading wheels and `gradingAxes`.
     case colorGrading
-    /// One slider per `grainAxes` entry.
+    /// Grain, then its Size and Roughness: one slider per `grainAxes` entry.
     case grain
   }
 
@@ -89,8 +97,8 @@ enum AdjustmentSection: CaseIterable, Identifiable, Hashable, Sendable {
     let track: Track
   }
 
-  /// A section's switch: on while the feature has values in the section,
-  /// off while it has none but kept ones (`Switches`).
+  /// A section's switch: on while the feature has values in the section, off
+  /// while it has none but kept ones (`Switches`).
   enum SwitchState: Equatable, Sendable {
     case on
     case off
@@ -100,131 +108,163 @@ enum AdjustmentSection: CaseIterable, Identifiable, Hashable, Sendable {
 
   var title: String {
     switch self {
-    case .whiteBalance:
-      return String(localized: "White Balance", bundle: #bundle, comment: "The title of the inspector's section of white balance adjustments.")
-    case .basic:
-      return String(localized: "Basic", bundle: #bundle, comment: "The title of the inspector's section of exposure and tone adjustments.")
+    case .light:
+      return String(localized: "Light", bundle: #bundle, comment: "The title of the inspector's card of exposure and tone adjustments, as Lightroom's Light panel.")
     case .color:
-      return String(localized: "Color", bundle: #bundle, comment: "The title of the inspector's section of color adjustments.")
-    case .colorGrading:
-      return String(localized: "Color Grading", bundle: #bundle, comment: "The title of the inspector's section of color grading wheels.")
-    case .blur:
-      return String(localized: "Blur", bundle: #bundle, comment: "The title of the inspector's section that blurs the whole photo.")
-    case .vignette:
-      return String(localized: "Vignette", bundle: #bundle, comment: "The title of the inspector's section that darkens the photo's edges.")
-    case .grain:
-      return String(localized: "Grain", bundle: #bundle, comment: "The title of the inspector's section of film grain.")
+      return String(localized: "Color", bundle: #bundle, comment: "The title of the inspector's card of white balance, color intensity and color grading, as Lightroom's Color panel.")
+    case .effects:
+      return String(localized: "Effects", bundle: #bundle, comment: "The title of the inspector's card of texture, clarity, dehaze, vignette and grain, as Lightroom's Effects panel.")
     }
   }
 
-  var content: Content {
+  /// The title of the Color card's white balance row, which holds the White
+  /// Balance Selector.
+  static var whiteBalanceTitle: String {
+    String(localized: "White Balance", bundle: #bundle, comment: "The title of the inspector's row of the White Balance Selector, above the Temp and Tint sliders, as in Lightroom's Color panel.")
+  }
+
+  /// The title of the Color card's Color Grading group, and the name of its
+  /// layout picker.
+  static var colorGradingTitle: String {
+    String(localized: "Color Grading", bundle: #bundle, comment: "The group of color grading wheels in the inspector's Color card, which expands and collapses, and the name of its layout picker.")
+  }
+
+  /// What the section's card holds, in order.
+  var items: [Item] {
     switch self {
-    case .whiteBalance:
-      return .adjustments([
-        Row(
-          parameter: .warmth,
-          title: String(localized: "Temperature", bundle: #bundle, comment: "The inspector's slider that makes the photo warmer or cooler."),
-          track: .temperature,
-          unit: .percent
+    case .light:
+      return [
+        .slider(
+          Row(
+            parameter: .exposure,
+            title: String(localized: "Exposure", bundle: #bundle, comment: "The inspector's slider of the photo's exposure."),
+            track: .plain,
+            unit: .percent
+          )
         ),
-        Row(
-          parameter: .tint,
-          title: String(localized: "Tint", bundle: #bundle, comment: "The inspector's slider that shifts the photo between green and magenta."),
-          track: .tint,
-          unit: .percent
+        .slider(
+          Row(
+            parameter: .contrast,
+            title: String(localized: "Contrast", bundle: #bundle, comment: "The inspector's slider of the photo's contrast."),
+            track: .plain,
+            unit: .percent
+          )
         ),
-      ])
-    case .basic:
-      return .adjustments([
-        Row(
-          parameter: .exposure,
-          title: String(localized: "Exposure", bundle: #bundle, comment: "The inspector's slider of the photo's exposure."),
-          track: .plain,
-          unit: .percent
+        .slider(
+          Row(
+            parameter: .highlights,
+            title: String(localized: "Highlights", bundle: #bundle, comment: "The photo's bright tones: the inspector's slider that recovers them, and the color grading wheel of them."),
+            track: .plain,
+            unit: .percent
+          )
         ),
-        Row(
-          parameter: .highlights,
-          title: String(localized: "Highlights", bundle: #bundle, comment: "The photo's bright tones: the inspector's slider that recovers them, and the color grading wheel of them."),
-          track: .plain,
-          unit: .percent
+        .slider(
+          Row(
+            parameter: .shadows,
+            title: String(localized: "Shadows", bundle: #bundle, comment: "The photo's dark tones: the inspector's slider that lifts or deepens them, and the color grading wheel of them."),
+            track: .plain,
+            unit: .percent
+          )
         ),
-        Row(
-          parameter: .shadows,
-          title: String(localized: "Shadows", bundle: #bundle, comment: "The photo's dark tones: the inspector's slider that lifts or deepens them, and the color grading wheel of them."),
-          track: .plain,
-          unit: .percent
+        .slider(
+          Row(
+            parameter: .whites,
+            title: String(localized: "Whites", bundle: #bundle, comment: "The inspector's slider that brightens or lowers the photo's brightest tones, as Lightroom's Whites."),
+            track: .plain,
+            unit: .percent
+          )
         ),
-        Row(
-          parameter: .brightness,
-          title: String(localized: "Brightness", bundle: #bundle, comment: "The inspector's slider of the photo's brightness."),
-          track: .plain,
-          unit: .percent
+        .slider(
+          Row(
+            parameter: .blacks,
+            title: String(localized: "Blacks", bundle: #bundle, comment: "The inspector's slider that lifts or deepens the photo's darkest tones, as Lightroom's Blacks."),
+            track: .plain,
+            unit: .percent
+          )
         ),
-        Row(
-          parameter: .contrast,
-          title: String(localized: "Contrast", bundle: #bundle, comment: "The inspector's slider of the photo's contrast."),
-          track: .plain,
-          unit: .percent
-        ),
-        Row(
-          parameter: .blackPoint,
-          title: String(localized: "Black Point", bundle: #bundle, comment: "The inspector's slider that deepens or lifts the photo's darkest tones."),
-          track: .plain,
-          unit: .percent
-        ),
-        Row(
-          parameter: .texture,
-          title: String(localized: "Texture", bundle: #bundle, comment: "The inspector's slider of the photo's fine detail."),
-          track: .plain,
-          unit: .percent
-        ),
-        Row(
-          parameter: .clarity,
-          title: String(localized: "Clarity", bundle: #bundle, comment: "The inspector's slider of the photo's midtone contrast."),
-          track: .plain,
-          unit: .percent
-        ),
-      ])
+      ]
     case .color:
-      return .adjustments([
-        Row(
-          parameter: .saturation,
-          title: String(localized: "Saturation", bundle: #bundle, comment: "Color saturation: the inspector's slider of the photo's, and what VoiceOver reads for a color grading wheel's."),
-          track: .plain,
-          unit: .percent
-        )
-      ])
-    case .colorGrading:
-      return .colorGrading
-    case .blur:
-      return .adjustments([
-        Row(
-          parameter: .gaussianBlur,
-          title: String(localized: "Radius", bundle: #bundle, comment: "The inspector's slider of how far the Blur section blurs the photo."),
-          track: .plain,
-          unit: .number
-        )
-      ])
-    case .vignette:
-      return .adjustments([
-        Row(
-          parameter: .vignette,
-          title: String(localized: "Amount", bundle: #bundle, comment: "The inspector's slider of how strong an effect is, such as the vignette or the grain."),
-          track: .plain,
-          unit: .percent
-        )
-      ])
-    case .grain:
-      return .grain
+      return [
+        .grayPoint,
+        .slider(
+          Row(
+            parameter: .warmth,
+            title: String(localized: "Temp", bundle: #bundle, comment: "The inspector's slider that makes the photo warmer or cooler, as Lightroom's Temp (color temperature)."),
+            track: .temperature,
+            unit: .percent
+          )
+        ),
+        .slider(
+          Row(
+            parameter: .tint,
+            title: String(localized: "Tint", bundle: #bundle, comment: "The inspector's slider that shifts the photo between green and magenta."),
+            track: .tint,
+            unit: .percent
+          )
+        ),
+        .slider(
+          Row(
+            parameter: .vibrance,
+            title: String(localized: "Vibrance", bundle: #bundle, comment: "The inspector's slider of color intensity that changes muted colors more than saturated ones, as Lightroom's Vibrance."),
+            track: .plain,
+            unit: .percent
+          )
+        ),
+        .slider(
+          Row(
+            parameter: .saturation,
+            title: String(localized: "Saturation", bundle: #bundle, comment: "Color saturation: the inspector's slider of the photo's, and what VoiceOver reads for a color grading wheel's."),
+            track: .plain,
+            unit: .percent
+          )
+        ),
+        .colorGrading,
+      ]
+    case .effects:
+      return [
+        .slider(
+          Row(
+            parameter: .texture,
+            title: String(localized: "Texture", bundle: #bundle, comment: "The inspector's slider of the photo's fine detail."),
+            track: .plain,
+            unit: .percent
+          )
+        ),
+        .slider(
+          Row(
+            parameter: .clarity,
+            title: String(localized: "Clarity", bundle: #bundle, comment: "The inspector's slider of the photo's midtone contrast."),
+            track: .plain,
+            unit: .percent
+          )
+        ),
+        .slider(
+          Row(
+            parameter: .dehaze,
+            title: String(localized: "Dehaze", bundle: #bundle, comment: "The inspector's slider that removes or adds atmospheric haze, as Lightroom's Dehaze."),
+            track: .plain,
+            unit: .percent
+          )
+        ),
+        .slider(
+          Row(
+            parameter: .vignette,
+            title: String(localized: "Vignette", bundle: #bundle, comment: "The inspector's slider that darkens the photo's edges."),
+            track: .plain,
+            unit: .percent
+          )
+        ),
+        .grain,
+      ]
     }
   }
 
   /// Whether the card starts expanded even when the section has no values.
   var isExpandedByDefault: Bool {
     switch self {
-    case .whiteBalance, .basic:
+    case .light, .color:
       return true
-    case .color, .colorGrading, .blur, .vignette, .grain:
+    case .effects:
       return false
     }
   }
@@ -236,20 +276,12 @@ enum AdjustmentSection: CaseIterable, Identifiable, Hashable, Sendable {
   /// The section whose card shows `parameter`.
   static func section(containing parameter: Adjustment) -> Self {
     switch parameter {
-    case .warmth, .tint:
-      return .whiteBalance
-    case .exposure, .highlights, .shadows, .brightness, .contrast, .blackPoint, .texture, .clarity:
-      return .basic
-    case .saturation:
+    case .exposure, .contrast, .highlights, .shadows, .whites, .blacks:
+      return .light
+    case .warmth, .tint, .vibrance, .saturation, .colorGrading:
       return .color
-    case .colorGrading:
-      return .colorGrading
-    case .gaussianBlur:
-      return .blur
-    case .vignette:
-      return .vignette
-    case .grain:
-      return .grain
+    case .texture, .clarity, .dehaze, .vignette, .grain:
+      return .effects
     }
   }
 
@@ -267,26 +299,23 @@ enum AdjustmentSection: CaseIterable, Identifiable, Hashable, Sendable {
   /// nothing else.
   func copyMembers(from source: ImageEditorFeature, to feature: inout ImageEditorFeature) {
     switch self {
-    case .whiteBalance:
-      feature.effects.whiteBalance = source.effects.whiteBalance
-    case .basic:
+    case .light:
       feature.effects.exposure = source.effects.exposure
+      feature.effects.contrast = source.effects.contrast
       feature.effects.highlights = source.effects.highlights
       feature.effects.shadows = source.effects.shadows
-      feature.effects.brightness = source.effects.brightness
-      feature.effects.contrast = source.effects.contrast
+      feature.effects.whites = source.effects.whites
       feature.effects.blacks = source.effects.blacks
+    case .color:
+      feature.effects.whiteBalance = source.effects.whiteBalance
+      feature.effects.vibrance = source.effects.vibrance
+      feature.effects.saturation = source.effects.saturation
+      feature.effects.colorGrading = source.effects.colorGrading
+    case .effects:
       feature.effects.texture = source.effects.texture
       feature.effects.clarity = source.effects.clarity
-    case .color:
-      feature.effects.saturation = source.effects.saturation
-    case .colorGrading:
-      feature.effects.colorGrading = source.effects.colorGrading
-    case .blur:
-      feature.effects.gaussianBlur = source.effects.gaussianBlur
-    case .vignette:
+      feature.effects.dehaze = source.effects.dehaze
       feature.vignette = source.vignette
-    case .grain:
       feature.effects.grain = source.effects.grain
     }
   }
@@ -300,18 +329,22 @@ enum AdjustmentSection: CaseIterable, Identifiable, Hashable, Sendable {
     return members
   }
 
-  /// `feature` without any section's members: what the inspector's Reset
-  /// writes. The preset, `sharpen`, `unsharpMask`, `fade`, `custom`, the
-  /// painted blur and the crop stay.
+  /// `feature` without any section's members, and without `brightness` and
+  /// `gaussianBlur`: what the inspector's Reset writes. Lightroom has neither
+  /// of those two, so no card shows them, and Reset removes them so that it
+  /// leaves no adjustment the inspector cannot show. The preset, `sharpen`,
+  /// `unsharpMask`, `fade`, `custom`, the painted blur and the crop stay.
   static func clearingAll(in feature: ImageEditorFeature) -> ImageEditorFeature {
     var cleared = feature
     for section in allCases {
       section.clear(in: &cleared)
     }
+    cleared.effects.brightness = nil
+    cleared.effects.gaussianBlur = nil
     return cleared
   }
 
-  /// The Color Grading card's sliders under its 3-Way wheels. Their neutral
+  /// The Color Grading group's sliders under its 3-Way wheels. Their neutral
   /// values are those of a neutral grading, which `AdjustmentChange` removes.
   ///
   /// Computed, because key paths are not `Sendable`.
@@ -339,8 +372,9 @@ enum AdjustmentSection: CaseIterable, Identifiable, Hashable, Sendable {
     ]
   }
 
-  /// The Grain card's sliders. Their neutral values are those of neutral
-  /// grain, which `AdjustmentChange` removes.
+  /// The Effects card's grain sliders: Grain, the amount, then Size and
+  /// Roughness, as in Lightroom's Effects panel. Their neutral values are
+  /// those of neutral grain, which `AdjustmentChange` removes.
   ///
   /// Computed, because key paths are not `Sendable`.
   static var grainAxes: [Axis<GrainFeature.CameraRaw>] {
@@ -348,7 +382,7 @@ enum AdjustmentSection: CaseIterable, Identifiable, Hashable, Sendable {
     return [
       Axis(
         id: "amount",
-        title: String(localized: "Amount", bundle: #bundle, comment: "The inspector's slider of how strong an effect is, such as the vignette or the grain."),
+        title: String(localized: "Grain", bundle: #bundle, comment: "The inspector's slider of how much film grain the photo has, as Lightroom's Grain."),
         keyPath: \.amount,
         range: 0...100,
         neutralValue: neutral.amount,
@@ -416,12 +450,10 @@ enum AdjustmentChange: Equatable {
     switch self {
     case .slider(let parameter, _):
       return .section(containing: parameter)
-    case .colorGrading:
-      return .colorGrading
+    case .colorGrading, .whiteBalance:
+      return .color
     case .grain:
-      return .grain
-    case .whiteBalance:
-      return .whiteBalance
+      return .effects
     }
   }
 

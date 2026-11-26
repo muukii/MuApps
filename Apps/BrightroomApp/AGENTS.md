@@ -182,8 +182,8 @@ changing crop here.
 - **What crop mode turns off reads one property each.** The zoom controls
   read `viewerZoom`, never `zoom`: the canvas reports no zoom in crop mode,
   so `zoom` is stale there. Show Original reads `canShowOriginal(isLoaded:)`
-  and the gray point `canSampleGrayPoint(isLoaded:)`, and the model refuses
-  both in crop mode too. The histogram and the filter strip read
+  and the White Balance Selector `canSampleGrayPoint(isLoaded:)`, and the
+  model refuses both in crop mode too. The histogram and the filter strip read
   `showsHistogram` and `showsFilterStrip`, while `isHistogramVisible` and
   `isFilterStripVisible` keep their state for afterwards.
 - **Plain-letter keys** (M, C) go through a local key monitor
@@ -206,7 +206,8 @@ changing crop here.
   adjustment inspector with the crop panel, which loses the views' own
   state, so the model keeps what must come back, unobserved: the column's
   scroll offset (`adjustmentsScrollOffset`) and the Color Grading layout
-  (`colorGradingMode`), as it keeps the expanded cards.
+  (`colorGradingMode`), as it keeps the expanded cards and whether the Color
+  Grading group is expanded (`isColorGradingExpanded`).
 - **Return and Escape** are hidden buttons (`.defaultAction`,
   `.cancelAction`), always present and disabled while they have nothing to
   do, so the keys reach the window then. A window test that leaves and
@@ -226,22 +227,36 @@ changing crop here.
   sent through `NSApplication.sendEvent(_:)` reaches the local monitors and
   no further.
 
+## The inspector's cards
+
+The inspector follows Lightroom (the cloud app, not Lightroom Classic): three
+cards, `AdjustmentSection.light`, `.color` and `.effects`, which are
+Lightroom's Light, Color and Effects panels, with Lightroom's English names
+and order (the table in `docs/SPECIFICATION.md`, "Adjustments"). Color Grading
+is a group inside the Color card, as Lightroom keeps it inside Color. Use
+Lightroom's name for a control you add, and leave out what has no counterpart
+rather than naming it anew. Brightness and the blur of the whole photo have
+no card, as Lightroom has neither; Reset still removes them
+(`AdjustmentSection.clearingAll(in:)`). The sliders keep the editor's own
+scales and read in percent (or as numbers), not Lightroom's values.
+
 ## When Brightroom adds a feature member
 
 `AdjustmentSectionTests`, "Every member of the feature belongs to a section or
 to the list of members no section owns", reads `ImageEditorFeature` and its
-`Effects` through `Mirror` and fails when a member is neither owned by an
-`AdjustmentSection` nor listed in `effectsNoSectionOwns` or
-`featureMembersNoSectionOwns`. When a submodule update adds a member:
+`Effects` through `Mirror` and fails when a member is neither owned by one of
+the three cards (Light, Color or Effects) nor listed in `effectsNoSectionOwns`
+or `featureMembersNoSectionOwns`. When a submodule update adds a member:
 
-1. To give it a control, add an `Adjustment` case (its slider range, maximum
-   and mapping), a row in its section's `content`, the member in that
-   section's `copyMembers(from:to:)`, and the parameter in
-   `section(containing:)`; then cover the mapping in
+1. To give it a control, put it in the card Lightroom shows it in: add an
+   `Adjustment` case (its slider range, maximum and mapping), an item in that
+   section's `items`, the member in its `copyMembers(from:to:)`, and the
+   parameter in `section(containing:)`; then cover the mapping in
    `AdjustmentMappingTests`, set the member in the section tests' fixtures,
    and add the control to `docs/SPECIFICATION.md`.
-2. Otherwise, add it to the list of members no section owns, with the reason
-   (Reset and the section switches then leave it alone).
+2. Otherwise, add it to the list of members no section owns, with the reason.
+   Reset and the section switches then leave it alone, unless
+   `clearingAll(in:)` removes it, as it does brightness and the blur.
 
 `FilterCatalog`'s presets are the app's: a preset's id names its look, so it
 never changes once the preset ships.

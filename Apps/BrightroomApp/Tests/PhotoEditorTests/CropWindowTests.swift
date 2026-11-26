@@ -709,7 +709,8 @@ struct CropWindowTests {
   /// Crop mode replaces the adjustments with the crop panel; the
   /// adjustments built when it ends start where the ones before it were.
   @Test func `Leaving crop mode brings the adjustments back as they were: scrolled, and in their Color Grading layout`() async throws {
-    // Only the global correction is set, so the card opens in Global.
+    // Only the global correction is set, so the Color Grading group opens,
+    // in Global.
     let mounted = try await Self.mountLoaded(editing: {
       $0.effects.colorGrading = ColorGradingFeature(global: .init(hue: 30, saturation: 40))
     })
@@ -720,9 +721,10 @@ struct CropWindowTests {
     }
     _ = try await mounted.slider("image-editor.grading.global.luminance")
 
-    // Reset in Global, the card stays in Global, which a new card would not
-    // open in for a grading without values.
-    mounted.model.resetSection(.colorGrading, in: mounted.host.binding)
+    // Reset in Global, as the group's reset button does, the controls stay in
+    // Global, which new controls would not open in for a grading without
+    // values.
+    mounted.model.commit(.colorGrading(ColorGradingFeature()), to: mounted.host.binding)
     try await mounted.settle()
     try #require(mounted.sliders["image-editor.grading.global.luminance"] != nil)
     try #require(mounted.sliders["image-editor.grading.shadows.luminance"] == nil)
@@ -747,18 +749,28 @@ struct CropWindowTests {
     let restored = try #require(mounted.adjustmentsScrollView)
     #expect(restored !== scrollView, "Crop mode built the adjustments again.")
     #expect(abs(restored.contentView.bounds.minY - offset) < 1, "The adjustments are scrolled to \(restored.contentView.bounds.minY), not \(offset).")
-    #expect(mounted.sliders["image-editor.grading.global.luminance"] != nil, "The card came back in Global.")
+    #expect(mounted.sliders["image-editor.grading.global.luminance"] != nil, "The group came back open, in Global.")
     #expect(mounted.sliders["image-editor.grading.shadows.luminance"] == nil)
 
-    // Collapsing the card and expanding it builds it again too.
-    mounted.model.toggleExpansion(of: .colorGrading)
+    // Collapsing the group and expanding it builds the controls again too.
+    mounted.model.toggleColorGradingExpansion()
     try await mounted.wait(
       until: { mounted.sliders["image-editor.grading.global.luminance"] == nil },
       "Color Grading did not collapse"
     )
-    mounted.model.toggleExpansion(of: .colorGrading)
+    mounted.model.toggleColorGradingExpansion()
     _ = try await mounted.slider("image-editor.grading.global.luminance")
-    #expect(mounted.sliders["image-editor.grading.shadows.luminance"] == nil, "The card expanded in Global.")
+    #expect(mounted.sliders["image-editor.grading.shadows.luminance"] == nil, "The group expanded in Global.")
+
+    // So does collapsing the Color card and expanding it.
+    mounted.model.toggleExpansion(of: .color)
+    try await mounted.wait(
+      until: { mounted.sliders["image-editor.grading.global.luminance"] == nil },
+      "The Color card did not collapse"
+    )
+    mounted.model.toggleExpansion(of: .color)
+    _ = try await mounted.slider("image-editor.grading.global.luminance")
+    #expect(mounted.sliders["image-editor.grading.shadows.luminance"] == nil, "The card expanded with the group in Global.")
     #expect(mounted.host.writes == 1)
   }
 

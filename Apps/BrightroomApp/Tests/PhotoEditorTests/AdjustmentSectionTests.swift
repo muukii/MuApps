@@ -5,9 +5,9 @@ import Testing
 
 @testable import PhotoEditor
 
-/// The inspector's sections: their rows and axes, the members each owns, the
-/// switches that keep a switched-off section's values, and the changes its
-/// controls make.
+/// The inspector's sections, Lightroom's Light, Color and Effects cards: their
+/// items, rows and axes, the members each owns, the switches that keep a
+/// switched-off section's values, and the changes its controls make.
 struct AdjustmentSectionTests {
 
   private typealias Section = AdjustmentSection
@@ -17,8 +17,12 @@ struct AdjustmentSectionTests {
 
   /// The members of `ImageEditorFeature.Effects` that no section owns: the
   /// preset, which the filter strip selects, the effects the editor has no
-  /// control for, and `custom`, which the editor never edits.
-  private static let effectsNoSectionOwns: Set<String> = ["preset", "sharpen", "unsharpMask", "fade", "custom"]
+  /// control for (brightness and the blur, which Lightroom has neither of,
+  /// sharpen, unsharp mask and fade), and `custom`, which the editor never
+  /// edits.
+  private static let effectsNoSectionOwns: Set<String> = [
+    "preset", "brightness", "sharpen", "unsharpMask", "gaussianBlur", "fade", "custom",
+  ]
 
   /// The members of `ImageEditorFeature` itself that no section owns: the
   /// painted blur and the crop. Its `effects` are checked member by member.
@@ -41,10 +45,13 @@ struct AdjustmentSectionTests {
         exposure: ExposureFeature(ev: 0.5),
         brightness: BrightnessFeature(value: 0.1),
         whiteBalance: WhiteBalanceFeature(temperature: 600, tint: -20),
+        dehaze: DehazeFeature(amount: 35),
         highlights: HighlightsFeature(value: 0.3),
         shadows: ShadowsFeature(value: -0.2),
+        vibrance: VibranceFeature(amount: 45),
         saturation: SaturationFeature(value: 0.5),
         contrast: ContrastFeature(value: 0.1),
+        whites: WhitesFeature(amount: -10),
         blacks: BlacksFeature(amount: -30),
         colorGrading: ColorGradingFeature(midtones: .init(hue: 200, saturation: 40)),
         clarity: ClarityFeature(amount: 25),
@@ -64,13 +71,33 @@ struct AdjustmentSectionTests {
     )
   }
 
-  /// Every section's rows, with their section, in card order.
+  /// Every section's slider rows, with their section, in card order.
   private static var rows: [(section: Section, row: Section.Row)] {
-    Section.allCases.flatMap { section -> [(section: Section, row: Section.Row)] in
-      guard case .adjustments(let rows) = section.content else {
-        return []
+    Section.allCases.flatMap { section in
+      section.items.compactMap { item -> (section: Section, row: Section.Row)? in
+        guard case .slider(let row) = item else {
+          return nil
+        }
+        return (section, row)
       }
-      return rows.map { (section, $0) }
+    }
+  }
+
+  /// The titles of `section`'s card as they read from top to bottom: each
+  /// row's, the white balance row's, the Color Grading group's, and the
+  /// grain sliders'.
+  private static func titles(of section: Section) -> [String] {
+    section.items.flatMap { item -> [String] in
+      switch item {
+      case .grayPoint:
+        [Section.whiteBalanceTitle]
+      case .slider(let row):
+        [row.title]
+      case .colorGrading:
+        [Section.colorGradingTitle]
+      case .grain:
+        Section.grainAxes.map(\.title)
+      }
     }
   }
 
@@ -93,26 +120,23 @@ struct AdjustmentSectionTests {
   ) -> ImageEditorFeature {
     var feature = feature
     switch section {
-    case .whiteBalance:
-      feature.effects.whiteBalance = nil
-    case .basic:
+    case .light:
       feature.effects.exposure = nil
+      feature.effects.contrast = nil
       feature.effects.highlights = nil
       feature.effects.shadows = nil
-      feature.effects.brightness = nil
-      feature.effects.contrast = nil
+      feature.effects.whites = nil
       feature.effects.blacks = nil
+    case .color:
+      feature.effects.whiteBalance = nil
+      feature.effects.vibrance = nil
+      feature.effects.saturation = nil
+      feature.effects.colorGrading = nil
+    case .effects:
       feature.effects.texture = nil
       feature.effects.clarity = nil
-    case .color:
-      feature.effects.saturation = nil
-    case .colorGrading:
-      feature.effects.colorGrading = nil
-    case .blur:
-      feature.effects.gaussianBlur = nil
-    case .vignette:
+      feature.effects.dehaze = nil
       feature.vignette = nil
-    case .grain:
       feature.effects.grain = nil
     }
     return feature
@@ -141,83 +165,108 @@ struct AdjustmentSectionTests {
 
   // MARK: - Sections, rows and axes
 
-  @Test func `The sections are the inspector's cards, in order`() {
-    #expect(Section.allCases == [.whiteBalance, .basic, .color, .colorGrading, .blur, .vignette, .grain])
-    #expect(
-      Section.allCases.map(\.title) == ["White Balance", "Basic", "Color", "Color Grading", "Blur", "Vignette", "Grain"]
-    )
-    #expect(Section.allCases.filter(\.isExpandedByDefault) == [.whiteBalance, .basic])
+  @Test func `The sections are Lightroom's Light, Color and Effects cards, in order`() {
+    #expect(Section.allCases == [.light, .color, .effects])
+    #expect(Section.allCases.map(\.title) == ["Light", "Color", "Effects"])
+    #expect(Section.allCases.filter(\.isExpandedByDefault) == [.light, .color])
     #expect(
       Section.allCases.map(\.accessibilityIdentifier) == [
-        "image-editor.section.whiteBalance",
-        "image-editor.section.basic",
+        "image-editor.section.light",
         "image-editor.section.color",
-        "image-editor.section.colorGrading",
-        "image-editor.section.blur",
-        "image-editor.section.vignette",
-        "image-editor.section.grain",
+        "image-editor.section.effects",
       ]
     )
     #expect(Section.allCases.allSatisfy { $0.id == $0 })
   }
 
-  @Test func `Each section's rows have their titles, tracks and units`() {
+  /// The names and the order of Lightroom's Light, Color and Effects panels.
+  /// Lightroom's white balance presets, Color Mixer, and the vignette's
+  /// Midpoint, Roundness, Feather and Highlights have no counterpart.
+  @Test func `Each card's rows read as Lightroom's, in its order`() {
+    #expect(Self.titles(of: .light) == ["Exposure", "Contrast", "Highlights", "Shadows", "Whites", "Blacks"])
+    #expect(Self.titles(of: .color) == ["White Balance", "Temp", "Tint", "Vibrance", "Saturation", "Color Grading"])
+    #expect(Self.titles(of: .effects) == ["Texture", "Clarity", "Dehaze", "Vignette", "Grain", "Size", "Roughness"])
+  }
+
+  @Test func `Each card's items are its controls, with their titles, tracks and units`() {
     #expect(
-      Section.whiteBalance.content == .adjustments([
-        .init(parameter: .warmth, title: "Temperature", track: .temperature, unit: .percent),
-        .init(parameter: .tint, title: "Tint", track: .tint, unit: .percent),
-      ])
+      Section.light.items == [
+        .slider(.init(parameter: .exposure, title: "Exposure", track: .plain, unit: .percent)),
+        .slider(.init(parameter: .contrast, title: "Contrast", track: .plain, unit: .percent)),
+        .slider(.init(parameter: .highlights, title: "Highlights", track: .plain, unit: .percent)),
+        .slider(.init(parameter: .shadows, title: "Shadows", track: .plain, unit: .percent)),
+        .slider(.init(parameter: .whites, title: "Whites", track: .plain, unit: .percent)),
+        .slider(.init(parameter: .blacks, title: "Blacks", track: .plain, unit: .percent)),
+      ]
     )
     #expect(
-      Section.basic.content == .adjustments([
-        .init(parameter: .exposure, title: "Exposure", track: .plain, unit: .percent),
-        .init(parameter: .highlights, title: "Highlights", track: .plain, unit: .percent),
-        .init(parameter: .shadows, title: "Shadows", track: .plain, unit: .percent),
-        .init(parameter: .brightness, title: "Brightness", track: .plain, unit: .percent),
-        .init(parameter: .contrast, title: "Contrast", track: .plain, unit: .percent),
-        .init(parameter: .blackPoint, title: "Black Point", track: .plain, unit: .percent),
-        .init(parameter: .texture, title: "Texture", track: .plain, unit: .percent),
-        .init(parameter: .clarity, title: "Clarity", track: .plain, unit: .percent),
-      ])
+      Section.color.items == [
+        .grayPoint,
+        .slider(.init(parameter: .warmth, title: "Temp", track: .temperature, unit: .percent)),
+        .slider(.init(parameter: .tint, title: "Tint", track: .tint, unit: .percent)),
+        .slider(.init(parameter: .vibrance, title: "Vibrance", track: .plain, unit: .percent)),
+        .slider(.init(parameter: .saturation, title: "Saturation", track: .plain, unit: .percent)),
+        .colorGrading,
+      ]
     )
     #expect(
-      Section.color.content == .adjustments([
-        .init(parameter: .saturation, title: "Saturation", track: .plain, unit: .percent)
-      ])
+      Section.effects.items == [
+        .slider(.init(parameter: .texture, title: "Texture", track: .plain, unit: .percent)),
+        .slider(.init(parameter: .clarity, title: "Clarity", track: .plain, unit: .percent)),
+        .slider(.init(parameter: .dehaze, title: "Dehaze", track: .plain, unit: .percent)),
+        .slider(.init(parameter: .vignette, title: "Vignette", track: .plain, unit: .percent)),
+        .grain,
+      ]
     )
-    #expect(Section.colorGrading.content == .colorGrading)
-    #expect(
-      Section.blur.content == .adjustments([
-        .init(parameter: .gaussianBlur, title: "Radius", track: .plain, unit: .number)
-      ])
-    )
-    #expect(
-      Section.vignette.content == .adjustments([
-        .init(parameter: .vignette, title: "Amount", track: .plain, unit: .percent)
-      ])
-    )
-    #expect(Section.grain.content == .grain)
+    #expect(Section.whiteBalanceTitle == "White Balance")
+    #expect(Section.colorGradingTitle == "Color Grading")
     #expect(Self.rows.allSatisfy { $0.row.id == $0.row.parameter })
   }
 
-  /// Highlights only recovers, and Blur and Vignette only strengthen, so
-  /// their sliders start at their neutral value; the other rows are bipolar.
+  /// Lightroom has neither, so the library keeps the effects while no
+  /// control edits them, and Reset removes them.
+  @Test func `Brightness and Blur have no control, and Reset removes them`() {
+    let titles = Section.allCases.flatMap(Self.titles(of:))
+    #expect(titles.contains("Brightness") == false)
+    #expect(titles.contains("Blur") == false)
+    #expect(titles.contains("Radius") == false)
+
+    for section in Section.allCases {
+      let members = section.members(of: Self.full)
+      #expect(members.effects.brightness == nil, "\(section)")
+      #expect(members.effects.gaussianBlur == nil, "\(section)")
+    }
+    for parameter in Adjustment.allCases {
+      var feature = Self.full
+      Change.slider(parameter, 40).apply(to: &feature)
+      #expect(feature.effects.brightness == Self.full.effects.brightness, "\(parameter)")
+      #expect(feature.effects.gaussianBlur == Self.full.effects.gaussianBlur, "\(parameter)")
+    }
+
+    let cleared = Section.clearingAll(in: Self.full)
+    #expect(cleared.effects.brightness == nil)
+    #expect(cleared.effects.gaussianBlur == nil)
+  }
+
+  /// Highlights only recovers, and Vignette only strengthens, so their
+  /// sliders start at their neutral value; the other rows are bipolar.
   @Test func `Each row's slider spans its range, and an absent member reads as zero`() {
     #expect(
       Self.rows.map { $0.row.parameter.sliderRange } == [
-        -100...100,  // Temperature
-        -100...100,  // Tint
         -100...100,  // Exposure
+        -100...100,  // Contrast
         0...100,  // Highlights
         -100...100,  // Shadows
-        -100...100,  // Brightness
-        -100...100,  // Contrast
-        -100...100,  // Black Point
+        -100...100,  // Whites
+        -100...100,  // Blacks
+        -100...100,  // Temp
+        -100...100,  // Tint
+        -100...100,  // Vibrance
+        -100...100,  // Saturation
         -100...100,  // Texture
         -100...100,  // Clarity
-        -100...100,  // Saturation
-        0...100,  // Radius
-        0...100,  // Amount
+        -100...100,  // Dehaze
+        0...100,  // Vignette
       ]
     )
     for (_, row) in Self.rows {
@@ -260,11 +309,11 @@ struct AdjustmentSectionTests {
     #expect(axes.map(\.track) == [.plain, .plain])
   }
 
-  @Test func `The grain axes are Amount, Size and Roughness`() {
+  @Test func `The grain axes are Grain, Size and Roughness`() {
     let axes = Section.grainAxes
 
     #expect(axes.map(\.id) == ["amount", "size", "roughness"])
-    #expect(axes.map(\.title) == ["Amount", "Size", "Roughness"])
+    #expect(axes.map(\.title) == ["Grain", "Size", "Roughness"])
     #expect(
       axes.map(\.keyPath) == [
         \GrainFeature.CameraRaw.amount,
@@ -315,14 +364,19 @@ struct AdjustmentSectionTests {
   @Test func `Every parameter belongs to the one section whose card shows it`() {
     for parameter in Adjustment.allCases {
       let section = Section.section(containing: parameter)
-      switch section.content {
-      case .adjustments(let rows):
-        #expect(rows.contains { $0.parameter == parameter }, "\(parameter) has no row in \(section).")
-      case .colorGrading:
-        #expect(parameter == .colorGrading)
-      case .grain:
-        #expect(parameter == .grain)
+      let shown = section.items.contains { item in
+        switch item {
+        case .grayPoint:
+          false
+        case .slider(let row):
+          row.parameter == parameter
+        case .colorGrading:
+          parameter == .colorGrading
+        case .grain:
+          parameter == .grain
+        }
       }
+      #expect(shown, "\(parameter) has no control in \(section).")
     }
 
     for (section, row) in Self.rows {
@@ -335,9 +389,9 @@ struct AdjustmentSectionTests {
   // MARK: - Members
 
   /// The drift rule: when Brightroom adds a member to the feature, this fails
-  /// until the member has a section (an `Adjustment`, a row in the section's
-  /// `content` and a line in its `copyMembers(from:to:)`) or joins the list
-  /// of members no section owns.
+  /// until the member has a section (an `Adjustment`, an item in the
+  /// section's `items` and a line in its `copyMembers(from:to:)`) or joins the
+  /// list of members no section owns.
   @Test func `Every member of the feature belongs to a section or to the list of members no section owns`() {
     // `full` sets every member, so a member Brightroom adds fails here until
     // `full` sets it too; then a section has to own it, or a list has to
@@ -376,9 +430,16 @@ struct AdjustmentSectionTests {
 
     var feature = Self.plain
     feature.effects.clarity = ClarityFeature(amount: 10)
-    #expect(Section.basic.hasValues(in: feature))
-    feature.effects.grain = GrainFeature.CameraRaw(amount: 0, size: 60)
-    #expect(Section.grain.hasValues(in: feature), "Grain at zero amount keeps its shape.")
+    #expect(Section.effects.hasValues(in: feature))
+    #expect(Section.light.hasValues(in: feature) == false)
+
+    var grain = Self.plain
+    grain.effects.grain = GrainFeature.CameraRaw(amount: 0, size: 60)
+    #expect(Section.effects.hasValues(in: grain), "Grain at zero amount keeps its shape.")
+
+    var vibrance = Self.plain
+    vibrance.effects.vibrance = VibranceFeature(amount: 10)
+    #expect(Section.color.hasValues(in: vibrance))
   }
 
   @Test func `Clearing a section removes exactly its members`() {
@@ -444,12 +505,20 @@ struct AdjustmentSectionTests {
     }
   }
 
-  /// The inspector's Reset keeps what no section shows: the preset, the
-  /// effects without a control, the custom effects, the painted blur and the
-  /// crop.
-  @Test func `Clearing every section keeps the members no section owns`() {
+  /// The inspector's Reset keeps what no section shows, but brightness and
+  /// the blur: the preset, sharpen, unsharp mask and fade, the custom
+  /// effects, the painted blur and the crop.
+  @Test func `Clearing every section keeps the members no section owns, but brightness and the blur`() {
     let full = Self.full
     let cleared = Section.clearingAll(in: full)
+
+    // The sections alone leave brightness and the blur; Reset removes them.
+    var sectionsCleared = full
+    for section in Section.allCases {
+      section.clear(in: &sectionsCleared)
+    }
+    #expect(sectionsCleared.effects.brightness == full.effects.brightness)
+    #expect(sectionsCleared.effects.gaussianBlur == full.effects.gaussianBlur)
 
     #expect(
       cleared.effects
@@ -473,20 +542,20 @@ struct AdjustmentSectionTests {
   @Test func `A section has a switch only while it has values or kept ones`() {
     var switches = Section.Switches()
     #expect(switches.isEmpty)
-    #expect(switches.state(of: .basic, in: Self.plain) == nil)
-    #expect(switches.state(of: .basic, in: Self.full) == .on)
+    #expect(switches.state(of: .light, in: Self.plain) == nil)
+    #expect(switches.state(of: .light, in: Self.full) == .on)
 
-    // Switching Basic off: its members are kept, then removed.
-    switches.keep(.basic, from: Self.full)
+    // Switching Light off: its members are kept, then removed.
+    switches.keep(.light, from: Self.full)
     var off = Self.full
-    Section.basic.clear(in: &off)
+    Section.light.clear(in: &off)
 
     #expect(switches.isEmpty == false)
-    #expect(switches.keptFeature(for: .basic) == Section.basic.members(of: Self.full))
+    #expect(switches.keptFeature(for: .light) == Section.light.members(of: Self.full))
     #expect(switches.keptFeature(for: .color) == nil)
-    #expect(switches.state(of: .basic, in: off) == .off)
+    #expect(switches.state(of: .light, in: off) == .off)
     #expect(switches.state(of: .color, in: off) == .on)
-    #expect(switches.state(of: .basic, in: Self.full) == .on, "Values in the feature come before kept ones.")
+    #expect(switches.state(of: .light, in: Self.full) == .on, "Values in the feature come before kept ones.")
   }
 
   @Test func `Keeping a section without values keeps nothing`() {
@@ -500,56 +569,56 @@ struct AdjustmentSectionTests {
 
   @Test func `A switched-off section shows its kept values`() {
     var switches = Section.Switches()
-    switches.keep(.basic, from: Self.full)
+    switches.keep(.light, from: Self.full)
     var off = Self.full
-    Section.basic.clear(in: &off)
+    Section.light.clear(in: &off)
 
-    #expect(switches.shownFeature(for: .basic, in: off) == Self.full)
+    #expect(switches.shownFeature(for: .light, in: off) == Self.full)
     #expect(switches.shownFeature(for: .color, in: off) == off)
 
     // Once the feature has values in the section again, they are shown.
     var edited = off
     Change.slider(.exposure, 20).apply(to: &edited)
-    #expect(switches.shownFeature(for: .basic, in: edited) == edited)
+    #expect(switches.shownFeature(for: .light, in: edited) == edited)
   }
 
   @Test func `Forgetting a section removes its switch once it has no values`() {
     var switches = Section.Switches()
-    switches.keep(.basic, from: Self.full)
-    switches.keep(.grain, from: Self.full)
+    switches.keep(.light, from: Self.full)
+    switches.keep(.effects, from: Self.full)
     let off = Section.clearingAll(in: Self.full)
 
-    switches.forget(.basic)
-    #expect(switches.state(of: .basic, in: off) == nil)
-    #expect(switches.shownFeature(for: .basic, in: off) == off)
-    #expect(switches.state(of: .grain, in: off) == .off)
+    switches.forget(.light)
+    #expect(switches.state(of: .light, in: off) == nil)
+    #expect(switches.shownFeature(for: .light, in: off) == off)
+    #expect(switches.state(of: .effects, in: off) == .off)
 
     switches.forgetAll()
     #expect(switches.isEmpty)
-    #expect(switches.state(of: .grain, in: off) == nil)
+    #expect(switches.state(of: .effects, in: off) == nil)
   }
 
   /// The window's undo of a switch-off brings the section's members back: the
   /// section is on again, and its kept values are forgotten.
   @Test func `Following a feature forgets the sections it has values in`() {
     var switches = Section.Switches()
-    switches.keep(.basic, from: Self.full)
-    switches.keep(.grain, from: Self.full)
+    switches.keep(.light, from: Self.full)
+    switches.keep(.effects, from: Self.full)
     var off = Self.full
-    Section.basic.clear(in: &off)
-    Section.grain.clear(in: &off)
+    Section.light.clear(in: &off)
+    Section.effects.clear(in: &off)
 
     let kept = switches
     switches.follow(off)
     #expect(switches == kept, "Nothing came back.")
 
     var undone = off
-    Section.basic.copyMembers(from: Self.full, to: &undone)
+    Section.light.copyMembers(from: Self.full, to: &undone)
     switches.follow(undone)
-    #expect(switches.keptFeature(for: .basic) == nil)
-    #expect(switches.keptFeature(for: .grain) == Section.grain.members(of: Self.full))
-    #expect(switches.state(of: .basic, in: undone) == .on)
-    #expect(switches.state(of: .grain, in: undone) == .off)
+    #expect(switches.keptFeature(for: .light) == nil)
+    #expect(switches.keptFeature(for: .effects) == Section.effects.members(of: Self.full))
+    #expect(switches.state(of: .light, in: undone) == .on)
+    #expect(switches.state(of: .effects, in: undone) == .off)
   }
 
   // MARK: - Changes
@@ -603,7 +672,9 @@ struct AdjustmentSectionTests {
     #expect(feature.effects.whiteBalance == WhiteBalanceFeature(temperature: 1200, tint: 25))
 
     Change.whiteBalance(nil).apply(to: &feature)
-    #expect(feature == Self.removingMembers(of: .whiteBalance, from: Self.full))
+    var removed = Self.full
+    removed.effects.whiteBalance = nil
+    #expect(feature == removed, "The other members of the Color card stay.")
   }
 
   @Test func `Each change names its control's key and its section`() {
@@ -616,16 +687,16 @@ struct AdjustmentSectionTests {
 
     #expect(Change.colorGrading(ColorGradingFeature()).key == .colorGrading)
     #expect(Change.colorGrading(ColorGradingFeature(balance: 20)).key == .colorGrading)
-    #expect(Change.colorGrading(ColorGradingFeature()).section == .colorGrading)
+    #expect(Change.colorGrading(ColorGradingFeature()).section == .color)
 
     #expect(Change.grain(GrainFeature.CameraRaw(amount: 10)).key == .grain)
     #expect(Change.grain(GrainFeature.CameraRaw(amount: 10, size: 60)).key == .grain)
-    #expect(Change.grain(GrainFeature.CameraRaw(amount: 10)).section == .grain)
+    #expect(Change.grain(GrainFeature.CameraRaw(amount: 10)).section == .effects)
 
-    // Temperature, Tint and the gray point all edit white balance, each as
-    // an operation of its own.
+    // Temp, Tint and the gray point all edit white balance, each as an
+    // operation of its own.
     #expect(Change.whiteBalance(nil).key == .whiteBalance)
-    #expect(Change.whiteBalance(nil).section == .whiteBalance)
+    #expect(Change.whiteBalance(nil).section == .color)
     #expect(Set([Change.slider(.warmth, 10).key, Change.slider(.tint, 10).key, Change.whiteBalance(nil).key]).count == 3)
   }
 }

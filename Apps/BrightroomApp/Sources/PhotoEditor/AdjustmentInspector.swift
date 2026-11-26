@@ -6,22 +6,24 @@ import BrightroomParametric
 import BrightroomUI
 import SwiftUI
 
-/// The editor's inspector: a card for each adjustment section, and a footer
-/// that resets them.
+/// The editor's inspector: a card for each adjustment section (Light, Color
+/// and Effects, as in Lightroom), and a footer that resets them.
 ///
 /// The column reads the displayed feature and hands each card its section's
 /// members and state; cards read nothing from the model, so a drag
-/// re-evaluates the column and the dragged card alone. The one exception is
-/// White Balance's gray point, a row that reads the gray point's state in a
-/// view of its own. Controls preview their values with
+/// re-evaluates the column and the dragged card alone. The two exceptions
+/// are views of their own in the Color card: the white balance row, which
+/// reads the gray point's state, and the Color Grading group, which reads
+/// whether it is expanded. Controls preview their values with
 /// `PhotoEditorModel.preview(_:in:)` and end each operation with
 /// `commit(_:to:)`, or, at a deferred end (focus or the window left a key
 /// step, or a grading wheel's drag ended without its end), with
 /// `endOperation(_:in:)`.
 ///
 /// Crop mode replaces the inspector with the crop panel, so the column keeps
-/// its scroll offset, and the Color Grading card its layout, in the model
-/// (`adjustmentsScrollOffset`, `colorGradingMode`), and the inspector built
+/// its scroll offset, and the Color Grading group whether it is expanded and
+/// its layout, in the model (`adjustmentsScrollOffset`,
+/// `isColorGradingExpanded`, `colorGradingMode`), and the inspector built
 /// afterwards starts from them.
 struct AdjustmentInspector: View {
 
@@ -100,40 +102,33 @@ struct AdjustmentInspector: View {
       onSetSwitch: { model.setSection(section, isOn: $0, in: documentBinding.current) },
       onReset: { model.resetSection(section, in: documentBinding.current) }
     ) {
-      content(of: section, members: members, canReset: canReset)
+      content(of: section, members: members)
     }
     .equatable()
   }
 
-  @ViewBuilder
   private func content(
     of section: AdjustmentSection,
-    members: ImageEditorFeature,
-    canReset: Bool
+    members: ImageEditorFeature
   ) -> some View {
-    switch section.content {
-    case .adjustments(let rows):
-      if section == .whiteBalance {
+    ForEach(section.items, id: \.self) { item in
+      switch item {
+      case .grayPoint:
         GrayPointRow(model: model, isEnabled: isLoaded)
-      }
-
-      ForEach(rows) { row in
+      case .slider(let row):
         adjustmentRow(row, members: members)
+      case .colorGrading:
+        ColorGradingGroup(
+          model: model,
+          grading: members.effects.colorGrading ?? .init(),
+          isLoaded: isLoaded,
+          onChange: { model.preview(.colorGrading($0), in: documentBinding.current) },
+          onEnd: { model.commit(.colorGrading($0), to: documentBinding.current) },
+          onDeferredEnd: { model.endOperation(.colorGrading, in: documentBinding.current) }
+        )
+      case .grain:
+        grainRows(members.effects.grain ?? .init(amount: 0))
       }
-    case .colorGrading:
-      ColorGradingCard(
-        grading: members.effects.colorGrading ?? .init(),
-        mode: model.colorGradingMode,
-        canReset: canReset,
-        isLoaded: isLoaded,
-        onModeChange: { model.colorGradingMode = $0 },
-        onChange: { model.preview(.colorGrading($0), in: documentBinding.current) },
-        onEnd: { model.commit(.colorGrading($0), to: documentBinding.current) },
-        onDeferredEnd: { model.endOperation(.colorGrading, in: documentBinding.current) },
-        onReset: { model.resetSection(.colorGrading, in: documentBinding.current) }
-      )
-    case .grain:
-      grainRows(members.effects.grain ?? .init(amount: 0))
     }
   }
 
@@ -165,7 +160,7 @@ struct AdjustmentInspector: View {
       AdjustmentRow(
         axis: axis,
         of: grain,
-        // Size and roughness change nothing without an amount.
+        // Size and roughness change nothing without an amount of grain.
         isEnabled: isLoaded && (axis.keyPath == \.amount || grain.amount > 0),
         accessibilityIdentifier: "image-editor.grain.\(axis.id)",
         onChange: { model.preview(.grain($0), in: documentBinding.current) },
@@ -180,7 +175,7 @@ struct AdjustmentInspector: View {
       Button {
         model.resetAdjustments(in: documentBinding.current)
       } label: {
-        Text("Reset", bundle: #bundle, comment: "Resets adjustments to neutral: all of them, one section's, or one color grading wheel's.")
+        Text("Reset", bundle: #bundle, comment: "Resets adjustments to neutral: all of them, one section's, the color grading, or one color grading wheel's.")
           .frame(maxWidth: .infinity)
       }
 
@@ -195,7 +190,7 @@ struct AdjustmentInspector: View {
             .disabled(isLoaded == false || model.canReset(section, in: document) == false)
           }
         } header: {
-          Text("Reset", bundle: #bundle, comment: "Resets adjustments to neutral: all of them, one section's, or one color grading wheel's.")
+          Text("Reset", bundle: #bundle, comment: "Resets adjustments to neutral: all of them, one section's, the color grading, or one color grading wheel's.")
         }
       } label: {
         Label {
@@ -211,8 +206,9 @@ struct AdjustmentInspector: View {
       .fixedSize()
       .help(String(localized: "Reset Section", bundle: #bundle, comment: "The menu that resets one section of the adjustments: beside the inspector's Reset button, and in the Image menu."))
     }
-    // A section can be reset exactly when Reset has something to reset, so
-    // the button and the menu are enabled together.
+    // The button and the menu are enabled together, while Reset has
+    // something to reset; each of the menu's items is enabled while its
+    // section has.
     .disabled(isLoaded == false || model.canResetAdjustments(in: document) == false)
     .padding(12)
   }
@@ -220,9 +216,9 @@ struct AdjustmentInspector: View {
 
 extension AdjustmentInspector {
 
-  /// White Balance's gray point: an eyedropper that is on while the gray
-  /// point is, when a click on the image sets the white balance that makes
-  /// that area neutral.
+  /// The Color card's white balance row: its title, and the White Balance
+  /// Selector, an eyedropper that is on while the gray point is, when a click
+  /// on the image sets the white balance that makes that area neutral.
   ///
   /// It reads the gray point's state itself, so it follows it although the
   /// card around it compares only its members.
@@ -235,7 +231,7 @@ extension AdjustmentInspector {
       let isSampling = model.grayPointSampling != .off
 
       HStack {
-        Text("Gray Point", bundle: #bundle, comment: "White Balance's eyedropper, which sets the white balance from a neutral area the user clicks in the photo: its row in the inspector, and the Image menu item that turns it on and off.")
+        Text(AdjustmentSection.whiteBalanceTitle)
           .foregroundStyle(isEnabled ? .primary : .tertiary)
           .accessibilityHidden(true)
 
@@ -243,7 +239,7 @@ extension AdjustmentInspector {
 
         Toggle(isOn: Binding { isSampling } set: { setSampling($0) }) {
           Label {
-            Text("Gray Point", bundle: #bundle, comment: "White Balance's eyedropper, which sets the white balance from a neutral area the user clicks in the photo: its row in the inspector, and the Image menu item that turns it on and off.")
+            Text("White Balance Selector", bundle: #bundle, comment: "The eyedropper that sets the white balance from a neutral area the user clicks in the photo, as Lightroom's White Balance Selector: what VoiceOver reads for it in the inspector's Color card, and the Image menu item that turns it on and off.")
           } icon: {
             Image(systemName: "eyedropper")
           }
@@ -266,6 +262,89 @@ extension AdjustmentInspector {
       } else {
         model.cancelGrayPointSampling()
       }
+    }
+  }
+
+  /// The Color card's Color Grading group: a header that expands and
+  /// collapses it within the card, as Lightroom keeps Color Grading inside
+  /// its Color panel, and the grading controls.
+  ///
+  /// It reads whether it is expanded itself, so it follows the model although
+  /// the card around it compares only its members, and it builds the controls
+  /// as it expands, from the layout they last showed.
+  private struct ColorGradingGroup: View {
+
+    let model: PhotoEditorModel
+    let grading: ColorGradingFeature
+    let isLoaded: Bool
+    let onChange: (ColorGradingFeature) -> Void
+    let onEnd: (ColorGradingFeature) -> Void
+    let onDeferredEnd: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+      let isExpanded = model.isColorGradingExpanded
+
+      // As a card stacks its header and its rows.
+      VStack(alignment: .leading, spacing: 8) {
+        header(isExpanded: isExpanded)
+
+        if isExpanded {
+          ColorGradingControls(
+            grading: grading,
+            mode: model.colorGradingMode,
+            isLoaded: isLoaded,
+            onModeChange: { model.colorGradingMode = $0 },
+            onChange: onChange,
+            onEnd: onEnd,
+            onDeferredEnd: onDeferredEnd
+          )
+        }
+      }
+      // VoiceOver names the group, so its wheels read apart from the Light
+      // card's sliders of the same names.
+      .accessibilityElement(children: .contain)
+      .accessibilityLabel(AdjustmentSection.colorGradingTitle)
+      .accessibilityIdentifier("image-editor.grading")
+    }
+
+    /// The group's title over the header's full width, with a chevron that
+    /// turns as it expands. The chevron always shows: unlike a card's header,
+    /// the row has no card around it to say it opens.
+    private func header(isExpanded: Bool) -> some View {
+      Button {
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) {
+          model.toggleColorGradingExpansion()
+        }
+      } label: {
+        HStack(spacing: 4) {
+          Text(AdjustmentSection.colorGradingTitle)
+
+          Image(systemName: "chevron.right")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .rotationEffect(.degrees(isExpanded ? 90 : 0))
+            .accessibilityHidden(true)
+
+          Spacer(minLength: 0)
+        }
+        // The header's full height is the target.
+        .frame(maxHeight: .infinity)
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .frame(height: 24)
+      .accessibilityAddTraits(.isHeader)
+      .accessibilityValue(isExpanded ? Self.expandedValue : Self.collapsedValue)
+    }
+
+    private static var expandedValue: String {
+      String(localized: "expanded", bundle: #bundle, comment: "What VoiceOver reads for the header of an inspector section, or of the Color Grading group, while it is expanded.")
+    }
+
+    private static var collapsedValue: String {
+      String(localized: "collapsed", bundle: #bundle, comment: "What VoiceOver reads for the header of an inspector section, or of the Color Grading group, while it is collapsed.")
     }
   }
 }

@@ -90,12 +90,12 @@ struct AdjustmentCard<Content: View>: View, Equatable {
     }
     .contextMenu {
       Button(action: onReset) {
-        Text("Reset", bundle: #bundle, comment: "Resets adjustments to neutral: all of them, one section's, or one color grading wheel's.")
+        Text("Reset", bundle: #bundle, comment: "Resets adjustments to neutral: all of them, one section's, the color grading, or one color grading wheel's.")
       }
       .disabled(canReset == false || isLoaded == false)
     }
-    // VoiceOver names the card by its section, so rows that share a title,
-    // such as Vignette's and Grain's Amount, read apart.
+    // VoiceOver names the card by its section, so a row reads in its card:
+    // Light's Highlights slider apart from Color's Highlights wheel.
     .accessibilityElement(children: .contain)
     .accessibilityLabel(section.title)
     .accessibilityIdentifier(section.accessibilityIdentifier)
@@ -162,11 +162,11 @@ struct AdjustmentCard<Content: View>: View, Equatable {
   }
 
   private static var expandedValue: String {
-    String(localized: "expanded", bundle: #bundle, comment: "What VoiceOver reads for an inspector section's header while the section is expanded.")
+    String(localized: "expanded", bundle: #bundle, comment: "What VoiceOver reads for the header of an inspector section, or of the Color Grading group, while it is expanded.")
   }
 
   private static var collapsedValue: String {
-    String(localized: "collapsed", bundle: #bundle, comment: "What VoiceOver reads for an inspector section's header while the section is collapsed.")
+    String(localized: "collapsed", bundle: #bundle, comment: "What VoiceOver reads for the header of an inspector section, or of the Color Grading group, while it is collapsed.")
   }
 }
 

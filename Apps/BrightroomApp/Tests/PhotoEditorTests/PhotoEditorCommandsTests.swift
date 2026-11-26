@@ -64,8 +64,9 @@ struct PhotoEditorCommandsTests {
   // MARK: - The published value
 
   @Test func `Each item is enabled when its control in the editor is`() throws {
-    // Without an edit the Image menu is disabled but for Gray Point, and Show
-    // Original and Gray Point are enabled once the image has loaded.
+    // Without an edit the Image menu is disabled but for White Balance
+    // Selector, and Show Original and White Balance Selector are enabled once
+    // the image has loaded.
     let (plainHost, plainModel, plainActions) = try makeEditor()
     let unloaded = Editor(actions: plainActions, document: plainHost.document, isLoaded: false, hasFilters: true)
     let loaded = Editor(actions: plainActions, document: plainHost.document, isLoaded: true, hasFilters: true)
@@ -86,7 +87,7 @@ struct PhotoEditorCommandsTests {
     let dragging = Editor(actions: plainActions, document: plainHost.document, isLoaded: true, hasFilters: true)
     #expect(dragging.canRevert)
     #expect(dragging.canResetAdjustments)
-    #expect(dragging.resettableSections == [.basic])
+    #expect(dragging.resettableSections == [.light])
     #expect(dragging.canRemoveFilter == false)
 
     let (host, model, actions) = try makeEditor(Self.edited)
@@ -94,7 +95,7 @@ struct PhotoEditorCommandsTests {
     #expect(editedLoaded.canRevert)
     #expect(editedLoaded.canResetAdjustments)
     // The preset belongs to no section.
-    #expect(editedLoaded.resettableSections == [.basic])
+    #expect(editedLoaded.resettableSections == [.light])
     #expect(editedLoaded.canRemoveFilter)
 
     // Each matches its twin: Revert to Original in the toolbar, Reset and
@@ -188,13 +189,13 @@ struct PhotoEditorCommandsTests {
     #expect(PhotoEditorCommands.filterStripItemTitle(isVisible: bare.isFilterStripVisible) == "Show Filters")
   }
 
-  @Test func `Gray Point turns the eyedropper on and off, and Reset Section resets one section, as the inspector's do`() throws {
+  @Test func `White Balance Selector turns the eyedropper on and off, and Reset Section resets one section, as the inspector's do`() throws {
     let (host, model, actions) = try makeEditor(Self.edited)
     func editor() -> Editor {
       Editor(actions: actions, document: host.document, isLoaded: true, hasFilters: true)
     }
 
-    // The gray point ends Show Original as it starts, and shows the item on
+    // The selector ends Show Original as it starts, and shows the item on
     // until it is turned off; neither writes.
     actions.setComparing(true)
     actions.setGrayPointSampling(true)
@@ -206,13 +207,13 @@ struct PhotoEditorCommandsTests {
     #expect(editor().isSamplingGrayPoint == false)
     #expect(host.writes == 0)
 
-    // Basic's item removes Basic's values in one write, and keeps the preset.
-    #expect(editor().canReset(.basic))
-    actions.resetSection(.basic)
+    // Light's item removes Light's values in one write, and keeps the preset.
+    #expect(editor().canReset(.light))
+    actions.resetSection(.light)
     #expect(host.writes == 1)
     #expect(host.document.feature.effects.exposure == nil)
     #expect(host.document.feature.effects.preset == Self.preset)
-    #expect(editor().canReset(.basic) == false)
+    #expect(editor().canReset(.light) == false)
   }
 
   @Test func `The Image menu's actions write as the editor's controls do`() throws {
@@ -588,10 +589,10 @@ struct PhotoEditorCommandsTests {
 
     // Only kept values, in a section switched off.
     mounted.model.commit(.slider(.exposure, 40), to: mounted.host.binding)
-    mounted.model.setSection(.basic, isOn: false, in: mounted.host.binding)
+    mounted.model.setSection(.light, isOn: false, in: mounted.host.binding)
     try await mounted.wait(
-      until: { mounted.model.switchState(of: .basic, in: mounted.host.document) == .off },
-      "Basic is not switched off"
+      until: { mounted.model.switchState(of: .light, in: mounted.host.document) == .off },
+      "Light is not switched off"
     )
     try await mounted.wait(until: { agree(true) }, "The two disagree over kept values")
 

@@ -758,9 +758,9 @@ struct PhotoEditorWindowTests {
     defer { mounted.close() }
     _ = try await mounted.drawnCanvas()
 
-    // The cards above Color Grading close, so its wheels show in the window.
-    mounted.model.toggleExpansion(of: .whiteBalance)
-    mounted.model.toggleExpansion(of: .basic)
+    // The Light card closes, so the Color card's grading wheels show in the
+    // window.
+    mounted.model.toggleExpansion(of: .light)
     let frame = try await mounted.wheelFrame(aboveLuminanceSlider: "image-editor.grading.shadows.luminance")
     try await mounted.settle()
     try #require(mounted.window.contentLayoutRect.contains(frame), "The shadows wheel is out of the window")
@@ -880,12 +880,12 @@ struct PhotoEditorWindowTests {
     let firstModel = try #require(mounted.model)
 
     // The first image's editor zoomed in, with its strip and histogram
-    // hidden, Basic collapsed and an edit written.
+    // hidden, Light collapsed and an edit written.
     firstModel.setZoomFraction(0.5)
     #expect(firstModel.zoom?.isFitted == false)
     firstModel.setFilterStripVisible(false)
     firstModel.setHistogramVisible(false)
-    firstModel.toggleExpansion(of: .basic)
+    firstModel.toggleExpansion(of: .light)
     firstModel.commit(.slider(.exposure, 40), to: mounted.host.binding)
     #expect(mounted.host.writes == 1)
     try await mounted.settle()
@@ -932,10 +932,10 @@ struct PhotoEditorWindowTests {
     )
 
     // The second image's editor starts afresh: its strip and histogram
-    // shown, Basic open, and nothing written.
+    // shown, Light open, and nothing written.
     #expect(secondModel.isFilterStripVisible)
     #expect(secondModel.isHistogramVisible)
-    #expect(secondModel.expandedSections.contains(.basic))
+    #expect(secondModel.expandedSections.contains(.light))
     #expect(secondModel.displayedFeature(of: mounted.host.document) == second.feature)
     try await mounted.wait(
       until: { mounted.filterStrip != nil },

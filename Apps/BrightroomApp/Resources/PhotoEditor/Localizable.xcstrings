@@ -21,29 +21,17 @@
     "Adjust (⌃⌘I)" : {
       "comment" : "The tooltip of the toolbar's Adjust tool outside crop mode, which names its key."
     },
-    "Amount" : {
-      "comment" : "The inspector's slider of how strong an effect is, such as the vignette or the grain."
-    },
     "Aspect Ratio" : {
       "comment" : "The crop panel's section of the aspect ratio the crop is locked to, and VoiceOver's name for its menu."
     },
     "Balance" : {
       "comment" : "The Color Grading slider that shifts the corrections toward the shadows or the highlights."
     },
-    "Basic" : {
-      "comment" : "The title of the inspector's section of exposure and tone adjustments."
-    },
-    "Black Point" : {
-      "comment" : "The inspector's slider that deepens or lifts the photo's darkest tones."
+    "Blacks" : {
+      "comment" : "The inspector's slider that lifts or deepens the photo's darkest tones, as Lightroom's Blacks."
     },
     "Blending" : {
       "comment" : "The Color Grading slider of how much the shadows, midtones and highlights corrections overlap."
-    },
-    "Blur" : {
-      "comment" : "The title of the inspector's section that blurs the whole photo."
-    },
-    "Brightness" : {
-      "comment" : "The inspector's slider of the photo's brightness."
     },
     "Cancel" : {
       "comment" : "Leaves crop mode, or ends the gray point without a white balance. The button is hidden; Escape presses it."
@@ -58,10 +46,10 @@
       "comment" : "Tells the user to click a neutral area while the gray point waits for a click: the eyedropper's tooltip, the badge over the photo and its VoiceOver announcement."
     },
     "Color" : {
-      "comment" : "The title of the inspector's section of color adjustments."
+      "comment" : "The title of the inspector's card of white balance, color intensity and color grading, as Lightroom's Color panel."
     },
     "Color Grading" : {
-      "comment" : "The title of the inspector's section of color grading wheels."
+      "comment" : "The group of color grading wheels in the inspector's Color card, which expands and collapses, and the name of its layout picker."
     },
     "Contrast" : {
       "comment" : "The inspector's slider of the photo's contrast."
@@ -71,6 +59,12 @@
     },
     "Crop (C)" : {
       "comment" : "The tooltip of the toolbar's Crop tool, which names its key."
+    },
+    "Dehaze" : {
+      "comment" : "The inspector's slider that removes or adds atmospheric haze, as Lightroom's Dehaze."
+    },
+    "Effects" : {
+      "comment" : "The title of the inspector's card of texture, clarity, dehaze, vignette and grain, as Lightroom's Effects panel."
     },
     "Exposure" : {
       "comment" : "The inspector's slider of the photo's exposure."
@@ -85,10 +79,7 @@
       "comment" : "The color grading of the whole photo: the Color Grading layout with one wheel, and that wheel's name."
     },
     "Grain" : {
-      "comment" : "The title of the inspector's section of film grain."
-    },
-    "Gray Point" : {
-      "comment" : "White Balance's eyedropper, which sets the white balance from a neutral area the user clicks in the photo: its row in the inspector, and the Image menu item that turns it on and off."
+      "comment" : "The inspector's slider of how much film grain the photo has, as Lightroom's Grain."
     },
     "Hide Filters" : {
       "comment" : "Hides the strip of filter presets under the photo: the View menu item and the toolbar's More menu item while the strip shows."
@@ -109,10 +100,13 @@
       "comment" : "What VoiceOver reads for a color grading wheel's hue."
     },
     "Image" : {
-      "comment" : "The menu bar's menu of Crop, the rotations, Reset Crop, Revert to Original, Reset Adjustments, Reset Section, Remove Filter and Gray Point."
+      "comment" : "The menu bar's menu of Crop, the rotations, Reset Crop, Revert to Original, Reset Adjustments, Reset Section, Remove Filter and White Balance Selector."
     },
     "Landscape" : {
       "comment" : "The crop panel's orientation of an aspect ratio that is wider than tall."
+    },
+    "Light" : {
+      "comment" : "The title of the inspector's card of exposure and tone adjustments, as Lightroom's Light panel."
     },
     "Luminance" : {
       "comment" : "The luminance slider under the color grading wheel of the whole photo."
@@ -149,14 +143,11 @@
         }
       }
     },
-    "Radius" : {
-      "comment" : "The inspector's slider of how far the Blur section blurs the photo."
-    },
     "Remove Filter" : {
       "comment" : "Removes the photo's filter preset: the More menu item and the Image menu item."
     },
     "Reset" : {
-      "comment" : "Resets adjustments to neutral: all of them, one section's, or one color grading wheel's."
+      "comment" : "Resets adjustments to neutral: all of them, one section's, the color grading, or one color grading wheel's."
     },
     "Reset Adjustments" : {
       "comment" : "The Image menu item that returns every adjustment to neutral, as the inspector's Reset button does."
@@ -235,8 +226,8 @@
     "Straighten" : {
       "comment" : "The crop panel's slider that turns the photo by up to 45 degrees either way, to level it."
     },
-    "Temperature" : {
-      "comment" : "The inspector's slider that makes the photo warmer or cooler."
+    "Temp" : {
+      "comment" : "The inspector's slider that makes the photo warmer or cooler, as Lightroom's Temp (color temperature)."
     },
     "Texture" : {
       "comment" : "The inspector's slider of the photo's fine detail."
@@ -247,11 +238,20 @@
     "Tint" : {
       "comment" : "The inspector's slider that shifts the photo between green and magenta."
     },
+    "Vibrance" : {
+      "comment" : "The inspector's slider of color intensity that changes muted colors more than saturated ones, as Lightroom's Vibrance."
+    },
     "Vignette" : {
-      "comment" : "The title of the inspector's section that darkens the photo's edges."
+      "comment" : "The inspector's slider that darkens the photo's edges."
     },
     "White Balance" : {
-      "comment" : "The title of the inspector's section of white balance adjustments."
+      "comment" : "The title of the inspector's row of the White Balance Selector, above the Temp and Tint sliders, as in Lightroom's Color panel."
+    },
+    "White Balance Selector" : {
+      "comment" : "The eyedropper that sets the white balance from a neutral area the user clicks in the photo, as Lightroom's White Balance Selector: what VoiceOver reads for it in the inspector's Color card, and the Image menu item that turns it on and off."
+    },
+    "Whites" : {
+      "comment" : "The inspector's slider that brightens or lowers the photo's brightest tones, as Lightroom's Whites."
     },
     "Zoom" : {
       "comment" : "What VoiceOver reads for the toolbar's zoom slider."
@@ -284,10 +284,10 @@
       }
     },
     "collapsed" : {
-      "comment" : "What VoiceOver reads for an inspector section's header while the section is collapsed."
+      "comment" : "What VoiceOver reads for the header of an inspector section, or of the Color Grading group, while it is collapsed."
     },
     "expanded" : {
-      "comment" : "What VoiceOver reads for an inspector section's header while the section is expanded."
+      "comment" : "What VoiceOver reads for the header of an inspector section, or of the Color Grading group, while it is expanded."
     }
   },
   "version" : "1.0"

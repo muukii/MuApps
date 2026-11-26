@@ -11,8 +11,10 @@ import Testing
 
 /// The editor's inspector: what its cards compare, how its rows read their
 /// values, which layout Color Grading opens in, and, hosted in a window off
-/// every screen, how its sliders and grading wheels reach the editor model,
-/// how its cards are laid out, and how its headers and footer respond.
+/// every screen, which controls its Light, Color and Effects cards show, how
+/// its sliders and grading wheels reach the editor model, how its cards are
+/// laid out, and how its headers, the Color Grading group and its footer
+/// respond.
 @MainActor
 @Suite(
   .serialized,
@@ -142,7 +144,7 @@ struct AdjustmentInspectorTests {
   // MARK: - Values
 
   @Test func `A card compares what it shows, not its closures`() {
-    let shown = Section.basic.members(of: Fixtures.exposure(0.9))
+    let shown = Section.light.members(of: Fixtures.exposure(0.9))
 
     func card(
       members: ImageEditorFeature = shown,
@@ -153,7 +155,7 @@ struct AdjustmentInspectorTests {
       onReset: @escaping () -> Void = {}
     ) -> AdjustmentCard<EmptyView> {
       AdjustmentCard(
-        section: .basic,
+        section: .light,
         members: members,
         switchState: switchState,
         isExpanded: isExpanded,
@@ -168,7 +170,7 @@ struct AdjustmentInspectorTests {
     }
 
     #expect(card() == card(onReset: { Issue.record("A comparison called a closure") }))
-    #expect(card() != card(members: Section.basic.members(of: Fixtures.exposure(0.5))))
+    #expect(card() != card(members: Section.light.members(of: Fixtures.exposure(0.5))))
     #expect(card() != card(switchState: .off))
     #expect(card() != card(switchState: nil))
     #expect(card() != card(isExpanded: false))
@@ -192,11 +194,11 @@ struct AdjustmentInspectorTests {
   @Test func `Color Grading opens in Global only when the global correction alone is set`() {
     let tint = ColorGradingFeature.Correction(hue: 30, saturation: 40)
 
-    #expect(ColorGradingCard.initialMode(for: .init()) == .threeWay)
-    #expect(ColorGradingCard.initialMode(for: .init(global: tint)) == .global)
-    #expect(ColorGradingCard.initialMode(for: .init(shadows: tint)) == .threeWay)
-    #expect(ColorGradingCard.initialMode(for: .init(midtones: .init(luminance: 10), global: tint)) == .threeWay)
-    #expect(ColorGradingCard.initialMode(for: .init(global: tint, blending: 70)) == .threeWay)
+    #expect(ColorGradingControls.initialMode(for: .init()) == .threeWay)
+    #expect(ColorGradingControls.initialMode(for: .init(global: tint)) == .global)
+    #expect(ColorGradingControls.initialMode(for: .init(shadows: tint)) == .threeWay)
+    #expect(ColorGradingControls.initialMode(for: .init(midtones: .init(luminance: 10), global: tint)) == .threeWay)
+    #expect(ColorGradingControls.initialMode(for: .init(global: tint, blending: 70)) == .threeWay)
   }
 
   // MARK: - Hosted
@@ -207,11 +209,12 @@ struct AdjustmentInspectorTests {
 
     let exposure = try await mounted.slider("image-editor.adjust.exposure")
 
-    // White Balance and Basic are open; the cards without values are closed.
+    // Light and Color are open, with the Color Grading group closed, as the
+    // document has no grading; Effects, without values, is closed.
     let identifiers = Set(mounted.sliders.keys)
     let expected = [
-      Adjustment.warmth, .tint,
-      .exposure, .highlights, .shadows, .brightness, .contrast, .blackPoint, .texture, .clarity,
+      Adjustment.exposure, .contrast, .highlights, .shadows, .whites, .blacks,
+      .warmth, .tint, .vibrance, .saturation,
     ]
     .map(\.accessibilityIdentifier)
     #expect(identifiers == Set(expected))
@@ -230,12 +233,118 @@ struct AdjustmentInspectorTests {
     #expect(mounted.sliders.filter { $0.value.isEnabled }.keys.sorted() == [])
   }
 
+  /// Every card and the Color Grading group open: Lightroom's controls, in
+  /// its order from the top, and no Brightness or Blur.
+  @Test func `The open cards show Light's, Color's and Effects' controls, from the top in Lightroom's order`() async throws {
+    let mounted = Mounted(try Self.document())
+    defer { mounted.close() }
+    _ = try await mounted.slider("image-editor.adjust.exposure")
+    mounted.model.toggleExpansion(of: .effects)
+    mounted.model.toggleColorGradingExpansion()
+    _ = try await mounted.slider("image-editor.grain.roughness")
+    _ = try await mounted.slider("image-editor.grading.balance")
+
+    let light = [Adjustment.exposure, .contrast, .highlights, .shadows, .whites, .blacks]
+      .map(\.accessibilityIdentifier)
+    let color =
+      [Adjustment.warmth, .tint, .vibrance, .saturation].map(\.accessibilityIdentifier)
+      + [
+        "image-editor.grading.shadows.luminance",
+        "image-editor.grading.midtones.luminance",
+        "image-editor.grading.highlights.luminance",
+        "image-editor.grading.blending",
+        "image-editor.grading.balance",
+      ]
+    let effects =
+      [Adjustment.texture, .clarity, .dehaze, .vignette].map(\.accessibilityIdentifier)
+      + ["image-editor.grain.amount", "image-editor.grain.size", "image-editor.grain.roughness"]
+    #expect(Set(mounted.sliders.keys) == Set(light + color + effects))
+
+    // Window coordinates run up, so each row stands above the next. The
+    // luminance sliders under the 3-Way wheels share a row, which the
+    // shadows one stands for.
+    func top(_ identifier: String) throws -> CGFloat {
+      let slider = try #require(mounted.sliders[identifier])
+      return slider.convert(slider.bounds, to: nil).maxY
+    }
+    let sharingRow: Set = [
+      "image-editor.grading.midtones.luminance",
+      "image-editor.grading.highlights.luminance",
+    ]
+    let rows = (light + color + effects).filter { sharingRow.contains($0) == false }
+    for (upper, lower) in zip(rows, rows.dropFirst()) {
+      #expect(try top(upper) > top(lower), "\(upper) is not above \(lower)")
+    }
+    #expect(mounted.host.writes == 0)
+  }
+
+  @Test func `The Color Grading group expands and collapses within the Color card, also by a click anywhere in its header row`() async throws {
+    let mounted = Mounted(try Self.document())
+    defer { mounted.close() }
+    let saturation = try await mounted.slider("image-editor.adjust.saturation")
+    #expect(mounted.model.isColorGradingExpanded == false)
+    #expect(mounted.sliders["image-editor.grading.blending"] == nil)
+
+    // The 24-point header stands 4 points under the Saturation slider, the
+    // Color card's last row. Each click is a point inside an edge of the
+    // header, past the title's text.
+    let row = saturation.convert(saturation.bounds, to: nil)
+    let headerMidY = row.minY - 4 - 12
+    let x = row.minX + 150
+
+    try mounted.click(at: CGPoint(x: x, y: headerMidY + 11))
+    try await mounted.wait(
+      until: { mounted.sliders["image-editor.grading.blending"] != nil },
+      "A click at the top of the header did not expand the group"
+    )
+    #expect(mounted.model.isColorGradingExpanded)
+    #expect(mounted.sliders["image-editor.grading.shadows.luminance"] != nil, "The group opens in 3-Way.")
+
+    try mounted.click(at: CGPoint(x: x, y: headerMidY - 11))
+    try await mounted.wait(
+      until: { mounted.sliders["image-editor.grading.blending"] == nil },
+      "A click at the bottom of the header did not collapse the group"
+    )
+    #expect(mounted.model.isColorGradingExpanded == false)
+    #expect(mounted.model.expandedSections.contains(.color), "The Color card stays open.")
+    #expect(mounted.host.writes == 0)
+  }
+
+  @Test func `Whites, Vibrance and Dehaze write their members in one step each, and Blacks its amount with its own sign`() async throws {
+    let mounted = Mounted(try Self.document())
+    defer { mounted.close() }
+    let whites = try await mounted.slider("image-editor.adjust.whites")
+    let blacks = try await mounted.slider("image-editor.adjust.blacks")
+    let vibrance = try await mounted.slider("image-editor.adjust.vibrance")
+    mounted.model.toggleExpansion(of: .effects)
+    let dehaze = try await mounted.slider("image-editor.adjust.dehaze")
+
+    try mounted.step(whites, by: 1)
+    #expect(mounted.host.writes == 1)
+    try mounted.step(blacks, by: 1)
+    #expect(mounted.host.writes == 2)
+    try mounted.step(vibrance, by: -1)
+    #expect(mounted.host.writes == 3)
+    try mounted.step(dehaze, by: 1)
+    #expect(mounted.host.writes == 4)
+
+    let effects = mounted.host.document.feature.effects
+    #expect(effects.whites == WhitesFeature(amount: 1))
+    #expect(effects.blacks == BlacksFeature(amount: 1), "A step up lifts the blacks.")
+    #expect(effects.vibrance == VibranceFeature(amount: -1))
+    #expect(effects.dehaze == DehazeFeature(amount: 1))
+    try await mounted.wait(
+      until: { blacks.doubleValue == 1 && dehaze.doubleValue == 1 },
+      "The sliders do not show the writes"
+    )
+  }
+
   @Test func `The sliders are mini, 13 points inside their card, in rows 40 points apart`() async throws {
     let tint = ColorGradingFeature.Correction(hue: 30, saturation: 40)
     let mounted = Mounted(try Self.document { $0.effects.colorGrading = .init(shadows: tint) })
     defer { mounted.close() }
     let exposure = try await mounted.slider("image-editor.adjust.exposure")
-    let highlights = try await mounted.slider("image-editor.adjust.highlights")
+    let contrast = try await mounted.slider("image-editor.adjust.contrast")
     _ = try await mounted.slider("image-editor.grading.shadows.luminance")
 
     #expect(mounted.sliders.values.allSatisfy { $0.controlSize == .mini })
@@ -243,20 +352,20 @@ struct AdjustmentInspectorTests {
     // The column pads its cards by 12 points, and window coordinates run
     // up. A row is a 16-point title over a 20-point slider, 4 from the next.
     let exposureFrame = exposure.convert(exposure.bounds, to: nil)
-    let highlightsFrame = highlights.convert(highlights.bounds, to: nil)
+    let contrastFrame = contrast.convert(contrast.bounds, to: nil)
     let inset: CGFloat = 12 + 13
     #expect(exposureFrame.minX == inset)
     #expect(exposureFrame.width == mounted.window.frame.width - 2 * inset)
-    #expect(exposureFrame.midY - highlightsFrame.midY == 40)
+    #expect(exposureFrame.midY - contrastFrame.midY == 40)
   }
 
   @Test func `A click anywhere in a card's header row collapses or expands it`() async throws {
     let mounted = Mounted(try Self.document())
     defer { mounted.close() }
     let exposure = try await mounted.slider("image-editor.adjust.exposure")
-    #expect(mounted.model.expandedSections.contains(.basic))
+    #expect(mounted.model.expandedSections.contains(.light))
 
-    // Basic's 24-point header stands 8 points above its first row, a
+    // Light's 24-point header stands 8 points above its first row, a
     // 16-point title over the Exposure slider's 20-point row. Each click is
     // a point inside an edge of the header, past the title's text.
     let row = exposure.convert(exposure.bounds, to: nil)
@@ -265,12 +374,12 @@ struct AdjustmentInspectorTests {
 
     try mounted.click(at: CGPoint(x: x, y: headerMidY + 11))
     try await mounted.wait(
-      until: { mounted.model.expandedSections.contains(.basic) == false },
+      until: { mounted.model.expandedSections.contains(.light) == false },
       "A click at the top of the header did not collapse the card"
     )
     try mounted.click(at: CGPoint(x: x, y: headerMidY - 11))
     try await mounted.wait(
-      until: { mounted.model.expandedSections.contains(.basic) },
+      until: { mounted.model.expandedSections.contains(.light) },
       "A click at the bottom of the header did not expand the card"
     )
     #expect(mounted.host.writes == 0)
@@ -303,14 +412,14 @@ struct AdjustmentInspectorTests {
     try await mounted.wait(until: { menu.isEnabled }, "The menu stayed disabled with a value to reset")
 
     // Only kept values, in a section switched off.
-    mounted.model.setSection(.basic, isOn: false, in: mounted.host.binding)
+    mounted.model.setSection(.light, isOn: false, in: mounted.host.binding)
     try await mounted.wait(
-      until: { mounted.model.switchState(of: .basic, in: mounted.host.document) == .off },
-      "Basic is not switched off"
+      until: { mounted.model.switchState(of: .light, in: mounted.host.document) == .off },
+      "Light is not switched off"
     )
     #expect(menu.isEnabled)
 
-    mounted.model.resetSection(.basic, in: mounted.host.binding)
+    mounted.model.resetSection(.light, in: mounted.host.binding)
     try await mounted.wait(until: { menu.isEnabled == false }, "The menu stayed enabled with nothing to reset")
   }
 
@@ -371,7 +480,7 @@ struct AdjustmentInspectorTests {
 
     // The arrow is still down when the card's rows leave the window.
     exposure.step(by: 1, modifiers: [])
-    mounted.model.toggleExpansion(of: .basic)
+    mounted.model.toggleExpansion(of: .light)
     try await mounted.wait(until: { exposure.window == nil }, "The Exposure slider stayed in the window")
     try await mounted.wait(until: { mounted.host.writes == 1 }, "Leaving the window did not end the key step")
     let written = mounted.host.document.feature.effects.exposure?.ev
@@ -385,10 +494,10 @@ struct AdjustmentInspectorTests {
     })
     defer { mounted.close() }
     let exposure = try await mounted.slider("image-editor.adjust.exposure")
-    mounted.model.setSection(.basic, isOn: false, in: mounted.host.binding)
+    mounted.model.setSection(.light, isOn: false, in: mounted.host.binding)
     try await mounted.wait(
-      until: { mounted.model.switchState(of: .basic, in: mounted.host.document) == .off },
-      "Basic is not switched off"
+      until: { mounted.model.switchState(of: .light, in: mounted.host.document) == .off },
+      "Light is not switched off"
     )
     let switchedOff = mounted.host.document.feature
     #expect(mounted.host.writes == 1)
@@ -412,9 +521,9 @@ struct AdjustmentInspectorTests {
       )
       exposure.mouseDown(with: event)
       if clickCount == 1 {
-        // The first click moves nothing, so Basic stays off.
+        // The first click moves nothing, so Light stays off.
         #expect(mounted.host.writes == 1)
-        #expect(mounted.model.switchState(of: .basic, in: mounted.host.document) == .off)
+        #expect(mounted.model.switchState(of: .light, in: mounted.host.document) == .off)
       }
     }
 
@@ -426,10 +535,10 @@ struct AdjustmentInspectorTests {
     #expect(undone.feature == switchedOff, "One undo returns to before the double-click.")
   }
 
-  @Test func `Grain's size and roughness wait for an amount`() async throws {
+  @Test func `Grain's Size and Roughness wait for an amount of grain`() async throws {
     let mounted = Mounted(try Self.document())
     defer { mounted.close() }
-    mounted.model.toggleExpansion(of: .grain)
+    mounted.model.toggleExpansion(of: .effects)
 
     let amount = try await mounted.slider("image-editor.grain.amount")
     let size = try await mounted.slider("image-editor.grain.size")
@@ -455,13 +564,13 @@ struct AdjustmentInspectorTests {
     defer { mounted.close() }
     let exposure = try await mounted.slider("image-editor.adjust.exposure")
 
-    mounted.model.setSection(.basic, isOn: false, in: mounted.host.binding)
+    mounted.model.setSection(.light, isOn: false, in: mounted.host.binding)
     #expect(mounted.host.writes == 1)
     #expect(mounted.host.document.feature.effects.exposure == nil)
 
     try await mounted.wait(
-      until: { mounted.model.switchState(of: .basic, in: mounted.host.document) == .off },
-      "Basic is not switched off"
+      until: { mounted.model.switchState(of: .light, in: mounted.host.document) == .off },
+      "Light is not switched off"
     )
     #expect(exposure.doubleValue == 50)
 
@@ -469,7 +578,7 @@ struct AdjustmentInspectorTests {
     #expect(mounted.host.writes == 2)
     let written = mounted.host.document.feature.effects.exposure?.ev
     #expect(abs((written ?? 0) - 0.918) < 1e-9)
-    #expect(mounted.model.switchState(of: .basic, in: mounted.host.document) == .on)
+    #expect(mounted.model.switchState(of: .light, in: mounted.host.document) == .on)
   }
 
   @Test func `After the window binds another document of the same image, the controls write to it`() async throws {
@@ -495,7 +604,7 @@ struct AdjustmentInspectorTests {
       "The inspector does not show the second document"
     )
 
-    // Basic is the same in both documents, so its card kept its body.
+    // Light is the same in both documents, so its card kept its body.
     try mounted.step(exposure, by: 1)
     #expect(first.writes == 0)
     #expect(first.document.feature.effects.exposure == nil)
@@ -509,7 +618,7 @@ struct AdjustmentInspectorTests {
     let mounted = Mounted(try Self.document { $0.effects.colorGrading = .init(shadows: tint) })
     defer { mounted.close() }
 
-    // A card with values opens expanded, in 3-Way.
+    // A grading opens the Color Grading group, in 3-Way.
     let shadows = try await mounted.slider("image-editor.grading.shadows.luminance")
     let blending = try await mounted.slider("image-editor.grading.blending")
     #expect(mounted.sliders["image-editor.grading.midtones.luminance"] != nil)
@@ -554,7 +663,7 @@ struct AdjustmentInspectorTests {
     )
   }
 
-  @Test func `A wheel drag that collapsing the card cuts short is written once, and the next grading operation writes`() async throws {
+  @Test func `A wheel drag that collapsing the group cuts short is written once, and the next grading operation writes`() async throws {
     let tint = ColorGradingFeature.Correction(hue: 30, saturation: 40)
     let mounted = Mounted(try Self.document { $0.effects.colorGrading = .init(shadows: tint) })
     defer { mounted.close() }
@@ -573,18 +682,18 @@ struct AdjustmentInspectorTests {
     let shown = mounted.model.displayedFeature(of: mounted.host.document).effects.colorGrading
     #expect(mounted.host.writes == 0)
 
-    // The card's rows leave the window before the mouse-up, which SwiftUI
-    // then never reports.
-    mounted.model.toggleExpansion(of: .colorGrading)
-    try await mounted.wait(until: { luminance.window == nil }, "The card's rows stayed in the window")
+    // The group's controls leave the window before the mouse-up, which
+    // SwiftUI then never reports.
+    mounted.model.toggleColorGradingExpansion()
+    try await mounted.wait(until: { luminance.window == nil }, "The group's controls stayed in the window")
     try await mounted.wait(until: { mounted.host.writes == 1 }, "The cut-short drag was not written")
     #expect(mounted.host.document.feature.effects.colorGrading == shown)
     try mounted.mouse(.leftMouseUp, at: dragged)
 
     // Another action, then the shadows luminance: each writes once.
-    mounted.model.resetSection(.colorGrading, in: mounted.host.binding)
+    mounted.model.resetSection(.color, in: mounted.host.binding)
     #expect(mounted.host.writes == 2)
-    mounted.model.toggleExpansion(of: .colorGrading)
+    mounted.model.toggleColorGradingExpansion()
     let reshown = try await mounted.slider("image-editor.grading.shadows.luminance")
     try mounted.step(reshown, by: 1)
     #expect(mounted.host.writes == 3)

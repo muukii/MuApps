@@ -105,56 +105,75 @@ image uncropped under the crop guide instead (see "Crop").
 
 ## Adjustments
 
-The inspector shows a card for each section, in this order:
+The inspector shows a card for each section, in this order. The sections
+are Lightroom's Light, Color and Effects panels (Lightroom, not Lightroom
+Classic), with their controls' English names, in Lightroom's order:
 
 | Section | Controls |
 | --- | --- |
-| White Balance | Gray Point, Temperature, Tint |
-| Basic | Exposure, Highlights, Shadows, Brightness, Contrast, Black Point, Texture, Clarity |
-| Color | Saturation |
-| Color Grading | 3-Way or Global wheels with their luminance; Blending and Balance (3-Way) |
-| Blur | Radius |
-| Vignette | Amount |
-| Grain | Amount, Size, Roughness |
+| Light | Exposure, Contrast, Highlights, Shadows, Whites, Blacks |
+| Color | White Balance (the White Balance Selector), Temp, Tint, Vibrance, Saturation; Color Grading, a group within the card: 3-Way or Global wheels with their luminance, and Blending and Balance (3-Way) |
+| Effects | Texture, Clarity, Dehaze, Vignette, Grain, Size, Roughness |
 
-- **Cards.** White Balance and Basic start expanded, the others collapsed.
-  Clicking a card's header expands or collapses it; its chevron shows while
-  the pointer is over the header or the keyboard is on it. A card's context
-  menu has **Reset**, which resets that section.
+- **What Lightroom has and the editor has not.** Lightroom's white balance
+  presets, its Color Mixer, and its vignette's Midpoint, Roundness, Feather
+  and Highlights have no counterpart here. The editor has no control for
+  brightness or for a blur of the whole photo, which Lightroom has neither
+  of; Reset removes them from a photo that has them.
+- **Cards.** Light and Color start expanded, and Effects collapsed unless
+  the photo opens with values in it. Clicking a card's header expands or
+  collapses it; its chevron shows while the pointer is over the header or
+  the keyboard is on it. A card's context menu has **Reset**, which resets
+  that section.
 - **Section switches.** A card shows a switch while its section has values,
   or values it keeps. Switching it off removes the section's values from the
   photo, and switching it on puts them back and expands the card: one write
-  each. The editor keeps a switched-off section's values only while the
-  photo is open, and until the photo shows them again (an undo, for
-  example). A switched-off card shows its kept values dimmed, and editing one
-  switches the section back on.
+  each. Color's switch covers its white balance, Vibrance, Saturation and
+  Color Grading together. The editor keeps a switched-off section's values
+  only while the photo is open, and until the photo shows them again (an
+  undo, for example). A switched-off card shows its kept values dimmed, and
+  editing one switches the section back on.
 - **Reset.** The footer's **Reset** returns every section to neutral in one
-  write, and its **Reset Section** menu, like Image > Reset Section, resets
-  one section. Reset keeps the filter and the crop.
+  write, and also removes brightness and a blur of the whole photo, which no
+  card shows; it is enabled while there is any of that to reset. Its **Reset
+  Section** menu, like Image > Reset Section, resets one section, each item
+  enabled while its section has values or kept values. Reset keeps the
+  filter and the crop.
 - **Sliders.** Values read in whole numbers, as a percentage or a number
-  ("12%", "12"). Most run from −100 to 100 with neutral at 0; Highlights,
-  Blur's Radius, Vignette's Amount and Grain's three sliders run from 0 to
-  100, Blending from 0 to 100 and Balance from −100 to 100. Temperature draws
-  a blue-to-yellow track and Tint a green-to-pink one. Grain's Size and
-  Roughness are disabled until its Amount is above 0.
-- **Color Grading.** A picker chooses 3-Way (a wheel and a luminance slider
-  for each of shadows, midtones and highlights, then Blending and Balance) or
-  Global (one wheel for the whole image and its luminance); both edit the
-  same grading. The card first opens in Global when only the global wheel
-  is set, and afterwards keeps the layout it last showed, also when it is
-  collapsed and expanded or comes back after crop mode. A wheel takes the
-  pointer and, with Full Keyboard Access, the arrow keys; a double-click on
-  it, or its context menu, resets its range. The card has a **Reset**
-  button for the section.
-- **Gray Point.** White Balance's eyedropper (tooltip "Click a neutral gray
-  area in the photo"), which Image > Gray Point also turns on and off. While
-  it is on, the badge over the photo says the same, and a click on the
-  photo, under a crosshair, sets the white balance that makes that area
-  neutral, in one write, and turns the gray point off. A click on an area too
+  ("12%", "12"), on the editor's own scales rather than Lightroom's. Most
+  run from −100 to 100 with neutral at 0; Highlights, Vignette and the three
+  grain sliders run from 0 to 100, Blending from 0 to 100 and Balance from
+  −100 to 100. Whites, Blacks, Vibrance, Texture, Clarity and Dehaze read
+  their amount as a percentage. Blacks above 0 lifts the darkest tones and
+  below 0 deepens them, as Lightroom's Blacks does. Temp draws a
+  blue-to-yellow track and Tint a green-to-pink one. Grain, Size and
+  Roughness read as numbers, and Size and Roughness are disabled until
+  Grain is above 0.
+- **Color Grading.** A group at the end of the Color card, under a **Color
+  Grading** header whose chevron turns as a click anywhere on it expands or
+  collapses the group. It starts expanded when the photo opens with a
+  grading, keeps its state when the card is collapsed and expanded, and
+  comes back as it was after crop mode. A picker chooses 3-Way (a wheel and
+  a luminance slider for each of shadows, midtones and highlights, then
+  Blending and Balance) or Global (one wheel for the whole image and its
+  luminance); both edit the same grading. The group first opens in Global
+  when only the global wheel is set, and afterwards keeps the layout it last
+  showed, also when it or the card is collapsed and expanded or comes back
+  after crop mode. A wheel takes the pointer and, with Full Keyboard Access,
+  the arrow keys; a double-click on it, or its context menu, resets its
+  range. The group's **Reset** button returns the grading to neutral in one
+  write; in a switched-off card it switches the section back on, as editing
+  any of its values does.
+- **White Balance Selector.** The eyedropper in the Color card's White
+  Balance row (tooltip "Click a neutral gray area in the photo"), which
+  Image > White Balance Selector also turns on and off. While it is on, the
+  badge over the photo says the same, and a click on the photo, under a
+  crosshair, sets the white balance that makes that area neutral (the gray
+  point), in one write, and turns the selector off. A click on an area too
   dark or too bright, or off the photo, shows "Choose a gray area that is
   neither black nor white" for two seconds and waits for another click.
-  Escape, the eyedropper, Image > Gray Point and Revert to Original turn the
-  gray point off.
+  Escape, the eyedropper, Image > White Balance Selector and Revert to
+  Original turn it off.
 - **What a write is.** Each completed operation is written once and is one
   undo action: a drag or a click on a slider or a wheel (at the mouse-up), a
   key press or a held key on a focused slider or wheel (at the key-up), a
@@ -204,18 +223,18 @@ The inspector shows a card for each section, in this order:
 - View > Hide Histogram, and the same item in More, hide it; while it is
   hidden the item reads Show Histogram and shows it. It shows by default.
 - A badge at the top centre of the photo says "Original" while the original
-  shows, and gives the gray point's messages. VoiceOver announces each
-  message. The badge takes no clicks.
+  shows, and gives the White Balance Selector's messages. VoiceOver announces
+  each message. The badge takes no clicks.
 
 ## Crop
 
 - **Entering.** The toolbar's **Crop**, C and Image > Crop enter crop mode
   once the photo has loaded. Entering is an action: a value still in
-  progress is written first, Show Original ends and the gray point turns
-  off. The inspector shows the crop panel, and the photo shows the image
-  uncropped, with its edits, straightened and turned as its crop is: the
-  crop fills the crop guide, and the rest shows dimmed around it. The
-  vignette follows the guide.
+  progress is written first, Show Original ends and the White Balance
+  Selector turns off. The inspector shows the crop panel, and the photo
+  shows the image uncropped, with its edits, straightened and turned as its
+  crop is: the crop fills the crop guide, and the rest shows dimmed around
+  it. The vignette follows the guide.
 - **Leaving.** Return, Escape, C, Crop and Image > Crop leave crop mode for
   what the inspector showed before it: the adjustments, or nothing (the
   inspector hidden). Adjust leaves it for the adjustments, and hiding the
@@ -223,15 +242,16 @@ The inspector shows a card for each section, in this order:
   with the inspector hidden. A crop operation still in progress is written
   as crop mode ends. The photo then shows the cropped result, fitted when
   the crop's size changed and otherwise at the zoom it had. The adjustments
-  come back as they were: scrolled where they were, and with Color Grading
-  in the layout it showed.
+  come back as they were: scrolled where they were, with the same cards
+  expanded, and with the Color Grading group expanded or collapsed and in
+  the layout it showed.
 - **What crop mode turns off.** Show Original (the toggle, View > Show
   Original and holding M), the zoom controls (the toolbar's, ⌘+, ⌘=, ⌘−, ⌘0
-  and the View menu's) and Gray Point are disabled. The histogram and the
-  filter strip are hidden, and their items in View and More are disabled
-  and read Show Histogram and Show Filters; both come back as they were when
-  crop mode ends. Revert to Original, Reset Adjustments, Reset Section and
-  Remove Filter stay available.
+  and the View menu's) and the White Balance Selector are disabled. The
+  histogram and the filter strip are hidden, and their items in View and
+  More are disabled and read Show Histogram and Show Filters; both come back
+  as they were when crop mode ends. Revert to Original, Reset Adjustments,
+  Reset Section and Remove Filter stay available.
 
 ### The crop guide
 
@@ -335,8 +355,8 @@ The inspector shows a card for each section, in this order:
   unturned, and its aspect ratio unlocked (Freeform). It is enabled once the
   photo has loaded while an effect shows or the crop differs from the whole
   image (a crop that covers the same pixels as the whole image counts as
-  unchanged). It also turns the gray point off. In crop mode it first writes
-  a crop operation still in progress.
+  unchanged). It also turns the White Balance Selector off. In crop mode it
+  first writes a crop operation still in progress.
 - **Reset** and Image > Reset Adjustments return every section to neutral
   (see "Adjustments").
 
@@ -371,16 +391,17 @@ The inspector shows a card for each section, in this order:
   disabled; the last two then read Show Histogram and Show Filters.
 - **Image:** Crop (C; with a checkmark in crop mode), Rotate Counterclockwise
   (⌘R), Rotate Clockwise (⌥⌘R), Reset Crop, Revert to Original, Reset
-  Adjustments, Reset Section (a submenu of the sections), Remove Filter, and
-  Gray Point (with a checkmark while on).
+  Adjustments, Reset Section (a submenu of the sections: Light, Color and
+  Effects), Remove Filter, and White Balance Selector (with a checkmark
+  while on).
 - The View and Image items act on the editor in the key window, wherever
   focus is in it, through the actions of the editor's own controls, so the
   keyboard reaches each of them. Each is enabled when its control is: Zoom to
   Fit when Zoom Out is, Reset Section and its items as the inspector footer's
   menu and its items are, Crop and the rotations once the photo has loaded,
-  Reset Crop as the crop panel's button is (so only in crop mode), and Gray
-  Point once the photo has loaded and outside crop mode, whether or not the
-  inspector shows. In a window without an image they are disabled.
+  Reset Crop as the crop panel's button is (so only in crop mode), and White
+  Balance Selector once the photo has loaded and outside crop mode, whether
+  or not the inspector shows. In a window without an image they are disabled.
 - The editor's keys work without the menu bar. While its window is key, the
   window takes each key before the menu bar does, so a key runs once. C is
   the editor window's own key: while that window is key the editor takes
@@ -401,7 +422,7 @@ The inspector shows a card for each section, in this order:
 | ⌃⌘I | Show or hide the inspector, as View > Show Inspector and Hide Inspector do, also after it was collapsed by dragging: it shows with the adjustments, and hiding it leaves crop mode |
 | M, held | Show Original while held, unless text is being edited, outside crop mode |
 | Return | Leave crop mode; outside it, Return reaches the window |
-| Escape | Leave crop mode; outside it, turn the gray point off while it is on, and otherwise Escape reaches the window |
+| Escape | Leave crop mode; outside it, turn the White Balance Selector off while it is on, and otherwise Escape reaches the window |
 | Arrows, ⌥-arrows | Pan the zoomed-in photo while it has the keyboard |
 | Arrows, ⇧-arrows, in crop mode | Move the crop a point on screen, or 10 points with Shift, while the photo has the keyboard |
 | Left, Right | Select the previous or next preset while the filter strip has focus |

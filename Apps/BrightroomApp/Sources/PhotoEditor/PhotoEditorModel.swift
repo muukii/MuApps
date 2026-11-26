@@ -66,8 +66,8 @@ final class PhotoEditorModel {
     var isStraightening = false
   }
 
-  /// Where White Balance's gray point is. Every state but `off` samples: a
-  /// click on the image solves the white balance there.
+  /// Where the gray point of the White Balance Selector is. Every state but
+  /// `off` samples: a click on the image solves the white balance there.
   enum GrayPointSampling: Equatable {
     case off
     /// Waiting for a click on the image.
@@ -159,6 +159,9 @@ final class PhotoEditorModel {
   @GraphStored private(set) var session: EditorSession
   @GraphStored private(set) var switches: AdjustmentSection.Switches = .init()
   @GraphStored private(set) var expandedSections: Set<AdjustmentSection>
+  /// Whether the Color card's Color Grading group is expanded within the
+  /// card.
+  @GraphStored private(set) var isColorGradingExpanded: Bool
   /// The tool whose controls the inspector shows; nil while it is hidden.
   @GraphStored private(set) var selectedTool: Tool?
   /// The tool whose controls the inspector holds: the selected tool, and
@@ -173,7 +176,7 @@ final class PhotoEditorModel {
   @GraphStored private(set) var isHoldingOriginal: Bool = false
   @GraphStored private(set) var isHistogramVisible: Bool = true
   @GraphStored private(set) var isFilterStripVisible: Bool = true
-  /// White Balance's gray point, which the eyedropper starts and a solved
+  /// The gray point, which the White Balance Selector starts and a solved
   /// white balance ends.
   @GraphStored private(set) var grayPointSampling: GrayPointSampling = .off
   /// The canvas's zoom as it last reported it; nil until it has.
@@ -198,8 +201,8 @@ final class PhotoEditorModel {
   /// area, in its content.
   var adjustmentsScrollOffset: CGFloat = 0
 
-  /// The Color Grading layout the card last showed; nil until it shows.
-  var colorGradingMode: ColorGradingCard.Mode?
+  /// The Color Grading layout the group last showed; nil until it shows.
+  var colorGradingMode: ColorGradingControls.Mode?
 
   /// The tool selected when crop mode began, which leaving crop mode selects
   /// again; nil when the inspector was hidden.
@@ -278,8 +281,8 @@ final class PhotoEditorModel {
         at: request.outputPoint,
         in: request.feature,
         over: request.previewSource,
-        // The ranges of the Temperature and Tint sliders (`Adjustment.warmth`
-        // and `.tint`), so the sliders show any white balance it solves.
+        // The ranges of the Temp and Tint sliders (`Adjustment.warmth` and
+        // `.tint`), so the sliders show any white balance it solves.
         temperatureRange: -3000...3000,
         tintRange: -100...100
       )
@@ -287,12 +290,14 @@ final class PhotoEditorModel {
   ) {
     self.source = documentAtStart.source
     self.session = EditorSession(source: documentAtStart.source)
-    // The cards open by default, and those the opening document has values in.
+    // The cards open by default, and those the opening document has values
+    // in; the Color Grading group opens when the document has a grading.
     self.expandedSections = Set(
       AdjustmentSection.allCases.filter {
         $0.isExpandedByDefault || $0.hasValues(in: documentAtStart.feature)
       }
     )
+    self.isColorGradingExpanded = documentAtStart.feature.effects.colorGrading != nil
     self.selectedTool = selectedTool
     self.inspectorTool = selectedTool ?? .adjust
     switch selectedTool {
@@ -439,11 +444,12 @@ final class PhotoEditorModel {
     switchState(of: section, in: document) != nil
   }
 
-  /// Whether any section has values or kept values to reset.
+  /// Whether Reset has something to reset: kept values, or a value it
+  /// removes (`AdjustmentSection.clearingAll(in:)`).
   func canResetAdjustments(in document: ImageEditorDocument) -> Bool {
     let feature = displayedFeature(of: document)
     return switches.isEmpty == false
-      || AdjustmentSection.allCases.contains { $0.hasValues(in: feature) }
+      || AdjustmentSection.clearingAll(in: feature) != feature
   }
 
   /// Whether Revert to Original is enabled: the image has loaded, and an
@@ -588,9 +594,10 @@ final class PhotoEditorModel {
     write(document) { section.clear(in: &$0.feature) }
   }
 
-  /// Removes every section's values in one write, a step of its own. The
-  /// preset, the crop, the painted blur, `sharpen`, `unsharpMask`, `fade` and
-  /// `effects.custom` stay.
+  /// Removes every section's values, and brightness and the blur of the whole
+  /// photo, which no section shows (`AdjustmentSection.clearingAll(in:)`), in
+  /// one write, a step of its own. The preset, the crop, the painted blur,
+  /// `sharpen`, `unsharpMask`, `fade` and `effects.custom` stay.
   func resetAdjustments(in document: Binding<ImageEditorDocument>) {
     guard beginAction(on: document) else {
       return
@@ -701,6 +708,10 @@ final class PhotoEditorModel {
 
   func toggleExpansion(of section: AdjustmentSection) {
     expandedSections.formSymmetricDifference([section])
+  }
+
+  func toggleColorGradingExpansion() {
+    isColorGradingExpanded.toggle()
   }
 
   /// Selects `tool`, showing its controls in the inspector, or hides the
@@ -1056,9 +1067,10 @@ final class PhotoEditorModel {
 
   // MARK: - Gray point
 
-  /// Starts White Balance's gray point: a click on the image then sets the
-  /// white balance that makes that area neutral. Ends Show Original. It does
-  /// not start in crop mode, where a click on the image edits the crop.
+  /// Starts the gray point, as the White Balance Selector does: a click on
+  /// the image then sets the white balance that makes that area neutral.
+  /// Ends Show Original. It does not start in crop mode, where a click on the
+  /// image edits the crop.
   func beginGrayPointSampling() {
     guard grayPointSampling == .off, isCropping == false else {
       return

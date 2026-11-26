@@ -34,14 +34,14 @@ import SwiftUI
    Rotate Counterclockwise (Command-R) and Rotate Clockwise
    (Option-Command-R), as in Photos, and Reset Crop, as the crop panel has;
    then Revert to Original, Reset Adjustments, Reset Section (a submenu of
-   the sections, as the inspector's footer has), Remove Filter, and Gray
-   Point, the White Balance eyedropper, which shows a checkmark while it is
-   on. The menu bar lists them although the toolbar and the inspector have
-   them too, so the keyboard reaches them all.
+   the sections, as the inspector's footer has), Remove Filter, and White
+   Balance Selector, the Color card's eyedropper, which shows a checkmark
+   while it is on. The menu bar lists them although the toolbar and the
+   inspector have them too, so the keyboard reaches them all.
  - In crop mode the zoom items, Show Original, the histogram's and the
-   filter strip's items and Gray Point are disabled: the canvas edits the
-   crop, and the histogram and the filter strip are hidden, keeping their
-   state for afterwards.
+   filter strip's items and White Balance Selector are disabled: the canvas
+   edits the crop, and the histogram and the filter strip are hidden,
+   keeping their state for afterwards.
  - The items act on the editor in the key window, wherever focus is in it,
    through the actions of the editor's own controls. Each is enabled when
    its control is, and Zoom to Fit when Zoom Out is. Without an editor in
@@ -110,7 +110,7 @@ public struct PhotoEditorCommands: Commands {
       .disabled(editor?.canToggleFilterStrip != true)
     }
 
-    CommandMenu(Text("Image", bundle: #bundle, comment: "The menu bar's menu of Crop, the rotations, Reset Crop, Revert to Original, Reset Adjustments, Reset Section, Remove Filter and Gray Point.")) {
+    CommandMenu(Text("Image", bundle: #bundle, comment: "The menu bar's menu of Crop, the rotations, Reset Crop, Revert to Original, Reset Adjustments, Reset Section, Remove Filter and White Balance Selector.")) {
       // The editor's window takes a plain C itself (`KeyPressMonitor`), so
       // the item's key never reaches the menu bar from that window; it shows
       // the key. The monitor guards no other window.
@@ -197,7 +197,7 @@ public struct PhotoEditorCommands: Commands {
           editor?.actions.setGrayPointSampling($0)
         }
       ) {
-        Text("Gray Point", bundle: #bundle, comment: "White Balance's eyedropper, which sets the white balance from a neutral area the user clicks in the photo: its row in the inspector, and the Image menu item that turns it on and off.")
+        Text("White Balance Selector", bundle: #bundle, comment: "The eyedropper that sets the white balance from a neutral area the user clicks in the photo, as Lightroom's White Balance Selector: what VoiceOver reads for it in the inspector's Color card, and the Image menu item that turns it on and off.")
       }
       .disabled(editor?.canSampleGrayPoint != true)
     }
@@ -320,7 +320,8 @@ extension PhotoEditorCommands {
         model.selectPreset(nil, in: document)
       }
 
-      /// Gray Point, as White Balance's eyedropper turns it on and off.
+      /// White Balance Selector, as the Color card's eyedropper turns it on
+      /// and off.
       func setGrayPointSampling(_ isOn: Bool) {
         if isOn {
           model.beginGrayPointSampling()
@@ -366,7 +367,8 @@ extension PhotoEditorCommands {
     /// The sections Reset Section can reset; none until the image has loaded.
     let resettableSections: Set<AdjustmentSection>
     let canRemoveFilter: Bool
-    /// Gray Point is enabled: the image has loaded, outside crop mode.
+    /// White Balance Selector is enabled: the image has loaded, outside crop
+    /// mode.
     let canSampleGrayPoint: Bool
     /// Whether the gray point is on: waiting for a click, solving one, or
     /// showing why one gave no white balance.

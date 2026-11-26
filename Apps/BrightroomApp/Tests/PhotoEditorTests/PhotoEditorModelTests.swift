@@ -183,10 +183,13 @@ struct PhotoEditorModelTests {
         exposure: ExposureFeature(ev: 0.5),
         brightness: BrightnessFeature(value: 0.1),
         whiteBalance: WhiteBalanceFeature(temperature: 600, tint: -20),
+        dehaze: DehazeFeature(amount: 35),
         highlights: HighlightsFeature(value: 0.3),
         shadows: ShadowsFeature(value: -0.2),
+        vibrance: VibranceFeature(amount: 45),
         saturation: SaturationFeature(value: 0.5),
         contrast: ContrastFeature(value: 0.1),
+        whites: WhitesFeature(amount: -10),
         blacks: BlacksFeature(amount: -30),
         colorGrading: ColorGradingFeature(midtones: .init(hue: 200, saturation: 40)),
         clarity: ClarityFeature(amount: 25),
@@ -363,7 +366,7 @@ struct PhotoEditorModelTests {
     case .otherControl:
       model.commit(.slider(.contrast, 30), to: host.binding)
     case .sectionSwitch:
-      model.setSection(.basic, isOn: false, in: host.binding)
+      model.setSection(.light, isOn: false, in: host.binding)
     case .revert:
       model.revertToOriginal(in: host.binding)
     case .preset:
@@ -481,8 +484,8 @@ struct PhotoEditorModelTests {
     model.preview(.slider(.contrast, 30), in: other.binding)
     #expect(model.displayedFeature(of: host.document) == opened, "Nothing of the other image is shown.")
     model.commit(.slider(.contrast, 30), to: other.binding)
-    model.setSection(.basic, isOn: false, in: other.binding)
-    model.resetSection(.basic, in: other.binding)
+    model.setSection(.light, isOn: false, in: other.binding)
+    model.resetSection(.light, in: other.binding)
     model.resetAdjustments(in: other.binding)
     model.revertToOriginal(in: other.binding)
     model.selectPreset(Self.preset, in: other.binding)
@@ -494,10 +497,10 @@ struct PhotoEditorModelTests {
 
     // A change to such a document follows nothing: the kept values and the
     // live value stay.
-    model.setSection(.basic, isOn: false, in: host.binding)
+    model.setSection(.light, isOn: false, in: host.binding)
     model.preview(.slider(.saturation, 50), in: host.binding)
     model.documentDidChange(from: host.document, to: other.document)
-    #expect(model.switchState(of: .basic, in: host.document) == .off)
+    #expect(model.switchState(of: .light, in: host.document) == .off)
     #expect(model.displayedFeature(of: host.document) == Self.feature(.slider(.saturation, 50)))
   }
 
@@ -525,49 +528,49 @@ struct PhotoEditorModelTests {
   @Test func `Switching a section off and on writes once each and restores its values`() throws {
     let opened = Self.feature(.slider(.exposure, 40), .slider(.contrast, 30), .slider(.saturation, 50))
     let (host, model) = try makeEditor(opened)
-    #expect(model.switchState(of: .basic, in: host.document) == .on)
+    #expect(model.switchState(of: .light, in: host.document) == .on)
 
-    model.setSection(.basic, isOn: false, in: host.binding)
+    model.setSection(.light, isOn: false, in: host.binding)
     host.update(model)
     #expect(host.writes == 1)
     #expect(host.document.feature == Self.feature(.slider(.saturation, 50)))
-    #expect(model.switchState(of: .basic, in: host.document) == .off)
+    #expect(model.switchState(of: .light, in: host.document) == .off)
     #expect(
-      Section.basic.members(of: model.shownFeature(for: .basic, in: host.document)) == Section.basic.members(of: opened),
+      Section.light.members(of: model.shownFeature(for: .light, in: host.document)) == Section.light.members(of: opened),
       "The rows show the kept values."
     )
 
     // Collapsed, so that switching on expands it.
-    model.toggleExpansion(of: .basic)
-    #expect(model.expandedSections.contains(.basic) == false)
-    model.setSection(.basic, isOn: true, in: host.binding)
+    model.toggleExpansion(of: .light)
+    #expect(model.expandedSections.contains(.light) == false)
+    model.setSection(.light, isOn: true, in: host.binding)
     host.update(model)
     #expect(host.writes == 2)
     #expect(host.document.feature == opened)
-    #expect(model.switchState(of: .basic, in: host.document) == .on)
+    #expect(model.switchState(of: .light, in: host.document) == .on)
     #expect(model.switches.isEmpty)
-    #expect(model.expandedSections.contains(.basic))
+    #expect(model.expandedSections.contains(.light))
 
-    model.setSection(.basic, isOn: true, in: host.binding)
+    model.setSection(.light, isOn: true, in: host.binding)
     #expect(host.writes == 2, "Nothing kept: nothing to write.")
   }
 
   @Test func `Editing a switched-off section restores it in the same write`() throws {
     let (host, model) = try makeEditor(Self.feature(.slider(.exposure, 40), .slider(.contrast, 30)))
-    model.setSection(.basic, isOn: false, in: host.binding)
+    model.setSection(.light, isOn: false, in: host.binding)
 
     model.preview(.slider(.exposure, 60), in: host.binding)
     let expected = Self.feature(.slider(.exposure, 60), .slider(.contrast, 30))
     #expect(model.displayedFeature(of: host.document) == expected)
-    #expect(model.switchState(of: .basic, in: host.document) == .on, "The edit switches the card on.")
+    #expect(model.switchState(of: .light, in: host.document) == .on, "The edit switches the card on.")
 
     model.commit(.slider(.exposure, 60), to: host.binding)
     #expect(host.writes == 2)
     #expect(host.document.feature == expected)
-    #expect(model.switches.keptFeature(for: .basic) == nil)
+    #expect(model.switches.keptFeature(for: .light) == nil)
   }
 
-  @Test func `Dragging a switched-off one-member section to neutral forgets its kept values`() throws {
+  @Test func `Dragging a switched-off section's only value to neutral forgets its kept values`() throws {
     let (host, model) = try makeEditor(Self.feature(.slider(.saturation, 50)))
     model.setSection(.color, isOn: false, in: host.binding)
     #expect(model.switchState(of: .color, in: host.document) == .off)
@@ -580,20 +583,20 @@ struct PhotoEditorModelTests {
   @Test func `An undo of a switch-off by the window forgets the kept values`() throws {
     let opened = Self.feature(.slider(.exposure, 40))
     let (host, model) = try makeEditor(opened)
-    model.setSection(.basic, isOn: false, in: host.binding)
+    model.setSection(.light, isOn: false, in: host.binding)
     host.update(model)
-    #expect(model.switchState(of: .basic, in: host.document) == .off)
+    #expect(model.switchState(of: .light, in: host.document) == .off)
 
     host.document.undo()
     host.update(model)
     #expect(host.document.feature == opened)
     #expect(model.switches.isEmpty)
-    #expect(model.switchState(of: .basic, in: host.document) == .on)
+    #expect(model.switchState(of: .light, in: host.document) == .on)
   }
 
   // MARK: - Reset
 
-  @Test func `Reset removes every section's values in one step and keeps what no section owns`() throws {
+  @Test func `Reset removes every section's values, and brightness and the blur, in one step and keeps what no section owns`() throws {
     let opened = Self.full
     let (host, model) = try makeEditor(opened)
     #expect(model.canResetAdjustments(in: host.document))
@@ -602,6 +605,9 @@ struct PhotoEditorModelTests {
     #expect(host.writes == 1)
     let reset = host.document.feature
     #expect(reset == Section.clearingAll(in: opened))
+    // No card shows them, as Lightroom has neither.
+    #expect(reset.effects.brightness == nil)
+    #expect(reset.effects.gaussianBlur == nil)
     #expect(reset.effects.preset == opened.effects.preset)
     #expect(reset.crop == opened.crop)
     #expect(reset.localBlur == opened.localBlur)
@@ -634,14 +640,35 @@ struct PhotoEditorModelTests {
     #expect(model.canResetAdjustments(in: host.document) == false)
   }
 
+  /// No card shows brightness or the blur, which Lightroom has neither of,
+  /// and Reset removes them, so either alone is something to reset, though
+  /// no section has values.
+  @Test func `Brightness or the blur alone is something to reset, and Reset removes it in one write`() throws {
+    var brightness = Self.plain
+    brightness.effects.brightness = BrightnessFeature(value: 0.1)
+    var blur = Self.plain
+    blur.effects.gaussianBlur = GaussianBlurFeature(radius: .proportional(10))
+
+    for opened in [brightness, blur] {
+      let (host, model) = try makeEditor(opened)
+      #expect(model.canResetAdjustments(in: host.document))
+      #expect(Section.allCases.allSatisfy { model.canReset($0, in: host.document) == false })
+
+      model.resetAdjustments(in: host.binding)
+      #expect(host.writes == 1)
+      #expect(host.document.feature == Self.plain)
+      #expect(model.canResetAdjustments(in: host.document) == false)
+    }
+  }
+
   @Test func `Resetting a section removes its values in one write, or only forgets kept ones`() throws {
     let (host, model) = try makeEditor(Self.feature(.slider(.exposure, 40), .slider(.saturation, 50)))
-    #expect(model.canReset(.basic, in: host.document))
+    #expect(model.canReset(.light, in: host.document))
 
-    model.resetSection(.basic, in: host.binding)
+    model.resetSection(.light, in: host.binding)
     #expect(host.writes == 1)
     #expect(host.document.feature == Self.feature(.slider(.saturation, 50)))
-    #expect(model.canReset(.basic, in: host.document) == false)
+    #expect(model.canReset(.light, in: host.document) == false)
 
     model.setSection(.color, isOn: false, in: host.binding)
     #expect(host.writes == 2)
@@ -649,6 +676,51 @@ struct PhotoEditorModelTests {
     model.resetSection(.color, in: host.binding)
     #expect(host.writes == 2, "Only kept values: nothing to write.")
     #expect(model.switchState(of: .color, in: host.document) == nil)
+  }
+
+  /// Color's switch covers its white balance, Vibrance, Saturation and Color
+  /// Grading, and Effects' its texture, clarity, haze, vignette and grain, as
+  /// Light's covers its tone: each card's members, and nothing else.
+  @Test(arguments: AdjustmentSection.allCases)
+  func `Each card's switch and reset cover exactly its members`(_ section: AdjustmentSection) throws {
+    let opened = Self.full
+    var cleared = opened
+    switch section {
+    case .light:
+      cleared.effects.exposure = nil
+      cleared.effects.contrast = nil
+      cleared.effects.highlights = nil
+      cleared.effects.shadows = nil
+      cleared.effects.whites = nil
+      cleared.effects.blacks = nil
+    case .color:
+      cleared.effects.whiteBalance = nil
+      cleared.effects.vibrance = nil
+      cleared.effects.saturation = nil
+      cleared.effects.colorGrading = nil
+    case .effects:
+      cleared.effects.texture = nil
+      cleared.effects.clarity = nil
+      cleared.effects.dehaze = nil
+      cleared.vignette = nil
+      cleared.effects.grain = nil
+    }
+    let (host, model) = try makeEditor(opened)
+
+    model.setSection(section, isOn: false, in: host.binding)
+    host.update(model)
+    #expect(host.document.feature == cleared)
+    for other in Section.allCases where other != section {
+      #expect(model.switchState(of: other, in: host.document) == .on, "\(other)")
+    }
+
+    model.setSection(section, isOn: true, in: host.binding)
+    host.update(model)
+    #expect(host.document.feature == opened)
+
+    model.resetSection(section, in: host.binding)
+    #expect(host.document.feature == cleared)
+    #expect(host.writes == 3)
   }
 
   // MARK: - Revert
@@ -778,16 +850,52 @@ struct PhotoEditorModelTests {
   // MARK: - View state
 
   @Test func `The cards open by default and where the document has values, and the inspector follows its tool`() throws {
-    let (_, model) = try makeEditor(Self.feature(.slider(.saturation, 50)))
-    #expect(model.expandedSections == [.whiteBalance, .basic, .color])
-    model.toggleExpansion(of: .grain)
-    #expect(model.expandedSections == [.whiteBalance, .basic, .color, .grain])
+    let (_, plainModel) = try makeEditor()
+    #expect(plainModel.expandedSections == [.light, .color])
+
+    let (_, model) = try makeEditor(Self.feature(.slider(.clarity, 50)))
+    #expect(model.expandedSections == [.light, .color, .effects])
+    model.toggleExpansion(of: .light)
+    #expect(model.expandedSections == [.color, .effects])
 
     #expect(model.selectedTool == .adjust)
     model.setInspectorPresented(false)
     #expect(model.selectedTool == nil)
     model.setInspectorPresented(true)
     #expect(model.selectedTool == .adjust)
+  }
+
+  @Test func `The Color Grading group opens where the document has a grading, and toggles on its own`() throws {
+    let (_, plainModel) = try makeEditor()
+    #expect(plainModel.isColorGradingExpanded == false)
+    plainModel.toggleColorGradingExpansion()
+    #expect(plainModel.isColorGradingExpanded)
+    #expect(plainModel.expandedSections == [.light, .color], "The cards stay as they were.")
+
+    let (_, model) = try makeEditor(Self.feature(.colorGrading(ColorGradingFeature(global: .init(hue: 30, saturation: 40)))))
+    #expect(model.isColorGradingExpanded)
+    model.toggleExpansion(of: .color)
+    #expect(model.isColorGradingExpanded, "Collapsing the card leaves the group as it was.")
+    model.toggleColorGradingExpansion()
+    #expect(model.isColorGradingExpanded == false)
+  }
+
+  /// Crop mode replaces the adjustments with the crop panel; the inspector
+  /// built afterwards reads these from the model.
+  @Test func `Crop mode keeps which cards and whether the Color Grading group are expanded`() throws {
+    let (host, model) = try makeEditor()
+    model.toggleExpansion(of: .light)
+    model.toggleExpansion(of: .effects)
+    model.toggleColorGradingExpansion()
+
+    model.enterCrop(in: host.binding)
+    #expect(model.isCropping)
+    model.leaveCrop()
+    #expect(model.isCropping == false)
+
+    #expect(model.expandedSections == [.color, .effects])
+    #expect(model.isColorGradingExpanded)
+    #expect(host.writes == 0)
   }
 
   // MARK: - Presets
