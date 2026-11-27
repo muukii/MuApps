@@ -285,11 +285,13 @@ struct AdjustmentInspectorTests {
     #expect(mounted.model.isColorGradingExpanded == false)
     #expect(mounted.sliders["image-editor.grading.blending"] == nil)
 
-    // The 24-point header stands 4 points under the Saturation slider, the
-    // Color card's last row. Each click is a point inside an edge of the
-    // header, past the title's text.
+    // The 24-point header stands 4 points under the Saturation slider's
+    // 20-point row, the Color card's last row. The slider itself is shorter
+    // and centred in that row, so the row is measured from the slider's
+    // middle. Each click is a point inside an edge of the header, past the
+    // title's text.
     let row = saturation.convert(saturation.bounds, to: nil)
-    let headerMidY = row.minY - 4 - 12
+    let headerMidY = row.midY - 10 - 4 - 12
     let x = row.minX + 150
 
     try mounted.click(at: CGPoint(x: x, y: headerMidY + 11))
