@@ -41,9 +41,9 @@ nonisolated struct LUTPreviewRequestID: Hashable, Sendable {
   /// Invalidates every candidate when its shared white-balance tint changes.
   var whiteBalanceTint: Double = 0
   /// Invalidates every candidate when its shared pre-grade Tone Curve changes.
-  var toneCurveIdentity: ToneCurveRenderIdentity? = nil
+  var toneCurveIdentity: ToneCurveFeature.RenderKey? = nil
   /// Invalidates every LUT candidate when its shared pre-grade Mixer changes.
-  var colorMixerIdentity: ColorMixerRenderIdentity? = nil
+  var colorMixerIdentity: ColorMixerFeature.RenderKey? = nil
   /// Invalidates LUT results when this clip's source interpretation changes.
   var lutInputColorSpace: ColorSpaceDescriptor? = nil
   /// Invalidates an Unmanaged LUT when its preview boundary changes.
@@ -61,8 +61,8 @@ nonisolated struct LUTPreviewContextID: Hashable, Sendable {
   var exposureEV: Double = 0
   var whiteBalanceTemperature: Double = 0
   var whiteBalanceTint: Double = 0
-  var toneCurveIdentity: ToneCurveRenderIdentity? = nil
-  var colorMixerIdentity: ColorMixerRenderIdentity? = nil
+  var toneCurveIdentity: ToneCurveFeature.RenderKey? = nil
+  var colorMixerIdentity: ColorMixerFeature.RenderKey? = nil
   var lutInputColorSpace: ColorSpaceDescriptor? = nil
 }
 
@@ -125,8 +125,8 @@ final class LUTPreviewModel: Identifiable {
     colorGradeRecipe: LUTPreviewColorGradeRecipe?,
     whiteBalance: WhiteBalanceAdjustment,
     exposure: ExposureAdjustment,
-    toneCurve: ToneCurveEditorValue = .neutral,
-    colorMixer: ColorMixerAdjustment = .neutral,
+    toneCurve: ToneCurveFeature.Curves = .neutral,
+    colorMixer: ColorMixerFeature.Bands = .neutral,
     lutInputColorSpace: ColorSpaceDescriptor?
   ) {
     isVisible = true

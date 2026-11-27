@@ -68,16 +68,12 @@ struct LUTResolveGoldenReferenceTests {
 
     let feature = try ColorCubeFeature(
       contentsOfCubeFile: fixture.productionLUTURL,
-      id: FeatureID(rawValue: "resolve-golden.apple-log1-example"),
       name: "AppleLog1 Example",
-      amount: 1
+      intensity: 1
     )
-    let document = EditingDocument(
-      mainTree: MainTree(features: [.effect(feature)])
-    )
-    let renderedImage = try ParametricImageRenderer().makeImage(
+    let renderedImage = try FeatureRenderer().makeImage(
       from: sourceImage,
-      document: document
+      feature: feature
     )
     let actualPixels = try RenderedRGBA8.make(
       renderedImage,

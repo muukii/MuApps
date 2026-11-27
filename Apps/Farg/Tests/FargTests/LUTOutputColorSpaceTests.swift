@@ -12,9 +12,7 @@ import Testing
 @Suite("LUT output color space")
 struct LUTOutputColorSpaceTests {
 
-  private let emptyDocument = EditingDocument(
-    mainTree: MainTree(features: [])
-  )
+  private let emptyFeature = FargFrameFeature()
 
   @Test
   func rec709LUTSeparatesMasteringFromCoreMediaDelivery() {
@@ -92,7 +90,7 @@ struct LUTOutputColorSpaceTests {
       isHDR: false
     )
     let recipe = FargVideoRenderRecipe(
-      document: emptyDocument,
+      feature: emptyFeature,
       motionBlur: .disabled,
       outputColorSpace: .rec709
     )
@@ -112,7 +110,7 @@ struct LUTOutputColorSpaceTests {
       isHDR: false
     )
     let recipe = FargVideoRenderRecipe(
-      document: emptyDocument,
+      feature: emptyFeature,
       motionBlur: .disabled
     )
 
@@ -131,7 +129,7 @@ struct LUTOutputColorSpaceTests {
       isHDR: true
     )
     let recipe = FargVideoRenderRecipe(
-      document: emptyDocument,
+      feature: emptyFeature,
       motionBlur: .disabled
     )
 

@@ -27,16 +27,14 @@ struct WhiteBalanceAdjustmentTests {
   func neutralStateDisablesItsCoupledParametricFeature() {
     let neutral = WhiteBalanceAdjustment.neutral
     #expect(neutral.isNeutral)
-    #expect(neutral.feature.isEnabled == false)
+    #expect(neutral.feature == nil)
 
     let adjusted = WhiteBalanceAdjustment(
       temperature: 650,
       tint: -12
     )
     #expect(adjusted.isNeutral == false)
-    #expect(adjusted.feature.isEnabled)
-    #expect(adjusted.feature.value == 650)
-    #expect(adjusted.feature.tint == -12)
+    #expect(adjusted.feature == WhiteBalanceFeature(temperature: 650, tint: -12))
   }
 
   @Test
@@ -111,57 +109,6 @@ struct WhiteBalanceAdjustmentTests {
     #expect(pixel.blue > pixel.green)
   }
 
-  @Test
-  func brightroomCodecRoundTripPreservesBothAxes() throws {
-    let adjustment = WhiteBalanceAdjustment(temperature: 725, tint: -14)
-    let document = EditingDocument(
-      mainTree: MainTree(features: [.effect(adjustment.feature)])
-    )
-
-    let codec = ParametricDocumentCodec()
-    let decoded = try codec.decode(codec.encode(document))
-
-    let firstFeature = try #require(decoded.mainTree.features.first)
-    guard case .effect(let effect) = firstFeature else {
-      Issue.record("Expected a White Balance image effect.")
-      return
-    }
-    let whiteBalance = try #require(effect as? TemperatureFeature)
-    #expect(whiteBalance.value == 725)
-    #expect(whiteBalance.tint == -14)
-  }
-
-  @Test
-  func brightroomCodecDecodesLegacyTemperatureWithNeutralTint() throws {
-    var legacyCodec = ParametricDocumentCodec()
-    legacyCodec.register(LegacyTemperatureFeature.self)
-    let legacyDocument = EditingDocument(
-      mainTree: MainTree(
-        features: [
-          .effect(
-            LegacyTemperatureFeature(
-              id: FeatureID(rawValue: "legacy-white-balance"),
-              value: 425
-            )
-          )
-        ]
-      )
-    )
-    let data = try legacyCodec.encode(legacyDocument)
-
-    let decoded = try ParametricDocumentCodec().decode(data)
-
-    let firstFeature = try #require(decoded.mainTree.features.first)
-    guard case .effect(let effect) = firstFeature else {
-      Issue.record("Expected a migrated Temperature image effect.")
-      return
-    }
-    let whiteBalance = try #require(effect as? TemperatureFeature)
-    #expect(whiteBalance.id == FeatureID(rawValue: "legacy-white-balance"))
-    #expect(whiteBalance.value == 425)
-    #expect(whiteBalance.tint == 0)
-  }
-
   private static func makeSourceImage() -> CGImage? {
     let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
     guard
@@ -203,22 +150,5 @@ struct WhiteBalanceAdjustmentTests {
       )
     }
     return (bytes[0], bytes[1], bytes[2], bytes[3])
-  }
-
-  /// The schema-v1 Temperature payload written before Brightroom added Tint.
-  private struct LegacyTemperatureFeature: ImageEffectFeatureType, PersistableFeature {
-
-    static let featureTypeKey = TemperatureFeature.featureTypeKey
-
-    var id: FeatureID = .init()
-    var isEnabled = true
-    var value: Double
-
-    func apply(
-      to image: CIImage,
-      context: FeatureEvaluationContext
-    ) throws -> CIImage {
-      image
-    }
   }
 }

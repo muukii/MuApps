@@ -13,13 +13,7 @@ import Foundation
 /// The source `CIImage` must be created with color management disabled so the
 /// kernel receives the original RGB code values. This feature owns both the
 /// inverse transfer function and the source-gamut-to-Display-P3 matrix.
-nonisolated struct CameraLogDecodeFeature: ImageEffectFeatureType {
-
-  /// Stable identity for the source interpretation stage.
-  let id = FeatureID(rawValue: "farg.lut-input.camera-log-decode")
-
-  /// Source interpretation always participates when this feature is present.
-  let isEnabled = true
+nonisolated struct CameraLogDecodeFeature: ImageEffect, Equatable {
 
   /// The complete camera transfer-and-gamut pairing selected for this clip.
   let inputColorSpace: ColorSpaceDescriptor
@@ -49,13 +43,7 @@ nonisolated struct CameraLogDecodeFeature: ImageEffectFeatureType {
 /// nested `ColorCubeFeature` continues to own Färg's established Device-RGB
 /// cube evaluation, while this wrapper gives the numeric result the exact
 /// output interpretation declared by the LUT contract before blending.
-nonisolated struct ColorManagedLUTFeature: ImageEffectFeatureType {
-
-  /// Stable identity distinct from the nested LUT's own feature identity.
-  let id: FeatureID
-
-  /// Whether this combined input-conversion and LUT stage participates.
-  let isEnabled: Bool
+nonisolated struct ColorManagedLUTFeature: ImageEffect, Equatable {
 
   /// User-authored LUT opacity in the closed range zero through one.
   let amount: Double
@@ -69,8 +57,6 @@ nonisolated struct ColorManagedLUTFeature: ImageEffectFeatureType {
   /// The numeric color space authored at the cube output.
   let outputColorSpace: ColorSpaceDescriptor
 
-  var childFeatures: [any Feature] { [lut] }
-
   init(
     lut: ColorCubeFeature,
     amount: Double,
@@ -79,27 +65,10 @@ nonisolated struct ColorManagedLUTFeature: ImageEffectFeatureType {
   ) {
     precondition(inputColorSpace.supportsLUTInputEncoding)
     precondition(outputColorSpace.supportsLUTOutputDecoding)
-    self.id = FeatureID(
-      rawValue:
-        "farg.color-managed-lut.\(lut.identifier).\(inputColorSpace.id).\(outputColorSpace.id)"
-    )
-    self.isEnabled = lut.isEnabled
     self.amount = min(max(amount, 0), 1)
     self.inputColorSpace = inputColorSpace
     self.outputColorSpace = outputColorSpace
-    self.lut = ColorCubeFeature(
-      id: lut.id,
-      isEnabled: lut.isEnabled,
-      name: lut.name,
-      identifier: lut.identifier,
-      amount: 1,
-      dimension: lut.dimension,
-      cubeData: lut.cubeData
-    )
-  }
-
-  func validate() throws {
-    try lut.validate()
+    self.lut = lut.atFullStrength
   }
 
   func apply(
@@ -161,13 +130,7 @@ nonisolated struct ColorManagedLUTFeature: ImageEffectFeatureType {
 /// Every cube runs at full strength. The pure ``ColorGradePipelinePlan`` owns
 /// boundary decisions, while this feature only executes its ordered transforms
 /// over the matching materialized LUT payloads.
-nonisolated struct ColorGradePipelineFeature: ImageEffectFeatureType {
-
-  /// Stable feature identity derived from the selected fixed pipeline.
-  let id: FeatureID
-
-  /// A compiled plan always participates when it contains an operation.
-  let isEnabled: Bool
+nonisolated struct ColorGradePipelineFeature: ImageEffect, Equatable {
 
   /// The boundary and evaluation operations shared with diagnostics.
   let plan: ColorGradePipelinePlan
@@ -177,10 +140,6 @@ nonisolated struct ColorGradePipelineFeature: ImageEffectFeatureType {
 
   /// The full-strength materialized Look LUT, when selected.
   let lookLUT: ColorCubeFeature?
-
-  var childFeatures: [any Feature] {
-    [baseLUT, lookLUT].compactMap { $0 }
-  }
 
   init(
     plan: ColorGradePipelinePlan,
@@ -195,49 +154,9 @@ nonisolated struct ColorGradePipelineFeature: ImageEffectFeatureType {
       plan.operations.contains(.applyLUT(.look)) == (lookLUT != nil),
       "The Look LUT feature must match the compiled pipeline."
     )
-    self.id = FeatureID(
-      rawValue: [
-        "farg.color-grade-pipeline",
-        plan.inputConversionMode.rawValue,
-        baseLUT?.identifier ?? "no-base",
-        lookLUT?.identifier ?? "no-look",
-      ].joined(separator: ".")
-    )
-    self.isEnabled = plan.isActive
     self.plan = plan
-    self.baseLUT = baseLUT.map {
-      Self.roleScopedFeature($0, role: .base)
-    }
-    self.lookLUT = lookLUT.map {
-      Self.roleScopedFeature($0, role: .look)
-    }
-  }
-
-  /// Gives each fixed role an independent tree identity without changing the
-  /// LUT's stable library identifier or decoded cube payload.
-  ///
-  /// Brightroom rejects duplicate child feature IDs. Role scoping is therefore
-  /// required when the same library LUT intentionally occupies Base and Look.
-  private static func roleScopedFeature(
-    _ lut: ColorCubeFeature,
-    role: ColorGradeLUTRole
-  ) -> ColorCubeFeature {
-    ColorCubeFeature(
-      id: FeatureID(
-        rawValue: "farg.color-grade.\(role.rawValue).\(lut.identifier)"
-      ),
-      isEnabled: lut.isEnabled,
-      name: lut.name,
-      identifier: lut.identifier,
-      amount: 1,
-      dimension: lut.dimension,
-      cubeData: lut.cubeData
-    )
-  }
-
-  func validate() throws {
-    try baseLUT?.validate()
-    try lookLUT?.validate()
+    self.baseLUT = baseLUT?.atFullStrength
+    self.lookLUT = lookLUT?.atFullStrength
   }
 
   func apply(
@@ -302,6 +221,19 @@ private nonisolated enum LUTNumericEvaluator {
       throw InputColorTransformError.cannotApplyKernel
     }
     return numericResult.cropped(to: image.extent)
+  }
+}
+
+extension ColorCubeFeature {
+
+  /// The same lookup table composited at full strength.
+  ///
+  /// Färg's LUT stages blend or chain the cube result themselves, so the
+  /// nested cube always applies fully.
+  fileprivate nonisolated var atFullStrength: ColorCubeFeature {
+    var lut = self
+    lut.intensity = 1
+    return lut
   }
 }
 

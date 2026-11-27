@@ -4,6 +4,7 @@ import CoreImage
 import FargMotionBlur
 import Foundation
 import Testing
+import ToneCurveUI
 
 @testable import Farg
 
@@ -467,19 +468,18 @@ struct InputColorTransformTests {
     }
     let cubeData = cubeValues.withUnsafeBufferPointer { Data(buffer: $0) }
     let lut = ColorCubeFeature(
-      id: FeatureID(rawValue: "rec709-output-probe"),
       name: "Rec.709 Output Probe",
-      identifier: "rec709-output-probe",
-      amount: 1,
+      id: "rec709-output-probe",
+      intensity: 1,
       dimension: 2,
       cubeData: cubeData
     )
     let feature = DaVinciIntermediateLUTFeature(lut: lut, amount: 1)
     let source = Self.makeUnmanagedImage(SIMD3(repeating: 0.18))
 
-    let output = try feature.apply(
-      to: source,
-      context: FeatureEvaluationContext()
+    let output = try FeatureRenderer().makeImage(
+      from: source,
+      feature: feature
     )
     let actual = Self.sample(
       output,
@@ -516,10 +516,9 @@ struct InputColorTransformTests {
     }
     let cubeData = cubeValues.withUnsafeBufferPointer { Data(buffer: $0) }
     let lut = ColorCubeFeature(
-      id: FeatureID(rawValue: "davinci-output-probe"),
       name: "DaVinci Output Probe",
-      identifier: "davinci-output-probe",
-      amount: 1,
+      id: "davinci-output-probe",
+      intensity: 1,
       dimension: 2,
       cubeData: cubeData
     )
@@ -530,9 +529,9 @@ struct InputColorTransformTests {
       outputColorSpace: .DaVinci.wideGamutIntermediate
     )
 
-    let output = try feature.apply(
-      to: Self.makeUnmanagedImage(SIMD3(repeating: 0.1)),
-      context: FeatureEvaluationContext()
+    let output = try FeatureRenderer().makeImage(
+      from: Self.makeUnmanagedImage(SIMD3(repeating: 0.1)),
+      feature: feature
     )
 
     // CIColorCubeWithColorSpace crosses Device RGB twice and Farg's shared
@@ -686,24 +685,30 @@ struct LUTInputRecipeTests {
     model.toneCurve = try Self.makeToneCurveValue()
 
     let recipe = try model.makeRenderRecipe(for: clip)
-    let features = recipe.document.mainTree.features
+    let feature = recipe.feature
 
-    #expect(features.count == 6)
-    #expect(effect(at: 0, in: features) is TemperatureFeature)
-    #expect(effect(at: 1, in: features) is ExposureFeature)
-    let toneCurve = effect(at: 2, in: features) as? ToneCurveFeature
-    #expect(toneCurve?.isEnabled == true)
-    #expect(effect(at: 3, in: features) is ColorMixerFeature)
-    let colorGrade = effect(at: 4, in: features) as? ColorGradePipelineFeature
-    #expect(colorGrade?.baseLUT?.identifier == lut.id)
-    #expect(colorGrade?.lookLUT == nil)
     #expect(
-      colorGrade?.plan.operations == [
+      Self.memberTypeNames(of: feature) == [
+        "ToneCurveFeature",
+        "ColorMixerFeature",
+        "ColorGradePipelineFeature",
+      ]
+    )
+    // Neutral White Balance and Exposure and the disabled Grain are absent.
+    #expect(feature.whiteBalance == nil)
+    #expect(feature.exposure == nil)
+    #expect(feature.grain == nil)
+    let toneCurve = try #require(feature.toneCurve)
+    #expect(ToneCurveFeature.RenderKey(activeCurves: toneCurve.curves) != nil)
+    let colorGrade = try #require(feature.colorGrade)
+    #expect(colorGrade.baseLUT?.id == lut.id)
+    #expect(colorGrade.lookLUT == nil)
+    #expect(
+      colorGrade.plan.operations == [
         .applyLUT(.base),
         .decode(.Standard.rec709Gamma24),
       ]
     )
-    #expect(effect(at: 5, in: features) is FilmGrainFeature)
     #expect(recipe.usesInputColorTransform == false)
     #expect(recipe.sourceColorManagement == .unmanaged)
   }
@@ -724,20 +729,25 @@ struct LUTInputRecipeTests {
 
     let previewRecipe = try library.previewRecipe(for: importedLUT)
     let recipe = try model.makeRenderRecipe(for: clip)
-    let features = recipe.document.mainTree.features
+    let feature = recipe.feature
 
     #expect(previewRecipe.renderMode == .unmanaged(.editorCompatibility))
     #expect(model.selectedBaseLUTID == importedLUT.id)
-    #expect(features.count == 6)
-    #expect(effect(at: 0, in: features) is TemperatureFeature)
-    #expect(effect(at: 1, in: features) is ExposureFeature)
-    #expect(effect(at: 2, in: features) is ToneCurveFeature)
-    #expect(effect(at: 3, in: features) is ColorMixerFeature)
-    let colorGrade = effect(at: 4, in: features) as? ColorGradePipelineFeature
-    #expect(colorGrade?.baseLUT?.identifier == importedLUT.id)
-    #expect(colorGrade?.baseLUT?.amount == 1)
-    #expect(colorGrade?.plan.operations == [.applyLUT(.base)])
-    #expect(effect(at: 5, in: features) is FilmGrainFeature)
+    #expect(
+      Self.memberTypeNames(of: feature) == [
+        "ToneCurveFeature",
+        "ColorMixerFeature",
+        "ColorGradePipelineFeature",
+      ]
+    )
+    // Neutral White Balance and Exposure and the disabled Grain are absent.
+    #expect(feature.whiteBalance == nil)
+    #expect(feature.exposure == nil)
+    #expect(feature.grain == nil)
+    let colorGrade = try #require(feature.colorGrade)
+    #expect(colorGrade.baseLUT?.id == importedLUT.id)
+    #expect(colorGrade.baseLUT?.intensity == 1)
+    #expect(colorGrade.plan.operations == [.applyLUT(.base)])
     #expect(recipe.usesInputColorTransform == false)
     #expect(recipe.sourceColorManagement == .unmanaged)
     #expect(recipe.outputColorSpace == .rec709)
@@ -882,9 +892,9 @@ struct LUTInputRecipeTests {
       id: "pre-grade-mixer-order",
       image: try #require(Self.makeSourceImage())
     )
-    var mixer = ColorMixerAdjustment.neutral
-    for band in ColorMixerBand.allCases {
-      mixer[band] = ColorMixerBandAdjustment(luminance: 100)
+    var mixer = ColorMixerFeature.Bands.neutral
+    for band in ColorMixerFeature.Band.allCases {
+      mixer[band] = ColorMixerFeature.BandCorrection(luminance: 100)
     }
     let renderer = LUTPreviewRenderer()
 
@@ -923,18 +933,23 @@ struct LUTInputRecipeTests {
     model.toneCurve = try Self.makeToneCurveValue()
 
     let recipe = try model.makeRenderRecipe(for: clip)
-    let features = recipe.document.mainTree.features
+    let feature = recipe.feature
 
-    #expect(features.count == 6)
-    #expect(effect(at: 0, in: features) is TemperatureFeature)
-    #expect(effect(at: 1, in: features) is ExposureFeature)
-    #expect(effect(at: 2, in: features) is ToneCurveFeature)
-    #expect(effect(at: 3, in: features) is ColorMixerFeature)
-    let colorGrade = effect(at: 4, in: features) as? ColorGradePipelineFeature
-    #expect(colorGrade?.baseLUT?.identifier == importedLUT.id)
-    #expect(colorGrade?.baseLUT?.amount == 1)
-    #expect(colorGrade?.plan.operations == [.applyLUT(.base)])
-    #expect(effect(at: 5, in: features) is FilmGrainFeature)
+    #expect(
+      Self.memberTypeNames(of: feature) == [
+        "ToneCurveFeature",
+        "ColorMixerFeature",
+        "ColorGradePipelineFeature",
+      ]
+    )
+    // Neutral White Balance and Exposure and the disabled Grain are absent.
+    #expect(feature.whiteBalance == nil)
+    #expect(feature.exposure == nil)
+    #expect(feature.grain == nil)
+    let colorGrade = try #require(feature.colorGrade)
+    #expect(colorGrade.baseLUT?.id == importedLUT.id)
+    #expect(colorGrade.baseLUT?.intensity == 1)
+    #expect(colorGrade.plan.operations == [.applyLUT(.base)])
     #expect(recipe.usesInputColorTransform == false)
     #expect(recipe.lutInputColorSpace == nil)
     #expect(clip.lutInputColorSpace == .Apple.appleLog2WideGamut)
@@ -964,24 +979,30 @@ struct LUTInputRecipeTests {
     model.toneCurve = try Self.makeToneCurveValue()
 
     let recipe = try model.makeRenderRecipe(for: clip)
-    let features = recipe.document.mainTree.features
+    let feature = recipe.feature
 
-    #expect(features.count == 6)
-    #expect(effect(at: 0, in: features) is TemperatureFeature)
-    #expect(effect(at: 1, in: features) is ExposureFeature)
-    let toneCurve = effect(at: 2, in: features) as? ToneCurveFeature
-    #expect(toneCurve?.isEnabled == true)
-    #expect(effect(at: 3, in: features) is ColorMixerFeature)
-    let colorGrade = effect(at: 4, in: features) as? ColorGradePipelineFeature
-    #expect(colorGrade?.baseLUT?.identifier == importedLUT.id)
-    #expect(colorGrade?.baseLUT?.amount == 1)
     #expect(
-      colorGrade?.plan.operations == [
+      Self.memberTypeNames(of: feature) == [
+        "ToneCurveFeature",
+        "ColorMixerFeature",
+        "ColorGradePipelineFeature",
+      ]
+    )
+    // Neutral White Balance and Exposure and the disabled Grain are absent.
+    #expect(feature.whiteBalance == nil)
+    #expect(feature.exposure == nil)
+    #expect(feature.grain == nil)
+    let toneCurve = try #require(feature.toneCurve)
+    #expect(ToneCurveFeature.RenderKey(activeCurves: toneCurve.curves) != nil)
+    let colorGrade = try #require(feature.colorGrade)
+    #expect(colorGrade.baseLUT?.id == importedLUT.id)
+    #expect(colorGrade.baseLUT?.intensity == 1)
+    #expect(
+      colorGrade.plan.operations == [
         .applyLUT(.base),
         .decode(.Standard.rec709Gamma24),
       ]
     )
-    #expect(effect(at: 5, in: features) is FilmGrainFeature)
     #expect(recipe.usesInputColorTransform == false)
     #expect(recipe.lutInputColorSpace == nil)
     #expect(clip.lutInputColorSpace == .Apple.appleLog2WideGamut)
@@ -999,24 +1020,30 @@ struct LUTInputRecipeTests {
     model.toneCurve = try Self.makeToneCurveValue()
 
     let recipe = try model.makeRenderRecipe(for: clip)
-    let features = recipe.document.mainTree.features
+    let feature = recipe.feature
 
-    #expect(features.count == 7)
-    let decode = effect(at: 0, in: features) as? CameraLogDecodeFeature
-    #expect(decode?.inputColorSpace == inputColorSpace)
-    #expect(effect(at: 1, in: features) is TemperatureFeature)
-    #expect(effect(at: 2, in: features) is ExposureFeature)
-    let toneCurve = effect(at: 3, in: features) as? ToneCurveFeature
-    #expect(toneCurve?.isEnabled == true)
-    #expect(effect(at: 4, in: features) is ColorMixerFeature)
-    let colorGrade = effect(at: 5, in: features) as? ColorGradePipelineFeature
     #expect(
-      colorGrade?.plan.operations == [
+      Self.memberTypeNames(of: feature) == [
+        "CameraLogDecodeFeature",
+        "ToneCurveFeature",
+        "ColorMixerFeature",
+        "ColorGradePipelineFeature",
+      ]
+    )
+    // Neutral White Balance and Exposure and the disabled Grain are absent.
+    #expect(feature.whiteBalance == nil)
+    #expect(feature.exposure == nil)
+    #expect(feature.grain == nil)
+    #expect(feature.cameraLogDecode?.inputColorSpace == inputColorSpace)
+    let toneCurve = try #require(feature.toneCurve)
+    #expect(ToneCurveFeature.RenderKey(activeCurves: toneCurve.curves) != nil)
+    let colorGrade = try #require(feature.colorGrade)
+    #expect(
+      colorGrade.plan.operations == [
         .encode(.DaVinci.wideGamutIntermediate),
         .decode(.DaVinci.wideGamutIntermediate),
       ]
     )
-    #expect(effect(at: 6, in: features) is FilmGrainFeature)
     #expect(recipe.usesInputColorTransform)
     #expect(recipe.sourceColorManagement == .unmanaged)
     #expect(recipe.outputColorSpace == .rec709)
@@ -1075,16 +1102,13 @@ struct LUTInputRecipeTests {
       model.reconcileSelectedLUTs()
 
       let recipe = try model.makeRenderRecipe(for: clip)
-      let features = recipe.document.mainTree.features
 
       #expect(model.selectedBaseLUTID == starter.id)
       #expect(recipe.usesInputColorTransform == false)
       #expect(recipe.lutInputColorSpace == nil)
       #expect(clip.lutInputColorSpace == inputColorSpace)
       #expect(recipe.sourceColorManagement == .unmanaged)
-      let colorGrade =
-        effect(at: 4, in: features) as? ColorGradePipelineFeature
-      #expect(colorGrade?.baseLUT?.identifier == starter.id)
+      #expect(recipe.feature.colorGrade?.baseLUT?.id == starter.id)
     }
   }
 
@@ -1092,7 +1116,7 @@ struct LUTInputRecipeTests {
   func exportItemFreezesItsClipSpecificRecipe() throws {
     let inputColorSpace = ColorSpaceDescriptor.Apple.appleLog2WideGamut
     let recipe = FargVideoRenderRecipe(
-      document: EditingDocument(),
+      feature: FargFrameFeature(),
       motionBlur: .disabled,
       outputColorSpace: .rec709,
       lutInputColorSpace: inputColorSpace,
@@ -1136,20 +1160,14 @@ struct LUTInputRecipeTests {
     model.toneCurve = .neutral
     let updatedRecipe = try model.makeRenderRecipe(for: firstClip)
 
-    let firstFeature = try #require(
-      Self.toneCurveFeature(in: firstRecipe.document.mainTree.features)
-    )
-    let secondFeature = try #require(
-      Self.toneCurveFeature(in: secondRecipe.document.mainTree.features)
-    )
-    let updatedFeature = try #require(
-      Self.toneCurveFeature(in: updatedRecipe.document.mainTree.features)
-    )
-    #expect(firstFeature.isEnabled)
-    #expect(firstFeature.value == authoredValue)
+    let firstFeature = try #require(firstRecipe.feature.toneCurve)
+    let secondFeature = try #require(secondRecipe.feature.toneCurve)
+    let updatedFeature = try #require(updatedRecipe.feature.toneCurve)
+    #expect(ToneCurveFeature.RenderKey(activeCurves: firstFeature.curves) != nil)
+    #expect(firstFeature.curves == authoredValue.curves)
     #expect(secondFeature == firstFeature)
-    #expect(updatedFeature.isEnabled == false)
-    #expect(updatedFeature.value.isNeutral)
+    #expect(ToneCurveFeature.RenderKey(activeCurves: updatedFeature.curves) == nil)
+    #expect(updatedFeature.curves.isDefault)
   }
 
   @Test
@@ -1301,23 +1319,16 @@ struct LUTInputRecipeTests {
     return try library.importLUT(from: url, into: .look)
   }
 
-  private static func makeToneCurveValue() throws -> ToneCurveEditorValue {
+  private static func makeToneCurveValue() throws -> IdentifiedToneCurves {
     var redCurve = ToneCurve()
-    let pointID = redCurve.insertPoint(input: 0.5, output: 0.65)
-    _ = try #require(pointID)
-    return ToneCurveEditorValue(red: redCurve)
+    let pointIndex = redCurve.insertPoint(input: 0.5, output: 0.65)
+    _ = try #require(pointIndex)
+    return IdentifiedToneCurves(curves: ToneCurveFeature.Curves(red: redCurve))
   }
 
-  private static func toneCurveFeature(
-    in features: [MainFeature]
-  ) -> ToneCurveFeature? {
-    for feature in features {
-      guard case .effect(let effect) = feature else { continue }
-      if let toneCurve = effect as? ToneCurveFeature {
-        return toneCurve
-      }
-    }
-    return nil
+  /// The type names of a frame feature's present members, in evaluation order.
+  private static func memberTypeNames(of feature: FargFrameFeature) -> [String] {
+    FeatureTreeNode.nodes(for: feature).map(\.typeName)
   }
 
   private static func makeSourceImage() -> CGImage? {
@@ -1392,14 +1403,6 @@ struct LUTInputRecipeTests {
     var green: UInt8
     var blue: UInt8
     var alpha: UInt8
-  }
-
-  private func effect(
-    at index: Int,
-    in features: [MainFeature]
-  ) -> (any ImageEffectFeatureType)? {
-    guard case .effect(let effect) = features[index] else { return nil }
-    return effect
   }
 }
 

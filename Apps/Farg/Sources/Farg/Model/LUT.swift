@@ -119,7 +119,7 @@ nonisolated struct LUT: Identifiable, Hashable, Codable, Sendable {
     var fingerprint: LUTFileFingerprint
   }
 
-  /// A stable identity used as both the persisted id and the `FeatureID` seed.
+  /// A stable identity used as both the persisted id and the color cube's id.
   var id: String
   /// The user-facing display name.
   var name: String

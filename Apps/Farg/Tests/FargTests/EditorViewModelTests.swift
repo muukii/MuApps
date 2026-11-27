@@ -3,6 +3,7 @@ import Foundation
 import Observation
 import StateGraph
 import Testing
+import ToneCurveUI
 
 @testable import Farg
 
@@ -131,11 +132,11 @@ struct EditorViewModelTests {
 
     first.whiteBalance = WhiteBalanceAdjustment(temperature: 400, tint: -5)
     first.exposure = ExposureAdjustment(ev: 0.5)
-    var firstToneCurve = first.toneCurve
-    _ = firstToneCurve.red.insertPoint(input: 0.5, output: 0.65)
-    first.toneCurve = firstToneCurve
+    var firstCurves = first.toneCurve.curves
+    _ = firstCurves.red.insertPoint(input: 0.5, output: 0.65)
+    first.toneCurve = IdentifiedToneCurves(curves: firstCurves)
     var firstColorMixer = first.colorMixer
-    firstColorMixer[.blue] = ColorMixerBandAdjustment(
+    firstColorMixer[.blue] = ColorMixerFeature.BandCorrection(
       hue: -12,
       saturation: 24,
       luminance: 8
@@ -150,12 +151,12 @@ struct EditorViewModelTests {
     #expect(first.whiteBalance.temperature == 400)
     #expect(first.whiteBalance.tint == -5)
     #expect(second.whiteBalance.isNeutral)
-    #expect(first.toneCurve.isNeutral == false)
-    #expect(first.toneCurve.red.isNeutral == false)
-    #expect(first.toneCurve.y.isNeutral)
-    #expect(second.toneCurve.isNeutral)
+    #expect(first.toneCurve.curves.isDefault == false)
+    #expect(first.toneCurve[.red].isDefault == false)
+    #expect(first.toneCurve[.y].isDefault)
+    #expect(second.toneCurve.curves.isDefault)
     #expect(first.colorMixer.blue.saturation == 24)
-    #expect(second.colorMixer.isNeutral)
+    #expect(second.colorMixer.isIdentity)
     #expect(first.preview !== second.preview)
   }
 
@@ -203,7 +204,7 @@ struct EditorViewModelTests {
     #expect(observedPlans.last?.exposure.ev == 0.5)
 
     var colorMixer = model.colorMixer
-    colorMixer[.orange] = ColorMixerBandAdjustment(hue: 18)
+    colorMixer[.orange] = ColorMixerFeature.BandCorrection(hue: 18)
     model.colorMixer = colorMixer
     await waitUntil { observedPlans.last?.colorMixer.orange.hue == 18 }
     #expect(observedPlans.last?.colorMixer.orange.hue == 18)
@@ -226,12 +227,12 @@ struct EditorViewModelTests {
     let model = makeModel()
     let previous = model.makeRenderPlan()
     var colorMixer = model.colorMixer
-    colorMixer[.green] = ColorMixerBandAdjustment(saturation: 20)
+    colorMixer[.green] = ColorMixerFeature.BandCorrection(saturation: 20)
     model.colorMixer = colorMixer
 
     let updated = model.makeRenderPlan()
 
-    #expect(updated.recipeChange(comparedTo: previous) == .parametricDocument)
+    #expect(updated.recipeChange(comparedTo: previous) == .frameFeature)
   }
 
   @Test

@@ -8,9 +8,9 @@ import Foundation
 
 /// Applies one editor operation to either the active curve or linked YRGB curves.
 ///
-/// Gang is deliberately an editing concern. It never becomes part of
-/// ``ToneCurveEditorValue`` and therefore cannot change renderer or cache
-/// semantics merely because the link control is toggled.
+/// Gang is deliberately an editing concern. It never becomes part of the
+/// rendered `ToneCurveFeature.Curves` and therefore cannot change renderer or
+/// cache semantics merely because the link control is toggled.
 struct ToneCurveGangEditing {
 
   /// One point coordinate captured before a linked movement begins.
@@ -21,8 +21,8 @@ struct ToneCurveGangEditing {
 
   /// Whether every curve affected by an insertion can accept another point.
   static func canInsertPoint(
-    in value: ToneCurveEditorValue,
-    activeChannel: ToneCurveChannel,
+    in value: IdentifiedToneCurves,
+    activeChannel: ToneCurveFeature.Channel,
     isGanged: Bool
   ) -> Bool {
     targetChannels(
@@ -38,30 +38,29 @@ struct ToneCurveGangEditing {
   /// that curve's current visible line.
   @discardableResult
   static func insertPoint(
-    in value: inout ToneCurveEditorValue,
-    activeChannel: ToneCurveChannel,
+    in value: inout IdentifiedToneCurves,
+    activeChannel: ToneCurveFeature.Channel,
     input: Double,
     isGanged: Bool
-  ) -> ToneCurve.Point.ID? {
-    let pointID = ToneCurve.Point.ID.interior(UUID())
+  ) -> ToneCurvePointID? {
+    let pointID = ToneCurvePointID.interior(UUID())
     var candidate = value
 
     for channel in targetChannels(
       activeChannel: activeChannel,
       isGanged: isGanged
     ) {
-      var curve = candidate[channel]
-      let output = ToneCurveEvaluator(curve: curve).output(at: input)
+      let output = ToneCurveEvaluator(curve: candidate[channel]).output(at: input)
       guard
-        curve.insertPoint(
+        candidate.insertPoint(
           id: pointID,
           input: input,
-          output: output
-        ) != nil
+          output: output,
+          in: channel
+        )
       else {
         return nil
       }
-      candidate[channel] = curve
     }
 
     value = candidate
@@ -75,9 +74,9 @@ struct ToneCurveGangEditing {
   /// positions and applies the requested delta in the same transaction.
   @discardableResult
   static func offsetPoint(
-    in value: inout ToneCurveEditorValue,
-    activeChannel: ToneCurveChannel,
-    pointID: ToneCurve.Point.ID,
+    in value: inout IdentifiedToneCurves,
+    activeChannel: ToneCurveFeature.Channel,
+    pointID: ToneCurvePointID,
     inputDelta: Double,
     outputDelta: Double,
     isGanged: Bool
@@ -105,9 +104,9 @@ struct ToneCurveGangEditing {
   /// Removes matching linked identities without touching unrelated points.
   @discardableResult
   static func removePoint(
-    from value: inout ToneCurveEditorValue,
-    activeChannel: ToneCurveChannel,
-    pointID: ToneCurve.Point.ID,
+    from value: inout IdentifiedToneCurves,
+    activeChannel: ToneCurveFeature.Channel,
+    pointID: ToneCurvePointID,
     isGanged: Bool
   ) -> Bool {
     var candidate = value
@@ -117,9 +116,7 @@ struct ToneCurveGangEditing {
       activeChannel: activeChannel,
       isGanged: isGanged
     ) {
-      var curve = candidate[channel]
-      didRemovePoint = curve.removePoint(id: pointID) || didRemovePoint
-      candidate[channel] = curve
+      didRemovePoint = candidate.removePoint(id: pointID, in: channel) || didRemovePoint
     }
 
     guard didRemovePoint else { return false }
@@ -129,8 +126,8 @@ struct ToneCurveGangEditing {
 
   /// Restores every linked curve, or only the selected unlinked curve.
   static func reset(
-    _ value: inout ToneCurveEditorValue,
-    activeChannel: ToneCurveChannel,
+    _ value: inout IdentifiedToneCurves,
+    activeChannel: ToneCurveFeature.Channel,
     isGanged: Bool
   ) {
     if isGanged {
@@ -141,22 +138,21 @@ struct ToneCurveGangEditing {
   }
 
   fileprivate static func pointBaselines(
-    in value: ToneCurveEditorValue,
-    activeChannel: ToneCurveChannel,
-    pointID: ToneCurve.Point.ID,
+    in value: IdentifiedToneCurves,
+    activeChannel: ToneCurveFeature.Channel,
+    pointID: ToneCurvePointID,
     isGanged: Bool
-  ) -> [ToneCurveChannel: PointBaseline]? {
-    guard let activePoint = value[activeChannel].point(id: pointID) else {
+  ) -> [ToneCurveFeature.Channel: PointBaseline]? {
+    guard let activePoint = value.point(id: pointID, in: activeChannel) else {
       return nil
     }
 
-    var baselines: [ToneCurveChannel: PointBaseline] = [:]
+    var baselines: [ToneCurveFeature.Channel: PointBaseline] = [:]
     for channel in targetChannels(
       activeChannel: activeChannel,
       isGanged: isGanged
     ) {
-      let curve = value[channel]
-      if let point = curve.point(id: pointID) {
+      if let point = value.point(id: pointID, in: channel) {
         baselines[channel] = PointBaseline(
           input: point.input,
           output: point.output
@@ -167,13 +163,12 @@ struct ToneCurveGangEditing {
       // Endpoints have canonical identities and must already exist in every
       // valid curve. Only independently inserted interior points can be absent.
       guard case .interior = pointID else { return nil }
-      let output = ToneCurveEvaluator(curve: curve).output(
+      var insertionProbe = value[channel]
+      let output = ToneCurveEvaluator(curve: insertionProbe).output(
         at: activePoint.input
       )
-      var insertionProbe = curve
       guard
         insertionProbe.insertPoint(
-          id: pointID,
           input: activePoint.input,
           output: output
         ) != nil
@@ -189,39 +184,39 @@ struct ToneCurveGangEditing {
   }
 
   fileprivate static func applyMovement(
-    in value: inout ToneCurveEditorValue,
-    pointID: ToneCurve.Point.ID,
-    baselines: [ToneCurveChannel: PointBaseline],
+    in value: inout IdentifiedToneCurves,
+    pointID: ToneCurvePointID,
+    baselines: [ToneCurveFeature.Channel: PointBaseline],
     inputDelta: Double,
     outputDelta: Double
   ) -> Bool {
     guard inputDelta != 0 || outputDelta != 0 else { return true }
     var candidate = value
 
-    for channel in ToneCurveChannel.allCases {
+    for channel in ToneCurveFeature.Channel.allCases {
       guard let baseline = baselines[channel] else { continue }
       let input = baseline.input + inputDelta
       let output = baseline.output + outputDelta
-      var curve = candidate[channel]
 
-      if curve.point(id: pointID) != nil {
-        curve.movePoint(
+      if candidate.index(of: pointID, in: channel) != nil {
+        candidate.movePoint(
           id: pointID,
           input: input,
-          output: output
+          output: output,
+          in: channel
         )
       } else {
         guard
-          curve.insertPoint(
+          candidate.insertPoint(
             id: pointID,
             input: input,
-            output: output
-          ) != nil
+            output: output,
+            in: channel
+          )
         else {
           return false
         }
       }
-      candidate[channel] = curve
     }
 
     value = candidate
@@ -229,10 +224,10 @@ struct ToneCurveGangEditing {
   }
 
   private static func targetChannels(
-    activeChannel: ToneCurveChannel,
+    activeChannel: ToneCurveFeature.Channel,
     isGanged: Bool
-  ) -> [ToneCurveChannel] {
-    isGanged ? ToneCurveChannel.allCases : [activeChannel]
+  ) -> [ToneCurveFeature.Channel] {
+    isGanged ? ToneCurveFeature.Channel.allCases : [activeChannel]
   }
 }
 
@@ -243,17 +238,18 @@ struct ToneCurveGangEditing {
 /// or alter any curve by itself.
 struct ToneCurveGangDrag: Equatable, Sendable {
 
+  private let pointID: ToneCurvePointID
   private let relativeDrag: ToneCurveRelativeDrag
-  private let baselines: [ToneCurveChannel: ToneCurveGangEditing.PointBaseline]
+  private let baselines: [ToneCurveFeature.Channel: ToneCurveGangEditing.PointBaseline]
 
   init?(
-    value: ToneCurveEditorValue,
-    activeChannel: ToneCurveChannel,
-    pointID: ToneCurve.Point.ID,
+    value: IdentifiedToneCurves,
+    activeChannel: ToneCurveFeature.Channel,
+    pointID: ToneCurvePointID,
     isGanged: Bool,
     recognitionTranslation: CGSize
   ) {
-    guard let activePoint = value[activeChannel].point(id: pointID),
+    guard let activePoint = value.point(id: pointID, in: activeChannel),
       let baselines = ToneCurveGangEditing.pointBaselines(
         in: value,
         activeChannel: activeChannel,
@@ -264,6 +260,7 @@ struct ToneCurveGangDrag: Equatable, Sendable {
       return nil
     }
 
+    self.pointID = pointID
     relativeDrag = ToneCurveRelativeDrag(
       point: activePoint,
       recognitionTranslation: recognitionTranslation
@@ -274,7 +271,7 @@ struct ToneCurveGangDrag: Equatable, Sendable {
   /// Applies the total post-recognition translation from captured baselines.
   @discardableResult
   func movePoint(
-    in value: inout ToneCurveEditorValue,
+    in value: inout IdentifiedToneCurves,
     translation: CGSize,
     plotSize: CGSize
   ) -> Bool {
@@ -284,7 +281,7 @@ struct ToneCurveGangDrag: Equatable, Sendable {
     )
     return ToneCurveGangEditing.applyMovement(
       in: &value,
-      pointID: relativeDrag.pointID,
+      pointID: pointID,
       baselines: baselines,
       inputDelta: coordinate.input - relativeDrag.originInput,
       outputDelta: coordinate.output - relativeDrag.originOutput

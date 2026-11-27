@@ -164,7 +164,7 @@ final class VideoPreviewRenderer {
 
   private struct Configuration {
     let source: VideoPreviewRenderSource
-    let documentSource: ParametricDocumentSource
+    let featureSource: FrameFeatureSource
     let sourceColorManagement: MotionBlurSourceColorManagement
     let outputColorSpace: CGColorSpace?
     let deliveryMode: ColorGradePipelineDeliveryMode
@@ -176,7 +176,7 @@ final class VideoPreviewRenderer {
   var onRenderingFailure: (@MainActor @Sendable (any Error) -> Void)?
 
   private let ciContext: CIContext
-  private let parametricRenderer = ParametricVideoRenderer()
+  private let videoRenderer = VideoRenderer()
   private var commandQueue: (any MTLCommandQueue)?
   private weak var item: AVPlayerItem?
   private var output: AVPlayerItemVideoOutput?
@@ -228,16 +228,16 @@ final class VideoPreviewRenderer {
     sourceColorInfo: VideoColorInfo
   ) {
     revision &+= 1
-    let documentSource: ParametricDocumentSource
+    let featureSource: FrameFeatureSource
     if let configuration {
-      configuration.documentSource.update(document: recipe.document)
-      documentSource = configuration.documentSource
+      configuration.featureSource.update(feature: recipe.feature)
+      featureSource = configuration.featureSource
     } else {
-      documentSource = ParametricDocumentSource(document: recipe.document)
+      featureSource = FrameFeatureSource(feature: recipe.feature)
     }
     configuration = Configuration(
       source: source,
-      documentSource: documentSource,
+      featureSource: featureSource,
       sourceColorManagement: recipe.sourceColorManagement,
       outputColorSpace: Self.destinationColorSpace(
         recipe: recipe,
@@ -252,7 +252,7 @@ final class VideoPreviewRenderer {
   /// Invalidates the cached frame while preserving its installed geometry.
   ///
   /// This is the paused-edit path: no seek, item replacement, or fresh player
-  /// frame is required before the new document can reach the drawable.
+  /// frame is required before the new frame feature can reach the drawable.
   func update(
     recipe: FargVideoRenderRecipe,
     sourceColorInfo: VideoColorInfo
@@ -344,9 +344,9 @@ final class VideoPreviewRenderer {
     let fittedSource = try configuration.source.makeFeatureSourceImage(
       from: sourceImage
     )
-    let featureImage = try parametricRenderer.makeFrameImage(
+    let featureImage = try videoRenderer.makeImage(
       from: fittedSource,
-      document: configuration.documentSource.snapshot(),
+      feature: configuration.featureSource.snapshot(),
       renderExtent: featureExtent,
       presentationTime: latestPresentationTime
     )

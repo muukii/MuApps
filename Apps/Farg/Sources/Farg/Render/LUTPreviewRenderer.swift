@@ -86,8 +86,8 @@ private nonisolated struct LUTPreviewRenderKey: Hashable, Sendable {
   let whiteBalanceTemperature: Double
   let whiteBalanceTint: Double
   let exposureEV: Double
-  let toneCurveIdentity: ToneCurveRenderIdentity?
-  let colorMixerIdentity: ColorMixerRenderIdentity?
+  let toneCurveIdentity: ToneCurveFeature.RenderKey?
+  let colorMixerIdentity: ColorMixerFeature.RenderKey?
   let lutInputColorSpace: ColorSpaceDescriptor?
   let lutRenderMode: LUTPreviewRenderMode?
   let colorGradeRecipe: LUTPreviewColorGradeRecipe?
@@ -146,19 +146,19 @@ actor LUTPreviewRenderer {
     colorGradeRecipe: LUTPreviewColorGradeRecipe? = nil,
     whiteBalance: WhiteBalanceAdjustment = .neutral,
     exposure: ExposureAdjustment = .neutral,
-    toneCurve: ToneCurveEditorValue = .neutral,
-    colorMixer: ColorMixerAdjustment = .neutral,
+    toneCurve: ToneCurveFeature.Curves = .neutral,
+    colorMixer: ColorMixerFeature.Bands = .neutral,
     lutInputColorSpace: ColorSpaceDescriptor? = nil,
     libraryRevision: UInt
   ) async throws -> CGImage {
-    let toneCurveIdentity = ToneCurveRenderIdentity(activeValue: toneCurve)
+    let toneCurveIdentity = ToneCurveFeature.RenderKey(activeCurves: toneCurve)
     guard
       recipe != nil
         || colorGradeRecipe?.plan.isActive == true
         || whiteBalance.isNeutral == false
         || exposure.isNeutral == false
         || toneCurveIdentity != nil
-        || colorMixer.isNeutral == false
+        || colorMixer.isIdentity == false
         || lutInputColorSpace?.cameraLogSpecification != nil
     else {
       return source.image
@@ -177,10 +177,7 @@ actor LUTPreviewRenderer {
       whiteBalanceTint: whiteBalance.tint,
       exposureEV: exposure.ev,
       toneCurveIdentity: toneCurveIdentity,
-      colorMixerIdentity: ColorMixerRenderIdentity(
-        activeAdjustment: colorMixer,
-        algorithm: .oklch
-      ),
+      colorMixerIdentity: ColorMixerFeature.RenderKey(activeBands: colorMixer),
       lutInputColorSpace: lutInputColorSpace,
       lutRenderMode: recipe?.renderMode,
       colorGradeRecipe: colorGradeRecipe
@@ -286,6 +283,10 @@ actor LUTPreviewRenderer {
   }
 
   /// Decodes one file-backed LUT without retaining temporary parser objects.
+  ///
+  /// The cube keeps the loaders' default id, the stored file name. Replacing a
+  /// linked LUT writes a new file, so Brightroom's color-cube filter cache,
+  /// which is keyed by that id, never serves the previous table.
   private nonisolated static func makeFeature(
     recipe: LUTPreviewRecipe
   ) throws -> ColorCubeFeature {
@@ -294,16 +295,14 @@ actor LUTPreviewRenderer {
       case .cube:
         return try ColorCubeFeature(
           contentsOfCubeFile: recipe.fileURL,
-          id: FeatureID(rawValue: recipe.lutID),
           name: recipe.name,
-          amount: 1
+          intensity: 1
         )
       case .image:
         return try ColorCubeFeature(
-          cubeImageAt: recipe.fileURL,
-          id: FeatureID(rawValue: recipe.lutID),
+          contentsOfCubeImage: recipe.fileURL,
           name: recipe.name,
-          amount: 1
+          intensity: 1
         )
       }
     }
@@ -319,8 +318,8 @@ actor LUTPreviewRenderer {
     lookFeature: ColorCubeFeature?,
     whiteBalance: WhiteBalanceAdjustment,
     exposure: ExposureAdjustment,
-    toneCurve: ToneCurveEditorValue,
-    colorMixer: ColorMixerAdjustment,
+    toneCurve: ToneCurveFeature.Curves,
+    colorMixer: ColorMixerFeature.Bands,
     lutInputColorSpace: ColorSpaceDescriptor?
   ) throws -> CGImage {
     try autoreleasepool {
@@ -346,58 +345,39 @@ actor LUTPreviewRenderer {
         usesDirectPixelValues == false
         && usesBaseLUTSourceValues == false
         && lutInputColorSpace?.cameraLogSpecification != nil
-      var features: [MainFeature] = []
+      var feature = FargFrameFeature(
+        whiteBalance: whiteBalance.feature,
+        exposure: exposure.feature,
+        toneCurve: ToneCurveFeature(curves: toneCurve),
+        colorMixer: ColorMixerFeature(bands: colorMixer)
+      )
       if usesSourceInputTransform, let lutInputColorSpace {
-        features.append(
-          .effect(
-            CameraLogDecodeFeature(inputColorSpace: lutInputColorSpace)
-          )
+        feature.cameraLogDecode = CameraLogDecodeFeature(
+          inputColorSpace: lutInputColorSpace
         )
       }
-      features.append(.effect(whiteBalance.feature))
-      features.append(.effect(exposure.feature))
-      features.append(
-        .effect(ToneCurveFeature(id: FeatureID(rawValue: "farg.tone-curve"), value: toneCurve)))
-      features.append(
-        .effect(
-          ColorMixerFeature(
-            id: FeatureID(rawValue: "farg.color-mixer"),
-            adjustment: colorMixer,
-            algorithm: .oklch
-          )))
       if let colorGradePlan, colorGradePlan.isActive {
-        features.append(
-          .effect(
-            ColorGradePipelineFeature(
-              plan: colorGradePlan,
-              baseLUT: baseFeature,
-              lookLUT: lookFeature
-            )
-          )
+        feature.colorGrade = ColorGradePipelineFeature(
+          plan: colorGradePlan,
+          baseLUT: baseFeature,
+          lookLUT: lookFeature
         )
       } else if let singleRecipe, let singleFeature {
         if usesDirectPixelValues {
-          features.append(.effect(singleFeature))
+          feature.directLUT = singleFeature
         } else {
           let plan = try ColorGradePipelinePlan(
             inputConversionMode: .baseLUT,
             baseLUT: singleRecipe.lut,
             lookLUT: nil
           )
-          features.append(
-            .effect(
-              ColorGradePipelineFeature(
-                plan: plan,
-                baseLUT: singleFeature,
-                lookLUT: nil
-              )
-            )
+          feature.colorGrade = ColorGradePipelineFeature(
+            plan: plan,
+            baseLUT: singleFeature,
+            lookLUT: nil
           )
         }
       }
-      let document = EditingDocument(
-        mainTree: MainTree(features: features)
-      )
       let sourceImage =
         usesSourceInputTransform || usesDirectPixelValues
           || usesBaseLUTSourceValues
@@ -406,9 +386,9 @@ actor LUTPreviewRenderer {
           options: [.colorSpace: NSNull()]
         )
         : CIImage(cgImage: source.image)
-      let output = try ParametricImageRenderer().makeImage(
+      let output = try FeatureRenderer().makeImage(
         from: sourceImage,
-        document: document
+        feature: feature
       )
       let requiresRec709Delivery =
         usesSourceInputTransform || singleFeature != nil

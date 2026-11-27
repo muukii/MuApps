@@ -112,7 +112,7 @@ struct PreviewRenderTargetTests {
 
   @Test
   func previewPreprocessingRejectsAnEmptySourceExtent() {
-    #expect(throws: ParametricVideoRendererError.self) {
+    #expect(throws: VideoRendererError.self) {
       try FargVideoRenderPipeline.makePreviewSourceImage(
         .empty(),
         renderExtent: CGRect(x: 0, y: 0, width: 24, height: 12)

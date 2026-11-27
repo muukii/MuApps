@@ -118,7 +118,6 @@ struct ApplyColorGradeToVideoIntent: ProgressReportingIntent {
     }
     defer { try? FileManager.default.removeItem(at: inputURL) }
 
-    var features: [MainFeature] = []
     let usesInputColorTransform: Bool = {
       switch colorGradePlan.inputConversionMode {
       case .baseLUT:
@@ -128,11 +127,7 @@ struct ApplyColorGradeToVideoIntent: ProgressReportingIntent {
       }
     }()
     let effectiveSourceInput = usesInputColorTransform ? sourceInput : nil
-    if let effectiveSourceInput {
-      features.append(
-        .effect(CameraLogDecodeFeature(inputColorSpace: effectiveSourceInput))
-      )
-    }
+    let colorGrade: ColorGradePipelineFeature?
     if colorGradePlan.isActive {
       let baseFeature = try materializedFeature(
         role: .base,
@@ -144,17 +139,20 @@ struct ApplyColorGradeToVideoIntent: ProgressReportingIntent {
         plan: colorGradePlan,
         library: library
       )
-      features.append(
-        .effect(
-          ColorGradePipelineFeature(
-            plan: colorGradePlan,
-            baseLUT: baseFeature,
-            lookLUT: lookFeature
-          )
-        )
+      colorGrade = ColorGradePipelineFeature(
+        plan: colorGradePlan,
+        baseLUT: baseFeature,
+        lookLUT: lookFeature
       )
+    } else {
+      colorGrade = nil
     }
-    let document = EditingDocument(mainTree: MainTree(features: features))
+    let feature = FargFrameFeature(
+      cameraLogDecode: effectiveSourceInput.map {
+        CameraLogDecodeFeature(inputColorSpace: $0)
+      },
+      colorGrade: colorGrade
+    )
     let asset = AVURLAsset(url: inputURL)
     let colorInfo = await VideoColorInfo.resolve(from: asset)
     let outputURL = try ShortcutVideoRenderOutput.makeURL()
@@ -164,7 +162,7 @@ struct ApplyColorGradeToVideoIntent: ProgressReportingIntent {
         try await ParametricVideoExporter().export(
           asset: asset,
           recipe: FargVideoRenderRecipe(
-            document: document,
+            feature: feature,
             motionBlur: .disabled,
             outputColorSpace: .rec709,
             lutInputColorSpace: effectiveSourceInput,

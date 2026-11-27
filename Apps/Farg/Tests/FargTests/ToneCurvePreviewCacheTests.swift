@@ -2,6 +2,7 @@ import BrightroomParametric
 import CoreGraphics
 import Foundation
 import Testing
+import ToneCurveUI
 
 @testable import Farg
 
@@ -11,43 +12,51 @@ struct ToneCurvePreviewCacheTests {
 
   @Test
   func lutPreviewIdentityUsesActiveCoordinatesAndIgnoresPointUUIDs() throws {
-    let firstValue = ToneCurveEditorValue(
-      red: try Self.makeCurve(interiors: [(0.25, 0.45), (0.8, 0.7)])
+    let firstValue = IdentifiedToneCurves(
+      curves: ToneCurveFeature.Curves(
+        red: try Self.makeCurve(interiors: [(0.25, 0.45), (0.8, 0.7)])
+      )
     )
-    let equivalentValue = ToneCurveEditorValue(
-      red: try Self.makeCurve(interiors: [(0.25, 0.45), (0.8, 0.7)])
+    let equivalentValue = IdentifiedToneCurves(
+      curves: ToneCurveFeature.Curves(
+        red: try Self.makeCurve(interiors: [(0.25, 0.45), (0.8, 0.7)])
+      )
     )
-    let changedValue = ToneCurveEditorValue(
-      red: try Self.makeCurve(interiors: [(0.25, 0.46), (0.8, 0.7)])
+    let changedValue = IdentifiedToneCurves(
+      curves: ToneCurveFeature.Curves(
+        red: try Self.makeCurve(interiors: [(0.25, 0.46), (0.8, 0.7)])
+      )
     )
+    // Each editor value gives its interior points their own UUIDs.
     #expect(firstValue != equivalentValue)
+    #expect(firstValue.curves == equivalentValue.curves)
 
     let firstIdentity = try #require(
-      ToneCurveRenderIdentity(activeValue: firstValue)
+      ToneCurveFeature.RenderKey(activeCurves: firstValue.curves)
     )
     let equivalentIdentity = try #require(
-      ToneCurveRenderIdentity(activeValue: equivalentValue)
+      ToneCurveFeature.RenderKey(activeCurves: equivalentValue.curves)
     )
     let changedIdentity = try #require(
-      ToneCurveRenderIdentity(activeValue: changedValue)
+      ToneCurveFeature.RenderKey(activeCurves: changedValue.curves)
     )
     #expect(firstIdentity == equivalentIdentity)
     #expect(firstIdentity != changedIdentity)
 
     var diagonalCurve = ToneCurve()
-    let diagonalPointID = diagonalCurve.insertPoint(
+    let diagonalPointIndex = diagonalCurve.insertPoint(
       input: 0.4,
       output: 0.4
     )
-    _ = try #require(diagonalPointID)
-    let diagonalValue = ToneCurveEditorValue(red: diagonalCurve)
-    #expect(ToneCurveRenderIdentity(activeValue: .neutral) == nil)
-    #expect(ToneCurveRenderIdentity(activeValue: diagonalValue) == nil)
+    _ = try #require(diagonalPointIndex)
+    let diagonalCurves = ToneCurveFeature.Curves(red: diagonalCurve)
+    #expect(ToneCurveFeature.RenderKey(activeCurves: .neutral) == nil)
+    #expect(ToneCurveFeature.RenderKey(activeCurves: diagonalCurves) == nil)
 
-    var activeWithDiagonalChannel = firstValue
+    var activeWithDiagonalChannel = firstValue.curves
     activeWithDiagonalChannel.y = diagonalCurve
     let canonicalizedIdentity = try #require(
-      ToneCurveRenderIdentity(activeValue: activeWithDiagonalChannel)
+      ToneCurveFeature.RenderKey(activeCurves: activeWithDiagonalChannel)
     )
     #expect(canonicalizedIdentity == firstIdentity)
 
@@ -100,22 +109,22 @@ struct ToneCurvePreviewCacheTests {
     throws
   {
     let firstIdentity = try #require(
-      ToneCurveRenderIdentity(
-        activeValue: ToneCurveEditorValue(
+      ToneCurveFeature.RenderKey(
+        activeCurves: ToneCurveFeature.Curves(
           red: try Self.makeCurve(interiors: [(0.5, 0.7)])
         )
       )
     )
     let equivalentIdentity = try #require(
-      ToneCurveRenderIdentity(
-        activeValue: ToneCurveEditorValue(
+      ToneCurveFeature.RenderKey(
+        activeCurves: ToneCurveFeature.Curves(
           red: try Self.makeCurve(interiors: [(0.5, 0.7)])
         )
       )
     )
     let changedIdentity = try #require(
-      ToneCurveRenderIdentity(
-        activeValue: ToneCurveEditorValue(
+      ToneCurveFeature.RenderKey(
+        activeCurves: ToneCurveFeature.Curves(
           red: try Self.makeCurve(interiors: [(0.5, 0.72)])
         )
       )
@@ -167,23 +176,23 @@ struct ToneCurvePreviewCacheTests {
     let renderer = LUTPreviewRenderer()
 
     var diagonalCurve = ToneCurve()
-    let diagonalPointID = diagonalCurve.insertPoint(
+    let diagonalPointIndex = diagonalCurve.insertPoint(
       input: 0.4,
       output: 0.4
     )
-    _ = try #require(diagonalPointID)
+    _ = try #require(diagonalPointIndex)
     let diagonal = try await renderer.render(
       source: source,
       recipe: nil,
-      toneCurve: ToneCurveEditorValue(red: diagonalCurve),
+      toneCurve: ToneCurveFeature.Curves(red: diagonalCurve),
       libraryRevision: 0
     )
     #expect(diagonal === image)
 
-    let firstValue = ToneCurveEditorValue(
+    let firstValue = ToneCurveFeature.Curves(
       red: try Self.makeCurve(interiors: [(0.5, 0.7)])
     )
-    let equivalentValue = ToneCurveEditorValue(
+    let equivalentValue = ToneCurveFeature.Curves(
       red: try Self.makeCurve(interiors: [(0.5, 0.7)])
     )
     let first = try await renderer.render(
@@ -209,12 +218,12 @@ struct ToneCurvePreviewCacheTests {
     interiors: [(Double, Double)]
   ) throws -> ToneCurve {
     var curve = ToneCurve()
-    curve.movePoint(id: .blackEndpoint, input: 0, output: black)
-    curve.movePoint(id: .whiteEndpoint, input: 1, output: white)
+    curve.movePoint(at: 0, input: 0, output: black)
+    curve.movePoint(at: 1, input: 1, output: white)
     for (input, output) in interiors {
-      let pointID = curve.insertPoint(input: input, output: output)
+      let pointIndex = curve.insertPoint(input: input, output: output)
       _ = try #require(
-        pointID,
+        pointIndex,
         "Expected a legal Tone Curve test point at \(input)"
       )
     }
