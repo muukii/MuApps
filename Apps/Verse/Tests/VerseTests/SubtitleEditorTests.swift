@@ -203,7 +203,7 @@ struct SubtitleEditorTests {
     ])
 
     let modelExport = subtitle.toSRT()
-    let adapterExport = try SubtitleAdapter.encode(subtitle, format: .srt)
+    let adapterExport = SubtitleAdapter.encode(subtitle, format: .srt)
 
     #expect(modelExport.hasPrefix("1\n"))
     #expect(modelExport.contains("\n\n2\n"))

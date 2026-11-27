@@ -197,7 +197,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - While a known transcript or imported original is awaiting its iCloud asset, the player shows a waiting state instead of generating replacement content
 - Auto-generate subtitles on load with on-device transcription when enabled and no suitable cached subtitles exist; a transcript that has been manually chunk-edited is never replaced automatically
 - On-device transcription (SpeechAnalyzer) can enhance cached/imported subtitles with word timing data
-- Manual subtitle import from files (SRT, VTT, SBV, CSV, LRC, TTML)
+- Manual subtitle import from files (SRT and WebVTT)
 
 #### 2.2 Display
 - List of cues with timestamps
@@ -244,7 +244,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
   - A manually edited transcript is marked in its cached JSON; explicitly starting transcription shows a destructive-replacement confirmation
 
 #### 2.5 Subtitle Management
-- Export subtitles in selected format (SRT, VTT, SBV, CSV, LRC, TTML)
+- Export subtitles in selected format (SRT and WebVTT). A failed export shows an “Export Failed” alert with the localized error and keeps the export sheet open for retry
 - Share YouTube URL from player menu
 - If local file exists:
   - Switch playback source (YouTube / Local)
