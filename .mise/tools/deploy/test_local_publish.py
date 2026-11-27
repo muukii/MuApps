@@ -102,30 +102,45 @@ test "$1" != "${FAIL_ASC:-}"
     self.assertNotEqual(self.publish("--yes").returncode, 0)
     self.assertFalse(self.log.exists())
 
-  def test_only_untracked_generated_brightroom_outputs_are_ignored(self):
-    sub = "submodules/Brightroom"
-    path = self.root / sub
-    path.mkdir(parents=True)
-    self.git("-C", sub, "init", "-q")
-    (path / "source").touch()
-    self.git("-C", sub, "add", "source")
-    self.git("-C", sub, "commit", "-qm", "fixture")
+  def test_only_untracked_generated_package_outputs_are_ignored(self):
+    # Each package submodule Tuist converts, with the project it generates.
+    packages = {
+      "submodules/Brightroom": "Brightroom.xcodeproj",
+      "submodules/BrightroomGradingKit": "BrightroomGradingKit.xcodeproj",
+    }
+    for sub in packages:
+      path = self.root / sub
+      path.mkdir(parents=True)
+      self.git("-C", sub, "init", "-q")
+      (path / "source").touch()
+      self.git("-C", sub, "add", "source")
+      self.git("-C", sub, "commit", "-qm", "fixture")
+      self.git("-C", sub, "config", "status.showUntrackedFiles", "no")
     self.git("config", "diff.ignoreSubmodules", "all")
-    self.git("-C", sub, "config", "status.showUntrackedFiles", "no")
     self.commit()
 
     def status():
       return subprocess.check_output(["bash", ".mise/tools/deploy/worktree-status.sh"],
         cwd=self.root, env=self.env, text=True).strip()
 
-    (path / "Derived").mkdir()
-    (path / "Derived/generated").touch()
+    for sub, project in packages.items():
+      path = self.root / sub
+      (path / "Derived").mkdir()
+      (path / "Derived/generated").touch()
+      (path / project).mkdir()
+      (path / project / "project.pbxproj").touch()
     self.assertFalse(status())
-    extra = path / "new-source"
-    extra.touch()
-    self.assertTrue(status())
-    extra.unlink()
-    (path / "source").write_text("tracked edit")
-    self.assertTrue(status())
-    self.git("-C", sub, "commit", "-qam", "new revision")
-    self.assertTrue(status())
+
+    for sub in packages:
+      with self.subTest(sub):
+        path = self.root / sub
+        extra = path / "new-source"
+        extra.touch()
+        self.assertTrue(status())
+        extra.unlink()
+        (path / "source").write_text("tracked edit")
+        self.assertTrue(status())
+        self.git("-C", sub, "commit", "-qam", "new revision")
+        self.assertTrue(status())
+        self.git("-C", sub, "reset", "-q", "--hard", "HEAD~1")
+        self.assertFalse(status())
