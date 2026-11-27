@@ -61,11 +61,16 @@ Brightroom's `AdjustmentRendering` setup. See "Rendering".
   gitlink is e5464298, the head of GradingKit's PR #1, which brings
   `GradingImplementation` and is not merged yet. Until PR #1 and the change
   that loads the kernels from the default library under Tuist are merged,
-  a development checkout carries that change, the local commit 70f85914 on
-  top of e5464298, unstaged; without it GradingKit finds no kernel library
-  under Tuist. Move the gitlink to GradingKit's `main` once both are
-  merged. GradingKit depends on Brightroom by URL; `Tuist/Package.swift`'s
-  local Brightroom has the same identity and takes its place.
+  a development checkout carries that change, GradingKit's local branch
+  `tuist-default-library` (1679bc45, two commits on top of e5464298),
+  unstaged; without it GradingKit finds no kernel library under Tuist. Move
+  the gitlink to GradingKit's `main` once both are merged. Until then
+  `git submodule update --remote` moves GradingKit to its `main`, which has
+  no `GradingImplementation`, whether `.gitmodules` names a branch or not:
+  bump Brightroom by its path (`git submodule update --remote
+  submodules/Brightroom`). GradingKit depends on Brightroom by URL;
+  `Tuist/Package.swift`'s local Brightroom has the same identity and takes
+  its place.
 - **GradingKit's Tuist settings.** Tuist does not run GradingKit's
   build-tool plugin, which compiles its kernels under SwiftPM, so
   `Tuist/Package.swift` makes `BrightroomGradingKit` a dynamic framework
@@ -148,23 +153,31 @@ These held in Brightroom's macOS editor and hold here.
   photo. Pass it to every route that renders the feature, export
   (`document.render(adjustmentRendering:)`) included when it comes, never
   `.standard` or a setup of its own. Tests of the editor's logic may give
-  the model `.standard`.
+  the model `.standard`. `PhotoEditorWindowTests` checks that the canvas and
+  the swatches render with the model's rendering, and
+  `AdjustmentRenderingTests` that the analysis and the gray point do.
 - **What GradingKit calculates.** Exposure, Highlights, Shadows, Whites,
   Blacks, Vibrance, Saturation, Color Grading, Texture, Clarity, Dehaze and
   the grain (`GrainFeature.CameraRaw`), also inside a filter preset. Contrast,
   white balance, brightness, the vignette, fade and the blurs keep
-  Brightroom's calculations. A feature's values mean the same either way;
-  GradingKit changes how they look (`docs/SPECIFICATION.md`, "Rendering").
+  Brightroom's calculations. The values the editor writes mean the same
+  either way; GradingKit changes how they look (`docs/SPECIFICATION.md`,
+  "Rendering"). A negative `HighlightsFeature` value, which the editor does
+  not write, differs: GradingKit brightens the highlights, and Brightroom
+  leaves them as they are (see "The inspector's cards").
 - **A missing kernel library fails at runtime, quietly**, and only once an
   adjustment GradingKit calculates is set. GradingKit throws
   (`GradingImplementation.RenderingError.missingLibrary`, or
   `FeatureEvaluationError.kernelUnavailable` around it) and never falls
   back to Brightroom's calculations. The canvas then shows its failure view
-  in place of the photo, the histogram gets no analysis and the gray point
-  rejects every click, each with a line in the log, and a swatch shows the
-  unedited thumbnail without one. `AdjustmentRenderingTests` renders every
-  control through the editor's rendering and fails then, so run it after
-  changing the Tuist settings or the GradingKit submodule.
+  in place of the photo and the histogram gets no analysis, each with a
+  line in the log, and a swatch shows the unedited thumbnail without one.
+  The gray point measures only the preset, Exposure and brightness, so it
+  rejects a click (as outside the image, with a line in the log) only when
+  the preset or Exposure needs a GradingKit calculation.
+  `AdjustmentRenderingTests` renders every control through the editor's
+  rendering and fails then, so run it after changing the Tuist settings or
+  the GradingKit submodule.
 
 ## Crop
 

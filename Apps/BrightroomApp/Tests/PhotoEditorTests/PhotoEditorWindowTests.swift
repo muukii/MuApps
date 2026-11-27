@@ -5,6 +5,7 @@ import BrightroomUI
 import CoreGraphics
 import Metal
 import Observation
+import os
 import SwiftUI
 import Testing
 
@@ -143,6 +144,8 @@ struct PhotoEditorWindowTests {
     ///     display, which a window off every screen does not have.
     ///   - canvasCommands: The model's zoom commands; nil sends them to the
     ///     canvas.
+    ///   - adjustmentRendering: The model's calculations; GradingKit's, as
+    ///     the app's, by default.
     init(
       _ document: ImageEditorDocument,
       loader: PreviewSourceLoader,
@@ -150,13 +153,18 @@ struct PhotoEditorWindowTests {
       receivesClicks: Bool = false,
       reducesMotion: Bool = false,
       canvasCommands: CanvasCommands? = nil,
+      adjustmentRendering: AdjustmentRendering = .gradingKit,
       analyze: @escaping @Sendable (PhotoEditorModel.AnalysisRequest) async -> PhotoEditorModel.AnalysisResult? = {
         _ in nil
       }
     ) {
       host = Host(document)
       self.loader = loader
-      model = PhotoEditorModel(documentAtStart: document, analyze: analyze)
+      model = PhotoEditorModel(
+        documentAtStart: document,
+        adjustmentRendering: adjustmentRendering,
+        analyze: analyze
+      )
       let hostingView = NSHostingView(
         rootView: EditorHost(
           host: host,
@@ -248,6 +256,23 @@ struct PhotoEditorWindowTests {
     await loader.load()
     try #require(loader.previewSource != nil, "The image did not load")
     return loader
+  }
+
+  /// Brightroom's standard calculations, except an exposure that leaves the
+  /// image as it is and records each value it renders into `rendered`, from
+  /// whichever thread renders it.
+  private static func recordingExposures(into rendered: OSAllocatedUnfairLock<[Double]>) -> AdjustmentRendering {
+    let identity = AdjustmentRendering.Identity(
+      implementation: "PhotoEditorTests.recording-exposure",
+      version: "1",
+      configuration: ""
+    )
+    var setup = AdjustmentRendering.Setup()
+    setup.replace(ExposureFeature.self, with: .init(identity: identity) { feature, image, _ in
+      rendered.withLock { $0.append(feature.ev) }
+      return image
+    })
+    return setup.makeRendering()
   }
 
   /// The editor over a document whose image has already loaded, its feature
@@ -818,6 +843,45 @@ struct PhotoEditorWindowTests {
     #expect(mounted.model.canvasFeature(of: mounted.host.document) == written)
     #expect(mounted.model.displayedFeature(of: mounted.host.document) == written)
     #expect(mounted.host.writes == 0)
+  }
+
+  /// No public API reads what the canvas draws, so the model's calculations
+  /// record the exposure they render. The analysis gives nothing and the
+  /// strip's preset has no exposure, so only the canvas renders this one.
+  @Test func `The canvas renders the photo with the model's calculations`() async throws {
+    let rendered = OSAllocatedUnfairLock<[Double]>(initialState: [])
+    let document = try Self.document { $0.effects.exposure = ExposureFeature(ev: 0.5) }
+    let mounted = Mounted(
+      document,
+      loader: try await Self.loadedLoader(of: document),
+      adjustmentRendering: Self.recordingExposures(into: rendered)
+    )
+    defer { mounted.close() }
+
+    try await mounted.wait(
+      until: { rendered.withLock { $0.contains(0.5) } },
+      "The canvas did not render the exposure with the model's calculations"
+    )
+  }
+
+  /// The document has no preset, so only the preset's swatch renders its
+  /// exposure.
+  @Test func `The filter swatches render their presets with the model's calculations`() async throws {
+    let rendered = OSAllocatedUnfairLock<[Double]>(initialState: [])
+    let document = try Self.document()
+    let brighter = FilterFeature(name: "Brighter", id: "brighter", effects: [AnyImageEffect(ExposureFeature(ev: 0.25))])
+    let mounted = Mounted(
+      document,
+      loader: try await Self.loadedLoader(of: document),
+      filterGroups: [FilterGroup(title: "C", name: "Color", color: .gray, filters: [brighter])],
+      adjustmentRendering: Self.recordingExposures(into: rendered)
+    )
+    defer { mounted.close() }
+
+    try await mounted.wait(
+      until: { rendered.withLock { $0.contains(0.25) } },
+      "The swatch did not render its preset with the model's calculations"
+    )
   }
 
   // MARK: - Another image
