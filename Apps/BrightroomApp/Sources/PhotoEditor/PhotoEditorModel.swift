@@ -152,6 +152,11 @@ final class PhotoEditorModel {
   /// of its own (`.id(document.source)`).
   let source: SourceImage
 
+  /// The calculations the editor renders its adjustments with. The canvas,
+  /// the filter swatches, the histogram's analysis and the gray point all
+  /// take this one, so each shows or measures the pixels the others show.
+  let adjustmentRendering: AdjustmentRendering
+
   // Observable state. A node notifies on every set, so only changed values
   // are assigned.
 
@@ -265,30 +270,23 @@ final class PhotoEditorModel {
   /// - Parameters:
   ///   - selectedTool: The tool the editor opens with. An editor that opens
   ///     in crop mode leaves it for Adjust.
-  ///   - analyze: Analyses a request off the main actor; tests pass their
-  ///     own.
-  ///   - solveGrayPoint: Solves a gray-point click off the main actor; tests
-  ///     pass their own.
+  ///   - adjustmentRendering: The calculations the editor renders its
+  ///     adjustments with: GradingKit's, unless a test of the editor's logic
+  ///     passes another, such as Brightroom's `.standard`.
+  ///   - analyze: Analyses a request off the main actor; nil analyses it with
+  ///     `OutputAnalysis` and `adjustmentRendering`. Tests pass their own.
+  ///   - solveGrayPoint: Solves a gray-point click off the main actor; nil
+  ///     solves it with `GrayPoint` and `adjustmentRendering`. Tests pass
+  ///     their own.
   init(
     documentAtStart: ImageEditorDocument,
     selectedTool: Tool? = .adjust,
-    analyze: @escaping @Sendable (AnalysisRequest) async -> AnalysisResult? = { request in
-      await OutputAnalysis.analyze(request.feature, over: request.previewSource)
-        .map(AnalysisResult.init)
-    },
-    solveGrayPoint: @escaping @Sendable (GrayPointRequest) async -> Result<WhiteBalanceFeature?, GrayPoint.Rejection> = { request in
-      await GrayPoint.solve(
-        at: request.outputPoint,
-        in: request.feature,
-        over: request.previewSource,
-        // The ranges of the Temp and Tint sliders (`Adjustment.warmth` and
-        // `.tint`), so the sliders show any white balance it solves.
-        temperatureRange: -3000...3000,
-        tintRange: -100...100
-      )
-    }
+    adjustmentRendering: AdjustmentRendering = .gradingKit,
+    analyze: (@Sendable (AnalysisRequest) async -> AnalysisResult?)? = nil,
+    solveGrayPoint: (@Sendable (GrayPointRequest) async -> Result<WhiteBalanceFeature?, GrayPoint.Rejection>)? = nil
   ) {
     self.source = documentAtStart.source
+    self.adjustmentRendering = adjustmentRendering
     self.session = EditorSession(source: documentAtStart.source)
     // The cards open by default, and those the opening document has values
     // in; the Color Grading group opens when the document has a grading.
@@ -306,8 +304,26 @@ final class PhotoEditorModel {
     case .adjust, nil:
       break
     }
-    self.analyze = analyze
-    self.solveGrayPoint = solveGrayPoint
+    self.analyze = analyze ?? { request in
+      await OutputAnalysis.analyze(
+        request.feature,
+        over: request.previewSource,
+        adjustmentRendering: adjustmentRendering
+      )
+      .map(AnalysisResult.init)
+    }
+    self.solveGrayPoint = solveGrayPoint ?? { request in
+      await GrayPoint.solve(
+        at: request.outputPoint,
+        in: request.feature,
+        over: request.previewSource,
+        // The ranges of the Temp and Tint sliders (`Adjustment.warmth` and
+        // `.tint`), so the sliders show any white balance it solves.
+        temperatureRange: -3000...3000,
+        tintRange: -100...100,
+        adjustmentRendering: adjustmentRendering
+      )
+    }
   }
 
   isolated deinit {

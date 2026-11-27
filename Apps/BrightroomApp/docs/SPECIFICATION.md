@@ -6,7 +6,9 @@ Brightroom is a native macOS photo editor built on the open-source Brightroom
 engine, which MuApps consumes through `submodules/Brightroom`. The editor is
 product code of this app: the `PhotoEditor` module (`Sources/PhotoEditor`),
 which the `BrightroomApp` target hosts. Components general enough for other
-apps stay in the Brightroom library.
+apps stay in the Brightroom library. The photo's adjustments render with
+GradingKit's calibrated calculations (FluidGroup/BrightroomGradingKit,
+through `submodules/BrightroomGradingKit`); see "Rendering".
 
 - Platform: macOS 26.0 or later, as a native SwiftUI app (not Mac Catalyst).
 - Bundle identifier `app.muukii.brightroom`; the visible app name is
@@ -153,9 +155,10 @@ Classic), with their controls' English names, in Lightroom's order:
   move the other way from Lightroom's sliders of the same names: moving
   right, Highlights recovers (darkens) the brightest tones and Vignette
   darkens the edges, where Lightroom recovers highlights to the left of 0
-  and darkens the edges below 0. Neither brightens: Brightroom's highlights
-  adjustment only recovers, and its vignette only darkens. Temp draws a
-  blue-to-yellow track and Tint a green-to-pink one. Grain, Size and
+  and darkens the edges below 0. Neither brightens: the editor writes only
+  highlight recovery, though GradingKit's Highlights calculation could also
+  brighten (see "Rendering"), and Brightroom's vignette only darkens. Temp
+  draws a blue-to-yellow track and Tint a green-to-pink one. Grain, Size and
   Roughness read as numbers, and Size and Roughness are disabled until
   Grain is above 0.
 - **Color Grading.** A group at the end of the Color card, under a **Color
@@ -237,6 +240,27 @@ Classic), with their controls' English names, in Lightroom's order:
 - A badge at the top centre of the photo says "Original" while the original
   shows, and gives the White Balance Selector's messages. VoiceOver announces
   each message. The badge takes no clicks.
+
+## Rendering
+
+- The editor renders the photo's adjustments with GradingKit's calibrated
+  calculations, installed into Brightroom's renderers. The photo, the filter
+  thumbnails, the histogram and its readout, and the White Balance Selector
+  all use the same calculations, so they agree with one another.
+- GradingKit calculates Exposure, Highlights, Shadows, Whites, Blacks,
+  Vibrance, Saturation, Color Grading, Texture, Clarity, Dehaze and Grain
+  (with its Size and Roughness), also inside a filter preset: the
+  saturation of Vivid, Mono and Noir, and the shadows and highlights of
+  Dramatic. Contrast, Temp, Tint and the vignette, and the presets'
+  contrast, white balance and fade, keep Brightroom's own calculations.
+- A slider writes the same value as it would without GradingKit; what
+  changes is how the value looks. For example, Dehaze keeps detail in the
+  darkest tones, which Brightroom's calculation turns black; Blacks lifts
+  the darkest tones without graying the rest of the photo; and a positive
+  Exposure eases the brightest tones toward white, where Brightroom's
+  multiplies every tone by the same factor.
+- The White Balance Selector measures the clicked area as the preset and
+  Exposure render it with GradingKit.
 
 ## Crop
 

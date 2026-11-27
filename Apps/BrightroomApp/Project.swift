@@ -53,7 +53,9 @@ let project = Project(
     // PhotoEditor would hold a second copy of them beside the app's, and the
     // SwiftUI environment keys BrightroomUI declares (the canvas registry, the
     // adjustment rendering) would split between the copies. StateGraph, which
-    // keeps process-wide state, is a dynamic framework already.
+    // keeps process-wide state, is a dynamic framework already, and so is
+    // BrightroomGradingKit, whose kernels compile only in a framework
+    // (`Tuist/Package.swift`).
     //
     // `.frameworkTarget` keeps the default actor isolation nonisolated, the
     // setting the editor was written under in BrightroomUI; the app target's
@@ -69,6 +71,7 @@ let project = Project(
       buildableFolders: ["Sources/PhotoEditor"],
       dependencies: [
         .external(name: "BrightroomEngine"),
+        .external(name: "BrightroomGradingKit"),
         .external(name: "BrightroomParametric"),
         .external(name: "BrightroomUI"),
         .external(name: "StateGraph"),
@@ -89,6 +92,7 @@ let project = Project(
       dependencies: [
         .target(name: "PhotoEditor"),
         .external(name: "BrightroomEngine"),
+        .external(name: "BrightroomGradingKit"),
         .external(name: "BrightroomParametric"),
         .external(name: "BrightroomUI"),
       ],

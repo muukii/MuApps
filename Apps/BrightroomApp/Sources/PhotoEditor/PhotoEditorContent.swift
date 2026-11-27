@@ -268,9 +268,10 @@ extension PhotoEditorContent {
             .onZoomChange { model.canvasDidReportZoom($0) }
             .onPointerChange { model.canvasDidReportPointer($0) }
             .pointSampling(grayPointSampling)
-            // What the analysis, the gray point and the swatches render with:
-            // they take the standard calculations, so the canvas does too.
-            .adjustmentRendering(.standard)
+            // The model's calculations (GradingKit's), which the swatches,
+            // the analysis and the gray point take too, so the histogram, a
+            // solved gray point and the swatches agree with the photo.
+            .adjustmentRendering(model.adjustmentRendering)
           case .idle, .loading:
             ProgressView()
               .frame(maxWidth: .infinity, maxHeight: .infinity)

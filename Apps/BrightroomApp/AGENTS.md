@@ -14,6 +14,11 @@ host needs to build an editor (the canvas, the preview source and the
 components), and the app uses only its public API. See Brightroom's
 `AGENTS.md`, "Building an editor on macOS", for that contract.
 
+The editor renders its adjustments with GradingKit
+(`submodules/BrightroomGradingKit`, FluidGroup/BrightroomGradingKit, a
+private repository): calibrated calculations that a host installs into
+Brightroom's `AdjustmentRendering` setup. See "Rendering".
+
 ## Layout
 
 - `Sources/BrightroomApp/`: the app target. `BrightroomApp` (the scene and its
@@ -44,13 +49,31 @@ components), and the app uses only its public API. See Brightroom's
   default, the setting the editor was written under; the app target is
   `MainActor` by default. Off-main work is `@concurrent`.
 - **Imports.** MuApps turns on member import visibility, so every file
-  imports each module it uses (`BrightroomEngine`, `BrightroomParametric`,
-  `BrightroomUI`, `StateGraph`), and a target lists each module its files
-  import in `Project.swift`.
+  imports each module it uses (`BrightroomEngine`, `BrightroomGradingKit`,
+  `BrightroomParametric`, `BrightroomUI`, `StateGraph`), and a target lists
+  each module its files import in `Project.swift`.
 - **Brightroom's API.** Only public API. When the editor needs something
   Brightroom does not offer, change Brightroom (a pull request there), never
   copy its internals here. The submodule moves only to commits on
   Brightroom's `main`.
+- **GradingKit** is a submodule like Brightroom, and its gitlink too moves
+  only to commits on GradingKit's `main`, with one exception for now: the
+  gitlink is e5464298, the head of GradingKit's PR #1, which brings
+  `GradingImplementation` and is not merged yet. Until PR #1 and the change
+  that loads the kernels from the default library under Tuist are merged,
+  a development checkout carries that change, the local commit 70f85914 on
+  top of e5464298, unstaged; without it GradingKit finds no kernel library
+  under Tuist. Move the gitlink to GradingKit's `main` once both are
+  merged. GradingKit depends on Brightroom by URL; `Tuist/Package.swift`'s
+  local Brightroom has the same identity and takes its place.
+- **GradingKit's Tuist settings.** Tuist does not run GradingKit's
+  build-tool plugin, which compiles its kernels under SwiftPM, so
+  `Tuist/Package.swift` makes `BrightroomGradingKit` a dynamic framework
+  (`productTypes`) and gives it the plugin's Metal flags and the
+  `BRIGHTROOM_GRADINGKIT_DEFAULT_LIBRARY` condition (`targetSettings`), as
+  GradingKit's `runtime.md` ("Tuist external packages") says. A static
+  GradingKit or a missing setting builds, and fails only at runtime (see
+  "Rendering").
 - **Tests** use `@testable import PhotoEditor` only, and import Brightroom
   plainly: no internal or package Brightroom symbol.
 - **Moved code** keeps a short copyright line, as `ToneCurveUI` does:
@@ -110,6 +133,38 @@ These held in Brightroom's macOS editor and hold here.
   and the main bundle in the app target. A format string takes positional
   arguments in the catalog, and no label is composed from words. A key used
   in several places has one comment that covers them all.
+
+## Rendering
+
+- **One rendering, the model's.** `PhotoEditorModel.adjustmentRendering`
+  holds the calculations the editor renders its adjustments with; by
+  default `AdjustmentRendering.gradingKit`, a setup with GradingKit's
+  `GradingImplementation()` installed
+  (`AdjustmentRendering+GradingKit.swift`). The canvas
+  (`.adjustmentRendering(model.adjustmentRendering)`), the filter
+  swatches (`FilterSwatch.render`), the histogram's analysis
+  (`OutputAnalysis.analyze`) and the gray point (`GrayPoint.solve`) all take
+  it, so the histogram, a solved gray point and the swatches agree with the
+  photo. Pass it to every route that renders the feature, export
+  (`document.render(adjustmentRendering:)`) included when it comes, never
+  `.standard` or a setup of its own. Tests of the editor's logic may give
+  the model `.standard`.
+- **What GradingKit calculates.** Exposure, Highlights, Shadows, Whites,
+  Blacks, Vibrance, Saturation, Color Grading, Texture, Clarity, Dehaze and
+  the grain (`GrainFeature.CameraRaw`), also inside a filter preset. Contrast,
+  white balance, brightness, the vignette, fade and the blurs keep
+  Brightroom's calculations. A feature's values mean the same either way;
+  GradingKit changes how they look (`docs/SPECIFICATION.md`, "Rendering").
+- **A missing kernel library fails at runtime, quietly**, and only once an
+  adjustment GradingKit calculates is set. GradingKit throws
+  (`GradingImplementation.RenderingError.missingLibrary`, or
+  `FeatureEvaluationError.kernelUnavailable` around it) and never falls
+  back to Brightroom's calculations. The canvas then shows its failure view
+  in place of the photo, the histogram gets no analysis and the gray point
+  rejects every click, each with a line in the log, and a swatch shows the
+  unedited thumbnail without one. `AdjustmentRenderingTests` renders every
+  control through the editor's rendering and fails then, so run it after
+  changing the Tuist settings or the GradingKit submodule.
 
 ## Crop
 
@@ -241,9 +296,13 @@ no card, as Lightroom has neither; Reset still removes them
 scales and read in percent (or as numbers), not Lightroom's values. Blacks
 follows Lightroom's sign, but Highlights and Vignette run from 0 to 100 and
 recover or darken to the right, the opposite of Lightroom's sliders, which
-recover highlights to the left and darken the edges below 0; Brightroom's
-features cannot brighten either, so matching Lightroom there needs a library
-change.
+recover highlights to the left and darken the edges below 0. Brightroom's
+vignette cannot brighten, so matching Lightroom there needs a library
+change. GradingKit's Highlights calculation brightens the highlights for a
+negative `HighlightsFeature` value (`HighlightsFeature(lightroomAmount:)`
+converts Lightroom's amount), which Brightroom's own calculation ignores, so
+Lightroom's Highlights slider needs only an editor change; the app's owner
+decides its range and direction.
 
 ## When Brightroom adds a feature member
 
@@ -268,7 +327,8 @@ never changes once the preset ships.
 
 ## Build and test
 
-From the repository root:
+From the repository root, with the submodules initialized (GradingKit's
+repository is private, so its clone needs read access to it):
 
 ```bash
 tuist install && tuist generate --no-open
@@ -285,7 +345,9 @@ xcodebuild test -workspace MuApps.xcworkspace -scheme PhotoEditorTests \
 - Tests that render need a GPU, and window tests a display awake. They
   guard themselves with `.enabled(if:)` (`MTLCreateSystemDefaultDevice()`,
   `hasActiveDisplay()`) and skip otherwise; say so when you report a run.
-  Run window tests in a logged-in, unlocked session.
+  Run window tests in a logged-in, unlocked session. The rendering tests
+  include `AdjustmentRenderingTests`, the only proof in the app that its
+  build of GradingKit finds its kernels.
 - `mise test` runs `PhotoEditorTests` in its macOS leg, after the iOS leg.
   It skips the leg, saying why, when the session is not on the console, the
   screen is locked or no display is awake, and it reports the tests the leg

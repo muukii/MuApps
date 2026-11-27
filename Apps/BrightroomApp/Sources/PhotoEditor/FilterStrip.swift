@@ -228,6 +228,7 @@ struct FilterStrip: View {
         preset: nil,
         name: String(localized: "Original", bundle: #bundle, comment: "The photo without its edits: the badge over the photo while it shows the original, which VoiceOver announces, and the filter strip's first tile, which removes the filter."),
         previewSource: previewSource,
+        adjustmentRendering: model.adjustmentRendering,
         shape: tile.shape,
         isSelected: selectedPresetID == nil
       ) { isFullyVisible in
@@ -241,6 +242,7 @@ struct FilterStrip: View {
         preset: preset,
         name: preset.name,
         previewSource: previewSource,
+        adjustmentRendering: model.adjustmentRendering,
         shape: tile.shape,
         isSelected: selectedPresetID == preset.id
       ) { isFullyVisible in
@@ -346,11 +348,14 @@ extension FilterStrip {
       var thumbnail: ObjectIdentifier
       var presetID: String?
       var displayScale: CGFloat
+      var rendering: AdjustmentRendering.Identity
     }
 
     let preset: FilterFeature?
     let name: String
     let previewSource: PreviewSource
+    /// The calculations the canvas renders with (`PhotoEditorModel`).
+    let adjustmentRendering: AdjustmentRendering
     let shape: UnevenRoundedRectangle
     let isSelected: Bool
     /// Selects the tile; `isFullyVisible` is whether the strip shows all of
@@ -409,13 +414,14 @@ extension FilterStrip {
       .accessibilityLabel(name)
       .accessibilityAddTraits(isSelected ? .isSelected : [])
       .task(id: renderKey) {
-        // The canvas renders with the standard adjustment rendering too
-        // (`CanvasArea`), so a swatch shows the preset as the canvas does.
+        // With the canvas's calculations (`CanvasArea`), so a swatch shows
+        // the preset as the canvas does.
         let rendered = await FilterSwatch.render(
           preset,
           over: previewSource,
           pointSize: 60,
-          displayScale: displayScale
+          displayScale: displayScale,
+          adjustmentRendering: adjustmentRendering
         )
         guard Task.isCancelled == false else {
           return
@@ -428,7 +434,8 @@ extension FilterStrip {
       RenderKey(
         thumbnail: ObjectIdentifier(previewSource.thumbnail),
         presetID: preset?.id,
-        displayScale: displayScale
+        displayScale: displayScale,
+        rendering: adjustmentRendering.identity
       )
     }
   }
