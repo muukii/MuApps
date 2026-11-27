@@ -317,7 +317,10 @@ or `featureMembersNoSectionOwns`. When a submodule update adds a member:
    section's `items`, the member in its `copyMembers(from:to:)`, and the
    parameter in `section(containing:)`; then cover the mapping in
    `AdjustmentMappingTests`, set the member in the section tests' fixtures,
-   and add the control to `docs/SPECIFICATION.md`.
+   and add the control to `docs/SPECIFICATION.md`. `AdjustmentRenderingTests`
+   renders every `Adjustment` case: give the new one a value there, add it
+   to `calculatedByGradingKit` when GradingKit calculates its feature, and
+   list it in `docs/SPECIFICATION.md`, "Rendering".
 2. Otherwise, add it to the list of members no section owns, with the reason.
    Reset and the section switches then leave it alone, unless
    `clearingAll(in:)` removes it, as it does brightness and the blur.
