@@ -110,7 +110,9 @@ struct CameraCaptureView: View {
           hint: model.recordings.isEmpty ? camera.profile.hint : nil,
           latestThumbnail: model.recordings.last?.thumbnail,
           recordingCount: model.recordings.count,
-          canEdit: model.recordings.isEmpty == false && camera.recordingState.isIdle,
+          canEdit: model.recordings.isEmpty == false
+            && model.pendingRecordingCount == 0
+            && camera.recordingState.isIdle,
           onEdit: { onEdit(model.recordings.map(\.clip)) }
         ) {
           RecordButton(camera) { state in
