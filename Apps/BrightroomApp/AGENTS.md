@@ -55,22 +55,19 @@ Brightroom's `AdjustmentRendering` setup. See "Rendering".
 - **Brightroom's API.** Only public API. When the editor needs something
   Brightroom does not offer, change Brightroom (a pull request there), never
   copy its internals here. The submodule moves only to commits on
-  Brightroom's `main`.
+  Brightroom's `main`. Its gitlink, ea3dee17, still lacks what the editor
+  uses: Vibrance (#364, already on `main`, which GradingKit needs too) and
+  three changes not merged yet, the macOS canvas commands and editor
+  components (#363) and, on top of it, macOS crop editing and the `whites`
+  and `dehaze` members of `ImageEditorFeature.Effects`. Until they are
+  merged, a development checkout of `submodules/Brightroom` carries a local
+  merge of them, unstaged, which `git submodule update` replaces; then move
+  the gitlink to Brightroom's `main`.
 - **GradingKit** is a submodule like Brightroom, and its gitlink too moves
-  only to commits on GradingKit's `main`, with one exception for now: the
-  gitlink is e5464298, the head of GradingKit's PR #1, which brings
-  `GradingImplementation` and is not merged yet. Until PR #1 and the change
-  that loads the kernels from the default library under Tuist are merged,
-  a development checkout carries that change, GradingKit's local branch
-  `tuist-default-library` (1679bc45, two commits on top of e5464298),
-  unstaged; without it GradingKit finds no kernel library under Tuist. Move
-  the gitlink to GradingKit's `main` once both are merged. Until then
-  `git submodule update --remote` moves GradingKit to its `main`, which has
-  no `GradingImplementation`, whether `.gitmodules` names a branch or not:
-  bump Brightroom by its path (`git submodule update --remote
-  submodules/Brightroom`). GradingKit depends on Brightroom by URL;
-  `Tuist/Package.swift`'s local Brightroom has the same identity and takes
-  its place.
+  only to commits on GradingKit's `main`. GradingKit depends on Brightroom
+  by URL; `Tuist/Package.swift`'s local Brightroom has the same identity
+  and takes its place, so GradingKit builds against the Brightroom
+  checkout.
 - **GradingKit's Tuist settings.** Tuist does not run GradingKit's
   build-tool plugin, which compiles its kernels under SwiftPM, so
   `Tuist/Package.swift` makes `BrightroomGradingKit` a dynamic framework
@@ -344,7 +341,8 @@ never changes once the preset ships.
 ## Build and test
 
 From the repository root, with the submodules initialized (GradingKit's
-repository is private, so its clone needs read access to it):
+repository is private, so its clone needs read access to it) and, for now,
+Brightroom's development checkout ("Module rules"):
 
 ```bash
 tuist install && tuist generate --no-open
