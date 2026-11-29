@@ -249,7 +249,8 @@ when a person searches for **Farg** without the diacritic.
 - The trailing **Edit Clips** action closes the camera and opens all clips
   recorded in that camera session, in recording order, as one new editor batch.
   It and the close control are disabled while a clip is recording or
-  finishing. Closing the camera without editing keeps the Photos copies.
+  finishing. **Edit Clips** also stays disabled until every finished clip has
+  joined the batch. Closing the camera without editing keeps the Photos copies.
 - Camera clips start with their recorded profile as **Video Input** (Apple Log
   2 / Apple Wide Gamut or Apple Log / BT.2020; As Recorded for standard color),
   because Färg authored the recording rather than inferring it. The editor's

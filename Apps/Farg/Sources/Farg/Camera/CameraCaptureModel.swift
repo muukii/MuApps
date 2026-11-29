@@ -29,6 +29,11 @@ final class CameraCaptureModel {
   /// Clips recorded in this camera session, in recording order.
   private(set) var recordings: [CameraRecording] = []
 
+  /// Clips that finished recording but are not in ``recordings`` yet. The
+  /// camera returns to idle before a clip is inspected, so the editor batch
+  /// must wait for these.
+  private(set) var pendingRecordingCount = 0
+
   /// Why the latest recording could not be kept or saved to Photos.
   var alertMessage: String?
 
@@ -38,6 +43,9 @@ final class CameraCaptureModel {
   private var hasReportedPhotoLibraryFailure = false
 
   func keep(_ video: Video) async {
+    pendingRecordingCount += 1
+    defer { pendingRecordingCount -= 1 }
+
     let file = video.file
     saveToPhotoLibrary(file)
 
