@@ -21,7 +21,7 @@ struct AdjustmentCard<Content: View>: View, Equatable {
   private let section: AdjustmentSection
   /// The section's members (`AdjustmentSection.members(of:)`): the values the
   /// content shows.
-  private let members: ImageEditorFeature
+  private let members: PhotoEdit
   /// nil hides the switch: the section has nothing to switch.
   private let switchState: AdjustmentSection.SwitchState?
   private let isExpanded: Bool
@@ -38,7 +38,7 @@ struct AdjustmentCard<Content: View>: View, Equatable {
 
   init(
     section: AdjustmentSection,
-    members: ImageEditorFeature,
+    members: PhotoEdit,
     switchState: AdjustmentSection.SwitchState?,
     isExpanded: Bool,
     canReset: Bool,

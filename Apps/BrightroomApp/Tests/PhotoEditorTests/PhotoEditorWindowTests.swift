@@ -195,10 +195,14 @@ struct PhotoEditorWindowTests {
   /// The analysis requests an editor made, answered with no analysis.
   @MainActor
   final class AnalysisRequests {
-    private(set) var features: [ImageEditorFeature] = []
+    private(set) var requests: [PhotoEditorModel.AnalysisRequest] = []
+
+    var features: [ImageEditorFeature] {
+      requests.map(\.feature)
+    }
 
     func record(_ request: PhotoEditorModel.AnalysisRequest) {
-      features.append(request.feature)
+      requests.append(request)
     }
   }
 
@@ -821,7 +825,7 @@ struct PhotoEditorWindowTests {
   }
 
   /// The canvas area hands the canvas and the histogram one feature, the
-  /// model's `canvasFeature(of:)`; the test checks the histogram's request
+  /// model's `canvasFeature(of:previewSource:)`; the test checks the histogram's request
   /// and that feature. That the canvas draws the feature it is given is
   /// Brightroom's to test: no public API reads what the canvas draws.
   @Test func `A write by the window reaches the histogram's request and the canvas's feature, and nothing is written back`() async throws {
@@ -840,7 +844,7 @@ struct PhotoEditorWindowTests {
       until: { requests.features.last == written },
       "The histogram did not analyse the window's write"
     )
-    #expect(mounted.model.canvasFeature(of: mounted.host.document) == written)
+    #expect(mounted.model.canvasFeature(of: mounted.host.document, previewSource: mounted.loader.previewSource) == written)
     #expect(mounted.model.displayedFeature(of: mounted.host.document) == written)
     #expect(mounted.host.writes == 0)
   }
@@ -1019,5 +1023,111 @@ struct PhotoEditorWindowTests {
     #expect(peak(histogram.blue) > peak(histogram.red), "The histogram does not measure the blue image.")
     #expect(mounted.host.writes == 1)
     #expect(mounted.host.document.source == second.source)
+  }
+
+  // MARK: - RAW
+
+  /// The editor asks the shared loader for the document's RAW development,
+  /// so the first pixels are developed as the document says, and an Exposure
+  /// write develops the RAW once more: the canvas keeps its view and zoom,
+  /// the model learns which development the pixels have, and the histogram
+  /// measures them without an approximation.
+  @Test func `A RAW photo shows its development, and an Exposure write develops it again under the same canvas`() async throws {
+    let requests = AnalysisRequests()
+    let document = try Fixtures.makeRAWDocument(rawDevelopment: RAWDevelopment(exposureEV: 0.9))
+    let loader = PreviewSourceLoader(source: document.source)
+    let mounted = Mounted(document, loader: loader, analyze: { request in
+      await requests.record(request)
+      return nil
+    })
+    defer { mounted.close() }
+
+    // Each preview source the loader publishes, as the layouts see them.
+    var published: [PreviewSource] = []
+    func notePublished() {
+      if let previewSource = loader.previewSource, published.last != previewSource {
+        published.append(previewSource)
+      }
+    }
+
+    try await mounted.wait(
+      until: {
+        notePublished()
+        return mounted.canvas?.accessibilityValue() != nil && mounted.model.developedPreview != nil
+      },
+      "The editor did not show the RAW photo"
+    )
+    let first = try #require(mounted.model.developedPreview)
+    #expect(first.rawDevelopment == RAWDevelopment(exposureEV: 0.9), "The first pixels are the document's development.")
+    #expect(published == [first.previewSource], "The shooting settings were developed first.")
+    let canvas = try #require(mounted.canvas)
+
+    mounted.model.commit(.slider(.exposure, -50), to: mounted.host.binding)
+    #expect(mounted.host.writes == 1)
+    #expect(mounted.host.document.rawDevelopment == RAWDevelopment(exposureEV: -0.9))
+    #expect(
+      mounted.model.canvasFeature(of: mounted.host.document, previewSource: loader.previewSource).effects.exposure
+        == ExposureFeature(ev: Double(Float(-0.9) - Float(0.9))),
+      "Until the RAW is developed again, the canvas approximates the write."
+    )
+
+    try await mounted.wait(
+      until: {
+        notePublished()
+        return mounted.model.developedPreview?.rawDevelopment == RAWDevelopment(exposureEV: -0.9)
+          && requests.requests.last?.previewSource == loader.previewSource
+      },
+      "The RAW was not developed again for the write"
+    )
+    try await mounted.settle()
+    notePublished()
+    #expect(published.count == 2, "The write is developed once.")
+    #expect(mounted.model.developedPreview?.previewSource == loader.previewSource)
+    #expect(mounted.canvas === canvas, "The canvas keeps its view, and with it its zoom.")
+    #expect(
+      mounted.model.canvasFeature(of: mounted.host.document, previewSource: loader.previewSource)
+        == mounted.host.document.feature,
+      "Nothing is approximated once the pixels are developed."
+    )
+    #expect(requests.requests.last?.feature == mounted.host.document.feature, "The histogram measures the developed pixels.")
+    #expect(mounted.host.writes == 1)
+  }
+
+  /// One Command-Z is one undo action of the window, so it takes back one
+  /// Exposure write on a RAW photo, development and all, and the editor
+  /// develops the restored development.
+  @Test func `The window's undo of an Exposure write on a RAW photo restores its development and develops it again`() async throws {
+    let document = try Fixtures.makeRAWDocument()
+    let loader = PreviewSourceLoader(source: document.source)
+    let mounted = Mounted(document, loader: loader)
+    defer { mounted.close() }
+    let undoManager = UndoManager()
+    mounted.host.undoManager = undoManager
+    func waitForPixels(of development: RAWDevelopment, _ comment: Comment) async throws {
+      try await mounted.wait(
+        until: {
+          mounted.model.developedPreview?.rawDevelopment == development
+            && mounted.model.developedPreview?.previewSource == loader.previewSource
+        },
+        comment
+      )
+    }
+    _ = try await mounted.drawnCanvas()
+    try await waitForPixels(of: RAWDevelopment(), "The RAW photo was not developed")
+
+    mounted.model.commit(.slider(.exposure, 50), to: mounted.host.binding)
+    try await waitForPixels(of: RAWDevelopment(exposureEV: 0.9), "The write was not developed")
+    try #require(undoManager.groupingLevel == 0, "The write's undo group is still open")
+
+    undoManager.undo()
+    #expect(mounted.host.document.rawDevelopment == RAWDevelopment(), "One undo takes back the Exposure write.")
+    #expect(mounted.host.document.feature == document.feature)
+    try await waitForPixels(of: RAWDevelopment(), "The undo was not developed")
+    #expect(undoManager.canRedo)
+
+    undoManager.redo()
+    #expect(mounted.host.document.rawDevelopment == RAWDevelopment(exposureEV: 0.9))
+    try await waitForPixels(of: RAWDevelopment(exposureEV: 0.9), "The redo was not developed")
+    #expect(mounted.host.writes == 3, "The write, its undo and its redo.")
   }
 }

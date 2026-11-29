@@ -9,19 +9,22 @@ import BrightroomUI
 /// What the editor writes to the window's binding, and when, kept apart from
 /// the views so it can be tested without a window.
 ///
-/// - Every write changes the feature. A completed operation produces one
-///   write, and a write that would only change the history is never made, so
-///   a window that registers an undo action per write never gets one that
-///   changes nothing visible. (AppKit groups the actions of one event, so a
-///   live value an action writes first undoes together with that action.)
+/// - Every write changes the edit: the feature, or a RAW photo's development.
+///   A completed operation produces one write, and a write that would only
+///   change the history is never made, so a window that registers an undo
+///   action per write never gets one that changes nothing visible. (AppKit
+///   groups the actions of one event, so a live value an action writes first
+///   undoes together with that action.)
 /// - Every write commits the document before applying its change, so each
-///   write is a step of the document's history. The inspector stays open
-///   beside the image, so the steps are operations, not tool visits. The last
-///   write stays uncommitted until the next one; `undo()` treats it as a step.
-///   Every write is a step, so a long session reaches `History.limit` sooner
-///   than with coarser steps.
-/// - A slider drag is shown through `liveFeature` and written once when the
-///   drag ends.
+///   write is a step of the document's history, which keeps the feature and
+///   the development together: one undo of an Exposure write on a RAW photo
+///   restores its development. The inspector stays open beside the image, so
+///   the steps are operations, not tool visits. The last write stays
+///   uncommitted until the next one; `undo()` treats it as a step. Every write
+///   is a step, so a long session reaches `History.limit` sooner than with
+///   coarser steps.
+/// - A slider drag is shown through `liveEdit` and written once when the drag
+///   ends.
 ///
 /// A session belongs to the image of its source. A document of another image
 /// restarts it, dropping the live value (`noteDocument(_:)`).
@@ -30,54 +33,59 @@ struct EditorSession: Equatable {
   /// The image whose documents the session writes.
   private(set) var source: SourceImage
 
-  /// The feature a control shows while it is being dragged, not yet written
-  /// to the document. nil when nothing is in progress.
-  private(set) var liveFeature: ImageEditorFeature?
+  /// The edit a control shows while it is being dragged, not yet written to
+  /// the document. nil when nothing is in progress.
+  private(set) var liveEdit: PhotoEdit?
 
   init(source: SourceImage) {
     self.source = source
   }
 
-  /// The feature the canvas and the controls show.
-  func displayedFeature(of document: ImageEditorDocument) -> ImageEditorFeature {
-    liveFeature ?? document.feature
+  /// The edit the canvas and the controls show.
+  func displayedEdit(of document: ImageEditorDocument) -> PhotoEdit {
+    liveEdit ?? document.edit
   }
 
-  /// Shows `change` applied over the displayed feature, without writing it.
-  /// `liveFeature` is nil when the result equals the document's feature.
-  mutating func previewFeature(
+  /// The feature of `displayedEdit(of:)`.
+  func displayedFeature(of document: ImageEditorDocument) -> ImageEditorFeature {
+    displayedEdit(of: document).feature
+  }
+
+  /// Shows `change` applied over the displayed edit, without writing it.
+  /// `liveEdit` is nil when the result equals the document's edit.
+  mutating func previewEdit(
     over document: ImageEditorDocument,
-    change: (inout ImageEditorFeature) -> Void
+    change: (inout PhotoEdit) -> Void
   ) {
-    var feature = displayedFeature(of: document)
-    change(&feature)
-    liveFeature = feature == document.feature ? nil : feature
+    var edit = displayedEdit(of: document)
+    change(&edit)
+    liveEdit = edit == document.edit ? nil : edit
   }
 
   /// Drops the value shown by a control in progress, for example because
   /// the document changed from outside (an undo) while dragging.
-  mutating func discardLiveFeature() {
-    liveFeature = nil
+  mutating func discardLiveEdit() {
+    liveEdit = nil
   }
 
   /// The document to write after a completed operation, or nil when the
-  /// operation leaves the feature unchanged: an equal write would still
+  /// operation leaves the edit unchanged: an equal write would still
   /// invalidate the window, and a write that changes only the history would
   /// register an undo action that changes nothing visible.
   ///
   /// The value shown by a control in progress is applied, then `change`,
-  /// which changes the feature only. The live value is consumed.
+  /// which changes the edit only. The live value is consumed.
   mutating func document(
     after document: ImageEditorDocument,
     change: (inout ImageEditorDocument) -> Void = { _ in }
   ) -> ImageEditorDocument? {
     // A live value belongs to the image it was shown over.
     noteDocument(document)
-    let liveFeature = self.liveFeature
-    self.liveFeature = nil
+    let liveEdit = self.liveEdit
+    self.liveEdit = nil
     return write(over: document) { next in
-      if let liveFeature {
-        next.feature = liveFeature
+      if let liveEdit {
+        next.edit = liveEdit
       }
       change(&next)
     }
@@ -96,15 +104,15 @@ struct EditorSession: Equatable {
     write(over: document) { $0.feature = changed.feature }
   }
 
-  /// The document to write for a reset to `feature`, a step of its own, or
-  /// nil when `document` already has that feature. A value shown by a control
-  /// in progress is dropped: the reset replaces it.
+  /// The document to write for a reset to `edit`, a step of its own, or nil
+  /// when `document` already has that edit. A value shown by a control in
+  /// progress is dropped: the reset replaces it.
   mutating func document(
-    afterResetTo feature: ImageEditorFeature,
+    afterResetTo edit: PhotoEdit,
     of document: ImageEditorDocument
   ) -> ImageEditorDocument? {
-    liveFeature = nil
-    return write(over: document) { $0.feature = feature }
+    liveEdit = nil
+    return write(over: document) { $0.edit = edit }
   }
 
   /// Keeps the session for a document of its image, and restarts it, without
@@ -128,7 +136,7 @@ struct EditorSession: Equatable {
     var next = document
     next.commit()
     change(&next)
-    guard next.feature != document.feature else {
+    guard next.edit != document.edit else {
       return nil
     }
     return next

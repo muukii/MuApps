@@ -1,3 +1,4 @@
+import BrightroomEngine
 import BrightroomParametric
 import BrightroomUI
 import CoreGraphics
@@ -539,60 +540,141 @@ struct AdjustmentSectionTests {
     #expect(Section.clearingAll(in: Self.plain) == Self.plain)
   }
 
+  // MARK: - Over an edit
+
+  /// On a bitmap an edit is its feature: the functions over an edit give what
+  /// those over its feature give.
+  @Test func `A bitmap's edit has the members of its feature`() {
+    let full = PhotoEdit(feature: Self.full)
+    let plain = PhotoEdit(feature: Self.plain)
+    for section in Section.allCases {
+      #expect(section.hasValues(in: full) == section.hasValues(in: Self.full), "\(section)")
+      #expect(section.hasValues(in: plain) == false, "\(section)")
+      #expect(section.members(of: full) == PhotoEdit(feature: section.members(of: Self.full)), "\(section)")
+      var cleared = full
+      section.clear(in: &cleared)
+      #expect(cleared == PhotoEdit(feature: Self.removingMembers(of: section, from: Self.full)), "\(section)")
+    }
+    #expect(Section.clearingAll(in: full) == PhotoEdit(feature: Section.clearingAll(in: Self.full)))
+  }
+
+  /// Light owns the development's exposure, which the Exposure row edits on a
+  /// RAW photo, and keeps its white balance, which no section owns.
+  @Test func `On a RAW photo, Light owns the development's exposure and no section its white balance`() {
+    let balance = RAWDevelopment.WhiteBalance.temperatureTint(kelvin: 5200, tint: 10)
+    let exposed = PhotoEdit(feature: Self.plain, rawDevelopment: RAWDevelopment(whiteBalance: balance, exposureEV: 0.9))
+
+    #expect(Section.light.hasValues(in: exposed))
+    #expect(Section.color.hasValues(in: exposed) == false)
+    #expect(Section.effects.hasValues(in: exposed) == false)
+    #expect(Section.light.members(of: exposed) == PhotoEdit(feature: Self.plain, rawDevelopment: RAWDevelopment(exposureEV: 0.9)))
+
+    var cleared = exposed
+    Section.light.clear(in: &cleared)
+    #expect(cleared == PhotoEdit(feature: Self.plain, rawDevelopment: RAWDevelopment(whiteBalance: balance)), "The white balance stays.")
+    #expect(Section.light.hasValues(in: cleared) == false)
+
+    var restored = cleared
+    Section.light.copyMembers(from: Section.light.members(of: exposed), to: &restored)
+    #expect(restored == exposed)
+
+    // Color and Effects leave the development as it is.
+    var others = exposed
+    Section.color.clear(in: &others)
+    Section.effects.clear(in: &others)
+    #expect(others == exposed)
+
+    // A white balance alone is no section's value, but Reset returns it.
+    let balanced = PhotoEdit(feature: Self.plain, rawDevelopment: RAWDevelopment(whiteBalance: balance))
+    #expect(Section.allCases.allSatisfy { $0.hasValues(in: balanced) == false })
+    #expect(Section.clearingAll(in: balanced) == PhotoEdit(feature: Self.plain, rawDevelopment: RAWDevelopment()))
+  }
+
+  @Test func `Clearing every section returns a RAW photo's development to the shooting settings`() {
+    let edit = PhotoEdit(
+      feature: Self.full,
+      rawDevelopment: RAWDevelopment(whiteBalance: .temperatureTint(kelvin: 4800, tint: -12), exposureEV: -1.2)
+    )
+    let cleared = Section.clearingAll(in: edit)
+
+    #expect(cleared.feature == Section.clearingAll(in: Self.full))
+    #expect(cleared.rawDevelopment == RAWDevelopment())
+    #expect(Section.allCases.allSatisfy { $0.hasValues(in: cleared) == false })
+  }
+
+  /// The editor never writes `effects.exposure` on a RAW photo, but one a
+  /// document brings is a Light member: the switch, Reset Section and Reset
+  /// remove it with the development's exposure.
+  @Test func `A RAW photo's exposure effect is a Light member beside the development's exposure`() {
+    var feature = Self.plain
+    feature.effects.exposure = ExposureFeature(ev: 0.4)
+    let edit = PhotoEdit(feature: feature, rawDevelopment: RAWDevelopment(exposureEV: 0.9))
+
+    #expect(Adjustment.exposure.sliderValue(in: edit) == 50, "The row shows the development's exposure.")
+    #expect(Section.light.members(of: edit) == edit)
+    var cleared = edit
+    Section.light.clear(in: &cleared)
+    #expect(cleared == PhotoEdit(feature: Self.plain, rawDevelopment: RAWDevelopment()))
+  }
+
   // MARK: - Switches
 
   @Test func `A section has a switch only while it has values or kept ones`() {
+    let full = PhotoEdit(feature: Self.full)
     var switches = Section.Switches()
     #expect(switches.isEmpty)
-    #expect(switches.state(of: .light, in: Self.plain) == nil)
-    #expect(switches.state(of: .light, in: Self.full) == .on)
+    #expect(switches.state(of: .light, in: PhotoEdit(feature: Self.plain)) == nil)
+    #expect(switches.state(of: .light, in: full) == .on)
 
     // Switching Light off: its members are kept, then removed.
-    switches.keep(.light, from: Self.full)
-    var off = Self.full
+    switches.keep(.light, from: full)
+    var off = full
     Section.light.clear(in: &off)
 
     #expect(switches.isEmpty == false)
-    #expect(switches.keptFeature(for: .light) == Section.light.members(of: Self.full))
-    #expect(switches.keptFeature(for: .color) == nil)
+    #expect(switches.keptEdit(for: .light) == Section.light.members(of: full))
+    #expect(switches.keptEdit(for: .color) == nil)
     #expect(switches.state(of: .light, in: off) == .off)
     #expect(switches.state(of: .color, in: off) == .on)
-    #expect(switches.state(of: .light, in: Self.full) == .on, "Values in the feature come before kept ones.")
+    #expect(switches.state(of: .light, in: full) == .on, "Values in the edit come before kept ones.")
   }
 
   @Test func `Keeping a section without values keeps nothing`() {
+    let plain = PhotoEdit(feature: Self.plain)
     var switches = Section.Switches()
-    switches.keep(.color, from: Self.plain)
+    switches.keep(.color, from: plain)
 
     #expect(switches.isEmpty)
     #expect(switches == Section.Switches())
-    #expect(switches.state(of: .color, in: Self.plain) == nil)
+    #expect(switches.state(of: .color, in: plain) == nil)
   }
 
   @Test func `A switched-off section shows its kept values`() {
+    let full = PhotoEdit(feature: Self.full)
     var switches = Section.Switches()
-    switches.keep(.light, from: Self.full)
-    var off = Self.full
+    switches.keep(.light, from: full)
+    var off = full
     Section.light.clear(in: &off)
 
-    #expect(switches.shownFeature(for: .light, in: off) == Self.full)
-    #expect(switches.shownFeature(for: .color, in: off) == off)
+    #expect(switches.shownEdit(for: .light, in: off) == full)
+    #expect(switches.shownEdit(for: .color, in: off) == off)
 
-    // Once the feature has values in the section again, they are shown.
+    // Once the edit has values in the section again, they are shown.
     var edited = off
     Change.slider(.exposure, 20).apply(to: &edited)
-    #expect(switches.shownFeature(for: .light, in: edited) == edited)
+    #expect(switches.shownEdit(for: .light, in: edited) == edited)
   }
 
   @Test func `Forgetting a section removes its switch once it has no values`() {
+    let full = PhotoEdit(feature: Self.full)
     var switches = Section.Switches()
-    switches.keep(.light, from: Self.full)
-    switches.keep(.effects, from: Self.full)
-    let off = Section.clearingAll(in: Self.full)
+    switches.keep(.light, from: full)
+    switches.keep(.effects, from: full)
+    let off = Section.clearingAll(in: full)
 
     switches.forget(.light)
     #expect(switches.state(of: .light, in: off) == nil)
-    #expect(switches.shownFeature(for: .light, in: off) == off)
+    #expect(switches.shownEdit(for: .light, in: off) == off)
     #expect(switches.state(of: .effects, in: off) == .off)
 
     switches.forgetAll()
@@ -602,11 +684,12 @@ struct AdjustmentSectionTests {
 
   /// The window's undo of a switch-off brings the section's members back: the
   /// section is on again, and its kept values are forgotten.
-  @Test func `Following a feature forgets the sections it has values in`() {
+  @Test func `Following an edit forgets the sections it has values in`() {
+    let full = PhotoEdit(feature: Self.full)
     var switches = Section.Switches()
-    switches.keep(.light, from: Self.full)
-    switches.keep(.effects, from: Self.full)
-    var off = Self.full
+    switches.keep(.light, from: full)
+    switches.keep(.effects, from: full)
+    var off = full
     Section.light.clear(in: &off)
     Section.effects.clear(in: &off)
 
@@ -615,12 +698,38 @@ struct AdjustmentSectionTests {
     #expect(switches == kept, "Nothing came back.")
 
     var undone = off
-    Section.light.copyMembers(from: Self.full, to: &undone)
+    Section.light.copyMembers(from: full, to: &undone)
     switches.follow(undone)
-    #expect(switches.keptFeature(for: .light) == nil)
-    #expect(switches.keptFeature(for: .effects) == Section.effects.members(of: Self.full))
+    #expect(switches.keptEdit(for: .light) == nil)
+    #expect(switches.keptEdit(for: .effects) == Section.effects.members(of: full))
     #expect(switches.state(of: .light, in: undone) == .on)
     #expect(switches.state(of: .effects, in: undone) == .off)
+  }
+
+  /// On a RAW photo the Light switch keeps and restores the development's
+  /// exposure with the card's other values.
+  @Test func `Switching Light off and on keeps a RAW photo's development exposure`() throws {
+    var feature = Self.plain
+    feature.effects.contrast = ContrastFeature(value: 0.1)
+    let edit = PhotoEdit(feature: feature, rawDevelopment: RAWDevelopment(exposureEV: -0.9))
+    var switches = Section.Switches()
+
+    switches.keep(.light, from: edit)
+    var off = edit
+    Section.light.clear(in: &off)
+    #expect(off == PhotoEdit(feature: Self.plain, rawDevelopment: RAWDevelopment()))
+    #expect(switches.state(of: .light, in: off) == .off)
+    #expect(switches.shownEdit(for: .light, in: off) == edit, "The dimmed row shows the kept exposure.")
+    #expect(Adjustment.exposure.sliderValue(in: switches.shownEdit(for: .light, in: off)) == -50)
+
+    var on = off
+    Section.light.copyMembers(from: try #require(switches.keptEdit(for: .light)), to: &on)
+    #expect(on == edit)
+
+    // The window's undo of the switch-off brings the development's exposure
+    // back alone: Light has values again, and its kept values go.
+    switches.follow(PhotoEdit(feature: Self.plain, rawDevelopment: RAWDevelopment(exposureEV: -0.9)))
+    #expect(switches.keptEdit(for: .light) == nil)
   }
 
   // MARK: - Changes

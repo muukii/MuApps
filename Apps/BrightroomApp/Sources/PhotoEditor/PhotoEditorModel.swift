@@ -30,6 +30,11 @@ import SwiftUI
 /// and the model follows the crop guide the canvas reports. Any other action
 /// while cropping first has the canvas write a crop operation in progress, as
 /// its own write.
+///
+/// On a RAW photo, Exposure writes the development, which the loader then
+/// develops again; until those pixels arrive, and during a drag, the canvas,
+/// the histogram and the gray point show the exposure the edit has beyond
+/// the pixels' development as an effect (`canvasFeature(of:previewSource:)`).
 @MainActor
 final class PhotoEditorModel {
 
@@ -77,6 +82,13 @@ final class PhotoEditorModel {
     /// Showing why the latest click gave no white balance, for
     /// `grayPointRejectionDuration`.
     case rejected(GrayPoint.Rejection)
+  }
+
+  /// A preview source the loader prepared, with the RAW development it was
+  /// prepared for: nil for a bitmap.
+  struct DevelopedPreview: Equatable {
+    let previewSource: PreviewSource
+    let rawDevelopment: RAWDevelopment?
   }
 
   /// What the histogram asks to analyse: the feature the canvas shows, over
@@ -191,6 +203,9 @@ final class PhotoEditorModel {
   @GraphStored private(set) var pointerOutputPoint: CGPoint?
   /// The latest analysis of what the canvas shows; nil until one arrives.
   @GraphStored private(set) var analysis: AnalysisResult?
+  /// The preview source the loader last finished preparing for the editor,
+  /// with its development; nil until one is prepared.
+  @GraphStored private(set) var developedPreview: DevelopedPreview?
 
   /// The zoom and crop commands of the canvas the editor shows. The canvas
   /// area fills them from its `ImageEditorCanvasReader` when it appears;
@@ -220,7 +235,7 @@ final class PhotoEditorModel {
   private var hasEndedStraightening = false
 
   /// The control whose operation has previewed and not ended; nil while none
-  /// has. Its value is live unless it leaves the document's feature as it is,
+  /// has. Its value is live unless it leaves the document's edit as it is,
   /// such as a held arrow key stepped back to the document's value.
   private var openOperation: AdjustmentChange.Key?
 
@@ -232,10 +247,10 @@ final class PhotoEditorModel {
   /// before it.
   private var endedOperation: AdjustmentChange.Key?
 
-  /// The feature of the editor's latest write, kept until the next reported
-  /// change of the feature (`documentDidChange(from:to:)`), which it tells
-  /// apart from outside changes.
-  private var lastWrittenFeature: ImageEditorFeature?
+  /// The edit of the editor's latest write, kept until the next reported
+  /// change of the edit (`documentDidChange(from:to:)`), which it tells apart
+  /// from outside changes.
+  private var lastWrittenEdit: PhotoEdit?
 
   /// Counts what makes a gray point solved meanwhile stale: every preview,
   /// every write, and every drop of the live value (an outside change, the
@@ -292,7 +307,7 @@ final class PhotoEditorModel {
     // in; the Color Grading group opens when the document has a grading.
     self.expandedSections = Set(
       AdjustmentSection.allCases.filter {
-        $0.isExpandedByDefault || $0.hasValues(in: documentAtStart.feature)
+        $0.isExpandedByDefault || $0.hasValues(in: documentAtStart.edit)
       }
     )
     self.isColorGradingExpanded = documentAtStart.feature.effects.colorGrading != nil
@@ -334,7 +349,12 @@ final class PhotoEditorModel {
 
   // MARK: - Reading
 
-  /// The feature the controls show: the document's, with the live value.
+  /// The edit the controls show: the document's, with the live value.
+  func displayedEdit(of document: ImageEditorDocument) -> PhotoEdit {
+    session.displayedEdit(of: document)
+  }
+
+  /// The feature of `displayedEdit(of:)`.
   func displayedFeature(of document: ImageEditorDocument) -> ImageEditorFeature {
     session.displayedFeature(of: document)
   }
@@ -427,29 +447,59 @@ final class PhotoEditorModel {
     )
   }
 
-  /// What the canvas shows: the original while it is shown, otherwise the
-  /// displayed feature.
-  func canvasFeature(of document: ImageEditorDocument) -> ImageEditorFeature {
-    if showsOriginal {
-      return originalFeature(of: document)
+  /// What the canvas shows, over `previewSource`, the pixels it draws: the
+  /// original while it is shown, otherwise the displayed edit.
+  ///
+  /// On a RAW photo, the exposure of that edit's development beyond the one
+  /// the pixels were developed with shows as an exposure effect
+  /// (`PhotoEdit.feature(forPixelsDevelopedWith:)`): a drag of Exposure, the
+  /// time until a written development is developed, and the original, whose
+  /// development is the shooting settings. The histogram and the gray point
+  /// measure the same feature over the same pixels.
+  func canvasFeature(
+    of document: ImageEditorDocument,
+    previewSource: PreviewSource?
+  ) -> ImageEditorFeature {
+    let edit = if showsOriginal {
+      PhotoEdit(
+        feature: originalFeature(of: document),
+        rawDevelopment: document.rawDevelopment.map { _ in RAWDevelopment() }
+      )
+    } else {
+      displayedEdit(of: document)
     }
-    return displayedFeature(of: document)
+    return edit.feature(forPixelsDevelopedWith: development(of: previewSource, in: document))
   }
 
-  /// What `section`'s rows show: the displayed feature, with the kept values
+  /// The RAW development `previewSource`'s pixels were prepared with: the one
+  /// the editor saw them load for, and for pixels it has not seen load yet
+  /// the document's, as the loader publishes only the pixels of the latest
+  /// development asked for, and the editor and the canvas ask only for the
+  /// document's. nil for a bitmap.
+  private func development(
+    of previewSource: PreviewSource?,
+    in document: ImageEditorDocument
+  ) -> RAWDevelopment? {
+    if let developedPreview, developedPreview.previewSource == previewSource {
+      return developedPreview.rawDevelopment
+    }
+    return document.rawDevelopment
+  }
+
+  /// What `section`'s rows show: the displayed edit, with the kept values
   /// while the section is switched off.
-  func shownFeature(
+  func shownEdit(
     for section: AdjustmentSection,
     in document: ImageEditorDocument
-  ) -> ImageEditorFeature {
-    switches.shownFeature(for: section, in: displayedFeature(of: document))
+  ) -> PhotoEdit {
+    switches.shownEdit(for: section, in: displayedEdit(of: document))
   }
 
   func switchState(
     of section: AdjustmentSection,
     in document: ImageEditorDocument
   ) -> AdjustmentSection.SwitchState? {
-    switches.state(of: section, in: displayedFeature(of: document))
+    switches.state(of: section, in: displayedEdit(of: document))
   }
 
   /// Whether `section` has values or kept values to reset.
@@ -461,11 +511,11 @@ final class PhotoEditorModel {
   }
 
   /// Whether Reset has something to reset: kept values, or a value it
-  /// removes (`AdjustmentSection.clearingAll(in:)`).
+  /// removes or returns (`AdjustmentSection.clearingAll(in:)`).
   func canResetAdjustments(in document: ImageEditorDocument) -> Bool {
-    let feature = displayedFeature(of: document)
+    let edit = displayedEdit(of: document)
     return switches.isEmpty == false
-      || AdjustmentSection.clearingAll(in: feature) != feature
+      || AdjustmentSection.clearingAll(in: edit) != edit
   }
 
   /// Whether Reset Section has an item to enable: a section with values or
@@ -476,10 +526,10 @@ final class PhotoEditorModel {
   }
 
   /// Whether Revert to Original is enabled: the image has loaded, and an
-  /// effect is shown or the crop differs from the whole image, level and
-  /// unturned.
+  /// effect or a RAW development other than the shooting settings is shown,
+  /// or the crop differs from the whole image, level and unturned.
   func canRevert(_ document: ImageEditorDocument, isLoaded: Bool) -> Bool {
-    isLoaded && (displayedFeature(of: document).hasAnyEffect || document.hasCropChanges)
+    isLoaded && (displayedEdit(of: document).hasAnyEffect || document.hasCropChanges)
   }
 
   /// Whether Remove Filter is enabled: the image has loaded and a preset is
@@ -529,9 +579,9 @@ final class PhotoEditorModel {
 
     let switches = self.switches
     updateSession {
-      $0.previewFeature(over: document.wrappedValue) { feature in
-        feature = switches.shownFeature(for: change.section, in: feature)
-        change.apply(to: &feature)
+      $0.previewEdit(over: document.wrappedValue) { edit in
+        edit = switches.shownEdit(for: change.section, in: edit)
+        change.apply(to: &edit)
       }
     }
     openOperation = change.key
@@ -590,21 +640,21 @@ final class PhotoEditorModel {
       return
     }
     if isOn {
-      guard let kept = switches.keptFeature(for: section) else {
+      guard let kept = switches.keptEdit(for: section) else {
         return
       }
       updateSwitches { $0.forget(section) }
-      write(document) { section.copyMembers(from: kept, to: &$0.feature) }
+      write(document) { section.copyMembers(from: kept, to: &$0.edit) }
       if expandedSections.contains(section) == false {
         expandedSections.insert(section)
       }
-      if section == .color, kept.effects.colorGrading != nil, isColorGradingExpanded == false {
+      if section == .color, kept.feature.effects.colorGrading != nil, isColorGradingExpanded == false {
         isColorGradingExpanded = true
       }
     } else {
-      let feature = document.wrappedValue.feature
-      updateSwitches { $0.keep(section, from: feature) }
-      write(document) { section.clear(in: &$0.feature) }
+      let edit = document.wrappedValue.edit
+      updateSwitches { $0.keep(section, from: edit) }
+      write(document) { section.clear(in: &$0.edit) }
     }
   }
 
@@ -618,7 +668,7 @@ final class PhotoEditorModel {
       return
     }
     updateSwitches { $0.forget(section) }
-    write(document) { section.clear(in: &$0.feature) }
+    write(document) { section.clear(in: &$0.edit) }
   }
 
   /// Returns the color grading to neutral, as the Color Grading group's Reset
@@ -639,29 +689,30 @@ final class PhotoEditorModel {
   }
 
   /// Removes every section's values, and brightness and the blur of the whole
-  /// photo, which no section shows (`AdjustmentSection.clearingAll(in:)`), in
-  /// one write, a step of its own. The preset, the crop, the painted blur,
+  /// photo, which no section shows, and returns a RAW photo's development to
+  /// the shooting settings (`AdjustmentSection.clearingAll(in:)`), in one
+  /// write, a step of its own. The preset, the crop, the painted blur,
   /// `sharpen`, `unsharpMask`, `fade` and `effects.custom` stay.
   func resetAdjustments(in document: Binding<ImageEditorDocument>) {
     guard beginAction(on: document) else {
       return
     }
     updateSwitches { $0.forgetAll() }
-    let cleared = AdjustmentSection.clearingAll(in: document.wrappedValue.feature)
+    let cleared = AdjustmentSection.clearingAll(in: document.wrappedValue.edit)
     reset(document, to: cleared)
   }
 
-  /// Writes the document's `revertFeature` as a step of its own, ends the
-  /// gray point, and unlocks the crop's aspect ratio: the whole image the
-  /// crop returns to has no ratio to keep, as the iOS editor's Reset releases
-  /// a ratio the user picked.
+  /// Writes the document's `revertEdit` as a step of its own, ends the gray
+  /// point, and unlocks the crop's aspect ratio: the whole image the crop
+  /// returns to has no ratio to keep, as the iOS editor's Reset releases a
+  /// ratio the user picked.
   func revertToOriginal(in document: Binding<ImageEditorDocument>) {
     guard beginAction(on: document) else {
       return
     }
     updateSwitches { $0.forgetAll() }
     cancelGrayPointSampling()
-    reset(document, to: document.wrappedValue.revertFeature)
+    reset(document, to: document.wrappedValue.revertEdit)
     updateCrop { $0.aspectRatio.choice = .freeform }
   }
 
@@ -677,25 +728,25 @@ final class PhotoEditorModel {
   /// Follows a change of the binding's document, as `.onChange(of:)` reports
   /// it.
   ///
-  /// A document of another image is ignored. A feature other than the one the
-  /// editor last wrote is an outside change, such as the window's undo: the
-  /// document wins, and the live value is dropped. In crop mode it also ends
-  /// the straighten slider's operation: the canvas drops the edit when the
-  /// change moved the crop, and otherwise records it at the angle it shows
-  /// and writes it after the change (Command-Z and Shift-Command-Z have it
-  /// written before the window's undo or redo, `applyPendingCrop()`).
-  /// Outside crop mode, a change that turns the output sideways or back turns
-  /// the locked aspect ratio with it, as a rotation does, because the canvas
-  /// turns its lock only in crop editing. A write is reported once, so a
-  /// later change back to its feature, such as the window's redo, is an
-  /// outside change too. Kept values of sections the document has values in
-  /// again are forgotten.
+  /// A document of another image is ignored. An edit (a feature, or a RAW
+  /// photo's development) other than the one the editor last wrote is an
+  /// outside change, such as the window's undo: the document wins, and the
+  /// live value is dropped. In crop mode it also ends the straighten slider's
+  /// operation: the canvas drops the edit when the change moved the crop, and
+  /// otherwise records it at the angle it shows and writes it after the
+  /// change (Command-Z and Shift-Command-Z have it written before the
+  /// window's undo or redo, `applyPendingCrop()`). Outside crop mode, a
+  /// change that turns the output sideways or back turns the locked aspect
+  /// ratio with it, as a rotation does, because the canvas turns its lock
+  /// only in crop editing. A write is reported once, so a later change back
+  /// to its edit, such as the window's redo, is an outside change too. Kept
+  /// values of sections the document has values in again are forgotten.
   func documentDidChange(from old: ImageEditorDocument, to new: ImageEditorDocument) {
     guard new.source == source else {
       return
     }
-    if new.feature != old.feature {
-      if new.feature != lastWrittenFeature {
+    if new.edit != old.edit {
+      if new.edit != lastWrittenEdit {
         dropLiveValue()
         switch selectedTool {
         case .crop:
@@ -706,9 +757,23 @@ final class PhotoEditorModel {
           }
         }
       }
-      lastWrittenFeature = nil
+      lastWrittenEdit = nil
     }
-    updateSwitches { $0.follow(new.feature) }
+    updateSwitches { $0.follow(new.edit) }
+  }
+
+  /// Records that the loader finished preparing `previewSource` for
+  /// `rawDevelopment`, as the editor's own request returns: the canvas then
+  /// draws it without approximating the development it was prepared for
+  /// (`canvasFeature(of:previewSource:)`).
+  func previewSourceDidLoad(_ previewSource: PreviewSource, rawDevelopment: RAWDevelopment?) {
+    guard previewSource.source == source else {
+      return
+    }
+    let loaded = DevelopedPreview(previewSource: previewSource, rawDevelopment: rawDevelopment)
+    if developedPreview != loaded {
+      developedPreview = loaded
+    }
   }
 
   /// Stops the analysis and the gray point, drops the live value and ends a
@@ -1144,8 +1209,10 @@ final class PhotoEditorModel {
   /// sampling goes on. The result is dropped, and sampling waits for another
   /// click, when anything was previewed or written since the click, an
   /// outside change dropped the live value, or the binding shows another
-  /// image or another feature. Revert, leaving the screen and turning the
-  /// gray point off end the gray point instead.
+  /// image or another edit. Revert, leaving the screen and turning the gray
+  /// point off end the gray point instead. The solve measures what the canvas
+  /// shows over `previewSource` (`canvasFeature(of:previewSource:)`), so on a
+  /// RAW photo still being developed it measures the approximated exposure.
   func sampleGrayPoint(
     atOutputPoint point: CGPoint,
     previewSource: PreviewSource,
@@ -1161,10 +1228,10 @@ final class PhotoEditorModel {
 
     generation += 1
     let generation = self.generation
-    let feature = document.wrappedValue.feature
+    let edit = document.wrappedValue.edit
     let request = GrayPointRequest(
       outputPoint: point,
-      feature: feature,
+      feature: canvasFeature(of: document.wrappedValue, previewSource: previewSource),
       previewSource: previewSource
     )
     let solve = solveGrayPoint
@@ -1179,24 +1246,24 @@ final class PhotoEditorModel {
       guard Task.isCancelled == false else {
         return
       }
-      self?.finishGrayPoint(result, generation: generation, over: feature, in: document)
+      self?.finishGrayPoint(result, generation: generation, over: edit, in: document)
     }
   }
 
   /// Applies the result of the click counted as `generation`, solved over
-  /// `feature`, unless it is stale.
+  /// `edit`, unless it is stale.
   private func finishGrayPoint(
     _ result: Result<WhiteBalanceFeature?, GrayPoint.Rejection>,
     generation: Int,
-    over feature: ImageEditorFeature,
+    over edit: PhotoEdit,
     in document: Binding<ImageEditorDocument>
   ) {
-    // The feature catches an outside change that `.onChange(of:)` has not
+    // The edit catches an outside change that `.onChange(of:)` has not
     // reported yet, which it does on the editor's next update.
     guard
       generation == self.generation,
       document.wrappedValue.source == source,
-      document.wrappedValue.feature == feature
+      document.wrappedValue.edit == edit
     else {
       setGrayPointSampling(.waiting)
       return
@@ -1263,7 +1330,7 @@ final class PhotoEditorModel {
 
   /// Writes the live value, then `change`, to the binding as one write, which
   /// ends the operation in progress. Nothing is written when the binding shows
-  /// another image or the feature stays the same.
+  /// another image or the edit stays the same.
   private func write(
     _ document: Binding<ImageEditorDocument>,
     _ change: (inout ImageEditorDocument) -> Void = { _ in }
@@ -1279,15 +1346,15 @@ final class PhotoEditorModel {
     }
   }
 
-  /// Writes `feature` as a step of its own, dropping the live value. Nothing is
-  /// written when the binding shows another image or already has the feature.
-  private func reset(_ document: Binding<ImageEditorDocument>, to feature: ImageEditorFeature) {
+  /// Writes `edit` as a step of its own, dropping the live value. Nothing is
+  /// written when the binding shows another image or already has the edit.
+  private func reset(_ document: Binding<ImageEditorDocument>, to edit: PhotoEdit) {
     let current = document.wrappedValue
     guard current.source == source else {
       return
     }
     openOperation = nil
-    let next = updateSession { $0.document(afterResetTo: feature, of: current) }
+    let next = updateSession { $0.document(afterResetTo: edit, of: current) }
     if let next {
       assign(next, to: document)
     }
@@ -1307,13 +1374,13 @@ final class PhotoEditorModel {
     }
   }
 
-  /// Assigns a document the editor wrote. Its feature is remembered first, so
-  /// the change it causes is not taken for an outside change.
+  /// Assigns a document the editor wrote. Its edit is remembered first, so the
+  /// change it causes is not taken for an outside change.
   private func assign(_ next: ImageEditorDocument, to document: Binding<ImageEditorDocument>) {
-    lastWrittenFeature = next.feature
+    lastWrittenEdit = next.edit
     generation += 1
     document.wrappedValue = next
-    updateSwitches { $0.follow(next.feature) }
+    updateSwitches { $0.follow(next.edit) }
   }
 
   /// Drops the live value without writing it, which ends the operation in
@@ -1322,7 +1389,7 @@ final class PhotoEditorModel {
   private func dropLiveValue() {
     endOpenOperation()
     generation += 1
-    updateSession { $0.discardLiveFeature() }
+    updateSession { $0.discardLiveEdit() }
   }
 
   /// Ends the operation in progress before its control ends it.

@@ -105,4 +105,49 @@ enum Fixtures {
     await loader.load()
     return try #require(loader.previewSource, "The preview source of a generated image failed to load.")
   }
+
+  // MARK: - RAW
+
+  /// The oriented size of `makeRAWImage()`.
+  static let rawImageSize = CGSize(width: 256, height: 320)
+
+  /// A source image of `Resources/Bayer.dng`, opened from its bytes as the
+  /// app opens a file: a small synthetic Bayer DNG from Brightroom's tests,
+  /// which Brightroom develops. Each call loads another image.
+  static func makeRAWImage() throws -> SourceImage {
+    let url = try #require(
+      Bundle(for: BundleToken.self).url(forResource: "Bayer", withExtension: "dng"),
+      "The test bundle has no Bayer.dng."
+    )
+    let image = try SourceImage(data: Data(contentsOf: url))
+    guard case .raw = image.kind else {
+      Issue.record("Bayer.dng opened as a bitmap.")
+      throw CancellationError()
+    }
+    return image
+  }
+
+  /// A feature without values over the whole of `makeRAWImage()`: what
+  /// `ImageEditorDocument(source:)` starts with.
+  static var rawPlain: ImageEditorFeature {
+    ImageEditorFeature(
+      crop: CropFeature(topLeftRect: CGRect(origin: .zero, size: rawImageSize), imageSize: rawImageSize)
+    )
+  }
+
+  /// A document of a new `makeRAWImage()` with `feature`, opened with
+  /// `rawDevelopment` (by default the shooting settings) as its committed
+  /// state.
+  static func makeRAWDocument(
+    feature: ImageEditorFeature = rawPlain,
+    rawDevelopment: RAWDevelopment = RAWDevelopment()
+  ) throws -> ImageEditorDocument {
+    try EditingDocument(
+      source: makeRAWImage(),
+      snapshot: .init(feature: feature, rawDevelopment: rawDevelopment)
+    )
+  }
 }
+
+/// Finds the test bundle's resources.
+private final class BundleToken {}

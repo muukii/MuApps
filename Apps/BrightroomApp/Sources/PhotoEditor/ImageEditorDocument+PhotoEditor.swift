@@ -9,7 +9,8 @@ import CoreGraphics
 
 /// The document operations of the editor's controls.
 ///
-/// They change `feature` only; `EditorSession` commits once per write.
+/// They change `feature`, and Revert a RAW photo's development too
+/// (`revertEdit`); `EditorSession` commits once per write.
 extension EditingDocument where Content == ImageEditorFeature {
 
   /// Selects a filter preset, or clears it with nil.
@@ -46,6 +47,12 @@ extension EditingDocument where Content == ImageEditorFeature {
   var revertFeature: ImageEditorFeature {
     let crop = if hasCropChanges { wholeImageCrop } else { feature.crop }
     return ImageEditorFeature(effects: .init(custom: feature.effects.custom), crop: crop)
+  }
+
+  /// What Revert to Original writes: `revertFeature`, and for a RAW photo the
+  /// development of its shooting settings, `RAWDevelopment()`.
+  var revertEdit: PhotoEdit {
+    PhotoEdit(feature: revertFeature, rawDevelopment: rawDevelopment.map { _ in RAWDevelopment() })
   }
 }
 

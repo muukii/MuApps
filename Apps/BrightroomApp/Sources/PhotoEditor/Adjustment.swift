@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Hiroshi Kimura(Muukii) <muukii.app@gmail.com>
 //
 
+import BrightroomEngine
 import BrightroomParametric
 import BrightroomUI
 
@@ -12,7 +13,11 @@ import BrightroomUI
 /// for zero-based ranges) slider value onto the corresponding member of the
 /// feature: a member of `ImageEditorFeature.Effects`, evaluated before the
 /// painted blur and the final crop, or `ImageEditorFeature.vignette`, evaluated
-/// after the crop.
+/// after the crop. Exposure on a RAW photo maps onto the exposure of its RAW
+/// development instead, on the same scale, so it changes the RAW before every
+/// effect (`sliderValue(in:)` and `apply(sliderValue:to:)` over a
+/// `PhotoEdit`); RAW development has nothing for the other parameters, which
+/// stay effects after it.
 enum Adjustment: CaseIterable {
   case exposure
   case contrast
@@ -114,11 +119,29 @@ enum Adjustment: CaseIterable {
       filterValue = feature.vignette?.value ?? 0
     }
 
-    guard maximumFilterValue != 0 else {
-      return 0
-    }
+    return sliderValue(forFilterValue: filterValue)
+  }
 
-    return (filterValue / maximumFilterValue * 100).rounded()
+  /// The current slider value for this parameter in `edit`: for Exposure on a
+  /// RAW photo, the exposure of its development; otherwise the feature's
+  /// (`sliderValue(in:)` over the feature).
+  func sliderValue(in edit: PhotoEdit) -> Double {
+    guard self == .exposure, let development = edit.rawDevelopment else {
+      return sliderValue(in: edit.feature)
+    }
+    return sliderValue(forFilterValue: Double(development.exposureEV))
+  }
+
+  /// Writes a slider value into `edit`: Exposure on a RAW photo sets the
+  /// exposure of its development, zero at neutral, and leaves the feature as
+  /// it is; every other parameter, and Exposure on a bitmap, writes the
+  /// feature (`apply(sliderValue:to:)` over the feature).
+  func apply(sliderValue: Double, to edit: inout PhotoEdit) {
+    guard self == .exposure, edit.rawDevelopment != nil else {
+      apply(sliderValue: sliderValue, to: &edit.feature)
+      return
+    }
+    edit.rawDevelopment?.exposureEV = Float(filterValue(forSliderValue: sliderValue) ?? 0)
   }
 
   /// Writes a slider value into the feature.
@@ -128,13 +151,7 @@ enum Adjustment: CaseIterable {
   /// those parameters, so untouched parameters stay absent, except white
   /// balance, removed only when temperature and tint are both neutral.
   func apply(sliderValue: Double, to feature: inout ImageEditorFeature) {
-    guard let sliderRange else { return }
-    let clamped = min(
-      max(sliderValue, sliderRange.lowerBound),
-      sliderRange.upperBound
-    )
-    let filterValue = clamped / 100 * maximumFilterValue
-    let value: Double? = abs(clamped) < 0.5 ? nil : filterValue
+    let value = filterValue(forSliderValue: sliderValue)
 
     switch self {
     case .colorGrading, .grain:
@@ -236,6 +253,26 @@ enum Adjustment: CaseIterable {
         update: { $0.value = $1 }
       )
     }
+  }
+
+  /// The slider value that shows `filterValue`, the parameter's own value.
+  private func sliderValue(forFilterValue filterValue: Double) -> Double {
+    guard maximumFilterValue != 0 else {
+      return 0
+    }
+
+    return (filterValue / maximumFilterValue * 100).rounded()
+  }
+
+  /// The parameter's own value for `sliderValue`, clamped to `sliderRange`;
+  /// nil at neutral, within half a step of zero.
+  private func filterValue(forSliderValue sliderValue: Double) -> Double? {
+    guard let sliderRange else { return nil }
+    let clamped = min(
+      max(sliderValue, sliderRange.lowerBound),
+      sliderRange.upperBound
+    )
+    return abs(clamped) < 0.5 ? nil : clamped / 100 * maximumFilterValue
   }
 
   /// Updates an existing effect in place (keeping the parameters the slider

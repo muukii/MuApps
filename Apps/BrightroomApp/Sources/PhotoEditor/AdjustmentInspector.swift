@@ -9,13 +9,14 @@ import SwiftUI
 /// The editor's inspector: a card for each adjustment section (Light, Color
 /// and Effects, as in Lightroom), and a footer that resets them.
 ///
-/// The column reads the displayed feature and hands each card its section's
-/// members and state; cards read nothing from the model, so a drag
-/// re-evaluates the column and the dragged card alone. The two exceptions
-/// are views of their own in the Color card: the white balance row, which
-/// reads the gray point's state, and the Color Grading group, which reads
-/// whether it is expanded. Controls preview their values with
-/// `PhotoEditorModel.preview(_:in:)` and end each operation with
+/// The column reads the displayed edit (the feature, and a RAW photo's
+/// development, whose exposure the Light card's Exposure row shows) and
+/// hands each card its section's members and state; cards read nothing from
+/// the model, so a drag re-evaluates the column and the dragged card alone.
+/// The two exceptions are views of their own in the Color card: the white
+/// balance row, which reads the gray point's state, and the Color Grading
+/// group, which reads whether it is expanded. Controls preview their values
+/// with `PhotoEditorModel.preview(_:in:)` and end each operation with
 /// `commit(_:to:)`, or, at a deferred end (focus or the window left a key
 /// step, or a grading wheel's drag ended without its end), with
 /// `endOperation(_:in:)`.
@@ -88,7 +89,7 @@ struct AdjustmentInspector: View {
   }
 
   private func card(for section: AdjustmentSection) -> some View {
-    let members = section.members(of: model.shownFeature(for: section, in: document))
+    let members = section.members(of: model.shownEdit(for: section, in: document))
     let canReset = model.canReset(section, in: document)
 
     return AdjustmentCard(
@@ -109,7 +110,7 @@ struct AdjustmentInspector: View {
 
   private func content(
     of section: AdjustmentSection,
-    members: ImageEditorFeature
+    members: PhotoEdit
   ) -> some View {
     ForEach(section.items, id: \.self) { item in
       switch item {
@@ -120,7 +121,7 @@ struct AdjustmentInspector: View {
       case .colorGrading:
         ColorGradingGroup(
           model: model,
-          grading: members.effects.colorGrading ?? .init(),
+          grading: members.feature.effects.colorGrading ?? .init(),
           isLoaded: isLoaded,
           onChange: { model.preview(.colorGrading($0), in: documentBinding.current) },
           onEnd: { model.commit(.colorGrading($0), to: documentBinding.current) },
@@ -128,7 +129,7 @@ struct AdjustmentInspector: View {
           onReset: { model.resetColorGrading(in: documentBinding.current) }
         )
       case .grain:
-        grainRows(members.effects.grain ?? .init(amount: 0))
+        grainRows(members.feature.effects.grain ?? .init(amount: 0))
       }
     }
   }
@@ -136,7 +137,7 @@ struct AdjustmentInspector: View {
   @ViewBuilder
   private func adjustmentRow(
     _ row: AdjustmentSection.Row,
-    members: ImageEditorFeature
+    members: PhotoEdit
   ) -> some View {
     let parameter = row.parameter
     if let range = parameter.sliderRange {

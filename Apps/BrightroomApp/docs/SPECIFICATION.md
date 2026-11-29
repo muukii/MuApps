@@ -8,7 +8,11 @@ product code of this app: the `PhotoEditor` module (`Sources/PhotoEditor`),
 which the `BrightroomApp` target hosts. Components general enough for other
 apps stay in the Brightroom library. The photo's adjustments render with
 GradingKit's calibrated calculations (FluidGroup/BrightroomGradingKit,
-through `submodules/BrightroomGradingKit`); see "Rendering".
+through `submodules/BrightroomGradingKit`); see "Rendering". A RAW photo's
+Exposure changes its RAW development (see "RAW photos"), which needs
+Brightroom's non-destructive RAW development (FluidGroup/Brightroom#365):
+until that is merged, the development checkout of `submodules/Brightroom`
+carries it (`AGENTS.md`, "Module rules").
 
 - Platform: macOS 26.0 or later, as a native SwiftUI app (not Mac Catalyst).
 - Bundle identifier `app.muukii.brightroom`; the visible app name is
@@ -140,11 +144,12 @@ Classic), with their controls' English names, in Lightroom's order:
   editing one switches the section back on.
 - **Reset.** The footer's **Reset** returns every section to neutral in one
   write, and also removes brightness and a blur of the whole photo, which no
-  card shows; it is enabled while there is any of that to reset. Its **Reset
-  Section** menu, like Image > Reset Section, resets one section: each item
-  is enabled while its section has values or kept values, and the menu while
-  one of its items is, so brightness or a blur alone enables Reset only.
-  Reset keeps the filter and the crop.
+  card shows, and returns a RAW photo's development to its shooting settings
+  (see "RAW photos"); it is enabled while there is any of that to reset. Its
+  **Reset Section** menu, like Image > Reset Section, resets one section:
+  each item is enabled while its section has values or kept values, and the
+  menu while one of its items is, so brightness or a blur alone enables
+  Reset only. Reset keeps the filter and the crop.
 - **Sliders.** Values read in whole numbers, as a percentage or a number
   ("12%", "12"), on the editor's own scales rather than Lightroom's. Most
   run from −100 to 100 with neutral at 0; Highlights, Vignette and the three
@@ -208,8 +213,10 @@ Classic), with their controls' English names, in Lightroom's order:
 - The presets are defined in the app's code, with ids in the app's namespace
   (`app.muukii.brightroom.preset.<name>`). No lookup tables (LUTs) ship yet.
 - A thumbnail shows its preset over the centre square of the unedited photo
-  and renders once, so edits never render it again. A tile's tooltip, and
-  what VoiceOver reads for it, is its preset's name.
+  and renders once, so edits never render it again. On a RAW photo the
+  unedited photo is the photo as developed, so a new Exposure renders the
+  thumbnails again once it is developed (see "RAW photos"). A tile's
+  tooltip, and what VoiceOver reads for it, is its preset's name.
 - A click selects a preset, and while the strip has focus the Left and Right
   arrows select the previous or next one, Original first: one write each.
   Selecting the selected preset writes nothing. Full Keyboard Access reaches
@@ -261,6 +268,53 @@ Classic), with their controls' English names, in Lightroom's order:
   multiplies every tone by the same factor.
 - The White Balance Selector measures the clicked area as the preset and
   Exposure render it with GradingKit.
+- On a RAW photo, Exposure is the RAW development's, calculated by Core
+  Image's RAW decoder rather than GradingKit, except while the photo
+  approximates it (see "RAW photos").
+
+## RAW photos
+
+- A camera RAW file, such as a DNG, opens as a RAW photo: Brightroom keeps
+  its sensor data and develops it, first with the shooting settings (the
+  white balance as shot and no exposure change).
+- **Exposure** on a RAW photo changes the exposure of its development, which
+  Brightroom applies to the sensor data before every adjustment, the filter
+  and the crop. The slider reads and steps as on any photo: −100 to 100,
+  where 100 is 1.8 EV, with neutral at 0, and each completed operation is
+  one write and one undo action.
+- **What stays after development.** Brightroom's RAW development has only a
+  white balance and an exposure, and the editor changes only the exposure.
+  Contrast, Highlights, Shadows, Whites and Blacks, the rest of the Light
+  card, Temp and Tint (a white balance applied after development, not the
+  RAW's own), the White Balance Selector, every Color and Effects control
+  and the filters apply after development, as on any photo.
+- **While Exposure changes.** The photo is developed again for each written
+  exposure: about a fifth of a second for a 12-megapixel RAW (0.16 to 0.20
+  seconds from the write to the developed photo, measured on an Apple
+  silicon Mac). During a drag, and from the release until the photo is
+  developed, the photo, the histogram and the White Balance Selector show
+  the exposure as an adjustment after development, with GradingKit's
+  calculation; then the developed photo replaces it, at the same zoom. The
+  two can differ: GradingKit eases a positive exposure into the highlights,
+  where the development can clip them to white, and the development of a
+  camera's sensor data can recover highlights that a negative exposure after
+  development leaves flat.
+- **Show Original** shows the shooting settings the same way: the photo as
+  developed, with its exposure taken back as an adjustment after
+  development.
+- The histogram measures the developed photo, and the filter thumbnails show
+  it (see "Filters").
+- Light's switch, its kept values and Reset Section include the exposure of
+  the development. **Reset** and **Revert to Original** return the
+  development to the shooting settings, its white balance too, which no
+  control shows.
+- An exposure adjustment a RAW photo's edit already has, which the editor
+  never writes on a RAW photo, stays an adjustment after development: the
+  Exposure slider shows the development's exposure, and Light's switch,
+  Reset Section, Reset and Revert remove the adjustment with the rest of the
+  card.
+- **Undo** takes back one Exposure change, development included, and the
+  photo is developed again.
 
 ## Crop
 
@@ -381,18 +435,21 @@ Classic), with their controls' English names, in Lightroom's order:
 ## Show Original, Revert and Reset
 
 - **Show Original** shows what Revert to Original would give, in the current
-  crop, and writes nothing; an edit ends it, and so does entering crop mode,
-  where it is disabled. Holding M does the same while it is held, unless text
-  is being edited: once the photo has loaded, and outside crop mode, the
-  editor takes plain M while its window is key. The toggle shows on whenever
-  the original shows, a held M included.
+  crop, and writes nothing (on a RAW photo, the shooting settings as "RAW
+  photos" says); an edit ends it, and so does entering crop mode, where it is
+  disabled. Holding M does the same while it is held, unless text is being
+  edited: once the photo has loaded, and outside crop mode, the editor takes
+  plain M while its window is key. The toggle shows on whenever the original
+  shows, a held M included.
 - **Revert to Original** writes, in one step, the photo without any
   adjustment or filter, with its crop returned to the whole image, level and
-  unturned, and its aspect ratio unlocked (Freeform). It is enabled once the
-  photo has loaded while an effect shows or the crop differs from the whole
-  image (a crop that covers the same pixels as the whole image counts as
-  unchanged). It also turns the White Balance Selector off. In crop mode it
-  first writes a crop operation still in progress.
+  unturned, its aspect ratio unlocked (Freeform), and a RAW photo's
+  development returned to its shooting settings. It is enabled once the
+  photo has loaded while an effect shows, a RAW photo's development differs
+  from its shooting settings, or the crop differs from the whole image (a
+  crop that covers the same pixels as the whole image counts as unchanged).
+  It also turns the White Balance Selector off. In crop mode it first writes
+  a crop operation still in progress.
 - **Reset** and Image > Reset Adjustments return every section to neutral
   (see "Adjustments").
 

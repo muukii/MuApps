@@ -1,3 +1,4 @@
+import BrightroomEngine
 import BrightroomParametric
 import BrightroomUI
 import CoreGraphics
@@ -7,7 +8,8 @@ import Testing
 
 /// How `Adjustment` maps slider values onto the feature's members, for the
 /// sliders the app adds to Brightroom's: Tint, Whites, Blacks, Vibrance,
-/// Texture, Clarity and Dehaze, and Temp beside Tint.
+/// Texture, Clarity and Dehaze, and Temp beside Tint; and onto a RAW photo's
+/// development, for Exposure.
 struct AdjustmentMappingTests {
 
   private static let imageSize = CGSize(width: 40, height: 20)
@@ -159,5 +161,104 @@ struct AdjustmentMappingTests {
 
     #expect(Self.plain.hasAnyEffect == false)
     #expect(custom.hasAnyEffect == false)
+  }
+
+  // MARK: - RAW
+
+  /// A RAW photo's edit without values: the shooting settings.
+  private static var raw: PhotoEdit {
+    PhotoEdit(feature: plain, rawDevelopment: RAWDevelopment())
+  }
+
+  @Test func `Exposure on a RAW photo writes its development's exposure on the slider's scale and reads it back`() {
+    var edit = Self.raw
+
+    Adjustment.exposure.apply(sliderValue: 50, to: &edit)
+    #expect(edit.rawDevelopment == RAWDevelopment(exposureEV: 0.9))
+    #expect(edit.feature == Self.plain, "No exposure effect is written.")
+    #expect(Adjustment.exposure.sliderValue(in: edit) == 50)
+
+    Adjustment.exposure.apply(sliderValue: 100, to: &edit)
+    #expect(edit.rawDevelopment?.exposureEV == 1.8, "The slider's end is 1.8 EV, as on a bitmap.")
+
+    // Values past the slider's ends clamp to them.
+    Adjustment.exposure.apply(sliderValue: -140, to: &edit)
+    #expect(edit.rawDevelopment?.exposureEV == -1.8)
+    #expect(Adjustment.exposure.sliderValue(in: edit) == -100)
+
+    // Values under half a step are neutral: the shooting settings' exposure.
+    Adjustment.exposure.apply(sliderValue: 0.4, to: &edit)
+    #expect(edit == Self.raw)
+
+    // The development's white balance stays.
+    let balance = RAWDevelopment.WhiteBalance.temperatureTint(kelvin: 5600, tint: 4)
+    var balanced = PhotoEdit(feature: Self.plain, rawDevelopment: RAWDevelopment(whiteBalance: balance))
+    Adjustment.exposure.apply(sliderValue: -50, to: &balanced)
+    #expect(balanced.rawDevelopment == RAWDevelopment(whiteBalance: balance, exposureEV: -0.9))
+  }
+
+  /// RAW development has white balance and exposure only, so the Light
+  /// card's other rows, and every other control, stay effects after it.
+  @Test func `On a RAW photo every other slider writes the feature as on a bitmap`() {
+    for parameter in Adjustment.allCases where parameter != .exposure && parameter.sliderRange != nil {
+      var edit = Self.raw
+      var feature = Self.plain
+      parameter.apply(sliderValue: 40, to: &edit)
+      parameter.apply(sliderValue: 40, to: &feature)
+
+      #expect(edit == PhotoEdit(feature: feature, rawDevelopment: RAWDevelopment()), "\(parameter)")
+      #expect(parameter.sliderValue(in: edit) == 40, "\(parameter)")
+    }
+  }
+
+  @Test func `Exposure on a bitmap writes the exposure effect, as before`() {
+    var edit = PhotoEdit(feature: Self.plain)
+    var feature = Self.plain
+
+    Adjustment.exposure.apply(sliderValue: 50, to: &edit)
+    Adjustment.exposure.apply(sliderValue: 50, to: &feature)
+
+    #expect(edit == PhotoEdit(feature: feature))
+    #expect(edit.feature.effects.exposure == ExposureFeature(ev: 0.9))
+    #expect(Adjustment.exposure.sliderValue(in: edit) == 50)
+  }
+
+  /// Revert to Original returns the development to the shooting settings,
+  /// so the editor counts any other development as something to revert.
+  @Test func `A RAW development other than the shooting settings is something to revert`() {
+    #expect(Self.raw.hasAnyEffect == false)
+    #expect(PhotoEdit(feature: Self.plain, rawDevelopment: RAWDevelopment(exposureEV: 0.5)).hasAnyEffect)
+    #expect(
+      PhotoEdit(feature: Self.plain, rawDevelopment: RAWDevelopment(whiteBalance: .temperatureTint(kelvin: 4000, tint: 0)))
+        .hasAnyEffect
+    )
+    #expect(PhotoEdit(feature: Self.plain).hasAnyEffect == false)
+  }
+
+  /// While a RAW photo's pixels are developed with another exposure than its
+  /// edit's, the difference is drawn as an exposure effect.
+  @Test func `The feature over pixels of another development adds the exposure they lack`() {
+    let edit = PhotoEdit(feature: Self.plain, rawDevelopment: RAWDevelopment(exposureEV: 0.9))
+
+    #expect(edit.feature(forPixelsDevelopedWith: RAWDevelopment(exposureEV: 0.9)) == Self.plain)
+    #expect(
+      edit.feature(forPixelsDevelopedWith: RAWDevelopment()).effects.exposure
+        == ExposureFeature(ev: Double(Float(0.9)))
+    )
+    #expect(
+      edit.feature(forPixelsDevelopedWith: RAWDevelopment(exposureEV: 1.4)).effects.exposure
+        == ExposureFeature(ev: Double(Float(0.9) - Float(1.4)))
+    )
+
+    // An exposure effect the document has adds to the difference.
+    var exposed = edit
+    exposed.feature.effects.exposure = ExposureFeature(ev: 0.25)
+    #expect(
+      exposed.feature(forPixelsDevelopedWith: RAWDevelopment()).effects.exposure
+        == ExposureFeature(ev: 0.25 + Double(Float(0.9)))
+    )
+
+    // A bitmap has no development to approximate.
+    #expect(PhotoEdit(feature: Self.plain).feature(forPixelsDevelopedWith: nil) == Self.plain)
   }
 }

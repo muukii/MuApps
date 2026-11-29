@@ -58,7 +58,7 @@ struct EditorSessionTests {
 
     // A drag: a preview for every value, then one write when it ends.
     for value in 1...50 {
-      session.previewFeature(over: host.document) { $0.effects.exposure = ExposureFeature(ev: Double(value) / 10) }
+      session.previewEdit(over: host.document) { $0.feature.effects.exposure = ExposureFeature(ev: Double(value) / 10) }
     }
     #expect(host.writes == 1, "Previews write nothing.")
     #expect(session.displayedFeature(of: host.document).effects.exposure == ExposureFeature(ev: 5))
@@ -69,7 +69,7 @@ struct EditorSessionTests {
     #expect(host.writes == 2)
     #expect(host.document.feature.effects.exposure == ExposureFeature(ev: 5))
     #expect(host.document.history.undoStack == [Fixtures.plain])
-    #expect(session.liveFeature == nil, "The write consumes the live value.")
+    #expect(session.liveEdit == nil, "The write consumes the live value.")
     var undone = host.document
     undone.undo()
     #expect(undone.feature == saturated, "One undo takes back the whole drag.")
@@ -107,14 +107,14 @@ struct EditorSessionTests {
   @Test func `A restart for another image drops the live value and keeps committing each write`() throws {
     let opened = try Fixtures.makeDocument()
     var session = EditorSession(source: opened.source)
-    session.previewFeature(over: opened) { $0.effects.contrast = ContrastFeature(value: 0.2) }
-    #expect(session.liveFeature != nil)
+    session.previewEdit(over: opened) { $0.feature.effects.contrast = ContrastFeature(value: 0.2) }
+    #expect(session.liveEdit != nil)
 
     // The window binds the editor to a document of another image.
     let other = EditingDocument(source: try Fixtures.makeImage(), feature: Fixtures.exposure(-1))
     session.noteDocument(other)
     #expect(session.source == other.source)
-    #expect(session.liveFeature == nil, "A live value belongs to the image it was shown over.")
+    #expect(session.liveEdit == nil, "A live value belongs to the image it was shown over.")
     #expect(session.displayedFeature(of: other) == other.feature)
 
     let first = try #require(session.document(after: other) {
@@ -137,7 +137,7 @@ struct EditorSessionTests {
     #expect(unchanged == nil)
     let presetCleared = session.document(after: document) { $0.selectFilterPreset(nil) }
     #expect(presetCleared == nil)
-    let reset = session.document(afterResetTo: document.feature, of: document)
+    let reset = session.document(afterResetTo: document.edit, of: document)
     #expect(reset == nil)
     let canvasChange = session.document(afterCanvasChange: document, over: document)
     #expect(canvasChange == nil)
@@ -147,14 +147,14 @@ struct EditorSessionTests {
   @Test func `A reset drops the live value and is a step of its own`() throws {
     let document = try Fixtures.makeDocument(feature: Fixtures.exposure(1))
     var session = EditorSession(source: document.source)
-    session.previewFeature(over: document) { $0.effects.saturation = SaturationFeature(value: 0.5) }
+    session.previewEdit(over: document) { $0.feature.effects.saturation = SaturationFeature(value: 0.5) }
 
     // A mutating call stays out of `#require`, which would take its receiver
     // as a constant.
-    let reset = session.document(afterResetTo: Fixtures.plain, of: document)
+    let reset = session.document(afterResetTo: PhotoEdit(feature: Fixtures.plain), of: document)
     var written = try #require(reset)
     #expect(written.feature == Fixtures.plain, "The live value is not written.")
-    #expect(session.liveFeature == nil)
+    #expect(session.liveEdit == nil)
     #expect(session.displayedFeature(of: written) == Fixtures.plain)
 
     written.undo()
@@ -167,8 +167,8 @@ struct EditorSessionTests {
     document = try #require(session.document(after: document) {
       $0.feature.effects.exposure = ExposureFeature(ev: 1)
     })
-    session.previewFeature(over: document) { $0.effects.contrast = ContrastFeature(value: 0.2) }
-    let live = session.liveFeature
+    session.previewEdit(over: document) { $0.feature.effects.contrast = ContrastFeature(value: 0.2) }
+    let live = session.liveEdit
 
     var changed = document
     changed.feature.effects.saturation = SaturationFeature(value: 0.5)
@@ -176,6 +176,53 @@ struct EditorSessionTests {
     let next = try #require(written)
     #expect(next.history.undoStack == [Fixtures.plain])
     #expect(next.feature == changed.feature)
-    #expect(session.liveFeature == live, "The value in progress stays with its control.")
+    #expect(session.liveEdit == live, "The value in progress stays with its control.")
+  }
+
+  // MARK: - RAW
+
+  /// Exposure on a RAW photo writes its development, which the window's
+  /// document keeps in the same history as the feature.
+  @Test func `A change of a RAW photo's development alone is a write and one step`() throws {
+    let host = Host(try Fixtures.makeRAWDocument())
+    var session = EditorSession(source: host.document.source)
+
+    for value in 1...9 {
+      session.previewEdit(over: host.document) { $0.rawDevelopment?.exposureEV = Float(value) / 10 }
+    }
+    #expect(host.writes == 0, "Previews write nothing.")
+    #expect(session.displayedEdit(of: host.document).rawDevelopment == RAWDevelopment(exposureEV: 0.9))
+    #expect(session.displayedFeature(of: host.document) == Fixtures.rawPlain, "The feature stays as it is.")
+    if let next = session.document(after: host.document) {
+      host.binding.wrappedValue = next
+    }
+
+    #expect(host.writes == 1)
+    #expect(host.document.rawDevelopment == RAWDevelopment(exposureEV: 0.9))
+    #expect(host.document.feature == Fixtures.rawPlain)
+    #expect(session.liveEdit == nil)
+    var undone = host.document
+    undone.undo()
+    #expect(undone.rawDevelopment == RAWDevelopment(), "One undo restores the shooting settings.")
+    #expect(undone.feature == Fixtures.rawPlain)
+    undone.redo()
+    #expect(undone.rawDevelopment == RAWDevelopment(exposureEV: 0.9))
+  }
+
+  @Test func `An operation that leaves a RAW photo's edit as it is produces no write`() throws {
+    let document = try Fixtures.makeRAWDocument(rawDevelopment: RAWDevelopment(exposureEV: 0.9))
+    var session = EditorSession(source: document.source)
+
+    let unchanged = session.document(after: document) { $0.edit = document.edit }
+    #expect(unchanged == nil)
+    let reset = session.document(afterResetTo: document.edit, of: document)
+    #expect(reset == nil)
+    session.previewEdit(over: document) { $0.rawDevelopment?.exposureEV = 0.9 }
+    #expect(session.liveEdit == nil, "A value equal to the document's is not live.")
+
+    let reverted = session.document(afterResetTo: document.revertEdit, of: document)
+    let written = try #require(reverted)
+    #expect(written.rawDevelopment == RAWDevelopment())
+    #expect(written.feature == document.feature)
   }
 }

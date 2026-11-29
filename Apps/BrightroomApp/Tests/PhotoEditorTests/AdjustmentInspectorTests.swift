@@ -144,10 +144,10 @@ struct AdjustmentInspectorTests {
   // MARK: - Values
 
   @Test func `A card compares what it shows, not its closures`() {
-    let shown = Section.light.members(of: Fixtures.exposure(0.9))
+    let shown = Section.light.members(of: PhotoEdit(feature: Fixtures.exposure(0.9)))
 
     func card(
-      members: ImageEditorFeature = shown,
+      members: PhotoEdit = shown,
       switchState: Section.SwitchState? = .on,
       isExpanded: Bool = true,
       canReset: Bool = true,
@@ -170,7 +170,11 @@ struct AdjustmentInspectorTests {
     }
 
     #expect(card() == card(onReset: { Issue.record("A comparison called a closure") }))
-    #expect(card() != card(members: Section.light.members(of: Fixtures.exposure(0.5))))
+    #expect(card() != card(members: Section.light.members(of: PhotoEdit(feature: Fixtures.exposure(0.5)))))
+    #expect(
+      card() != card(members: PhotoEdit(feature: shown.feature, rawDevelopment: RAWDevelopment(exposureEV: 0.9))),
+      "A RAW photo's development is part of what the card shows."
+    )
     #expect(card() != card(switchState: .off))
     #expect(card() != card(switchState: nil))
     #expect(card() != card(isExpanded: false))

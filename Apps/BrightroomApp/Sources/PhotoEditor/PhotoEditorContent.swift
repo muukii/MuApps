@@ -80,6 +80,10 @@ struct PhotoEditorContent: View {
   var body: some View {
     let isLoaded = previewSourceLoader.previewSource != nil
     let isInspectorPresented = model.selectedTool != nil
+    let previewRequest = PreviewRequest(
+      loader: ObjectIdentifier(previewSourceLoader),
+      rawDevelopment: document.rawDevelopment
+    )
 
     VStack(spacing: 0) {
       // First, so the canvas keeps its place, and with it its zoom and its
@@ -171,9 +175,25 @@ struct PhotoEditorContent: View {
       model.editorDidDisappear()
     }
     // The canvas area shows the canvas only once the image has loaded, so the
-    // editor starts the loader itself, and a loader that replaces it too.
-    .task(id: ObjectIdentifier(previewSourceLoader)) {
-      await previewSourceLoader.load()
+    // editor starts the loader itself, for the document's RAW development, and
+    // asks again whenever the development changes (an Exposure write on a RAW
+    // photo, its undo) or a loader replaces this one. The canvas asks the
+    // loader for the same development, so their requests share one
+    // preparation. Once the loader returns, the model knows which development
+    // the pixels have, so the canvas stops approximating it.
+    .task(id: previewRequest) { [development = previewRequest.rawDevelopment] in
+      await previewSourceLoader.load(rawDevelopment: development)
+      // The load also returns when a later request replaced it, and the
+      // loader does not say which development its pixels have: a request
+      // still current means they are this one's.
+      guard
+        Task.isCancelled == false,
+        document.rawDevelopment == development,
+        let previewSource = previewSourceLoader.previewSource
+      else {
+        return
+      }
+      model.previewSourceDidLoad(previewSource, rawDevelopment: development)
     }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("image-editor")
@@ -192,6 +212,13 @@ struct PhotoEditorContent: View {
 }
 
 extension PhotoEditorContent {
+
+  /// What the editor asks of the loader: the pixels of a RAW development (nil
+  /// for a bitmap), from one loader.
+  private struct PreviewRequest: Equatable {
+    let loader: ObjectIdentifier
+    let rawDevelopment: RAWDevelopment?
+  }
 
   /// The canvas's name, which VoiceOver reads for the photo with the zoom as
   /// its value, or in crop mode the crop's size and angle. Window tests find
@@ -236,10 +263,13 @@ extension PhotoEditorContent {
     let canvasCommands: CanvasCommands?
 
     var body: some View {
-      let feature = model.canvasFeature(of: document)
+      // The pixels the canvas draws in this update, so the feature
+      // approximates exactly the development they lack.
+      let previewSource = previewSourceLoader.previewSource
+      let feature = model.canvasFeature(of: document, previewSource: previewSource)
       // Nothing to analyse while the histogram is hidden, crop mode
       // included, or the image has not loaded.
-      let request: PhotoEditorModel.AnalysisRequest? = if model.showsHistogram, let previewSource = previewSourceLoader.previewSource {
+      let request: PhotoEditorModel.AnalysisRequest? = if model.showsHistogram, let previewSource {
         PhotoEditorModel.AnalysisRequest(previewSource: previewSource, feature: feature)
       } else {
         nil

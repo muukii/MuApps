@@ -32,10 +32,11 @@ Brightroom's `AdjustmentRendering` setup. See "Rendering".
 - `Sources/PhotoEditor/`: the editor, a static framework. Its public API is
   `PhotoEditorView(document:filterGroups:)`, `PhotoEditorCommands` and
   `FilterGroup`; everything else is internal (`PhotoEditorModel`,
-  `EditorSession`, `Adjustment`, `AdjustmentSection`,
+  `EditorSession`, `PhotoEdit`, `Adjustment`, `AdjustmentSection`,
   `AspectRatioSelection`, the views).
 - `Tests/PhotoEditorTests/`: the editor's tests, a macOS unit-test bundle
-  without a host, in Swift Testing.
+  without a host, in Swift Testing, with their fixture files in
+  `Resources/`.
 - `Resources/BrightroomApp/` and `Resources/PhotoEditor/`: each target's
   String Catalog.
 
@@ -57,15 +58,19 @@ Brightroom's `AdjustmentRendering` setup. See "Rendering".
   copy its internals here. The submodule moves only to commits on
   Brightroom's `main`. Its gitlink, ea3dee17, still lacks what the editor
   uses: Vibrance (FluidGroup/Brightroom#364, already on `main`, which
-  GradingKit needs too) and three changes not merged yet: the macOS canvas
+  GradingKit needs too) and four changes not merged yet: the macOS canvas
   commands and editor components (FluidGroup/Brightroom#363, branch
   `macos-canvas-components`) and, on top of it, macOS crop editing
-  (Brightroom's local branch `macos-crop`) and the `whites` and `dehaze`
-  members of `ImageEditorFeature.Effects` (local branch `editor-effects`).
-  Until they are merged, a development checkout of `submodules/Brightroom`
-  carries a local merge of `macos-crop` and `editor-effects`, unstaged,
-  which `git submodule update` replaces; then move the gitlink to
-  Brightroom's `main`.
+  (Brightroom's local branch `macos-crop`), the `whites` and `dehaze`
+  members of `ImageEditorFeature.Effects` (local branch `editor-effects`),
+  and non-destructive RAW development (FluidGroup/Brightroom#365, branch
+  `codex/non-destructive-raw-development`), which "RAW photos" uses. Until
+  they are merged, a development checkout of `submodules/Brightroom`
+  carries Brightroom's local branch `raw-integration`, unstaged: a merge of
+  `macos-crop` and `editor-effects`, then of #365, with the fixes the merge
+  needed (#365's loader made public as #363 wants it, `load()` keeping the
+  development asked for last). `git submodule update` replaces it; then
+  move the gitlink to Brightroom's `main`.
 - **GradingKit** is a submodule like Brightroom, and its gitlink too moves
   only to commits on GradingKit's `main`. GradingKit depends on Brightroom
   by URL; `Tuist/Package.swift`'s local Brightroom has the same identity
@@ -96,9 +101,10 @@ These held in Brightroom's macOS editor and hold here.
 - **The window owns the document.** `PhotoEditorView` edits it through a
   binding. Each completed operation is written to the binding once, never per
   gesture tick and never during a view update. A document compares by value,
-  and `EditorSession` drops a write that leaves the feature equal; every write
-  it makes commits first, so the document's `History` gets one step per
-  write.
+  and `EditorSession` drops a write that leaves the edit equal (`PhotoEdit`:
+  the feature, and a RAW photo's development); every write it makes commits
+  first, so the document's `History` gets one step per write, development
+  included.
 - **One operation is live at a time.** Any other action first writes it as
   its own step; an outside change (the window's undo, say) or the editor
   disappearing drops it. In crop mode the canvas holds the crop's operation
@@ -118,8 +124,9 @@ These held in Brightroom's macOS editor and hold here.
   document of another image.
 - **One editor per image.** `PhotoEditorView` reads the image through
   `PreviewSourceReader` and gives its content `.id(document.source)`, so the
-  canvas, the swatches, the histogram and the gray point share one decode and
-  never see another image's pixels. The model also checks
+  canvas, the swatches, the histogram and the gray point share one decode
+  (for a RAW photo, one development at a time; see "RAW photos") and never
+  see another image's pixels. The model also checks
   `previewSource.source == source` before an analysis or a gray point solve.
 - **Observable state** is `@GraphStored`. A node notifies on every set, so
   assign display-rate values (zoom, pointer) only when they change.
@@ -164,7 +171,9 @@ These held in Brightroom's macOS editor and hold here.
   either way; GradingKit changes how they look (`docs/SPECIFICATION.md`,
   "Rendering"). A negative `HighlightsFeature` value, which the editor does
   not write, differs: GradingKit brightens the highlights, and Brightroom
-  leaves them as they are (see "The inspector's cards").
+  leaves them as they are (see "The inspector's cards"). On a RAW photo,
+  Exposure is the RAW development's (Core Image's RAW decoder), not
+  GradingKit's, except while it is approximated (see "RAW photos").
 - **A missing kernel library fails at runtime, quietly**, and only once an
   adjustment GradingKit calculates is set. GradingKit throws
   (`GradingImplementation.RenderingError.missingLibrary`, or
@@ -178,6 +187,62 @@ These held in Brightroom's macOS editor and hold here.
   `AdjustmentRenderingTests` renders every control through the editor's
   rendering and fails then, so run it after changing the Tuist settings or
   the GradingKit submodule.
+
+## RAW photos
+
+Brightroom opens a RAW file as a RAW source (`SourceImage.kind`), and the
+document holds a `RAWDevelopment`, white balance and exposure applied to the
+RAW before the feature (FluidGroup/Brightroom#365; see "Module rules"). The
+editor edits a `PhotoEdit`, the feature and that development, and writes it
+through the document's `edit`, whose setter calls `setRAWDevelopment(_:)`.
+
+- **Exposure is the only control in RAW development.** On a RAW photo the
+  Light card's Exposure writes `rawDevelopment.exposureEV`, on the slider's
+  scale (±100 is ±1.8 EV), and never `effects.exposure`
+  (`Adjustment.apply(sliderValue:to:)` over a `PhotoEdit`). RAW development
+  has nothing else the cards show, so Contrast, Highlights, Shadows, Whites,
+  Blacks, Temp and Tint (a `WhiteBalanceFeature`), the White Balance
+  Selector and the rest stay effects after development. Do not fake them
+  in the development; give them a place there only when Brightroom does.
+- **Light owns the development's exposure**, in its switch, its kept values
+  and Reset Section (`AdjustmentSection`'s functions over a `PhotoEdit`).
+  Reset and Revert to Original return the whole development to the shooting
+  settings, `RAWDevelopment()`: no card shows its white balance, which the
+  editor never writes. An `effects.exposure` a RAW document already has
+  stays an effect after development: the Exposure row shows the
+  development, and Light's switch, Reset Section, Reset and Revert remove
+  it, as a member like any other. The editor never moves it into the
+  development, which would change how the photo looks at an unrelated
+  write.
+- **The editor asks for the document's development.** `PhotoEditorContent`
+  calls `load(rawDevelopment: document.rawDevelopment)` in a `.task` keyed by
+  the loader and the development, never `load()` alone, which prepares the
+  development asked for last (the shooting settings until one is asked
+  for). The canvas asks the shared loader for the same development, and the
+  two requests share one preparation. The canvas, the swatches, the
+  histogram and the gray point then read the developed pixels; the swatches
+  render again for them (`FilterStrip` keys by the thumbnail).
+- **Until the pixels are developed, the exposure is approximated.** The
+  loader develops the full-resolution RAW for each development it is asked
+  for, about 0.15 seconds for a 12-megapixel RAW on Apple silicon, and the
+  canvas shows only the document's development: it has nothing like
+  `displayedFeature(_:)` for one that is not written. So a drag writes
+  nothing and develops nothing: the model records which
+  development each preview source was prepared for
+  (`previewSourceDidLoad(_:rawDevelopment:)`, when the editor's request
+  returns), and `canvasFeature(of:previewSource:)` adds the exposure the
+  pixels lack as an `ExposureFeature`, rendered with the model's
+  calculations: during a drag, after a write until its pixels arrive, and
+  for Show Original, whose development is the shooting settings. The
+  histogram and the gray point take that feature over the same pixels. The
+  developed result can look different from the approximation (see
+  `docs/SPECIFICATION.md`, "RAW photos").
+- **Undo** needs nothing of its own: a write's `History` step and the
+  window's undo action hold the development with the feature, and the
+  editor asks for the restored development like any other.
+- **Tests** open `Tests/PhotoEditorTests/Resources/Bayer.dng`, a 256 × 320
+  synthetic Bayer DNG copied from Brightroom's tests
+  (`Fixtures.makeRAWImage()`), from its bytes as the app opens a file.
 
 ## Crop
 

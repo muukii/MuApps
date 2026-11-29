@@ -142,6 +142,53 @@ struct AdjustmentRenderingTests {
     )
   }
 
+  /// On a RAW photo, Exposure is in the pixels the loader develops, so the
+  /// histogram measures them; until they are developed, it measures the
+  /// exposure the canvas approximates with the model's calculations.
+  @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+  func `The histogram of a RAW photo measures the pixels developed with its Exposure`() async throws {
+    let source = try Fixtures.makeRAWImage()
+    let document = try EditingDocument(
+      source: source,
+      snapshot: .init(feature: Fixtures.rawPlain, rawDevelopment: RAWDevelopment(exposureEV: 1))
+    )
+    let model = PhotoEditorModel(documentAtStart: document)
+    func previewSource(developedWith development: RAWDevelopment) async throws -> PreviewSource {
+      let loader = PreviewSourceLoader(source: source)
+      await loader.load(rawDevelopment: development)
+      return try #require(loader.previewSource)
+    }
+    let asShot = try await previewSource(developedWith: RAWDevelopment())
+    let developed = try await previewSource(developedWith: RAWDevelopment(exposureEV: 1))
+
+    func histogram(over previewSource: PreviewSource) async throws -> OutputAnalysis.Histogram {
+      let feature = model.canvasFeature(of: document, previewSource: previewSource)
+      model.requestAnalysis(PhotoEditorModel.AnalysisRequest(previewSource: previewSource, feature: feature))
+      await model.analysisTask?.value
+      return try #require(model.analysis?.histogram)
+    }
+    func meanLevel(_ histogram: OutputAnalysis.Histogram) -> Double {
+      let bins = histogram.green
+      let total = bins.reduce(0) { $0 + Double($1) }
+      return bins.indices.reduce(0) { $0 + Double($1) * Double(bins[$1]) } / total
+    }
+    let shootingSettings = try #require(
+      await OutputAnalysis.analyze(Fixtures.rawPlain, over: asShot, adjustmentRendering: model.adjustmentRendering)?.histogram
+    )
+
+    // Developed, the pixels carry the exposure, and the feature adds none.
+    #expect(model.canvasFeature(of: document, previewSource: developed) == Fixtures.rawPlain)
+    let measured = try await histogram(over: developed)
+    #expect(measured != shootingSettings)
+    #expect(meanLevel(measured) > meanLevel(shootingSettings) + 10, "\(meanLevel(measured)) over \(meanLevel(shootingSettings))")
+
+    // Over pixels the editor saw load with the shooting settings, the
+    // exposure is approximated.
+    model.previewSourceDidLoad(asShot, rawDevelopment: RAWDevelopment())
+    let approximated = try await histogram(over: asShot)
+    #expect(meanLevel(approximated) > meanLevel(shootingSettings) + 10, "\(meanLevel(approximated)) over \(meanLevel(shootingSettings))")
+  }
+
   /// `adjustment` at a value its control writes, over a whole-image crop of
   /// `size`.
   private static func feature(editing adjustment: Adjustment, over size: CGSize) -> ImageEditorFeature {

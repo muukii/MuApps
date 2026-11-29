@@ -536,7 +536,7 @@ struct PhotoEditorModelTests {
     #expect(host.document.feature == Self.feature(.slider(.saturation, 50)))
     #expect(model.switchState(of: .light, in: host.document) == .off)
     #expect(
-      Section.light.members(of: model.shownFeature(for: .light, in: host.document)) == Section.light.members(of: opened),
+      Section.light.members(of: model.shownEdit(for: .light, in: host.document)) == Section.light.members(of: PhotoEdit(feature: opened)),
       "The rows show the kept values."
     )
 
@@ -567,7 +567,7 @@ struct PhotoEditorModelTests {
     model.commit(.slider(.exposure, 60), to: host.binding)
     #expect(host.writes == 2)
     #expect(host.document.feature == expected)
-    #expect(model.switches.keptFeature(for: .light) == nil)
+    #expect(model.switches.keptEdit(for: .light) == nil)
   }
 
   @Test func `Dragging a switched-off section's only value to neutral forgets its kept values`() throws {
@@ -729,7 +729,7 @@ struct PhotoEditorModelTests {
     #expect(host.writes == 1, "Nothing on the photo to write.")
     #expect(host.document.feature == Self.plain)
     #expect(model.switchState(of: .color, in: host.document) == .off, "Saturation stays kept.")
-    #expect(model.shownFeature(for: .color, in: host.document) == Self.feature(saturation))
+    #expect(model.shownEdit(for: .color, in: host.document).feature == Self.feature(saturation))
 
     model.setSection(.color, isOn: true, in: host.binding)
     #expect(host.document.feature == Self.feature(saturation), "Switching on puts back what stayed kept.")
@@ -883,17 +883,17 @@ struct PhotoEditorModelTests {
     opened.localBlur = Self.localBlur
     opened.vignette = VignetteFeature(value: 0.5)
     let (host, model) = try makeEditor(opened)
-    #expect(model.canvasFeature(of: host.document) == opened)
+    #expect(model.canvasFeature(of: host.document, previewSource: nil) == opened)
 
     model.setComparing(true)
     #expect(model.showsOriginal)
-    #expect(model.canvasFeature(of: host.document) == ImageEditorFeature(effects: .init(custom: custom), crop: crop))
+    #expect(model.canvasFeature(of: host.document, previewSource: nil) == ImageEditorFeature(effects: .init(custom: custom), crop: crop))
     #expect(model.displayedFeature(of: host.document) == opened, "The controls keep showing the edit.")
     model.setComparing(false)
     model.setHoldingOriginal(true)
-    #expect(model.canvasFeature(of: host.document) == ImageEditorFeature(effects: .init(custom: custom), crop: crop))
+    #expect(model.canvasFeature(of: host.document, previewSource: nil) == ImageEditorFeature(effects: .init(custom: custom), crop: crop))
     model.setHoldingOriginal(false)
-    #expect(model.canvasFeature(of: host.document) == opened)
+    #expect(model.canvasFeature(of: host.document, previewSource: nil) == opened)
     #expect(host.writes == 0)
 
     model.setComparing(true)
@@ -1428,5 +1428,243 @@ struct PhotoEditorModelTests {
     model.revertToOriginal(in: host.binding)
     #expect(model.grayPointSampling == .off)
     #expect(host.writes == 1)
+  }
+
+  // MARK: - RAW
+
+  /// A host of a document of a new RAW image with `feature`, opened with
+  /// `rawDevelopment`, and the model of an editor that opens it.
+  private func makeRAWEditor(
+    _ feature: ImageEditorFeature = Fixtures.rawPlain,
+    rawDevelopment: RAWDevelopment = RAWDevelopment(),
+    solveGrayPoint: @escaping @Sendable (GrayPointRequest) async -> Result<WhiteBalanceFeature?, GrayPoint.Rejection> = {
+      _ in .success(nil)
+    }
+  ) throws -> (host: Host, model: PhotoEditorModel) {
+    let host = Host(try Fixtures.makeRAWDocument(feature: feature, rawDevelopment: rawDevelopment))
+    let model = PhotoEditorModel(
+      documentAtStart: host.document,
+      analyze: { _ in nil },
+      solveGrayPoint: solveGrayPoint
+    )
+    return (host, model)
+  }
+
+  /// The exposure, in EV, that Exposure's slider value writes.
+  private static func exposureEV(_ sliderValue: Double) -> Float {
+    Float(sliderValue / 100 * 1.8)
+  }
+
+  @Test func `On a RAW photo an Exposure drag shows live and writes the development once, leaving the feature`() throws {
+    let (host, model) = try makeRAWEditor()
+    for value in stride(from: 10.0, through: 50, by: 10) {
+      model.preview(.slider(.exposure, value), in: host.binding)
+    }
+    #expect(host.writes == 0)
+    #expect(host.document.rawDevelopment == RAWDevelopment())
+    #expect(model.displayedEdit(of: host.document).rawDevelopment == RAWDevelopment(exposureEV: 0.9))
+    #expect(model.displayedFeature(of: host.document) == Fixtures.rawPlain, "No exposure effect is shown as a value.")
+    #expect(Adjustment.exposure.sliderValue(in: model.shownEdit(for: .light, in: host.document)) == 50)
+
+    model.commit(.slider(.exposure, 60), to: host.binding)
+    #expect(host.writes == 1)
+    #expect(host.document.rawDevelopment == RAWDevelopment(exposureEV: Self.exposureEV(60)))
+    #expect(host.document.feature == Fixtures.rawPlain, "No exposure effect is written.")
+    #expect(model.switchState(of: .light, in: host.document) == .on)
+  }
+
+  @Test func `On a RAW photo the Light card's other rows write effects after development`() throws {
+    let (host, model) = try makeRAWEditor(rawDevelopment: RAWDevelopment(exposureEV: 0.9))
+    let parameters: [Adjustment] = [.contrast, .highlights, .shadows, .whites, .blacks]
+    var expected = Fixtures.rawPlain
+    for parameter in parameters {
+      model.commit(.slider(parameter, 30), to: host.binding)
+      parameter.apply(sliderValue: 30, to: &expected)
+    }
+    #expect(host.writes == parameters.count)
+    #expect(host.document.feature == expected)
+    #expect(host.document.rawDevelopment == RAWDevelopment(exposureEV: 0.9), "The development keeps its exposure.")
+  }
+
+  @Test func `One undo takes back one Exposure write on a RAW photo, and an undo by the window drops a drag`() throws {
+    let (host, model) = try makeRAWEditor()
+    model.commit(.slider(.exposure, 40), to: host.binding)
+    host.update(model)
+    model.commit(.slider(.exposure, 60), to: host.binding)
+    host.update(model)
+    #expect(host.writes == 2)
+
+    var undone = host.document
+    undone.undo()
+    #expect(undone.rawDevelopment == RAWDevelopment(exposureEV: Self.exposureEV(40)))
+    undone.undo()
+    #expect(undone.rawDevelopment == RAWDevelopment())
+    #expect(undone.feature == Fixtures.rawPlain)
+    undone.redo()
+    #expect(undone.rawDevelopment == RAWDevelopment(exposureEV: Self.exposureEV(40)))
+
+    // The window undoes the development during a drag: the document wins,
+    // and the drag's end writes nothing.
+    model.preview(.slider(.exposure, 80), in: host.binding)
+    host.document.undo()
+    host.update(model)
+    #expect(model.displayedEdit(of: host.document) == host.document.edit, "The live value is dropped.")
+    model.commit(.slider(.exposure, 80), to: host.binding)
+    #expect(host.writes == 2)
+    #expect(host.document.rawDevelopment == RAWDevelopment(exposureEV: Self.exposureEV(40)))
+  }
+
+  @Test func `Switching Light off and on on a RAW photo writes its development's exposure each time`() throws {
+    var feature = Fixtures.rawPlain
+    feature.effects.contrast = ContrastFeature(value: 0.1)
+    let (host, model) = try makeRAWEditor(feature, rawDevelopment: RAWDevelopment(exposureEV: 0.9))
+
+    model.setSection(.light, isOn: false, in: host.binding)
+    host.update(model)
+    #expect(host.writes == 1)
+    #expect(host.document.edit == PhotoEdit(feature: Fixtures.rawPlain, rawDevelopment: RAWDevelopment()))
+    #expect(model.switchState(of: .light, in: host.document) == .off)
+    #expect(
+      Adjustment.exposure.sliderValue(in: model.shownEdit(for: .light, in: host.document)) == 50,
+      "The dimmed row shows the kept exposure."
+    )
+
+    model.setSection(.light, isOn: true, in: host.binding)
+    host.update(model)
+    #expect(host.writes == 2)
+    #expect(host.document.edit == PhotoEdit(feature: feature, rawDevelopment: RAWDevelopment(exposureEV: 0.9)))
+
+    // Editing Exposure in the switched-off card switches it back on in the
+    // same write.
+    model.setSection(.light, isOn: false, in: host.binding)
+    host.update(model)
+    model.commit(.slider(.exposure, -50), to: host.binding)
+    host.update(model)
+    #expect(host.writes == 4)
+    #expect(host.document.edit == PhotoEdit(feature: feature, rawDevelopment: RAWDevelopment(exposureEV: -0.9)))
+    #expect(model.switches.isEmpty)
+  }
+
+  @Test func `Reset Section and Reset return a RAW photo's development, Reset its white balance too`() throws {
+    let balance = RAWDevelopment.WhiteBalance.temperatureTint(kelvin: 5200, tint: 10)
+    var feature = Fixtures.rawPlain
+    feature.effects.contrast = ContrastFeature(value: 0.1)
+    feature.effects.saturation = SaturationFeature(value: 0.5)
+    let (host, model) = try makeRAWEditor(feature, rawDevelopment: RAWDevelopment(whiteBalance: balance, exposureEV: -0.9))
+
+    #expect(model.canReset(.light, in: host.document))
+    model.resetSection(.light, in: host.binding)
+    host.update(model)
+    #expect(host.writes == 1)
+    #expect(host.document.rawDevelopment == RAWDevelopment(whiteBalance: balance), "Reset Section keeps the white balance.")
+    #expect(host.document.feature.effects.contrast == nil)
+    #expect(host.document.feature.effects.saturation == SaturationFeature(value: 0.5))
+    #expect(model.canReset(.light, in: host.document) == false)
+
+    #expect(model.canResetAdjustments(in: host.document))
+    model.resetAdjustments(in: host.binding)
+    host.update(model)
+    #expect(host.writes == 2)
+    #expect(host.document.edit == PhotoEdit(feature: Fixtures.rawPlain, rawDevelopment: RAWDevelopment()))
+    #expect(model.canResetAdjustments(in: host.document) == false)
+
+    // The development's white balance alone is no section's value, but
+    // something Reset returns.
+    let (balancedHost, balancedModel) = try makeRAWEditor(rawDevelopment: RAWDevelopment(whiteBalance: balance))
+    #expect(balancedModel.canResetAnySection(in: balancedHost.document) == false)
+    #expect(balancedModel.canResetAdjustments(in: balancedHost.document))
+  }
+
+  @Test func `Revert returns a RAW photo's development to the shooting settings in one step`() throws {
+    let (host, model) = try makeRAWEditor(rawDevelopment: RAWDevelopment(exposureEV: 0.9))
+    #expect(model.canRevert(host.document, isLoaded: true), "A development alone is something to revert.")
+
+    model.revertToOriginal(in: host.binding)
+    host.update(model)
+    #expect(host.writes == 1)
+    #expect(host.document.edit == PhotoEdit(feature: Fixtures.rawPlain, rawDevelopment: RAWDevelopment()))
+    #expect(model.canRevert(host.document, isLoaded: true) == false)
+
+    var undone = host.document
+    undone.undo()
+    #expect(undone.rawDevelopment == RAWDevelopment(exposureEV: 0.9))
+  }
+
+  /// No Brightroom API shows a development that is not written, so until the
+  /// loader has developed the document's, the canvas draws the exposure its
+  /// pixels lack as an effect, and the histogram measures that feature.
+  @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+  func `The canvas approximates the exposure its pixels lack until they are developed, and Show Original too`() async throws {
+    let (host, model) = try makeRAWEditor()
+    let asShot = try await Fixtures.previewSource(of: host.document.source)
+    model.previewSourceDidLoad(asShot, rawDevelopment: RAWDevelopment())
+    #expect(model.canvasFeature(of: host.document, previewSource: asShot) == Fixtures.rawPlain)
+
+    // A drag over the shooting settings' pixels.
+    model.preview(.slider(.exposure, 50), in: host.binding)
+    let lacking = ExposureFeature(ev: Double(Float(0.9)))
+    #expect(model.canvasFeature(of: host.document, previewSource: asShot).effects.exposure == lacking)
+
+    // Written, the development is not developed yet: the photo keeps the
+    // drag's last look rather than flashing back.
+    model.commit(.slider(.exposure, 50), to: host.binding)
+    host.update(model)
+    #expect(model.canvasFeature(of: host.document, previewSource: asShot).effects.exposure == lacking)
+
+    // Pixels the editor has not seen load are those of the development asked
+    // for last, the document's; once their load is reported, they are known.
+    let loader = PreviewSourceLoader(source: host.document.source)
+    await loader.load(rawDevelopment: host.document.rawDevelopment)
+    let developed = try #require(loader.previewSource)
+    #expect(developed != asShot)
+    #expect(model.canvasFeature(of: host.document, previewSource: developed) == Fixtures.rawPlain)
+    model.previewSourceDidLoad(developed, rawDevelopment: host.document.rawDevelopment)
+    #expect(model.developedPreview == .init(previewSource: developed, rawDevelopment: RAWDevelopment(exposureEV: 0.9)))
+    #expect(model.canvasFeature(of: host.document, previewSource: developed) == Fixtures.rawPlain)
+
+    // Show Original shows the shooting settings, which these pixels lack.
+    model.setComparing(true)
+    let undeveloped = ExposureFeature(ev: -Double(Float(0.9)))
+    #expect(model.canvasFeature(of: host.document, previewSource: developed).effects.exposure == undeveloped)
+    model.setComparing(false)
+
+    // The window's undo: the pixels lack the shooting settings until the
+    // loader develops them again.
+    host.document.undo()
+    host.update(model)
+    #expect(model.canvasFeature(of: host.document, previewSource: developed).effects.exposure == undeveloped)
+
+    // Pixels of another image are never recorded.
+    let other = try await Fixtures.previewSource(of: try Fixtures.makeRAWImage())
+    model.previewSourceDidLoad(other, rawDevelopment: RAWDevelopment())
+    #expect(model.developedPreview?.previewSource == developed)
+  }
+
+  @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+  func `A gray point on a RAW photo measures what the canvas shows, and a change of the development makes it stale`() async throws {
+    let solver = GrayPointSolver()
+    let (host, model) = try makeRAWEditor(solveGrayPoint: { await solver.solve($0) })
+    let asShot = try await Fixtures.previewSource(of: host.document.source)
+    model.previewSourceDidLoad(asShot, rawDevelopment: RAWDevelopment())
+    model.commit(.slider(.exposure, 50), to: host.binding)
+    host.update(model)
+
+    // Clicked before the write is developed: the solve measures the
+    // approximated exposure the canvas shows.
+    let task = try await clickGrayPoint(in: host, of: model, over: asShot, solvedBy: solver)
+    let request = try #require(solver.requests.last)
+    #expect(request.feature == model.canvasFeature(of: host.document, previewSource: asShot))
+    #expect(request.feature.effects.exposure == ExposureFeature(ev: Double(Float(0.9))))
+
+    // The window's undo of the development alone, not reported yet, makes
+    // the result stale.
+    host.document.undo()
+    let document = host.document
+    let writes = host.writes
+    solver.answer(.success(Self.balance))
+    await task.value
+    #expect(host.writes == writes)
+    #expect(host.document == document)
+    #expect(model.grayPointSampling == .waiting)
   }
 }

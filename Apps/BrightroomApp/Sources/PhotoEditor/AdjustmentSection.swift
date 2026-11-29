@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Hiroshi Kimura(Muukii) <muukii.app@gmail.com>
 //
 
+import BrightroomEngine
 import BrightroomParametric
 import BrightroomUI
 import Foundation
@@ -12,10 +13,14 @@ import Foundation
 ///
 /// Each section owns a fixed set of the feature's members: its card shows
 /// them, its switch removes and restores them, and its reset removes them.
+/// Light also owns the exposure of a RAW photo's development, which its
+/// Exposure row edits there (`PhotoEdit`); the functions over an edit include
+/// it, and those over a feature cover the feature's members only.
 /// No section owns `effects.preset`, `brightness`, `sharpen`, `unsharpMask`,
-/// `gaussianBlur`, `fade` or `custom`, the painted blur or the crop; the
-/// inspector's Reset also removes `brightness` and `gaussianBlur`
-/// (`clearingAll(in:)`). When Brightroom adds a member to
+/// `gaussianBlur`, `fade` or `custom`, the painted blur, the crop or the
+/// development's white balance; the inspector's Reset also removes
+/// `brightness` and `gaussianBlur` and returns the development to the
+/// shooting settings (`clearingAll(in:)`). When Brightroom adds a member to
 /// `ImageEditorFeature.Effects`, give it a section (an `Adjustment`, an item
 /// in `items` and a line in `copyMembers(from:to:)`) or add it to the kept
 /// list of `AdjustmentSectionTests`, which fails until one of them holds.
@@ -344,6 +349,64 @@ enum AdjustmentSection: CaseIterable, Identifiable, Hashable, Sendable {
     return cleared
   }
 
+  // MARK: - Over an edit
+
+  /// Whether `edit` sets any of this section's members, Light's development
+  /// exposure included.
+  func hasValues(in edit: PhotoEdit) -> Bool {
+    members(of: edit) != Self.neutral(over: edit)
+  }
+
+  /// Removes this section's members from `edit`, and nothing else: Light
+  /// also returns the development's exposure to zero.
+  func clear(in edit: inout PhotoEdit) {
+    copyMembers(from: Self.neutral(over: edit), to: &edit)
+  }
+
+  /// Sets this section's members of `edit` to those of `source`, and nothing
+  /// else: Light also copies the development's exposure, and keeps its white
+  /// balance. A RAW photo's `effects.exposure`, which its Exposure row does
+  /// not show and the editor never writes, is a Light member like any other.
+  func copyMembers(from source: PhotoEdit, to edit: inout PhotoEdit) {
+    copyMembers(from: source.feature, to: &edit.feature)
+    switch self {
+    case .light:
+      if let exposureEV = source.rawDevelopment?.exposureEV {
+        edit.rawDevelopment?.exposureEV = exposureEV
+      }
+    case .color, .effects:
+      break
+    }
+  }
+
+  /// This section's members over `edit`'s crop, and for a RAW photo over the
+  /// shooting settings, nothing else: what its card shows.
+  func members(of edit: PhotoEdit) -> PhotoEdit {
+    var members = Self.neutral(over: edit)
+    copyMembers(from: edit, to: &members)
+    return members
+  }
+
+  /// `edit` with its feature cleared as `clearingAll(in:)` clears a feature,
+  /// and a RAW photo's development returned to the shooting settings: its
+  /// exposure, which Light owns, and its white balance, which no card shows
+  /// and the editor never writes, as Reset removes brightness and the blur.
+  static func clearingAll(in edit: PhotoEdit) -> PhotoEdit {
+    PhotoEdit(
+      feature: clearingAll(in: edit.feature),
+      rawDevelopment: edit.rawDevelopment.map { _ in RAWDevelopment() }
+    )
+  }
+
+  /// No section's values over `edit`'s crop, and for a RAW photo the shooting
+  /// settings.
+  private static func neutral(over edit: PhotoEdit) -> PhotoEdit {
+    PhotoEdit(
+      feature: ImageEditorFeature(crop: edit.feature.crop),
+      rawDevelopment: edit.rawDevelopment.map { _ in RAWDevelopment() }
+    )
+  }
+
   /// The Color Grading group's sliders under its 3-Way wheels. Their neutral
   /// values are those of a neutral grading, which `AdjustmentChange` removes.
   ///
@@ -457,6 +520,19 @@ enum AdjustmentChange: Equatable {
     }
   }
 
+  /// Applies the change to `edit`: a slider through
+  /// `Adjustment.apply(sliderValue:to:)` over the edit, so Exposure on a RAW
+  /// photo sets its development, and every other change to the feature.
+  func apply(to edit: inout PhotoEdit) {
+    switch self {
+    case .slider(let parameter, let sliderValue):
+      parameter.apply(sliderValue: sliderValue, to: &edit)
+    case .colorGrading, .grain, .whiteBalance:
+      apply(to: &edit.feature)
+    }
+  }
+
+  /// Applies the change to the feature alone, as on a bitmap.
   func apply(to feature: inout ImageEditorFeature) {
     switch self {
     case .slider(let parameter, let sliderValue):
@@ -490,24 +566,25 @@ extension AdjustmentSection {
   /// state: never in the document.
   ///
   /// Switching a section off keeps its members here and removes them from
-  /// the feature; switching it on copies them back.
+  /// the edit; switching it on copies them back. Light's include a RAW
+  /// photo's development exposure.
   struct Switches: Equatable {
 
     /// The members of each switched-off section, as `members(of:)` gives
     /// them.
-    private(set) var kept: [AdjustmentSection: ImageEditorFeature] = [:]
+    private(set) var kept: [AdjustmentSection: PhotoEdit] = [:]
 
     var isEmpty: Bool {
       kept.isEmpty
     }
 
-    /// `.on` while the section has values in `feature`, `.off` while it has
+    /// `.on` while the section has values in `edit`, `.off` while it has
     /// none but kept ones, and nil when there is nothing to switch.
     func state(
       of section: AdjustmentSection,
-      in feature: ImageEditorFeature
+      in edit: PhotoEdit
     ) -> SwitchState? {
-      if section.hasValues(in: feature) {
+      if section.hasValues(in: edit) {
         return .on
       }
       if kept[section] != nil {
@@ -516,34 +593,33 @@ extension AdjustmentSection {
       return nil
     }
 
-    /// What the rows show: `feature`, with the kept members copied in while
-    /// the section is off.
-    func shownFeature(
+    /// What the rows show: `edit`, with the kept members copied in while the
+    /// section is off.
+    func shownEdit(
       for section: AdjustmentSection,
-      in feature: ImageEditorFeature
-    ) -> ImageEditorFeature {
-      guard section.hasValues(in: feature) == false, let keptMembers = kept[section] else {
-        return feature
+      in edit: PhotoEdit
+    ) -> PhotoEdit {
+      guard section.hasValues(in: edit) == false, let keptMembers = kept[section] else {
+        return edit
       }
 
-      var shown = feature
+      var shown = edit
       section.copyMembers(from: keptMembers, to: &shown)
       return shown
     }
 
-    func keptFeature(for section: AdjustmentSection) -> ImageEditorFeature? {
+    func keptEdit(for section: AdjustmentSection) -> PhotoEdit? {
       kept[section]
     }
 
-    /// Keeps the section's members of `feature`, before switching it off
-    /// removes them. Does nothing when the section has no values in
-    /// `feature`.
-    mutating func keep(_ section: AdjustmentSection, from feature: ImageEditorFeature) {
-      guard section.hasValues(in: feature) else {
+    /// Keeps the section's members of `edit`, before switching it off
+    /// removes them. Does nothing when the section has no values in `edit`.
+    mutating func keep(_ section: AdjustmentSection, from edit: PhotoEdit) {
+      guard section.hasValues(in: edit) else {
         return
       }
 
-      kept[section] = section.members(of: feature)
+      kept[section] = section.members(of: edit)
     }
 
     mutating func forget(_ section: AdjustmentSection) {
@@ -557,7 +633,7 @@ extension AdjustmentSection {
         return
       }
 
-      members.effects.colorGrading = nil
+      members.feature.effects.colorGrading = nil
       if AdjustmentSection.color.hasValues(in: members) {
         kept[.color] = members
       } else {
@@ -569,10 +645,10 @@ extension AdjustmentSection {
       kept.removeAll()
     }
 
-    /// Forgets the sections that have values in `feature` (an undo brought
-    /// them back).
-    mutating func follow(_ feature: ImageEditorFeature) {
-      kept = kept.filter { section, _ in section.hasValues(in: feature) == false }
+    /// Forgets the sections that have values in `edit` (an undo brought them
+    /// back).
+    mutating func follow(_ edit: PhotoEdit) {
+      kept = kept.filter { section, _ in section.hasValues(in: edit) == false }
     }
   }
 }
