@@ -56,13 +56,16 @@ Brightroom's `AdjustmentRendering` setup. See "Rendering".
   Brightroom does not offer, change Brightroom (a pull request there), never
   copy its internals here. The submodule moves only to commits on
   Brightroom's `main`. Its gitlink, ea3dee17, still lacks what the editor
-  uses: Vibrance (#364, already on `main`, which GradingKit needs too) and
-  three changes not merged yet, the macOS canvas commands and editor
-  components (#363) and, on top of it, macOS crop editing and the `whites`
-  and `dehaze` members of `ImageEditorFeature.Effects`. Until they are
-  merged, a development checkout of `submodules/Brightroom` carries a local
-  merge of them, unstaged, which `git submodule update` replaces; then move
-  the gitlink to Brightroom's `main`.
+  uses: Vibrance (FluidGroup/Brightroom#364, already on `main`, which
+  GradingKit needs too) and three changes not merged yet: the macOS canvas
+  commands and editor components (FluidGroup/Brightroom#363, branch
+  `macos-canvas-components`) and, on top of it, macOS crop editing
+  (Brightroom's local branch `macos-crop`) and the `whites` and `dehaze`
+  members of `ImageEditorFeature.Effects` (local branch `editor-effects`).
+  Until they are merged, a development checkout of `submodules/Brightroom`
+  carries a local merge of `macos-crop` and `editor-effects`, unstaged,
+  which `git submodule update` replaces; then move the gitlink to
+  Brightroom's `main`.
 - **GradingKit** is a submodule like Brightroom, and its gitlink too moves
   only to commits on GradingKit's `main`. GradingKit depends on Brightroom
   by URL; `Tuist/Package.swift`'s local Brightroom has the same identity
