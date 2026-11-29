@@ -190,8 +190,10 @@ struct PhotoEditorContent: View {
       // The loader does not say which development its pixels have. They are
       // this request's when it is still current, and when they arrived while
       // it waited, even if a write since replaced it: the loader publishes
-      // only the latest request's pixels, and the wait of a request it
-      // replaced ends before the replacing request can publish its own.
+      // only the latest request's pixels, and a replaced request's wait ends
+      // with its own preparation, which the replacing one waits for and then
+      // follows with a development of its own. Should the replacing pixels
+      // still land first, the replacing request's task records them next.
       let isCurrent = Task.isCancelled == false && document.rawDevelopment == development
       guard isCurrent || previewSource != shownBefore else {
         return
