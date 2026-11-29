@@ -1602,14 +1602,14 @@ struct PhotoEditorModelTests {
 
     // A drag over the shooting settings' pixels.
     model.preview(.slider(.exposure, 50), in: host.binding)
-    let lacking = ExposureFeature(ev: Double(Float(0.9)))
-    #expect(model.canvasFeature(of: host.document, previewSource: asShot).effects.exposure == lacking)
+    let lacking = Double(Float(0.9))
+    #expect(model.canvasFeature(of: host.document, previewSource: asShot).pendingDevelopmentExposure == lacking)
 
     // Written, the development is not developed yet: the photo keeps the
     // drag's last look rather than flashing back.
     model.commit(.slider(.exposure, 50), to: host.binding)
     host.update(model)
-    #expect(model.canvasFeature(of: host.document, previewSource: asShot).effects.exposure == lacking)
+    #expect(model.canvasFeature(of: host.document, previewSource: asShot).pendingDevelopmentExposure == lacking)
 
     // Pixels the editor has not seen load are those of the development asked
     // for last, the document's; once their load is reported, they are known.
@@ -1624,15 +1624,15 @@ struct PhotoEditorModelTests {
 
     // Show Original shows the shooting settings, which these pixels lack.
     model.setComparing(true)
-    let undeveloped = ExposureFeature(ev: -Double(Float(0.9)))
-    #expect(model.canvasFeature(of: host.document, previewSource: developed).effects.exposure == undeveloped)
+    let undeveloped = -Double(Float(0.9))
+    #expect(model.canvasFeature(of: host.document, previewSource: developed).pendingDevelopmentExposure == undeveloped)
     model.setComparing(false)
 
     // The window's undo: the pixels lack the shooting settings until the
     // loader develops them again.
     host.document.undo()
     host.update(model)
-    #expect(model.canvasFeature(of: host.document, previewSource: developed).effects.exposure == undeveloped)
+    #expect(model.canvasFeature(of: host.document, previewSource: developed).pendingDevelopmentExposure == undeveloped)
 
     // Pixels of another image are never recorded.
     let other = try await Fixtures.previewSource(of: try Fixtures.makeRAWImage())
@@ -1654,7 +1654,7 @@ struct PhotoEditorModelTests {
     let task = try await clickGrayPoint(in: host, of: model, over: asShot, solvedBy: solver)
     let request = try #require(solver.requests.last)
     #expect(request.feature == model.canvasFeature(of: host.document, previewSource: asShot))
-    #expect(request.feature.effects.exposure == ExposureFeature(ev: Double(Float(0.9))))
+    #expect(request.feature.pendingDevelopmentExposure == Double(Float(0.9)))
 
     // The window's undo of the development alone, not reported yet, makes
     // the result stale.

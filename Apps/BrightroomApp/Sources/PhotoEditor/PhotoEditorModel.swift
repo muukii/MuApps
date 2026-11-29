@@ -34,7 +34,8 @@ import SwiftUI
 /// On a RAW photo, Exposure writes the development, which the loader then
 /// develops again; until those pixels arrive, and during a drag, the canvas,
 /// the histogram and the gray point show the exposure the edit has beyond
-/// the pixels' development as an effect (`canvasFeature(of:previewSource:)`).
+/// the pixels' development as a linear exposure before every effect
+/// (`canvasFeature(of:previewSource:)`).
 @MainActor
 final class PhotoEditorModel {
 
@@ -451,11 +452,11 @@ final class PhotoEditorModel {
   /// original while it is shown, otherwise the displayed edit.
   ///
   /// On a RAW photo, the exposure of that edit's development beyond the one
-  /// the pixels were developed with shows as an exposure effect
-  /// (`PhotoEdit.feature(forPixelsDevelopedWith:)`): a drag of Exposure, the
-  /// time until a written development is developed, and the original, whose
-  /// development is the shooting settings. The histogram and the gray point
-  /// measure the same feature over the same pixels.
+  /// the pixels were developed with shows as a linear exposure before every
+  /// effect (`PhotoEdit.feature(forPixelsDevelopedWith:)`): a drag of
+  /// Exposure, the time until a written development is developed, and the
+  /// original, whose development is the shooting settings. The histogram and
+  /// the gray point measure the same feature over the same pixels.
   func canvasFeature(
     of document: ImageEditorDocument,
     previewSource: PreviewSource?
@@ -472,10 +473,13 @@ final class PhotoEditorModel {
   }
 
   /// The RAW development `previewSource`'s pixels were prepared with: the one
-  /// the editor saw them load for, and for pixels it has not seen load yet
-  /// the document's, as the loader publishes only the pixels of the latest
-  /// development asked for, and the editor and the canvas ask only for the
-  /// document's. nil for a bitmap.
+  /// the editor recorded them for, and for pixels it has not recorded yet the
+  /// document's. The loader publishes only the pixels of the latest
+  /// development asked for, the editor and the canvas ask only for the
+  /// document's, and the editor records pixels that arrive while its request
+  /// waits even when a later write replaced the request, so pixels go
+  /// unrecorded only until the editor's waiting request returns. nil for a
+  /// bitmap.
   private func development(
     of previewSource: PreviewSource?,
     in document: ImageEditorDocument

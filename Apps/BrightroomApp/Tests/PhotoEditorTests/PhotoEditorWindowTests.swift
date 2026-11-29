@@ -1066,8 +1066,8 @@ struct PhotoEditorWindowTests {
     #expect(mounted.host.writes == 1)
     #expect(mounted.host.document.rawDevelopment == RAWDevelopment(exposureEV: -0.9))
     #expect(
-      mounted.model.canvasFeature(of: mounted.host.document, previewSource: loader.previewSource).effects.exposure
-        == ExposureFeature(ev: Double(Float(-0.9) - Float(0.9))),
+      mounted.model.canvasFeature(of: mounted.host.document, previewSource: loader.previewSource)
+        .pendingDevelopmentExposure == Double(Float(-0.9) - Float(0.9)),
       "Until the RAW is developed again, the canvas approximates the write."
     )
 
@@ -1129,5 +1129,124 @@ struct PhotoEditorWindowTests {
     #expect(mounted.host.document.rawDevelopment == RAWDevelopment(exposureEV: 0.9))
     try await waitForPixels(of: RAWDevelopment(exposureEV: 0.9), "The redo was not developed")
     #expect(mounted.host.writes == 3, "The write, its undo and its redo.")
+  }
+
+  /// The editor asks the loader for the document's development only, so the
+  /// values of an Exposure drag on a RAW photo develop nothing: the canvas
+  /// approximates them, and the write develops the RAW once.
+  @Test func `An Exposure drag on a RAW photo develops nothing until it is written, and the write develops once`() async throws {
+    let document = try Fixtures.makeRAWDocument()
+    let loader = PreviewSourceLoader(source: document.source)
+    let mounted = Mounted(document, loader: loader)
+    defer { mounted.close() }
+    _ = try await mounted.drawnCanvas()
+    try await mounted.wait(
+      until: { mounted.model.developedPreview?.previewSource == loader.previewSource },
+      "The RAW photo was not developed"
+    )
+    let asShot = try #require(loader.previewSource)
+
+    // This RAW develops in about 15 ms, so a development asked for any
+    // value would be published while the window settles.
+    for value in [10.0, 25, 40, 50] {
+      mounted.model.preview(.slider(.exposure, value), in: mounted.host.binding)
+      try await mounted.settle()
+      #expect(loader.previewSource == asShot, "The drag's value \(value) developed the RAW.")
+    }
+    #expect(mounted.host.writes == 0)
+    #expect(
+      mounted.model.canvasFeature(of: mounted.host.document, previewSource: asShot).pendingDevelopmentExposure
+        == Double(Float(0.9))
+    )
+
+    var published: [PreviewSource] = []
+    mounted.model.commit(.slider(.exposure, 50), to: mounted.host.binding)
+    try await mounted.wait(
+      until: {
+        if let previewSource = loader.previewSource, previewSource != asShot, published.last != previewSource {
+          published.append(previewSource)
+        }
+        return mounted.model.developedPreview?.rawDevelopment == RAWDevelopment(exposureEV: 0.9)
+          && mounted.model.developedPreview?.previewSource == loader.previewSource
+      },
+      "The write was not developed"
+    )
+    try await mounted.settle()
+    #expect(loader.previewSource == published.last)
+    #expect(published.count == 1, "The write is developed once.")
+    #expect(mounted.host.writes == 1)
+  }
+
+  /// A write that replaces another before the RAW is developed for the first,
+  /// here one right after it, ends on its own development, recorded for the
+  /// pixels shown, and nothing approximated.
+  @Test func `A second Exposure write before the first is developed ends on the second development`() async throws {
+    let document = try Fixtures.makeRAWDocument()
+    let loader = PreviewSourceLoader(source: document.source)
+    let mounted = Mounted(document, loader: loader)
+    defer { mounted.close() }
+    _ = try await mounted.drawnCanvas()
+    try await mounted.wait(
+      until: { mounted.model.developedPreview?.previewSource == loader.previewSource },
+      "The RAW photo was not developed"
+    )
+
+    mounted.model.commit(.slider(.exposure, 50), to: mounted.host.binding)
+    // The editor's request for the first write starts with this update.
+    mounted.hostingView.layoutSubtreeIfNeeded()
+    mounted.model.commit(.slider(.exposure, -50), to: mounted.host.binding)
+    try await mounted.wait(
+      until: {
+        mounted.model.developedPreview?.rawDevelopment == RAWDevelopment(exposureEV: -0.9)
+          && mounted.model.developedPreview?.previewSource == loader.previewSource
+      },
+      "The second write was not developed"
+    )
+    try await mounted.settle()
+    #expect(mounted.model.developedPreview?.previewSource == loader.previewSource)
+    #expect(mounted.model.developedPreview?.rawDevelopment == RAWDevelopment(exposureEV: -0.9))
+    #expect(
+      mounted.model.canvasFeature(of: mounted.host.document, previewSource: loader.previewSource)
+        == mounted.host.document.feature,
+      "Nothing is approximated once the second write is developed."
+    )
+    #expect(mounted.host.writes == 2)
+  }
+
+  /// A swatch shows its preset over the thumbnail of the photo as developed,
+  /// so a RAW photo's new development renders the swatches again. The model's
+  /// calculations record each exposure they render; only the preset's swatch
+  /// renders this one.
+  @Test func `A RAW photo's swatches render again over its new development`() async throws {
+    let rendered = OSAllocatedUnfairLock<[Double]>(initialState: [])
+    func renders() -> Int {
+      rendered.withLock { $0.filter { $0 == 0.25 }.count }
+    }
+    let document = try Fixtures.makeRAWDocument()
+    let loader = PreviewSourceLoader(source: document.source)
+    let brighter = FilterFeature(name: "Brighter", id: "brighter", effects: [AnyImageEffect(ExposureFeature(ev: 0.25))])
+    let mounted = Mounted(
+      document,
+      loader: loader,
+      filterGroups: [FilterGroup(title: "C", name: "Color", color: .gray, filters: [brighter])],
+      adjustmentRendering: Self.recordingExposures(into: rendered)
+    )
+    defer { mounted.close() }
+    try await mounted.wait(
+      until: { renders() > 0 && mounted.model.developedPreview?.previewSource == loader.previewSource },
+      "The swatch did not render its preset"
+    )
+    try await mounted.settle()
+    let asShotRenders = renders()
+
+    mounted.model.commit(.slider(.exposure, 50), to: mounted.host.binding)
+    try await mounted.wait(
+      until: {
+        mounted.model.developedPreview?.rawDevelopment == RAWDevelopment(exposureEV: 0.9)
+          && mounted.model.developedPreview?.previewSource == loader.previewSource
+          && renders() > asShotRenders
+      },
+      "The swatch did not render over the new development"
+    )
   }
 }

@@ -5,6 +5,7 @@
 import BrightroomEngine
 import BrightroomParametric
 import BrightroomUI
+import CoreImage
 
 /// What the editor reads from and writes to a document: its feature and, for
 /// a RAW photo, its RAW development, which Brightroom applies to the RAW
@@ -29,19 +30,26 @@ struct PhotoEdit: Equatable {
     feature.hasAnyEffect || rawDevelopment.map { $0 != RAWDevelopment() } == true
   }
 
+  /// The id of the filter that `feature(forPixelsDevelopedWith:)` puts in
+  /// place of the preset, which only the canvas, the histogram and the gray
+  /// point see.
+  static let pendingDevelopmentFilterID = "app.muukii.brightroom.pending-development"
+
   /// The feature to draw over pixels developed with `development`: this
   /// edit's feature, with the exposure this edit's development has beyond
-  /// `development`'s added as an exposure after development.
+  /// `development`'s applied first, where the development applies it.
   ///
   /// Brightroom develops the RAW again only for a development the loader is
   /// asked for, at full resolution, and the editor asks only for the
   /// document's (`PreviewSourceLoader.load(rawDevelopment:)`). So a drag of
   /// Exposure on a RAW photo, and the photo after a write until its pixels
-  /// are developed again, show this approximation, rendered with the editor's
-  /// calculations over the developed pixels. The developed result can differ:
-  /// GradingKit eases a positive exposure into the highlights where the
-  /// development can clip them, and the development of a camera's sensor
-  /// data can recover highlights that a negative exposure after it cannot.
+  /// are developed again, show this approximation over the developed pixels:
+  /// a linear exposure (`LinearExposureFeature`) before the preset and every
+  /// adjustment. The effects start with the preset, so it goes in a filter
+  /// in place of the preset, ahead of the photo's own. It matches the
+  /// development of a demosaiced RAW, such as Apple ProRAW, whose exposure
+  /// scales the developed pixels; a camera's sensor data is exposed before
+  /// its tone curve and can recover highlights, so its development differs.
   /// The development's white balance, which the editor never writes, is not
   /// approximated.
   func feature(forPixelsDevelopedWith development: RAWDevelopment?) -> ImageEditorFeature {
@@ -52,10 +60,35 @@ struct PhotoEdit: Equatable {
     else {
       return feature
     }
+    let exposure = LinearExposureFeature(ev: Double(rawDevelopment.exposureEV - development.exposureEV))
     var feature = feature
-    let ev = (feature.effects.exposure?.ev ?? 0) + Double(rawDevelopment.exposureEV - development.exposureEV)
-    feature.effects.exposure = ExposureFeature(ev: ev)
+    feature.effects.preset = FilterFeature(
+      name: "Pending development",
+      id: Self.pendingDevelopmentFilterID,
+      effects: [AnyImageEffect(exposure)] + (feature.effects.preset.map { [AnyImageEffect($0)] } ?? [])
+    )
     return feature
+  }
+}
+
+/// Core Image's exposure, which in the canvas's linear working space scales
+/// every tone by 2^`ev`, as the RAW development of a demosaiced RAW applies
+/// its exposure (`PhotoEdit.feature(forPixelsDevelopedWith:)`).
+///
+/// A type of the app's own, so the editor's calculations, which replace
+/// `ExposureFeature`'s with GradingKit's eased exposure, leave it as it is.
+struct LinearExposureFeature: ImageEffect, Equatable {
+
+  /// The exposure change in stops; 0 leaves the image as it is.
+  var ev: Double
+
+  func apply(to image: CIImage, context: FeatureEvaluationContext) throws -> CIImage {
+    guard ev != 0 else {
+      return image
+    }
+    return image
+      .applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: ev])
+      .cropped(to: image.extent)
   }
 }
 

@@ -69,8 +69,12 @@ Brightroom's `AdjustmentRendering` setup. See "Rendering".
   carries Brightroom's local branch `raw-integration`, unstaged: a merge of
   `macos-crop` and `editor-effects`, then of #365, with the fixes the merge
   needed (#365's loader made public as #363 wants it, `load()` keeping the
-  development asked for last). `git submodule update` replaces it; then
-  move the gitlink to Brightroom's `main`.
+  development asked for last) and those a review of it found: `load()`
+  waits for a development asked while it waits, a default RAW export is
+  tagged for its depth, and the macOS canvas draws new pixels with the
+  feature of the same update, without which the RAW approximation flashes
+  for a frame when the developed pixels arrive. `git submodule update`
+  replaces it; then move the gitlink to Brightroom's `main`.
 - **GradingKit** is a submodule like Brightroom, and its gitlink too moves
   only to commits on GradingKit's `main`. GradingKit depends on Brightroom
   by URL; `Tuist/Package.swift`'s local Brightroom has the same identity
@@ -173,7 +177,8 @@ These held in Brightroom's macOS editor and hold here.
   not write, differs: GradingKit brightens the highlights, and Brightroom
   leaves them as they are (see "The inspector's cards"). On a RAW photo,
   Exposure is the RAW development's (Core Image's RAW decoder), not
-  GradingKit's, except while it is approximated (see "RAW photos").
+  GradingKit's, and its approximation is Core Image's linear exposure (see
+  "RAW photos").
 - **A missing kernel library fails at runtime, quietly**, and only once an
   adjustment GradingKit calculates is set. GradingKit throws
   (`GradingImplementation.RenderingError.missingLibrary`, or
@@ -230,13 +235,17 @@ through the document's `edit`, whose setter calls `setRAWDevelopment(_:)`.
   nothing and develops nothing: the model records which
   development each preview source was prepared for
   (`previewSourceDidLoad(_:rawDevelopment:)`, when the editor's request
-  returns), and `canvasFeature(of:previewSource:)` adds the exposure the
-  pixels lack as an `ExposureFeature`, rendered with the model's
-  calculations: during a drag, after a write until its pixels arrive, and
-  for Show Original, whose development is the shooting settings. The
-  histogram and the gray point take that feature over the same pixels. The
-  developed result can look different from the approximation (see
-  `docs/SPECIFICATION.md`, "RAW photos").
+  returns, also for pixels that arrived while a request a later write
+  replaced was waiting), and `canvasFeature(of:previewSource:)` applies the
+  exposure the pixels lack first, where the development applies it: a
+  `LinearExposureFeature` (Core Image's linear exposure, which GradingKit
+  does not replace) in a filter put in place of the preset, ahead of the
+  photo's own (`PhotoEdit.feature(forPixelsDevelopedWith:)`). It shows
+  during a drag, after a write until its pixels arrive, and for Show
+  Original, whose development is the shooting settings. The histogram and
+  the gray point take that feature over the same pixels. It matches the
+  development of a demosaiced RAW such as Apple ProRAW; a camera's sensor
+  data develops differently (see `docs/SPECIFICATION.md`, "RAW photos").
 - **Undo** needs nothing of its own: a write's `History` step and the
   window's undo action hold the development with the feature, and the
   editor asks for the restored development like any other.

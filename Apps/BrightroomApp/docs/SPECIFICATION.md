@@ -269,8 +269,9 @@ Classic), with their controls' English names, in Lightroom's order:
 - The White Balance Selector measures the clicked area as the preset and
   Exposure render it with GradingKit.
 - On a RAW photo, Exposure is the RAW development's, calculated by Core
-  Image's RAW decoder rather than GradingKit, except while the photo
-  approximates it (see "RAW photos").
+  Image's RAW decoder rather than GradingKit, and until the photo is
+  developed, Core Image's linear exposure approximates it (see "RAW
+  photos").
 
 ## RAW photos
 
@@ -293,15 +294,17 @@ Classic), with their controls' English names, in Lightroom's order:
   seconds from the write to the developed photo, measured on an Apple
   silicon Mac). During a drag, and from the release until the photo is
   developed, the photo, the histogram and the White Balance Selector show
-  the exposure as an adjustment after development, with GradingKit's
-  calculation; then the developed photo replaces it, at the same zoom. The
-  two can differ: GradingKit eases a positive exposure into the highlights,
-  where the development can clip them to white, and the development of a
-  camera's sensor data can recover highlights that a negative exposure after
-  development leaves flat.
+  the photo as developed with the exposure it lacks applied first, before
+  the filter and every adjustment, where the development applies it, as
+  Core Image's linear exposure; then the developed photo replaces it, at the
+  same zoom. For a demosaiced RAW such as Apple ProRAW the two match: on a
+  12-megapixel ProRAW, 99% of pixels within one 8-bit level from −1.8 to
+  +1.8 EV, without a filter and with Dramatic, the highlights the
+  development clips included. The development of a camera's sensor data exposes before its
+  tone curve and can recover highlights, so its result can differ, by tens
+  of levels on Brightroom's synthetic Bayer sample.
 - **Show Original** shows the shooting settings the same way: the photo as
-  developed, with its exposure taken back as an adjustment after
-  development.
+  developed, with its exposure taken back first.
 - The histogram measures the developed photo, and the filter thumbnails show
   it (see "Filters").
 - Light's switch, its kept values and Reset Section include the exposure of

@@ -21,8 +21,9 @@ import SwiftUI
 /// Filter or an undo, scrolls its tile to the centre. A click leaves the
 /// strip where it is, unless its tile is cut off at an end, which then
 /// scrolls only as far as shows it with the end padding. A thumbnail shows
-/// its preset over the centre square of the unedited image and renders
-/// once, so edits never render it again.
+/// its preset over the centre square of the unedited image, so an edit never
+/// renders it again; new pixels of the image do, such as a RAW photo
+/// developed with another Exposure.
 struct FilterStrip: View {
 
   /// The room at each end of the strip, which a tile scrolled into view
@@ -343,7 +344,8 @@ extension FilterStrip {
   /// tile whatever its size.
   private struct Thumbnail: View {
 
-    /// What a thumbnail renders from: none of it changes with an edit.
+    /// What a thumbnail renders from. No edit changes it, but the loader's
+    /// new pixels do: a RAW photo developed again gives a new thumbnail.
     private struct RenderKey: Equatable {
       var thumbnail: ObjectIdentifier
       var presetID: String?

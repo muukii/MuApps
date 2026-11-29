@@ -236,29 +236,50 @@ struct AdjustmentMappingTests {
   }
 
   /// While a RAW photo's pixels are developed with another exposure than its
-  /// edit's, the difference is drawn as an exposure effect.
-  @Test func `The feature over pixels of another development adds the exposure they lack`() {
+  /// edit's, the difference is drawn first, where the development applies
+  /// it: a linear exposure in a filter in place of the preset, ahead of the
+  /// photo's own preset and every adjustment.
+  @Test func `The feature over pixels of another development applies the exposure they lack first`() {
     let edit = PhotoEdit(feature: Self.plain, rawDevelopment: RAWDevelopment(exposureEV: 0.9))
 
     #expect(edit.feature(forPixelsDevelopedWith: RAWDevelopment(exposureEV: 0.9)) == Self.plain)
+    var lacking = edit.feature(forPixelsDevelopedWith: RAWDevelopment())
+    #expect(lacking.effects.preset?.id == PhotoEdit.pendingDevelopmentFilterID)
+    #expect(lacking.effects.preset?.effects == [AnyImageEffect(LinearExposureFeature(ev: Double(Float(0.9))))])
+    lacking.effects.preset = nil
+    #expect(lacking == Self.plain, "Nothing but the filter changes.")
     #expect(
-      edit.feature(forPixelsDevelopedWith: RAWDevelopment()).effects.exposure
-        == ExposureFeature(ev: Double(Float(0.9)))
-    )
-    #expect(
-      edit.feature(forPixelsDevelopedWith: RAWDevelopment(exposureEV: 1.4)).effects.exposure
-        == ExposureFeature(ev: Double(Float(0.9) - Float(1.4)))
+      edit.feature(forPixelsDevelopedWith: RAWDevelopment(exposureEV: 1.4)).pendingDevelopmentExposure
+        == Double(Float(0.9) - Float(1.4))
     )
 
-    // An exposure effect the document has adds to the difference.
-    var exposed = edit
-    exposed.feature.effects.exposure = ExposureFeature(ev: 0.25)
+    // The photo's preset follows the exposure, and an exposure effect the
+    // document has stays an effect after the preset.
+    var styled = edit
+    let preset = FilterFeature(name: "Warm", id: "warm", effects: [AnyImageEffect(WhiteBalanceFeature(temperature: 1200))])
+    styled.feature.effects.preset = preset
+    styled.feature.effects.exposure = ExposureFeature(ev: 0.25)
+    let styledLacking = styled.feature(forPixelsDevelopedWith: RAWDevelopment())
     #expect(
-      exposed.feature(forPixelsDevelopedWith: RAWDevelopment()).effects.exposure
-        == ExposureFeature(ev: 0.25 + Double(Float(0.9)))
+      styledLacking.effects.preset?.effects
+        == [AnyImageEffect(LinearExposureFeature(ev: Double(Float(0.9)))), AnyImageEffect(preset)]
     )
+    #expect(styledLacking.effects.exposure == ExposureFeature(ev: 0.25))
 
     // A bitmap has no development to approximate.
     #expect(PhotoEdit(feature: Self.plain).feature(forPixelsDevelopedWith: nil) == Self.plain)
+  }
+}
+
+extension ImageEditorFeature {
+
+  /// The exposure, in stops, that `PhotoEdit.feature(forPixelsDevelopedWith:)`
+  /// applies before the effects for pixels of another development; nil when
+  /// it applies none.
+  var pendingDevelopmentExposure: Double? {
+    guard effects.preset?.id == PhotoEdit.pendingDevelopmentFilterID else {
+      return nil
+    }
+    return (effects.preset?.effects.first?.base as? LinearExposureFeature)?.ev
   }
 }

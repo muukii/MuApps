@@ -189,6 +189,33 @@ struct AdjustmentRenderingTests {
     #expect(meanLevel(approximated) > meanLevel(shootingSettings) + 10, "\(meanLevel(approximated)) over \(meanLevel(shootingSettings))")
   }
 
+  /// A RAW photo's exposure that is not developed yet is drawn as the
+  /// development of a demosaiced RAW applies it, a linear gain, although the
+  /// editor's calculations replace `ExposureFeature`'s with GradingKit's.
+  @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+  func `The approximated RAW exposure is a linear gain under the editor's calculations`() throws {
+    let photo = try Self.makePhoto()
+    let source = CIImage(cgImage: photo)
+    let model = PhotoEditorModel(documentAtStart: ImageEditorDocument(source: SourceImage(cgImage: photo)))
+    let renderer = FeatureRenderer(adjustmentRendering: model.adjustmentRendering)
+
+    let original = try Self.pixels(of: source)
+    let exposed = try Self.pixels(of: renderer.makeImage(from: source, feature: LinearExposureFeature(ev: 1)))
+    let gradingKit = try Self.pixels(of: renderer.makeImage(from: source, feature: ExposureFeature(ev: 1)))
+
+    #expect(exposed.count == original.count)
+    // Twice every linear color value, within half-float rounding; alpha is kept.
+    var largestError: Float = 0
+    var largestDifferenceFromGradingKit: Float = 0
+    for index in exposed.indices {
+      let expected = index % 4 == 3 ? original[index] : 2 * original[index]
+      largestError = max(largestError, abs(exposed[index] - expected) / max(1, expected))
+      largestDifferenceFromGradingKit = max(largestDifferenceFromGradingKit, abs(gradingKit[index] - exposed[index]))
+    }
+    #expect(largestError < 0.002, "Largest relative error \(largestError)")
+    #expect(largestDifferenceFromGradingKit > 0.01, "GradingKit's exposure renders as the linear one.")
+  }
+
   /// `adjustment` at a value its control writes, over a whole-image crop of
   /// `size`.
   private static func feature(editing adjustment: Adjustment, over size: CGSize) -> ImageEditorFeature {

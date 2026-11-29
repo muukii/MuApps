@@ -182,15 +182,18 @@ struct PhotoEditorContent: View {
     // preparation. Once the loader returns, the model knows which development
     // the pixels have, so the canvas stops approximating it.
     .task(id: previewRequest) { [development = previewRequest.rawDevelopment] in
+      let shownBefore = previewSourceLoader.previewSource
       await previewSourceLoader.load(rawDevelopment: development)
-      // The load also returns when a later request replaced it, and the
-      // loader does not say which development its pixels have: a request
-      // still current means they are this one's.
-      guard
-        Task.isCancelled == false,
-        document.rawDevelopment == development,
-        let previewSource = previewSourceLoader.previewSource
-      else {
+      guard let previewSource = previewSourceLoader.previewSource else {
+        return
+      }
+      // The loader does not say which development its pixels have. They are
+      // this request's when it is still current, and when they arrived while
+      // it waited, even if a write since replaced it: the loader publishes
+      // only the latest request's pixels, and the wait of a request it
+      // replaced ends before the replacing request can publish its own.
+      let isCurrent = Task.isCancelled == false && document.rawDevelopment == development
+      guard isCurrent || previewSource != shownBefore else {
         return
       }
       model.previewSourceDidLoad(previewSource, rawDevelopment: development)
