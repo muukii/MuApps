@@ -84,7 +84,7 @@ let package = Package(
     // Tinycurve's ambient audio recording session and controls.
     .package(
       url: "https://github.com/FluidGroup/swiftui-microphone",
-      revision: "1e6d5947861e4ace7ac6cb4d295c1d95ba798175"
+      revision: "6008aaa09c3912be967cdbdfa60c780183c93596"
     ),
 
     // UI components
