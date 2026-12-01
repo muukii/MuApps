@@ -1,5 +1,5 @@
 {
-  "originHash" : "ff4da313a5462abdd5e3b4e140fb9d673b7c87a7b877fea974544de55261f7ef",
+  "originHash" : "901d69cac9dac7163485fbadd43a6e2a73e8d5d4390dca9b0a830276eb66a23f",
   "pins" : [
     {
       "identity" : "alamofire",
@@ -210,6 +210,14 @@
       "location" : "https://github.com/FluidGroup/swiftui-list-support",
       "state" : {
         "revision" : "d04acc376a71407bbf9ef73ed8358027e9546c84"
+      }
+    },
+    {
+      "identity" : "swiftui-microphone",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/FluidGroup/swiftui-microphone",
+      "state" : {
+        "revision" : "1e6d5947861e4ace7ac6cb4d295c1d95ba798175"
       }
     },
     {
