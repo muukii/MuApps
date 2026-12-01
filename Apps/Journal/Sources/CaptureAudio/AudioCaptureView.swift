@@ -122,7 +122,11 @@ public struct AudioCaptureView: View {
       .appendingPathExtension("m4a")
 
     do {
-      try FileManager.default.copyItem(at: recording.url, to: destinationURL)
+      do {
+        try FileManager.default.moveItem(at: recording.url, to: destinationURL)
+      } catch {
+        try FileManager.default.copyItem(at: recording.url, to: destinationURL)
+      }
     } catch {
       copyErrorMessage = "Couldn't save recording: \(error.localizedDescription)"
       return
