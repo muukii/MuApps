@@ -19,7 +19,7 @@ public struct AudioCaptureView: View {
     Microphone(
       format: .aac(),
       meteringInterval: AmbientAudioRecorder.sampleInterval,
-      interruptionBehavior: .finish,
+      interruptionBehavior: .cancel,
       enablesInputSelection: true
     ) { mic in
       VStack(spacing: 40) {

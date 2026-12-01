@@ -712,7 +712,7 @@ scrolling waveform.
   JSON representation encodes the byte `Data` as Base64.
 - `Microphone` (`swiftui-microphone`): owns the recording session, AAC `.m4a`
   encoding, 50ms metering (`MicrophoneMeter`), iOS input/stereo selection, and
-  interruption handling (`.finish`). `AudioCaptureView` copies each finished
+  interruption handling (`.cancel`). `AudioCaptureView` moves each finished
   temporary file into an `AudioRecording` with the take's `AudioWaveform` while
   keeping a 48-slot rolling live-meter window that resets after stop. Level
   mapping is linear-in-dB above a −50dB silence floor so the meter tracks
