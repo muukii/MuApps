@@ -22,6 +22,19 @@ public struct AudioCaptureView: View {
       interruptionBehavior: .cancel,
       enablesInputSelection: true
     ) { mic in
+      let isRecording: Bool = switch mic.status {
+      case .recording: true
+      case .idle, .requestingPermission, .accessDenied, .failed: false
+      }
+      let canSelectRoute: Bool = switch mic.status {
+      case .idle, .accessDenied, .failed: true
+      case .requestingPermission, .recording: false
+      }
+      let statusErrorMessage: String? = switch mic.status {
+      case .failed(let message): message
+      case .idle, .requestingPermission, .recording, .accessDenied: nil
+      }
+
       VStack(spacing: 40) {
         Spacer()
 
@@ -29,7 +42,7 @@ public struct AudioCaptureView: View {
 
         AudioRecordingWaveformMeter(
           meter: mic.meter,
-          isRecording: mic.status == .recording
+          isRecording: isRecording
         )
         .frame(height: 64)
         .padding(.horizontal, 32)
@@ -40,9 +53,7 @@ public struct AudioCaptureView: View {
             selection: mic.inputSelection,
             resolvedInputName: mic.resolvedInput?.name
               ?? String(localized: "Automatic"),
-            isEnabled: mic.status != .recording
-              && mic.status != .requestingPermission
-              && mic.availableInputs.isEmpty == false,
+            isEnabled: canSelectRoute && mic.availableInputs.isEmpty == false,
             onSelect: { mic.selectInput($0) }
           )
           .padding(.horizontal, 32)
@@ -51,8 +62,7 @@ public struct AudioCaptureView: View {
             AudioChannelModePicker(
               modes: mic.availableChannelModes,
               selection: mic.channelMode,
-              isEnabled: mic.status != .recording
-                && mic.status != .requestingPermission,
+              isEnabled: canSelectRoute,
               onSelect: { mic.selectChannelMode($0) }
             )
             .padding(.horizontal, 32)
@@ -61,27 +71,45 @@ public struct AudioCaptureView: View {
 
         Spacer()
 
-        RecordButton(mic) { status in
+        Button {
+          switch mic.status {
+          case .recording:
+            mic.stopRecording()
+          case .accessDenied:
+            permissionDenied = true
+            mic.startRecording()
+          case .idle, .failed:
+            mic.startRecording()
+          case .requestingPermission:
+            break
+          }
+        } label: {
           ZStack {
             Circle()
               .strokeBorder(.secondary, lineWidth: 4)
               .frame(width: 84, height: 84)
-            RoundedRectangle(cornerRadius: status == .recording ? 6 : 32)
+            RoundedRectangle(cornerRadius: isRecording ? 6 : 32)
               .fill(.red)
               .frame(
-                width: status == .recording ? 34 : 64,
-                height: status == .recording ? 34 : 64
+                width: isRecording ? 34 : 64,
+                height: isRecording ? 34 : 64
               )
           }
         }
         .buttonStyle(.plain)
-        .animation(.smooth, value: mic.status == .recording)
-        .accessibilityLabel(
-          mic.status == .recording ? "Stop recording" : "Start recording"
+        .disabled(
+          {
+            switch mic.status {
+            case .requestingPermission: true
+            case .idle, .recording, .accessDenied, .failed: false
+            }
+          }()
         )
+        .animation(.smooth, value: isRecording)
+        .accessibilityLabel(isRecording ? "Stop recording" : "Start recording")
         .padding(.bottom, 40)
 
-        if let errorMessage = activeErrorMessage(for: mic.status) {
+        if let errorMessage = copyErrorMessage ?? statusErrorMessage {
           Text(errorMessage)
             .font(.footnote)
             .foregroundStyle(.red)
@@ -89,65 +117,54 @@ public struct AudioCaptureView: View {
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .onChange(of: mic.status) { _, next in
-        if next == .accessDenied {
+        switch next {
+        case .accessDenied:
           permissionDenied = true
-        } else if next == .recording {
+        case .recording:
           copyErrorMessage = nil
+        case .idle, .requestingPermission, .failed:
+          break
         }
       }
     }
     .onAudioCapture { recording in
-      deliver(recording)
+      let destinationURL = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ambient-\(UUID().uuidString)")
+        .appendingPathExtension("m4a")
+
+      do {
+        do {
+          try FileManager.default.moveItem(at: recording.url, to: destinationURL)
+        } catch {
+          try FileManager.default.copyItem(at: recording.url, to: destinationURL)
+        }
+      } catch {
+        copyErrorMessage = "Couldn't save recording: \(error.localizedDescription)"
+        return
+      }
+
+      let waveform: AudioWaveform? =
+        recording.meterSamples.isEmpty
+        ? nil
+        : AudioWaveform(
+          normalizedLevels: recording.meterSamples.map(\.normalizedLevel),
+          sampleInterval: AmbientAudioRecorder.sampleInterval
+        )
+
+      copyErrorMessage = nil
+      onFinish(
+        AudioRecording(
+          fileURL: destinationURL,
+          duration: recording.duration,
+          waveform: waveform
+        )
+      )
     }
     .alert("Microphone Access Needed", isPresented: $permissionDenied) {
       Button("OK", role: .cancel) {}
     } message: {
       Text("Enable microphone access in Settings to record ambient sound.")
     }
-  }
-
-  private func activeErrorMessage(for status: MicrophoneStatus) -> String? {
-    if let copyErrorMessage {
-      return copyErrorMessage
-    }
-    if case .failed(let message) = status {
-      return message
-    }
-    return nil
-  }
-
-  private func deliver(_ recording: MicrophoneRecording) {
-    let destinationURL = FileManager.default.temporaryDirectory
-      .appendingPathComponent("ambient-\(UUID().uuidString)")
-      .appendingPathExtension("m4a")
-
-    do {
-      do {
-        try FileManager.default.moveItem(at: recording.url, to: destinationURL)
-      } catch {
-        try FileManager.default.copyItem(at: recording.url, to: destinationURL)
-      }
-    } catch {
-      copyErrorMessage = "Couldn't save recording: \(error.localizedDescription)"
-      return
-    }
-
-    let waveform: AudioWaveform? =
-      recording.meterSamples.isEmpty
-      ? nil
-      : AudioWaveform(
-        normalizedLevels: recording.meterSamples.map(\.normalizedLevel),
-        sampleInterval: AmbientAudioRecorder.sampleInterval
-      )
-
-    copyErrorMessage = nil
-    onFinish(
-      AudioRecording(
-        fileURL: destinationURL,
-        duration: recording.duration,
-        waveform: waveform
-      )
-    )
   }
 }
 
