@@ -765,7 +765,8 @@ let project = Project(
     journalFramework(
       name: "CaptureAudio",
       dependencies: [
-        .sdk(name: "AVFoundation", type: .framework)
+        .sdk(name: "AVFoundation", type: .framework),
+        .external(name: "Microphone"),
       ]
     ),
     .target(
