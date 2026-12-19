@@ -174,8 +174,8 @@ public final class CameraModel {
       await pendingDeviceChange?.value
       do {
         let photo = try await captureService.capturePhoto(preference: preference)
-        self?.lastCapture = photo
-        try await PhotoLibrary.save(photo)
+        let saved = try await PhotoLibrary.save(photo)
+        self?.lastCapture = saved
         self?.lastErrorMessage = nil
       } catch {
         self?.lastErrorMessage = error.localizedDescription

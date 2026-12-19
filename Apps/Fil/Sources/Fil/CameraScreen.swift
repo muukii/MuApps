@@ -389,7 +389,7 @@ extension CaptureFormat {
   fileprivate var label: String {
     switch self {
     case .proRAW:
-      return "ProRAW"
+      return "ProRAW → A11 JPG"
     case .heif:
       return "HEIF"
     }

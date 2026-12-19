@@ -41,6 +41,8 @@ let project = Project(
       infoPlist: .default,
       buildableFolders: ["Sources/FilCamera"],
       dependencies: [
+        .external(name: "BrightroomParametric"),
+        .external(name: "BrightroomGradingKit"),
         .sdk(name: "AVFoundation", type: .framework),
         .sdk(name: "Photos", type: .framework),
       ],

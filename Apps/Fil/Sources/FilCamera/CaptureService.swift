@@ -271,23 +271,9 @@ actor CaptureService {
     }
     settings.photoQualityPrioritization = .quality
 
-    switch format {
-    case .proRAW:
-      // Photos and most viewers show a DNG through its embedded preview, so
-      // it must be full size, like the Camera app's. The system clamps it to
-      // the photo's actual size.
-      if let thumbnailCodec = settings.availableRawEmbeddedThumbnailPhotoCodecTypes.first {
-        settings.rawEmbeddedThumbnailPhotoFormat = [
-          AVVideoCodecKey: thumbnailCodec,
-          AVVideoWidthKey: settings.maxPhotoDimensions.width,
-          AVVideoHeightKey: settings.maxPhotoDimensions.height,
-        ]
-      }
-    case .heif:
-      break
-    }
-
-    if let previewPixelFormat = settings.availablePreviewPhotoPixelFormatTypes.first {
+    // ProRAW thumbnails come from the graded JPEG.
+    if case .heif = format,
+      let previewPixelFormat = settings.availablePreviewPhotoPixelFormatTypes.first {
       settings.previewPhotoFormat = [
         kCVPixelBufferPixelFormatTypeKey as String: previewPixelFormat,
         kCVPixelBufferWidthKey as String: Self.previewLongEdge,

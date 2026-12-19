@@ -3,7 +3,7 @@
 ## Overview
 
 Fil is an iPhone camera app whose primary capture format is Apple ProRAW,
-saved to the photo library as a Linear DNG. It runs in portrait only and uses
+saved to the photo library as an A11 JPEG. It runs in portrait only and uses
 the back camera.
 
 The current capture screen is an engineering surface that exercises the
@@ -35,15 +35,16 @@ than final styling.
 
 ## Capture format
 
-- On iPhones that support Apple ProRAW, every capture is a ProRAW DNG saved as
-  a single photo-library asset that Photos presents as RAW. No separate HEIF or
-  JPEG companion is saved.
-- Like the Camera app's ProRAW files, each DNG embeds a full-size JPEG preview.
-  Photos and most viewers display a DNG through that preview, so a smaller one
-  makes the photo look low resolution.
+- On Apple ProRAW iPhones, Fil develops the temporary DNG at capture resolution
+  and saves one Display P3 JPEG to Photos. The DNG is discarded even on failure.
+  The thumbnail updates from the finished JPEG after a successful save.
+- The fixed A11.xmp recipe uses Brightroom and BrightroomGradingKit for tone,
+  RGB curves, eight-color mixing, texture, clarity, dehaze and grain. Apple RAW
+  decoding replaces Adobe Color. Parametric darks, detail, noise reduction and
+  vignetting approximate Lightroom. The live view remains ungraded.
 - On iPhones without Apple ProRAW, Fil captures HEIF instead and says so in a
   notice. *(Product assumption pending confirmation.)*
-- The format badge at the top left shows **ProRAW** or **HEIF**.
+- The format badge at the top left shows **ProRAW → A11 JPG** or **HEIF**.
 - Captures use the highest quality prioritization. Responsive capture is
   enabled where supported, so a new capture can start while earlier ones are
   still processing.

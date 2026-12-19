@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import Photos
 
 /// Adds finished captures to the photo library. Fil never reads the library,
@@ -24,24 +25,46 @@ enum PhotoLibrary {
     }
   }
 
-  /// Saves the capture as a single asset: a ProRAW DNG becomes the asset's
-  /// primary photo, which Photos presents as RAW, like the system Camera app.
-  static func save(_ photo: CapturedPhoto) async throws {
-    let fileURL = photo.fileURL
-    do {
-      try await PHPhotoLibrary.shared().performChanges {
-        let options = PHAssetResourceCreationOptions()
-        // The library takes over the temporary file instead of copying it.
-        options.shouldMoveFile = true
-        PHAssetCreationRequest.forAsset().addResource(
-          with: .photo,
-          fileURL: fileURL,
-          options: options
-        )
+  static func save(_ photo: CapturedPhoto) async throws -> CapturedPhoto {
+    var temporaryFiles = [photo.fileURL]
+    defer {
+      for file in temporaryFiles where FileManager.default.fileExists(atPath: file.path) {
+        try? FileManager.default.removeItem(at: file)
       }
-    } catch {
-      try? FileManager.default.removeItem(at: fileURL)
-      throw error
     }
+    let finished: CapturedPhoto
+    switch photo.format {
+    case .heif:
+      finished = photo
+    case .proRAW:
+      let jpeg = photo.fileURL.deletingPathExtension().appendingPathExtension("jpg")
+      temporaryFiles.append(jpeg)
+      try await A11Developer.shared.develop(photo.fileURL, to: jpeg)
+      let source = CGImageSourceCreateWithURL(jpeg as CFURL, nil)
+      let thumbnail = source.flatMap {
+        CGImageSourceCreateThumbnailAtIndex($0, 0, [
+          kCGImageSourceCreateThumbnailFromImageAlways: true,
+          kCGImageSourceCreateThumbnailWithTransform: true,
+          kCGImageSourceThumbnailMaxPixelSize: 256,
+        ] as CFDictionary)
+      }
+      finished = CapturedPhoto(
+        format: photo.format,
+        previewImage: thumbnail,
+        previewOrientation: .up,
+        fileURL: jpeg
+      )
+    }
+
+    try await PHPhotoLibrary.shared().performChanges {
+      let options = PHAssetResourceCreationOptions()
+      options.shouldMoveFile = true
+      PHAssetCreationRequest.forAsset().addResource(
+        with: .photo,
+        fileURL: finished.fileURL,
+        options: options
+      )
+    }
+    return finished
   }
 }
