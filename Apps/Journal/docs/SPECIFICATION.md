@@ -699,9 +699,10 @@ and generated mp4 use the same per-frame values.
 
 ### CaptureAudio → `AudioRecording`
 
-`AudioCaptureView` over `AmbientAudioRecorder` — records the whole ambient
-soundscape to an AAC (`.m4a`) file in the temp directory via `AVAudioRecorder`,
-exposing live duration and normalized input levels for a scrolling waveform.
+`AudioCaptureView` over `swiftui-microphone` (`Microphone`) — records the whole
+ambient soundscape to an AAC (`.m4a`) file in the temp directory via
+`AVAudioRecorder`, exposing live duration and normalized input levels for a
+scrolling waveform.
 
 - `AudioRecording`: `Sendable, Equatable, Codable` — `fileURL: URL` (temp dir;
   host must move it to keep it), `duration: TimeInterval`, and optional
@@ -709,14 +710,14 @@ exposing live duration and normalized input levels for a scrolling waveform.
 - `AudioWaveform`: versioned `Codable` value with a nominal sample interval and
   the complete ordered meter history quantized from `0...1` to `0...255`. Its
   JSON representation encodes the byte `Data` as Base64.
-- `AmbientAudioRecorder`: `@MainActor @Observable` — `state` (`idle` /
-  `recording` / `finished`), `duration`, `samples: [Float]` (rolling
-  normalized-amplitude window, fixed length 48, ~2.4s at a 50ms poll). Static
-  `requestPermission()` / `permission`. `start()` throws; `stop()` returns the
-  `AudioRecording` with every level measured during that take. The rolling UI
-  window resets after stop while the completed waveform stays on the returned
-  value. Level mapping is linear-in-dB above a −50dB silence floor so the meter
-  tracks perceived loudness.
+- `Microphone` (`swiftui-microphone`): owns the recording session, AAC `.m4a`
+  encoding, 50ms metering (`MicrophoneMeter`), iOS input/stereo selection, and
+  interruption handling (`.cancel`). `AudioCaptureView` moves each finished
+  temporary file into an `AudioRecording` with the take's `AudioWaveform` while
+  keeping a 48-slot rolling live-meter window that resets after stop. Level
+  mapping is linear-in-dB above a −50dB silence floor so the meter tracks
+  perceived loudness. `AmbientAudioRecorder` retains the static
+  `requestPermission()` / `permission` helpers and metering constants.
 - The recording surface keeps 48 bars visible and draws them in one synchronous
   `Canvas` pass. `TimelineView(.animation)` derives horizontal travel from the
   newest sample time, moving every measured bar left by one slot over the next

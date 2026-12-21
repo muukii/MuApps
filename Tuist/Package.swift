@@ -88,6 +88,11 @@ let package = Package(
       url: "https://github.com/FluidGroup/swiftui-camera",
       revision: "ab7a74d42482490be28176b273f11c063bfdd19c"
     ),
+    // Tinycurve's ambient audio recording session and controls.
+    .package(
+      url: "https://github.com/FluidGroup/swiftui-microphone",
+      revision: "6008aaa09c3912be967cdbdfa60c780183c93596"
+    ),
 
     // UI components
     .package(url: "https://github.com/FluidGroup/swiftui-object-edge", from: "1.0.0"),
