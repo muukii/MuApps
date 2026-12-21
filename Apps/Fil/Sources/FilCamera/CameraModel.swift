@@ -45,7 +45,7 @@ public final class CameraModel {
   public private(set) var activeLensStop: LensStop?
   public private(set) var shutterState: ShutterState = .unavailable
   public private(set) var photoLibraryAccess: PhotoLibraryAccess = .undetermined
-  public private(set) var lastCapture: CapturedPhoto?
+  public private(set) var sessionPhotos: [SessionPhoto] = []
   public private(set) var lastErrorMessage: String?
 
   /// The camera the session is connected to. It trails `activeLensStop`
@@ -175,7 +175,10 @@ public final class CameraModel {
       do {
         let photo = try await captureService.capturePhoto(preference: preference)
         let saved = try await PhotoLibrary.save(photo)
-        self?.lastCapture = saved
+        if let saved, let self {
+          sessionPhotos.insert(saved, at: 0)
+          if sessionPhotos.count > 20 { sessionPhotos.removeLast() }
+        }
         self?.lastErrorMessage = nil
       } catch {
         self?.lastErrorMessage = error.localizedDescription

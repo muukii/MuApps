@@ -18,6 +18,7 @@ let workspace = Workspace(
     "Experiments/ColorPlayground",
     "Experiments/HearAugment",
     "Experiments/HelloWorld",
+    "Experiments/PhotoCarouselDemo",
     "Experiments/SafariReactor",
     "Experiments/TabLab",
 

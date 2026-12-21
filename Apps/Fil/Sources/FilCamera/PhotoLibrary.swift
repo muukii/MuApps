@@ -25,7 +25,7 @@ enum PhotoLibrary {
     }
   }
 
-  static func save(_ photo: CapturedPhoto) async throws -> CapturedPhoto {
+  static func save(_ photo: CapturedPhoto) async throws -> SessionPhoto? {
     var temporaryFiles = [photo.fileURL]
     defer {
       for file in temporaryFiles where FileManager.default.fileExists(atPath: file.path) {
@@ -56,15 +56,15 @@ enum PhotoLibrary {
       )
     }
 
+    // Carousel availability must never prevent saving a capture.
+    let snapshot = try? SessionPhoto(finished)
     try await PHPhotoLibrary.shared().performChanges {
-      let options = PHAssetResourceCreationOptions()
-      options.shouldMoveFile = true
       PHAssetCreationRequest.forAsset().addResource(
         with: .photo,
         fileURL: finished.fileURL,
-        options: options
+        options: nil
       )
     }
-    return finished
+    return snapshot
   }
 }

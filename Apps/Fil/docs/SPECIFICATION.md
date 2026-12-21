@@ -102,3 +102,23 @@ than final styling.
 - After each capture, the thumbnail at the bottom left shows the newest photo.
 - A capture or save failure appears as a short message above the lens row and
   clears after the next successful capture.
+
+## Recent photos
+
+- Tap the bottom-left thumbnail to open a black, full-screen viewer. It shows
+  only the most recent 20 successful saves available from this Fil session,
+  newest first. It never queries Photos. The list stays fixed while open.
+- Swipe horizontally between photos at the initial fit. Pinch to zoom up to
+  5× while dragging, or double-tap to toggle between fit and 2.5×. Drag a zoomed photo to
+  pan. Return to fit to resume paging.
+- When zoomed, drag to pan or flick for a short glide with fast deceleration.
+  The photo bounces at the edges. Touch to stop the glide or pinch to zoom
+  while it is moving.
+- Pinching starts from the image's current position when the gesture is
+  recognized. Moving the pinch center pans the image. After the pinch,
+  drag with one finger to continue panning while zoomed.
+- The current photo replaces its thumbnail with a rendition up to 4096 pixels
+  on the long edge. The saved file retains its original resolution.
+- The bottom counter shows the current position. Close with the top-right
+  button or the system zoom transition. Hardware shutter actions are ignored
+  while viewing. Closing Fil clears this session history, leaving Photos intact.
