@@ -1,0 +1,294 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "%lld:%lld" : {
+      "comment" : "An aspect ratio of the crop panel: its width, a colon, and its height, such as 16:9.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld:%2$lld"
+          }
+        }
+      }
+    },
+    "3-Way" : {
+      "comment" : "The Color Grading layout with a wheel for each of shadows, midtones and highlights."
+    },
+    "Adjust" : {
+      "comment" : "The toolbar's tool that shows the adjustments in the inspector, and its tooltip in crop mode."
+    },
+    "Adjust (⌃⌘I)" : {
+      "comment" : "The tooltip of the toolbar's Adjust tool outside crop mode, which names its key."
+    },
+    "Aspect Ratio" : {
+      "comment" : "The crop panel's section of the aspect ratio the crop is locked to, and VoiceOver's name for its menu."
+    },
+    "Balance" : {
+      "comment" : "The Color Grading slider that shifts the corrections toward the shadows or the highlights."
+    },
+    "Blacks" : {
+      "comment" : "The inspector's slider that lifts or deepens the photo's darkest tones, as Lightroom's Blacks."
+    },
+    "Blending" : {
+      "comment" : "The Color Grading slider of how much the shadows, midtones and highlights corrections overlap."
+    },
+    "Cancel" : {
+      "comment" : "Leaves crop mode, or turns the White Balance Selector off without a white balance. The button is hidden; Escape presses it."
+    },
+    "Choose a gray area that is neither black nor white" : {
+      "comment" : "The badge over the photo for a moment after a White Balance Selector click it cannot use (too dark, clipped or off the photo), and its VoiceOver announcement."
+    },
+    "Clarity" : {
+      "comment" : "The inspector's slider of the photo's midtone contrast."
+    },
+    "Click a neutral gray area in the photo" : {
+      "comment" : "Tells the user to click a neutral area while the White Balance Selector waits for a click: the eyedropper's tooltip, the badge over the photo and its VoiceOver announcement."
+    },
+    "Color" : {
+      "comment" : "The title of the inspector's card of white balance, color intensity and color grading, as Lightroom's Color panel."
+    },
+    "Color Grading" : {
+      "comment" : "The group of color grading wheels in the inspector's Color card, which expands and collapses, and the name of its layout picker."
+    },
+    "Contrast" : {
+      "comment" : "The inspector's slider of the photo's contrast."
+    },
+    "Crop" : {
+      "comment" : "Crop mode, where the photo's crop is edited: the toolbar's tool and the Image menu item that enter and leave it, and the hidden button that Return presses to leave it."
+    },
+    "Crop (C)" : {
+      "comment" : "The tooltip of the toolbar's Crop tool, which names its key."
+    },
+    "Dehaze" : {
+      "comment" : "The inspector's slider that removes or adds atmospheric haze, as Lightroom's Dehaze."
+    },
+    "Effects" : {
+      "comment" : "The title of the inspector's card of texture, clarity, dehaze, vignette and grain, as Lightroom's Effects panel."
+    },
+    "Exposure" : {
+      "comment" : "The inspector's slider of the photo's exposure."
+    },
+    "Filters" : {
+      "comment" : "What VoiceOver reads for the strip of filter presets under the photo."
+    },
+    "Freeform" : {
+      "comment" : "The crop panel's aspect ratio that leaves the crop free."
+    },
+    "Global" : {
+      "comment" : "The color grading of the whole photo: the Color Grading layout with one wheel, and that wheel's name."
+    },
+    "Grain" : {
+      "comment" : "The inspector's slider of how much film grain the photo has, as Lightroom's Grain."
+    },
+    "Hide Filters" : {
+      "comment" : "Hides the strip of filter presets under the photo: the View menu item and the toolbar's More menu item while the strip shows."
+    },
+    "Hide Histogram" : {
+      "comment" : "Hides the histogram over the photo: the View menu item and the toolbar's More menu item while the histogram shows."
+    },
+    "Highlights" : {
+      "comment" : "The photo's bright tones: the inspector's slider that recovers them, and the color grading wheel of them."
+    },
+    "Highlights Luminance" : {
+      "comment" : "What VoiceOver reads for the luminance slider under the Highlights color grading wheel."
+    },
+    "Histogram" : {
+      "comment" : "What VoiceOver reads for the histogram over the photo."
+    },
+    "Hue" : {
+      "comment" : "What VoiceOver reads for a color grading wheel's hue."
+    },
+    "Image" : {
+      "comment" : "The menu bar's menu of Crop, the rotations, Reset Crop, Revert to Original, Reset Adjustments, Reset Section, Remove Filter and White Balance Selector."
+    },
+    "Landscape" : {
+      "comment" : "The crop panel's orientation of an aspect ratio that is wider than tall."
+    },
+    "Light" : {
+      "comment" : "The title of the inspector's card of exposure and tone adjustments, as Lightroom's Light panel."
+    },
+    "Luminance" : {
+      "comment" : "The luminance slider under the color grading wheel of the whole photo."
+    },
+    "Midtones" : {
+      "comment" : "The color grading wheel of the photo's middle tones."
+    },
+    "Midtones Luminance" : {
+      "comment" : "What VoiceOver reads for the luminance slider under the Midtones color grading wheel."
+    },
+    "More" : {
+      "comment" : "The toolbar menu of the histogram, the filter strip and Remove Filter."
+    },
+    "Orientation" : {
+      "comment" : "VoiceOver's name for the crop panel's control of whether the aspect ratio is locked landscape or portrait."
+    },
+    "Original" : {
+      "comment" : "The photo without its edits: the badge over the photo while it shows the original, which VoiceOver announces, and the filter strip's first tile, which removes the filter."
+    },
+    "Photo" : {
+      "comment" : "What VoiceOver reads for the photo; it reads the zoom, such as 36%, as its value, or in crop mode the crop's size and angle."
+    },
+    "Portrait" : {
+      "comment" : "The crop panel's orientation of an aspect ratio that is taller than wide."
+    },
+    "R: %@   G: %@   B: %@" : {
+      "comment" : "The readout under the histogram: the red, green and blue values (0 to 255) of the pixel under the pointer, or three dashes each off the photo.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "R: %1$@   G: %2$@   B: %3$@"
+          }
+        }
+      }
+    },
+    "Remove Filter" : {
+      "comment" : "Removes the photo's filter preset: the More menu item and the Image menu item."
+    },
+    "Reset" : {
+      "comment" : "Resets adjustments to neutral: all of them, one section's, the color grading, or one color grading wheel's."
+    },
+    "Reset Adjustments" : {
+      "comment" : "The Image menu item that returns every adjustment to neutral, as the inspector's Reset button does."
+    },
+    "Reset Crop" : {
+      "comment" : "Returns the crop to the whole photo, level and unturned, and unlocks its aspect ratio: the crop panel's button and the Image menu item."
+    },
+    "Reset Section" : {
+      "comment" : "The menu that resets one section of the adjustments: beside the inspector's Reset button, and in the Image menu."
+    },
+    "Revert to Original" : {
+      "comment" : "Removes every edit of the photo and returns its crop to the whole photo: the toolbar button and the Image menu item."
+    },
+    "Rotate Clockwise" : {
+      "comment" : "The Image menu item that turns the photo a quarter clockwise."
+    },
+    "Rotate Counterclockwise" : {
+      "comment" : "The Image menu item that turns the photo a quarter counterclockwise."
+    },
+    "Rotate Left" : {
+      "comment" : "The crop panel's button that turns the photo a quarter counterclockwise."
+    },
+    "Rotate Left (⌘R)" : {
+      "comment" : "The tooltip of the crop panel's Rotate Left button, which names its key."
+    },
+    "Rotate Right" : {
+      "comment" : "The crop panel's button that turns the photo a quarter clockwise."
+    },
+    "Rotate Right (⌥⌘R)" : {
+      "comment" : "The tooltip of the crop panel's Rotate Right button, which names its key."
+    },
+    "Rotation" : {
+      "comment" : "The crop panel's section that straightens the photo and turns it a quarter."
+    },
+    "Roughness" : {
+      "comment" : "The Grain slider of how uneven the grain is."
+    },
+    "Saturation" : {
+      "comment" : "Color saturation: the inspector's slider of the photo's, and what VoiceOver reads for a color grading wheel's."
+    },
+    "Shadows" : {
+      "comment" : "The photo's dark tones: the inspector's slider that lifts or deepens them, and the color grading wheel of them."
+    },
+    "Shadows Luminance" : {
+      "comment" : "What VoiceOver reads for the luminance slider under the Shadows color grading wheel."
+    },
+    "Shadows clipped %@, highlights clipped %@" : {
+      "comment" : "What VoiceOver reads for the histogram's value: the first argument is the share of the photo clipped to black, the second the share clipped to white, as percentages.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Shadows clipped %1$@, highlights clipped %2$@"
+          }
+        }
+      }
+    },
+    "Show Filters" : {
+      "comment" : "Shows the strip of filter presets under the photo: the View menu item and the toolbar's More menu item while the strip is hidden."
+    },
+    "Show Histogram" : {
+      "comment" : "Shows the histogram over the photo: the View menu item and the toolbar's More menu item while the histogram is hidden."
+    },
+    "Show Original" : {
+      "comment" : "Shows the photo without its edits, in its current crop: the toolbar toggle and the View menu item."
+    },
+    "Show Original (hold M)" : {
+      "comment" : "The tooltip of the toolbar's Show Original toggle, which names the key that shows the original while it is held."
+    },
+    "Size" : {
+      "comment" : "The Grain slider of the size of the grain."
+    },
+    "Square" : {
+      "comment" : "The crop panel's aspect ratio of a square crop."
+    },
+    "Straighten" : {
+      "comment" : "The crop panel's slider that turns the photo by up to 45 degrees either way, to level it."
+    },
+    "Temp" : {
+      "comment" : "The inspector's slider that makes the photo warmer or cooler, as Lightroom's Temp (color temperature)."
+    },
+    "Texture" : {
+      "comment" : "The inspector's slider of the photo's fine detail."
+    },
+    "The image could not be loaded" : {
+      "comment" : "Shown in place of the photo when its pixels cannot be decoded."
+    },
+    "Tint" : {
+      "comment" : "The inspector's slider that shifts the photo between green and magenta."
+    },
+    "Vibrance" : {
+      "comment" : "The inspector's slider of color intensity that changes muted colors more than saturated ones, as Lightroom's Vibrance."
+    },
+    "Vignette" : {
+      "comment" : "The inspector's slider that darkens the photo's edges."
+    },
+    "White Balance" : {
+      "comment" : "The title of the inspector's row of the White Balance Selector, above the Temp and Tint sliders, as in Lightroom's Color panel."
+    },
+    "White Balance Selector" : {
+      "comment" : "The eyedropper that sets the white balance from a neutral area the user clicks in the photo, as Lightroom's White Balance Selector: what VoiceOver reads for it in the inspector's Color card, and the Image menu item that turns it on and off."
+    },
+    "Whites" : {
+      "comment" : "The inspector's slider that brightens or lowers the photo's brightest tones, as Lightroom's Whites."
+    },
+    "Zoom" : {
+      "comment" : "What VoiceOver reads for the toolbar's zoom slider."
+    },
+    "Zoom In" : {
+      "comment" : "Zooms in on the photo: the toolbar button and the View menu item."
+    },
+    "Zoom In (⌘+)" : {
+      "comment" : "The tooltip of the toolbar's Zoom In button, which names its key."
+    },
+    "Zoom Out" : {
+      "comment" : "Zooms out of the photo: the toolbar button and the View menu item."
+    },
+    "Zoom Out (⌘−)" : {
+      "comment" : "The tooltip of the toolbar's Zoom Out button, which names its key."
+    },
+    "Zoom to Fit" : {
+      "comment" : "The View menu item that zooms the photo to fit the window."
+    },
+    "aspect-ratio.original" : {
+      "comment" : "The crop panel's aspect ratio of the photo's own proportions.",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Original"
+          }
+        }
+      }
+    },
+    "collapsed" : {
+      "comment" : "What VoiceOver reads for the header of an inspector section, or of the Color Grading group, while it is collapsed."
+    },
+    "expanded" : {
+      "comment" : "What VoiceOver reads for the header of an inspector section, or of the Color Grading group, while it is expanded."
+    }
+  },
+  "version" : "1.0"
+}

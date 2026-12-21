@@ -1,0 +1,76 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "%@ · %@" : {
+      "comment" : "The window's subtitle: when the photo was taken, then its pixel size.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "%@ × %@" : {
+      "comment" : "The photo's pixel size, width × height, in the window's subtitle.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ × %2$@"
+          }
+        }
+      }
+    },
+    "BW" : {
+      "comment" : "The filter strip's tile before the black-and-white presets: Black & White, abbreviated to two or three characters."
+    },
+    "Black & White" : {
+      "comment" : "The black-and-white filter presets: the tooltip of their tile in the filter strip, and what VoiceOver reads for it."
+    },
+    "C" : {
+      "comment" : "The filter strip's tile before the color presets: Color, abbreviated to two or three characters."
+    },
+    "Color" : {
+      "comment" : "The filter presets that change the photo's colors: the tooltip of their tile in the filter strip, and what VoiceOver reads for it."
+    },
+    "Cool" : {
+      "comment" : "A filter preset that makes the photo cooler, toward blue."
+    },
+    "Dramatic" : {
+      "comment" : "A filter preset with more contrast, deeper shadows and brighter highlights."
+    },
+    "Fade" : {
+      "comment" : "A filter preset that fades the photo's colors and lowers its contrast."
+    },
+    "Mono" : {
+      "comment" : "A filter preset that removes the photo's colors."
+    },
+    "No Image" : {
+      "comment" : "The heading in a window that shows no photo, above the line that asks the user to open one. The window's title stays the app's name."
+    },
+    "Noir" : {
+      "comment" : "A filter preset that removes the photo's colors and adds contrast."
+    },
+    "Open Image…" : {
+      "comment" : "Opens the file picker to choose a photo to edit: the File menu item and the button of a window that shows no photo."
+    },
+    "Open an image to edit it." : {
+      "comment" : "What a window that shows no photo asks the user to do."
+    },
+    "The file may be damaged or use a format Brightroom doesn’t recognize." : {
+      "comment" : "The message of the alert shown when a chosen file cannot be read as an image."
+    },
+    "The image could not be opened" : {
+      "comment" : "The title of the alert shown when a chosen file cannot be opened."
+    },
+    "Vivid" : {
+      "comment" : "A filter preset that makes colors more saturated."
+    },
+    "Warm" : {
+      "comment" : "A filter preset that makes the photo warmer, toward yellow."
+    }
+  },
+  "version" : "1.0"
+}

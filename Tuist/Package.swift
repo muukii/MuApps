@@ -19,6 +19,10 @@ let packageSettings = PackageSettings(
   productTypes: [
     // The app and ToneCurveUI share the same kernel and render-plan caches.
     "BrightroomParametric": .framework,
+    // GradingKit's kernels compile only in a framework: for a static
+    // target, Tuist moves the Metal sources into a resource bundle that gets
+    // none of the target's settings (see its entry in targetSettings).
+    "BrightroomGradingKit": .framework,
     "Camera": .framework,
   ],
   baseSettings: .settings(
@@ -37,6 +41,15 @@ let packageSettings = PackageSettings(
       "MTL_COMPILER_FLAGS": "$(inherited) -fcikernel -fmetal-math-mode=fast -fmetal-math-fp32-functions=fast",
       "MTLLINKER_FLAGS": "$(inherited) -fcikernel",
       "SWIFT_ACTIVE_COMPILATION_CONDITIONS": "$(inherited) BRIGHTROOM_COLOR_ADJUSTMENTS_DEFAULT_LIBRARY",
+    ]),
+    // GradingKit's kernels, which its build-tool plugin compiles under
+    // SwiftPM: Xcode compiles them with the plugin's flags into the
+    // framework's default.metallib, and the condition makes GradingKit load
+    // that library (GradingKit's runtime.md, "Tuist external packages").
+    "BrightroomGradingKit": .settings(base: [
+      "MTL_COMPILER_FLAGS": "$(inherited) -fcikernel -fmetal-math-mode=fast -fmetal-math-fp32-functions=fast",
+      "MTLLINKER_FLAGS": "$(inherited) -fcikernel",
+      "SWIFT_ACTIVE_COMPILATION_CONDITIONS": "$(inherited) BRIGHTROOM_GRADINGKIT_DEFAULT_LIBRARY",
     ]),
     // TypedIdentifier is linked into JournalVault, which is shared by the app
     // and extension-safe capture modules. Compile the package under the same
@@ -59,6 +72,11 @@ let package = Package(
   dependencies: [
     // Image and video feature-graph rendering
     .package(path: "../submodules/Brightroom"),
+    // Calibrated adjustment calculations the Brightroom app installs into
+    // Brightroom's renderers. GradingKit depends on Brightroom by URL; the
+    // local package above has the same identity and takes its place, as the
+    // local swift-state-graph takes the place of Brightroom's.
+    .package(path: "../submodules/BrightroomGradingKit"),
 
     // Development inspection
     .package(

@@ -8,3 +8,7 @@
 [submodule "submodules/swift-state-graph"]
 	path = submodules/swift-state-graph
 	url = https://github.com/VergeGroup/swift-state-graph
+[submodule "submodules/BrightroomGradingKit"]
+	path = submodules/BrightroomGradingKit
+	url = https://github.com/FluidGroup/BrightroomGradingKit
+	branch = main

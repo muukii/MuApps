@@ -110,8 +110,8 @@ test "$1" != "${FAIL_ASC:-}"
     (path / "source").touch()
     self.git("-C", sub, "add", "source")
     self.git("-C", sub, "commit", "-qm", "fixture")
-    self.git("config", "diff.ignoreSubmodules", "all")
     self.git("-C", sub, "config", "status.showUntrackedFiles", "no")
+    self.git("config", "diff.ignoreSubmodules", "all")
     self.commit()
 
     def status():
@@ -120,7 +120,13 @@ test "$1" != "${FAIL_ASC:-}"
 
     (path / "Derived").mkdir()
     (path / "Derived/generated").touch()
+    (path / "Brightroom.xcodeproj").mkdir()
+    (path / "Brightroom.xcodeproj/project.pbxproj").touch()
     self.assertFalse(status())
+    other = self.root / "other"
+    other.touch()
+    self.assertEqual(status(), "?? other")
+    other.unlink()
     extra = path / "new-source"
     extra.touch()
     self.assertTrue(status())
@@ -129,3 +135,5 @@ test "$1" != "${FAIL_ASC:-}"
     self.assertTrue(status())
     self.git("-C", sub, "commit", "-qam", "new revision")
     self.assertTrue(status())
+    self.git("-C", sub, "reset", "-q", "--hard", "HEAD~1")
+    self.assertFalse(status())

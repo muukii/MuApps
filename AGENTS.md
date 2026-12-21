@@ -60,6 +60,12 @@ the 27.2 installation's `Contents/Developer` directory for the build shell.
 
 Always run `tuist install` and `tuist generate` before building (the `.xcworkspace` and per-app `.xcodeproj` are gitignored).
 
+`Tuist/Package.swift` takes several packages from `submodules/`, so
+initialize them first (`git submodule update --init`). One of them,
+`submodules/BrightroomGradingKit`, is the private repository
+FluidGroup/BrightroomGradingKit: without read access to it, `tuist install`
+fails for every app.
+
 ### DerivedData
 
 - Do not pass `-derivedDataPath` with a path under `.tmp`, and do not create a
