@@ -41,7 +41,7 @@ than final styling.
 - The fixed A11.xmp recipe uses Brightroom and BrightroomGradingKit for tone,
   RGB curves, eight-color mixing, texture, clarity, dehaze and grain. Apple RAW
   decoding replaces Adobe Color. Parametric darks, detail, noise reduction and
-  vignetting approximate Lightroom. The live view remains ungraded.
+  vignetting approximate Lightroom.
 - On iPhones without Apple ProRAW, Fil captures HEIF instead and says so in a
   notice. *(Product assumption pending confirmation.)*
 - The format badge at the top left shows **ProRAW → A11 JPG** or **HEIF**.
@@ -85,6 +85,8 @@ than final styling.
 
 - The live preview uses the photo's 3:4 framing and shows exactly the area
   that will be captured.
+- Both capture modes show the standard camera feed. Fil applies A11 after
+  ProRAW capture, so the saved JPEG and its thumbnail show the grade.
 - Tapping the preview focuses and meters at that point and shows a yellow
   focus square that settles in and fades out after about a second. Focus and
   exposure then stay locked until the scene changes significantly, when they

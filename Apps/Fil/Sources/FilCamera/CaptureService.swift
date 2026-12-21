@@ -46,6 +46,7 @@ actor CaptureService {
   }
 
   private let sessionQueue = DispatchSerialQueue(label: "app.muukii.fil.capture-session")
+  nonisolated let videoOutput = AVCaptureVideoDataOutput()
   private let photoOutput = AVCapturePhotoOutput()
   private let logger = Logger(subsystem: "app.muukii.fil", category: "Capture")
 
@@ -95,6 +96,10 @@ actor CaptureService {
       throw CaptureError.cannotAddPhotoOutput
     }
     session.addOutput(photoOutput)
+    if A11Preview.isEnabled, photoOutput.isAppleProRAWSupported, session.canAddOutput(videoOutput) {
+      videoOutput.alwaysDiscardsLateVideoFrames = true
+      session.addOutput(videoOutput)
+    }
     prepareForCapture(with: device)
 
     let readinessCoordinator = AVCapturePhotoOutputReadinessCoordinator(photoOutput: photoOutput)
@@ -214,6 +219,11 @@ actor CaptureService {
   /// and the largest photo size come from the camera's format, so this runs
   /// whenever the camera changes.
   private func prepareForCapture(with device: AVCaptureDevice) {
+    // Deliver native landscape buffers. The renderer rotates after downscaling.
+    if let connection = videoOutput.connection(with: .video),
+      connection.isVideoRotationAngleSupported(0) {
+      connection.videoRotationAngle = 0
+    }
     photoOutput.isAppleProRAWEnabled = photoOutput.isAppleProRAWSupported
 
     let resolutions = PhotoResolution.captureResolutions(

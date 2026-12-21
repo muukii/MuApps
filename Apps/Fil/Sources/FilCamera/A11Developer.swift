@@ -14,13 +14,6 @@ actor A11Developer {
     .workingFormat: CIFormat.RGBAh,
     .cacheIntermediates: false,
   ])
-  private let renderer: FeatureRenderer
-
-  init() {
-    var setup = AdjustmentRendering.Setup()
-    GradingImplementation().install(into: &setup)
-    renderer = FeatureRenderer(adjustmentRendering: setup.makeRendering())
-  }
 
   func develop(_ source: URL, to destination: URL) throws {
     guard let raw = CIRAWFilter(imageURL: source) else {
@@ -38,27 +31,59 @@ actor A11Developer {
     try writeJPEG(image, to: destination)
   }
 
+  private func resolveLargeImage(_ image: CIImage) throws -> CIImage {
+    guard image.extent.width * image.extent.height > 24_000_000 else { return image }
+    defer { context.clearCaches() }
+    return try A11Intermediate.render(image, context: context)
+  }
+
   func writeJPEG(_ image: CIImage, to destination: URL) throws {
+    let graded = try autoreleasepool {
+      // Keep RAW decoding out of the full-frame tone statistics. Release the
+      // decoded scratch image before allocating the final JPEG output.
+      let input = try resolveLargeImage(image)
+      return try A11Recipe.photo.apply(to: input, resolve: resolveLargeImage)
+    }
     try context.writeJPEGRepresentation(
-      of: graded(image),
+      of: graded,
       to: destination,
       colorSpace: CGColorSpace(name: CGColorSpace.displayP3)!,
       options: [.init(rawValue: kCGImageDestinationLossyCompressionQuality as String): 0.95]
     )
   }
+}
 
-  /// Fixed recipe transcribed from A11.xmp. Curve coordinates use the XMP byte scale.
-  private func graded(_ image: CIImage) throws -> CIImage {
+/// Compile curves and color bands once. Live frames omit fine detail and grain
+/// because their pixel scale differs from the full-resolution capture.
+struct A11Recipe: Sendable {
+
+  static let photo = A11Recipe(live: false)
+  static let preview = A11Recipe(live: true)
+
+  private let light: AnyImageEffect
+  private let effects: AnyImageEffect
+  private let renderer: FeatureRenderer
+
+  private init(live: Bool) {
+    var setup = AdjustmentRendering.Setup()
+    GradingImplementation().install(into: &setup)
+    renderer = FeatureRenderer(adjustmentRendering: setup.makeRendering())
+
+    // A11.xmp curve coordinates use the XMP byte scale.
     func curve(_ points: [(Double, Double)]) -> ToneCurve {
       ToneCurve(validating: points.map { .init(input: $0.0 / 255, output: $0.1 / 255) })!
     }
 
-    let effects = TupleFeature(
+    light = AnyImageEffect(TupleFeature(
       HighlightsShadowsFeature(highlights: -11, shadows: 30),
       WhitesFeature(amount: -22),
       BlacksFeature(amount: 11),
-      TextureFeature(amount: 4),
-      ClarityFeature(amount: 4),
+      live ? AnyImageEffect(EmptyFeature()) : AnyImageEffect(TupleFeature(
+        TextureFeature(amount: 4),
+        ClarityFeature(amount: 4)
+      ))
+    ))
+    effects = AnyImageEffect(TupleFeature(
       DehazeFeature(amount: 9),
       SaturationFeature(lightroomAmount: 5),
       // Approximate ParametricDarks +14 between the shadow and midtone splits.
@@ -79,10 +104,22 @@ actor A11Developer {
         purple: .init(hue: 3, saturation: -27, luminance: 0),
         magenta: .init(hue: -9, saturation: -31, luminance: 0)
       )),
-      SharpenFeature(intensity: 0.4, radius: .absolute(1)),
+      live ? AnyImageEffect(EmptyFeature()) : AnyImageEffect(
+        SharpenFeature(intensity: 0.4, radius: .absolute(1))
+      ),
       VignetteFeature(value: 0.02),
-      GrainFeature.CameraRaw(amount: 20, size: 42, roughness: 70)
-    )
-    return try renderer.makeImage(from: image, feature: effects)
+      live ? AnyImageEffect(EmptyFeature()) : AnyImageEffect(
+        GrainFeature.CameraRaw(amount: 20, size: 42, roughness: 70)
+      )
+    ))
+  }
+
+  func apply(
+    to image: CIImage,
+    resolve: (CIImage) throws -> CIImage = { $0 }
+  ) throws -> CIImage {
+    // Fusing clarity and dehaze exceeds Core Image's tile budget at 48 MP.
+    let adjusted = try resolve(renderer.makeImage(from: image, feature: light))
+    return try renderer.makeImage(from: adjusted, feature: effects)
   }
 }
