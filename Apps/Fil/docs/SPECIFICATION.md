@@ -110,7 +110,8 @@ than final styling.
 - Tap the bottom-left thumbnail to open a black, full-screen viewer. It shows
   only the most recent 20 successful saves available from this Fil session,
   newest first. It never queries Photos. The list stays fixed while open.
-- Swipe horizontally between photos at the initial fit. Pinch to zoom up to
+- Swipe horizontally one photo at a time at the initial fit. Pages have a
+  16-point gap and reset to fit when they appear. Pinch to zoom up to
   5× while dragging, or double-tap to toggle between fit and 2.5×. Drag a zoomed photo to
   pan. Return to fit to resume paging.
 - When zoomed, drag to pan or flick for a short glide with fast deceleration.
