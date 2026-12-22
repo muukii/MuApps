@@ -19,6 +19,7 @@ let packageSettings = PackageSettings(
   productTypes: [
     // The app and ToneCurveUI share the same kernel and render-plan caches.
     "BrightroomParametric": .framework,
+    "BrightroomGradingKit": .framework,
     "Camera": .framework,
   ],
   baseSettings: .settings(
@@ -31,8 +32,13 @@ let packageSettings = PackageSettings(
   ),
   targetSettings: [
     // Tuist's external-package conversion does not execute SwiftPM build-tool
-    // plugins. Compile only the general Core Image target in legacy kernel mode;
+    // plugins. Compile the Core Image kernel targets in legacy kernel mode;
     // BrightroomParametric's stitchable and live brush shaders keep their flags.
+    "BrightroomGradingKit": .settings(base: [
+      "MTL_COMPILER_FLAGS": "$(inherited) -fcikernel -fmetal-math-mode=fast -fmetal-math-fp32-functions=fast",
+      "MTLLINKER_FLAGS": "$(inherited) -fcikernel",
+      "SWIFT_ACTIVE_COMPILATION_CONDITIONS": "$(inherited) BRIGHTROOM_GRADINGKIT_DEFAULT_LIBRARY",
+    ]),
     "BrightroomColorAdjustmentKernels": .settings(base: [
       "MTL_COMPILER_FLAGS": "$(inherited) -fcikernel -fmetal-math-mode=fast -fmetal-math-fp32-functions=fast",
       "MTLLINKER_FLAGS": "$(inherited) -fcikernel",
@@ -59,6 +65,7 @@ let package = Package(
   dependencies: [
     // Image and video feature-graph rendering
     .package(path: "../submodules/Brightroom"),
+    .package(url: "https://github.com/FluidGroup/BrightroomGradingKit", revision: "b684873a9f6ed97448a7e7848ddc087c1dc8ef32"),
 
     // Development inspection
     .package(

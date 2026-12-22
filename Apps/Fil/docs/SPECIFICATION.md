@@ -3,7 +3,7 @@
 ## Overview
 
 Fil is an iPhone camera app whose primary capture format is Apple ProRAW,
-saved to the photo library as a Linear DNG. It runs in portrait only and uses
+saved to the photo library as an A11 JPEG. It runs in portrait only and uses
 the back camera.
 
 The current capture screen is an engineering surface that exercises the
@@ -35,15 +35,16 @@ than final styling.
 
 ## Capture format
 
-- On iPhones that support Apple ProRAW, every capture is a ProRAW DNG saved as
-  a single photo-library asset that Photos presents as RAW. No separate HEIF or
-  JPEG companion is saved.
-- Like the Camera app's ProRAW files, each DNG embeds a full-size JPEG preview.
-  Photos and most viewers display a DNG through that preview, so a smaller one
-  makes the photo look low resolution.
+- On Apple ProRAW iPhones, Fil develops the temporary DNG at capture resolution
+  and saves one Display P3 JPEG to Photos. The DNG is discarded even on failure.
+  The thumbnail updates from the finished JPEG after a successful save.
+- The fixed A11.xmp recipe uses Brightroom and BrightroomGradingKit for tone,
+  RGB curves, eight-color mixing, texture, clarity, dehaze and grain. Apple RAW
+  decoding replaces Adobe Color. Parametric darks, detail, noise reduction and
+  vignetting approximate Lightroom.
 - On iPhones without Apple ProRAW, Fil captures HEIF instead and says so in a
   notice. *(Product assumption pending confirmation.)*
-- The format badge at the top left shows **ProRAW** or **HEIF**.
+- The format badge at the top left shows **ProRAW → A11 JPG** or **HEIF**.
 - Captures use the highest quality prioritization. Responsive capture is
   enabled where supported, so a new capture can start while earlier ones are
   still processing.
@@ -84,6 +85,8 @@ than final styling.
 
 - The live preview uses the photo's 3:4 framing and shows exactly the area
   that will be captured.
+- Both capture modes show the standard camera feed. Fil applies A11 after
+  ProRAW capture, so the saved JPEG and its thumbnail show the grade.
 - Tapping the preview focuses and meters at that point and shows a yellow
   focus square that settles in and fades out after about a second. Focus and
   exposure then stay locked until the scene changes significantly, when they
@@ -101,3 +104,23 @@ than final styling.
 - After each capture, the thumbnail at the bottom left shows the newest photo.
 - A capture or save failure appears as a short message above the lens row and
   clears after the next successful capture.
+
+## Recent photos
+
+- Tap the bottom-left thumbnail to open a black, full-screen viewer. It shows
+  only the most recent 20 successful saves available from this Fil session,
+  newest first. It never queries Photos. The list stays fixed while open.
+- Swipe horizontally between photos at the initial fit. Pinch to zoom up to
+  5× while dragging, or double-tap to toggle between fit and 2.5×. Drag a zoomed photo to
+  pan. Return to fit to resume paging.
+- When zoomed, drag to pan or flick for a short glide with fast deceleration.
+  The photo bounces at the edges. Touch to stop the glide or pinch to zoom
+  while it is moving.
+- Pinching starts from the image's current position when the gesture is
+  recognized. Moving the pinch center pans the image. After the pinch,
+  drag with one finger to continue panning while zoomed.
+- The current photo replaces its thumbnail with a rendition up to 4096 pixels
+  on the long edge. The saved file retains its original resolution.
+- The bottom counter shows the current position. Close with the top-right
+  button or the system zoom transition. Hardware shutter actions are ignored
+  while viewing. Closing Fil clears this session history, leaving Photos intact.

@@ -1,5 +1,5 @@
 {
-  "originHash" : "d07d3d4b014543bd94a4975d426fbdb51211bd1c0f5ca8b1e8ffbdedb6ebb158",
+  "originHash" : "f436236839d1f3c51506b0b41ed4e444201e634bebc8438b7bec72de9c4a30bd",
   "pins" : [
     {
       "identity" : "alamofire",
@@ -8,6 +8,14 @@
       "state" : {
         "revision" : "e938f8c66708e7352fc7e3512647fa54255b267a",
         "version" : "5.11.2"
+      }
+    },
+    {
+      "identity" : "brightroomgradingkit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/FluidGroup/BrightroomGradingKit",
+      "state" : {
+        "revision" : "b684873a9f6ed97448a7e7848ddc087c1dc8ef32"
       }
     },
     {

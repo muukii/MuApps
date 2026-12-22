@@ -27,6 +27,8 @@ public struct CameraPreview: View {
   public var body: some View {
     PreviewLayerView(
       session: model.captureService.session,
+      videoOutput: model.captureService.videoOutput,
+      format: model.format,
       device: model.connectedCamera.flatMap { model.captureService.cameraDevices[$0] },
       onTap: onTap
     )
@@ -36,18 +38,26 @@ public struct CameraPreview: View {
 private struct PreviewLayerView: UIViewRepresentable {
 
   let session: AVCaptureSession
+  let videoOutput: AVCaptureVideoDataOutput
+  let format: CaptureFormat?
   let device: AVCaptureDevice?
   let onTap: @MainActor (CGPoint, CGPoint) -> Void
 
   func makeUIView(context: Context) -> PreviewUIView {
     let view = PreviewUIView()
-    view.attach(session: session, device: device)
     view.onTap = onTap
     return view
   }
 
+  static func dismantleUIView(_ view: PreviewUIView, coordinator: ()) {
+    view.detachGrade()
+  }
+
   func updateUIView(_ uiView: PreviewUIView, context: Context) {
     uiView.attach(session: session, device: device)
+    if A11Preview.isEnabled {
+      uiView.updateGrade(output: videoOutput, format: format)
+    }
     uiView.onTap = onTap
   }
 }
@@ -64,23 +74,70 @@ private final class PreviewUIView: UIView {
     layer as! AVCaptureVideoPreviewLayer
   }
 
+  private weak var videoOutput: AVCaptureVideoDataOutput?
+  private var grade: A11Preview?
   private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
   private var rotationObservation: NSKeyValueObservation?
 
   override init(frame: CGRect) {
     super.init(frame: frame)
     backgroundColor = .black
+    registerForTraitChanges([UITraitDisplayScale.self]) { (view: PreviewUIView, _) in
+      view.setNeedsLayout()
+    }
     // The container already has the photo's aspect ratio, so fitting shows
     // exactly the frame that will be captured.
     previewLayer.videoGravity = .resizeAspect
-    addGestureRecognizer(
-      UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
-    )
+    let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
+    addGestureRecognizer(tap)
+    if A11Preview.isEnabled {
+      let compare = UILongPressGestureRecognizer(target: self, action: #selector(compare(_:)))
+      compare.minimumPressDuration = 0.3
+      addGestureRecognizer(compare)
+    }
   }
 
   @available(*, unavailable)
   required init?(coder: NSCoder) {
     fatalError("init(coder:) has not been implemented")
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    grade?.layout(in: bounds, scale: traitCollection.displayScale)
+  }
+
+  func detachGrade() {
+    if let grade, videoOutput?.sampleBufferDelegate === grade {
+      videoOutput?.setSampleBufferDelegate(nil, queue: nil)
+    }
+    grade?.layer.removeFromSuperlayer()
+    grade = nil
+    videoOutput = nil
+  }
+
+  func updateGrade(output: AVCaptureVideoDataOutput, format: CaptureFormat?) {
+    guard case .proRAW = format else {
+      detachGrade()
+      return
+    }
+    guard grade == nil, let device = MTLCreateSystemDefaultDevice() else { return }
+    let renderer = A11Preview(device: device) { [weak self] visible in
+      CATransaction.begin()
+      CATransaction.setDisableActions(true)
+      self?.grade?.layer.opacity = visible ? 1 : 0
+      CATransaction.commit()
+    }
+    guard let preview = renderer else { return }
+    videoOutput = output
+    grade = preview
+    preview.layout(in: bounds, scale: traitCollection.displayScale)
+    layer.addSublayer(preview.layer)
+    output.setSampleBufferDelegate(preview, queue: preview.queue)
+  }
+
+  @objc private func compare(_ gesture: UILongPressGestureRecognizer) {
+    grade?.layer.isHidden = gesture.state == .began || gesture.state == .changed
   }
 
   func attach(session: AVCaptureSession, device: AVCaptureDevice?) {

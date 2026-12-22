@@ -46,6 +46,7 @@ actor CaptureService {
   }
 
   private let sessionQueue = DispatchSerialQueue(label: "app.muukii.fil.capture-session")
+  nonisolated let videoOutput = AVCaptureVideoDataOutput()
   private let photoOutput = AVCapturePhotoOutput()
   private let logger = Logger(subsystem: "app.muukii.fil", category: "Capture")
 
@@ -95,6 +96,10 @@ actor CaptureService {
       throw CaptureError.cannotAddPhotoOutput
     }
     session.addOutput(photoOutput)
+    if A11Preview.isEnabled, photoOutput.isAppleProRAWSupported, session.canAddOutput(videoOutput) {
+      videoOutput.alwaysDiscardsLateVideoFrames = true
+      session.addOutput(videoOutput)
+    }
     prepareForCapture(with: device)
 
     let readinessCoordinator = AVCapturePhotoOutputReadinessCoordinator(photoOutput: photoOutput)
@@ -214,6 +219,11 @@ actor CaptureService {
   /// and the largest photo size come from the camera's format, so this runs
   /// whenever the camera changes.
   private func prepareForCapture(with device: AVCaptureDevice) {
+    // Deliver native landscape buffers. The renderer rotates after downscaling.
+    if let connection = videoOutput.connection(with: .video),
+      connection.isVideoRotationAngleSupported(0) {
+      connection.videoRotationAngle = 0
+    }
     photoOutput.isAppleProRAWEnabled = photoOutput.isAppleProRAWSupported
 
     let resolutions = PhotoResolution.captureResolutions(
@@ -271,23 +281,9 @@ actor CaptureService {
     }
     settings.photoQualityPrioritization = .quality
 
-    switch format {
-    case .proRAW:
-      // Photos and most viewers show a DNG through its embedded preview, so
-      // it must be full size, like the Camera app's. The system clamps it to
-      // the photo's actual size.
-      if let thumbnailCodec = settings.availableRawEmbeddedThumbnailPhotoCodecTypes.first {
-        settings.rawEmbeddedThumbnailPhotoFormat = [
-          AVVideoCodecKey: thumbnailCodec,
-          AVVideoWidthKey: settings.maxPhotoDimensions.width,
-          AVVideoHeightKey: settings.maxPhotoDimensions.height,
-        ]
-      }
-    case .heif:
-      break
-    }
-
-    if let previewPixelFormat = settings.availablePreviewPhotoPixelFormatTypes.first {
+    // ProRAW thumbnails come from the graded JPEG.
+    if case .heif = format,
+      let previewPixelFormat = settings.availablePreviewPhotoPixelFormatTypes.first {
       settings.previewPhotoFormat = [
         kCVPixelBufferPixelFormatTypeKey as String: previewPixelFormat,
         kCVPixelBufferWidthKey as String: Self.previewLongEdge,

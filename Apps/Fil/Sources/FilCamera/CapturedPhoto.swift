@@ -15,3 +15,30 @@ public struct CapturedPhoto: Sendable {
 
   let fileURL: URL
 }
+
+/// A read-only snapshot of a Fil capture. The encoded file remains mapped
+/// while the carousel holds it, without reading the user's Photos library.
+public struct SessionPhoto: Identifiable, Sendable {
+  public let id: URL
+  public let capture: CapturedPhoto
+  private let data: Data
+
+  init(_ capture: CapturedPhoto) throws {
+    self.capture = capture
+    id = capture.fileURL
+    data = try Data(contentsOf: capture.fileURL, options: .alwaysMapped)
+  }
+
+  @concurrent public func image(maxPixelSize: Int) async throws -> CGImage {
+    try Task.checkCancellation()
+    guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+      let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+        kCGImageSourceCreateThumbnailFromImageAlways: true,
+        kCGImageSourceCreateThumbnailWithTransform: true,
+        kCGImageSourceShouldCacheImmediately: true,
+        kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+      ] as CFDictionary)
+    else { throw CocoaError(.fileReadCorruptFile) }
+    return image
+  }
+}

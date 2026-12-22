@@ -1,6 +1,7 @@
 import AVKit
 import FilCamera
 import ImageIO
+import MuComponents
 import SwiftUI
 import UIKit
 
@@ -10,6 +11,8 @@ import UIKit
 /// The production design is chosen from the Mobbin UI research.
 struct CameraScreen: View {
 
+  @Namespace private var transition
+  @State private var gallery: Gallery?
   @State private var model = CameraModel()
   @State private var focusIndicator: FocusIndicator?
   @Environment(\.scenePhase) private var scenePhase
@@ -54,7 +57,12 @@ struct CameraScreen: View {
         break
       }
     }
+    .fullScreenCover(item: $gallery) { gallery in
+      GalleryView(gallery: gallery)
+        .navigationTransition(.zoom(sourceID: "recent", in: transition))
+    }
     .onCameraCaptureEvent { event in
+      guard gallery == nil else { return }
       // Volume buttons and Camera Control capture on release, like the
       // system Camera app.
       switch event.phase {
@@ -112,7 +120,13 @@ struct CameraScreen: View {
         .padding(.bottom, 20)
 
       ShutterBar(
-        thumbnail: model.lastCapture?.thumbnail,
+        thumbnail: model.sessionPhotos.first.map { $0.capture.thumbnail ?? Image(systemName: "photo") },
+        transition: transition,
+        onOpen: {
+          if let newest = model.sessionPhotos.first {
+            gallery = Gallery(id: newest.id, photos: model.sessionPhotos)
+          }
+        },
         shutter: ShutterAppearance(state: model.shutterState, canCapture: model.canCapture),
         onShutter: { model.capturePhoto() }
       )
@@ -281,12 +295,14 @@ fileprivate struct LensStopPicker: View {
 fileprivate struct ShutterBar: View {
 
   let thumbnail: Image?
+  let transition: Namespace.ID
+  let onOpen: () -> Void
   let shutter: ShutterAppearance
   let onShutter: @MainActor @Sendable () -> Void
 
   var body: some View {
     HStack {
-      Group {
+      Button(action: onOpen) {
         if let thumbnail {
           thumbnail
             .resizable()
@@ -295,9 +311,12 @@ fileprivate struct ShutterBar: View {
           Color.white.opacity(0.08)
         }
       }
+      .buttonStyle(.plain)
+      .disabled(thumbnail == nil)
       .frame(width: 56, height: 56)
       .clipShape(.rect(cornerRadius: 8))
-      .accessibilityLabel("Last photo")
+      .matchedTransitionSource(id: "recent", in: transition)
+      .accessibilityLabel("View recent photos")
 
       Spacer()
 
@@ -389,7 +408,7 @@ extension CaptureFormat {
   fileprivate var label: String {
     switch self {
     case .proRAW:
-      return "ProRAW"
+      return "ProRAW → A11 JPG"
     case .heif:
       return "HEIF"
     }
@@ -444,6 +463,7 @@ extension Image.Orientation {
 // MARK: - Previews
 
 #Preview("Controls") {
+  @Previewable @Namespace var transition
   VStack(spacing: 24) {
     CaptureOptionsBar(
       formatLabel: "ProRAW",
@@ -491,6 +511,8 @@ extension Image.Orientation {
 
     ShutterBar(
       thumbnail: nil,
+      transition: transition,
+      onOpen: {},
       shutter: ShutterAppearance(isEnabled: true, isDimmed: false, isProcessing: false),
       onShutter: {}
     )
@@ -498,6 +520,8 @@ extension Image.Orientation {
 
     ShutterBar(
       thumbnail: nil,
+      transition: transition,
+      onOpen: {},
       shutter: ShutterAppearance(isEnabled: false, isDimmed: true, isProcessing: true),
       onShutter: {}
     )
@@ -515,4 +539,76 @@ extension Image.Orientation {
   )
   .frame(maxWidth: .infinity, maxHeight: .infinity)
   .background(.black)
+}
+
+private struct Gallery: Identifiable {
+  let id: URL
+  let photos: [SessionPhoto]
+}
+
+private struct GalleryView: View {
+  let gallery: Gallery
+  @State private var selection: URL
+  @Environment(\.dismiss) private var dismiss
+
+  init(gallery: Gallery) {
+    self.gallery = gallery
+    _selection = State(initialValue: gallery.id)
+  }
+
+  var body: some View {
+    PhotoCarousel(items: gallery.photos, selection: $selection) { photo in
+      GalleryPhoto(photo: photo, selected: selection == photo.id)
+    }
+    .background(Color.black.ignoresSafeArea())
+    .overlay(alignment: .topTrailing) {
+      Button("Close", systemImage: "xmark") { dismiss() }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.glass)
+        .buttonBorderShape(.circle)
+        .controlSize(.large)
+        .padding()
+    }
+    .overlay(alignment: .bottom) {
+      if let index = gallery.photos.firstIndex(where: { $0.id == selection }) {
+        Text("\(index + 1) / \(gallery.photos.count)")
+          .font(.subheadline.monospacedDigit())
+          .padding(.horizontal, 14)
+          .padding(.vertical, 8)
+          .background(.black.opacity(0.55), in: Capsule())
+          .padding()
+          .allowsHitTesting(false)
+      }
+    }
+    .preferredColorScheme(.dark)
+    .statusBarHidden()
+  }
+}
+
+private struct GalleryPhoto: View {
+  let photo: SessionPhoto
+  let selected: Bool
+  @State private var image: CGImage?
+
+  var body: some View {
+    Group {
+      if let image {
+        Image(decorative: image, scale: 1)
+          .resizable()
+          .scaledToFit()
+      } else if let thumbnail = photo.capture.thumbnail {
+        thumbnail.resizable().scaledToFit()
+      } else {
+        ProgressView()
+      }
+    }
+    .task(id: selected) {
+      guard selected else {
+        image = nil
+        return
+      }
+      let decoded = try? await photo.image(maxPixelSize: 4096)
+      if !Task.isCancelled { image = decoded }
+    }
+  }
 }
