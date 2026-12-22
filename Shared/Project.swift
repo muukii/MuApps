@@ -22,6 +22,27 @@ let project = Project(
   ),
   targets: [
     .target(
+      name: "PokerDesignSystem",
+      destinations: [.iPhone, .iPad, .mac],
+      product: .staticFramework,
+      bundleId: "app.muukii.shared.pokerdesignsystem",
+      deploymentTargets: .multiplatform(iOS: "26.1", macOS: "26.0"),
+      infoPlist: .default,
+      buildableFolders: ["PokerDesignSystem"],
+      dependencies: [],
+      settings: .settings(base: .frameworkTarget)
+    ),
+    .target(
+      name: "PokerDesignSystemTests",
+      destinations: [.iPhone, .iPad, .mac],
+      product: .unitTests,
+      bundleId: "app.muukii.shared.pokerdesignsystem.tests",
+      deploymentTargets: .multiplatform(iOS: "26.1", macOS: "26.0"),
+      infoPlist: .default,
+      buildableFolders: ["Tests/PokerDesignSystemTests"],
+      dependencies: [.target(name: "PokerDesignSystem")]
+    ),
+    .target(
       name: "ChatGPTPlan",
       destinations: [.iPhone, .iPad, .mac],
       product: .staticFramework,
