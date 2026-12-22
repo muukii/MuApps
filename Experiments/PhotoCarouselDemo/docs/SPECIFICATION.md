@@ -5,7 +5,8 @@ bundled Brightroom samples have portrait, landscape and square aspect ratios.
 The dots at the bottom track the selected image. No camera, network or photo
 library access is required.
 
-- At fit, swipe horizontally to page.
+- At fit, swipe horizontally one photo at a time. Pages have a 16-point
+  gap and reset to fit when they appear.
 - Pinch while moving both fingers to scale and pan in one gesture. Lifting
   the fingers keeps the final position within the image bounds.
 - When zoomed, drag to pan or flick for a short glide with fast deceleration.
