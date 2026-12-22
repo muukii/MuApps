@@ -13,10 +13,7 @@ func sessionPhotoCanDecodeAfterTemporaryCaptureIsRemoved() async throws {
   try CIContext().writeJPEGRepresentation(
     of: input, to: url, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!
   )
-  let capture = CapturedPhoto(
-    format: .proRAW, previewImage: nil, previewOrientation: .up, fileURL: url
-  )
-  let photo = try SessionPhoto(capture)
+  let photo = try SessionPhoto(fileURL: url, thumbnail: nil)
   try FileManager.default.removeItem(at: url)
   let image = try await photo.image(maxPixelSize: 400)
   #expect(image.width == 400)

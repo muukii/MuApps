@@ -4,7 +4,9 @@
 
 Fil is an iPhone camera app whose primary capture format is Apple ProRAW,
 saved to the photo library as an A11 JPEG. It runs in portrait only and uses
-the back camera.
+the back camera. The swiftui-camera package drives the capture session,
+live preview, lens selection, focus and shutter. Fil handles A11 development,
+Photos access and the in-session gallery.
 
 The current capture screen is an engineering surface that exercises the
 capture engine. The production visual design will be chosen from Mobbin UI
@@ -22,11 +24,12 @@ than final styling.
 
 - On launch, Fil checks for a back camera. On a device without one, such as
   the Simulator, it shows **No camera available** instead of requesting any
-  permission.
+  permission. Debug builds on Simulator can opt into swiftui-camera's test
+  pattern with the `-FilSimulatedCamera` launch argument.
 - Fil then requests camera access. If access is denied or restricted, it shows
   **Camera access is off** with an **Open Settings** button.
-- With camera access granted, Fil configures the camera and requests add-only
-  Photos access, then starts the live preview.
+- With camera access granted, Fil starts the preview and requests add-only
+  Photos access. The shutter stays disabled until access is granted.
 - If Photos access is denied, the preview still runs, but the shutter is
   dimmed and disabled, a notice explains that Fil can't save captures, and an
   **Allow Photos Access** button opens Settings.
@@ -42,9 +45,10 @@ than final styling.
   RGB curves, eight-color mixing, texture, clarity, dehaze and grain. Apple RAW
   decoding replaces Adobe Color. Parametric darks, detail, noise reduction and
   vignetting approximate Lightroom.
-- On iPhones without Apple ProRAW, Fil captures HEIF instead and says so in a
-  notice. *(Product assumption pending confirmation.)*
-- The format badge at the top left shows **ProRAW → A11 JPG** or **HEIF**.
+- When Apple ProRAW is unavailable, Fil captures HEIF and shows a notice.
+  If the output also lacks HEIF support, it saves the camera's JPEG.
+  Both fallback formats are saved without A11 processing.
+- The format badge at the top left shows **ProRAW → A11 JPG**, **HEIF** or **JPEG**.
 - Captures use the highest quality prioritization. Responsive capture is
   enabled where supported, so a new capture can start while earlier ones are
   still processing.
