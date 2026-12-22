@@ -1,8 +1,6 @@
 import CoreImage
 import Foundation
 import ImageIO
-import Metal
-import QuartzCore
 import Testing
 
 @testable import FilCamera
@@ -55,25 +53,13 @@ func exportsLandscape48MPFromScaledProRAW() async throws {
 }
 #endif
 
-@MainActor
 @Test
-func previewDrawableFollowsViewport() throws {
-  let device = try #require(MTLCreateSystemDefaultDevice())
-  let renderer = A11Preview(device: device) { _ in }
-  let preview = try #require(renderer)
-  preview.layout(in: CGRect(x: 0, y: 0, width: 393, height: 524), scale: 3)
-  #expect(preview.layer.drawableSize == CGSize(width: 1179, height: 1572))
-  preview.layout(in: CGRect(x: 0, y: 0, width: 360, height: 480), scale: 2)
-  #expect(preview.layer.drawableSize == CGSize(width: 720, height: 960))
-}
-
-@Test
-func a11PreviewRotatesAndGradesLandscapeBuffers() throws {
-  let sensor = CGRect(x: 0, y: 0, width: 1280, height: 960)
-  let left = CIImage(color: .black).cropped(to: CGRect(x: 0, y: 0, width: 640, height: 960))
-  let input = left.composited(over: CIImage(color: .white).cropped(to: sensor))
+func a11PreviewPreservesUprightFrameAndGradesTones() throws {
   let size = CGSize(width: 1179, height: 1572)
-  let result = try A11Preview.frame(from: input, size: size)
+  let extent = CGRect(origin: .zero, size: size)
+  let black = CIImage(color: .black).cropped(to: extent.divided(atDistance: size.height / 2, from: .maxYEdge).slice)
+  let input = black.composited(over: CIImage(color: .white).cropped(to: extent))
+  let result = try A11Recipe.preview.apply(to: input)
   #expect(result.extent == CGRect(origin: .zero, size: size))
 
   let context = CIContext()

@@ -43,7 +43,7 @@ let project = Project(
       dependencies: [
         .external(name: "BrightroomParametric"),
         .external(name: "BrightroomGradingKit"),
-        .sdk(name: "AVFoundation", type: .framework),
+        .external(name: "Camera"),
         .sdk(name: "Photos", type: .framework),
       ],
       settings: .settings(
@@ -82,6 +82,7 @@ let project = Project(
       buildableFolders: ["Sources/Fil"],
       dependencies: [
         .target(name: "FilCamera"),
+        .external(name: "Camera"),
         .project(target: "MuComponents", path: "../../Shared"),
       ],
       settings: .settings(
