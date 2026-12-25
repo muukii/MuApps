@@ -102,7 +102,7 @@ struct PreviewRenderTargetTests {
     .cropped(to: sourceExtent)
     let renderExtent = CGRect(x: 0, y: 0, width: 24, height: 12)
 
-    let output = try FargVideoRenderPipeline.makePreviewSourceImage(
+    let output = try FargPreviewRenderTarget.makePreviewSourceImage(
       sourceImage,
       renderExtent: renderExtent
     )
@@ -113,7 +113,7 @@ struct PreviewRenderTargetTests {
   @Test
   func previewPreprocessingRejectsAnEmptySourceExtent() {
     #expect(throws: VideoRendererError.self) {
-      try FargVideoRenderPipeline.makePreviewSourceImage(
+      try FargPreviewRenderTarget.makePreviewSourceImage(
         .empty(),
         renderExtent: CGRect(x: 0, y: 0, width: 24, height: 12)
       )

@@ -142,7 +142,7 @@ struct ExposureDocumentOrderTests {
     model.colorMixer = colorMixer
     model.grain.isEnabled = true
 
-    let feature = try model.makeRenderRecipe().feature
+    let feature = try model.makeRenderRecipe().frame.feature
     #expect(
       FeatureTreeNode.nodes(for: feature).map(\.typeName) == [
         "WhiteBalanceFeature",

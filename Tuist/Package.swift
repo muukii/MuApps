@@ -86,7 +86,7 @@ let package = Package(
     // Färg's video capture shares the hardware coordinator across camera views.
     .package(
       url: "https://github.com/FluidGroup/swiftui-camera",
-      revision: "ab7a74d42482490be28176b273f11c063bfdd19c"
+      from: "0.1.0"
     ),
     // Tinycurve's ambient audio recording session and controls.
     .package(

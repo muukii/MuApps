@@ -1,6 +1,9 @@
 import BrightroomParametric
+import Camera
 import CoreGraphics
 import CoreImage
+import CoreMedia
+import CoreVideo
 import FargMotionBlur
 import Foundation
 import Testing
@@ -685,7 +688,7 @@ struct LUTInputRecipeTests {
     model.toneCurve = try Self.makeToneCurveValue()
 
     let recipe = try model.makeRenderRecipe(for: clip)
-    let feature = recipe.feature
+    let feature = recipe.frame.feature
 
     #expect(
       Self.memberTypeNames(of: feature) == [
@@ -709,8 +712,8 @@ struct LUTInputRecipeTests {
         .decode(.Standard.rec709Gamma24),
       ]
     )
-    #expect(recipe.usesInputColorTransform == false)
-    #expect(recipe.sourceColorManagement == .unmanaged)
+    #expect(recipe.frame.usesInputColorTransform == false)
+    #expect(recipe.frame.sourceColorManagement == .unmanaged)
   }
 
   @Test
@@ -729,7 +732,7 @@ struct LUTInputRecipeTests {
 
     let previewRecipe = try library.previewRecipe(for: importedLUT)
     let recipe = try model.makeRenderRecipe(for: clip)
-    let feature = recipe.feature
+    let feature = recipe.frame.feature
 
     #expect(previewRecipe.renderMode == .unmanaged(.editorCompatibility))
     #expect(model.selectedBaseLUTID == importedLUT.id)
@@ -748,10 +751,10 @@ struct LUTInputRecipeTests {
     #expect(colorGrade.baseLUT?.id == importedLUT.id)
     #expect(colorGrade.baseLUT?.intensity == 1)
     #expect(colorGrade.plan.operations == [.applyLUT(.base)])
-    #expect(recipe.usesInputColorTransform == false)
-    #expect(recipe.sourceColorManagement == .unmanaged)
-    #expect(recipe.outputColorSpace == .rec709)
-    #expect(recipe.colorGradePipeline.inputConversionMode == .baseLUT)
+    #expect(recipe.frame.usesInputColorTransform == false)
+    #expect(recipe.frame.sourceColorManagement == .unmanaged)
+    #expect(recipe.frame.outputColorSpace == .rec709)
+    #expect(recipe.frame.colorGradePipeline.inputConversionMode == .baseLUT)
   }
 
   @Test
@@ -933,7 +936,7 @@ struct LUTInputRecipeTests {
     model.toneCurve = try Self.makeToneCurveValue()
 
     let recipe = try model.makeRenderRecipe(for: clip)
-    let feature = recipe.feature
+    let feature = recipe.frame.feature
 
     #expect(
       Self.memberTypeNames(of: feature) == [
@@ -950,11 +953,11 @@ struct LUTInputRecipeTests {
     #expect(colorGrade.baseLUT?.id == importedLUT.id)
     #expect(colorGrade.baseLUT?.intensity == 1)
     #expect(colorGrade.plan.operations == [.applyLUT(.base)])
-    #expect(recipe.usesInputColorTransform == false)
-    #expect(recipe.lutInputColorSpace == nil)
+    #expect(recipe.frame.usesInputColorTransform == false)
+    #expect(recipe.frame.lutInputColorSpace == nil)
     #expect(clip.lutInputColorSpace == .Apple.appleLog2WideGamut)
-    #expect(recipe.sourceColorManagement == .unmanaged)
-    #expect(recipe.outputColorSpace == .rec709)
+    #expect(recipe.frame.sourceColorManagement == .unmanaged)
+    #expect(recipe.frame.outputColorSpace == .rec709)
   }
 
   @Test
@@ -979,7 +982,7 @@ struct LUTInputRecipeTests {
     model.toneCurve = try Self.makeToneCurveValue()
 
     let recipe = try model.makeRenderRecipe(for: clip)
-    let feature = recipe.feature
+    let feature = recipe.frame.feature
 
     #expect(
       Self.memberTypeNames(of: feature) == [
@@ -1003,11 +1006,110 @@ struct LUTInputRecipeTests {
         .decode(.Standard.rec709Gamma24),
       ]
     )
-    #expect(recipe.usesInputColorTransform == false)
-    #expect(recipe.lutInputColorSpace == nil)
+    #expect(recipe.frame.usesInputColorTransform == false)
+    #expect(recipe.frame.lutInputColorSpace == nil)
     #expect(clip.lutInputColorSpace == .Apple.appleLog2WideGamut)
-    #expect(recipe.sourceColorManagement == .unmanaged)
-    #expect(recipe.outputColorSpace == .rec709)
+    #expect(recipe.frame.sourceColorManagement == .unmanaged)
+    #expect(recipe.frame.outputColorSpace == .rec709)
+  }
+
+  @Test
+  func cameraAndEditorDeliverTheSamePortraitPixels() throws {
+    let fixture = LUTLibraryTestFixture()
+    defer { fixture.removeFiles() }
+    let library = fixture.library
+    let lut = try fixture.importIdentity()
+    let dwg = ColorSpaceDescriptor.DaVinci.wideGamutIntermediate
+    try library.setColorSpaceContract(
+      for: lut.id, inputColorSpaceID: dwg.id, outputColorSpaceID: dwg.id
+    )
+
+    var storage: CVPixelBuffer?
+    let status = CVPixelBufferCreate(
+      nil, 64, 36, kCVPixelFormatType_32BGRA, nil, &storage
+    )
+    let buffer = try #require(storage, "Pixel buffer creation failed: \(status)")
+    let source = CIImage(color: CIColor(red: 0.65, green: 0.3, blue: 0.2))
+      .cropped(to: CGRect(x: 0, y: 0, width: 32, height: 36))
+      .composited(over: CIImage(color: .gray))
+    let destination = FargVideoOutputColorSpace.rec709.coreMediaDeliveryColorSpace
+    FargCIContext.shared.render(
+      source, to: buffer, bounds: CGRect(x: 0, y: 0, width: 64, height: 36),
+      colorSpace: destination
+    )
+
+    func pixels(_ image: CIImage) -> [UInt8] {
+      var bytes = [UInt8](repeating: 0, count: 36 * 64 * 4)
+      bytes.withUnsafeMutableBytes { storage in
+        FargCIContext.shared.render(
+          image, toBitmap: storage.baseAddress!, rowBytes: 36 * 4,
+          bounds: CGRect(x: 0, y: 0, width: 36, height: 64),
+          format: .RGBA8, colorSpace: destination
+        )
+      }
+      return bytes
+    }
+
+    let geometry = try VideoPreviewRenderSource.resolveRaw(
+      naturalSize: CGSize(width: 64, height: 36),
+      preferredTransform: CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 36, ty: 0)
+    )
+    let tenBitBuffer = try Self.makeCameraLogBuffer()
+    let profiles: [(VideoRecordingProfile, ColorSpaceDescriptor?)] = [
+      (.appleLog2, .Apple.appleLog2WideGamut),
+      (.appleLog, .Apple.appleLogBT2020),
+      (.standard, nil),
+    ]
+    for (profile, input) in profiles {
+      let sourceBuffer = input == nil ? buffer : tenBitBuffer
+      let monitor = try CameraMonitor(profile: profile, lookID: lut.id, library: library)
+      let clip = Self.makeClip(inputColorSpace: input)
+      let editor = Self.makeModel(library: library, clips: [clip], selectedLookLUTID: lut.id)
+      let frame = try editor.makeRenderRecipe(for: clip).frame
+      #expect(monitor.recipe.feature == frame.feature)
+      #expect(monitor.recipe.sourceColorManagement == frame.sourceColorManagement)
+      #expect(monitor.recipe.colorGradePipeline.operations == [
+        .encode(dwg), .applyLUT(.look), .decode(dwg),
+      ])
+      let fitted = try geometry.makeFeatureSourceImage(from: frame.sourceImage(from: sourceBuffer))
+      let expected = try FargFrameRenderer(
+        outputColorSpace: destination, deliveryMode: frame.colorGradePipeline.deliveryMode
+      ).render(fitted, feature: frame.feature, extent: fitted.extent, time: .zero)
+      let actual = try monitor.image(from: sourceBuffer, orientation: .right, time: .zero)
+      #expect(actual.extent == expected.extent)
+      let result = pixels(actual)
+      #expect(result[0] != result[result.count - 4])
+      #expect(result == pixels(expected))
+    }
+
+    // A non-identity cube must actually affect the monitor, without changing its input.
+    let constant = try Self.importConstantLUT(value: SIMD3(0.2, 0.4, 0.6), into: library)
+    let look = try CameraMonitor(profile: .appleLog, lookID: constant.id, library: library)
+    let rec709 = try CameraMonitor(profile: .appleLog, lookID: nil, library: library)
+    let before = try pixels(rec709.image(from: tenBitBuffer, orientation: .right, time: .zero))
+    let graded = try pixels(look.image(from: tenBitBuffer, orientation: .right, time: .zero))
+    #expect(abs(Int(graded[0]) - 51) <= 1)
+    #expect(abs(Int(graded[1]) - 102) <= 1)
+    #expect(abs(Int(graded[2]) - 153) <= 1)
+    #expect(graded != before)
+    let after = try pixels(rec709.image(from: tenBitBuffer, orientation: .right, time: .zero))
+    #expect(after == before)
+  }
+
+  @Test
+  func cameraMonitorFallsBackToOriginalIfTheLookDisappears() throws {
+    let fixture = LUTLibraryTestFixture()
+    defer { fixture.removeFiles() }
+    let lut = try fixture.importIdentity()
+    let camera = CameraCaptureModel()
+    camera.startMonitoring(profile: .appleLog2, lookID: lut.id, library: fixture.library)
+    #expect(camera.monitor?.look?.id == lut.id)
+    camera.startMonitoring(profile: .standard, lookID: nil, library: fixture.library)
+    #expect(camera.monitor?.recipe.outputColorSpace == .rec709)
+    #expect(camera.monitor?.recipe.feature.cameraLogDecode == nil)
+    camera.startMonitoring(profile: .standard, lookID: "missing", library: fixture.library)
+    #expect(camera.monitor == nil)
+    #expect(camera.alertMessage != nil)
   }
 
   @Test(arguments: ColorSpaceDescriptor.lutInputOptions)
@@ -1020,7 +1122,7 @@ struct LUTInputRecipeTests {
     model.toneCurve = try Self.makeToneCurveValue()
 
     let recipe = try model.makeRenderRecipe(for: clip)
-    let feature = recipe.feature
+    let feature = recipe.frame.feature
 
     #expect(
       Self.memberTypeNames(of: feature) == [
@@ -1044,9 +1146,9 @@ struct LUTInputRecipeTests {
         .decode(.DaVinci.wideGamutIntermediate),
       ]
     )
-    #expect(recipe.usesInputColorTransform)
-    #expect(recipe.sourceColorManagement == .unmanaged)
-    #expect(recipe.outputColorSpace == .rec709)
+    #expect(recipe.frame.usesInputColorTransform)
+    #expect(recipe.frame.sourceColorManagement == .unmanaged)
+    #expect(recipe.frame.outputColorSpace == .rec709)
   }
 
   @Test
@@ -1104,11 +1206,11 @@ struct LUTInputRecipeTests {
       let recipe = try model.makeRenderRecipe(for: clip)
 
       #expect(model.selectedBaseLUTID == starter.id)
-      #expect(recipe.usesInputColorTransform == false)
-      #expect(recipe.lutInputColorSpace == nil)
+      #expect(recipe.frame.usesInputColorTransform == false)
+      #expect(recipe.frame.lutInputColorSpace == nil)
       #expect(clip.lutInputColorSpace == inputColorSpace)
-      #expect(recipe.sourceColorManagement == .unmanaged)
-      #expect(recipe.feature.colorGrade?.baseLUT?.id == starter.id)
+      #expect(recipe.frame.sourceColorManagement == .unmanaged)
+      #expect(recipe.frame.feature.colorGrade?.baseLUT?.id == starter.id)
     }
   }
 
@@ -1119,8 +1221,7 @@ struct LUTInputRecipeTests {
       feature: FargFrameFeature(),
       motionBlur: .disabled,
       outputColorSpace: .rec709,
-      lutInputColorSpace: inputColorSpace,
-      usesInputColorTransform: true
+      lutInputColorSpace: inputColorSpace
     )
     let source = VideoSource(
       appOwnedURL: URL(filePath: "/tmp/farg-input-recipe.mov")
@@ -1136,9 +1237,9 @@ struct LUTInputRecipeTests {
       position: 1
     )
 
-    #expect(item.recipe.lutInputColorSpace == inputColorSpace)
-    #expect(item.recipe.usesInputColorTransform)
-    #expect(item.recipe.sourceColorManagement == .unmanaged)
+    #expect(item.recipe.frame.lutInputColorSpace == inputColorSpace)
+    #expect(item.recipe.frame.usesInputColorTransform)
+    #expect(item.recipe.frame.sourceColorManagement == .unmanaged)
   }
 
   @Test
@@ -1160,9 +1261,9 @@ struct LUTInputRecipeTests {
     model.toneCurve = .neutral
     let updatedRecipe = try model.makeRenderRecipe(for: firstClip)
 
-    let firstFeature = try #require(firstRecipe.feature.toneCurve)
-    let secondFeature = try #require(secondRecipe.feature.toneCurve)
-    let updatedFeature = try #require(updatedRecipe.feature.toneCurve)
+    let firstFeature = try #require(firstRecipe.frame.feature.toneCurve)
+    let secondFeature = try #require(secondRecipe.frame.feature.toneCurve)
+    let updatedFeature = try #require(updatedRecipe.frame.feature.toneCurve)
     #expect(ToneCurveFeature.RenderKey(activeCurves: firstFeature.curves) != nil)
     #expect(firstFeature.curves == authoredValue.curves)
     #expect(secondFeature == firstFeature)
@@ -1238,6 +1339,31 @@ struct LUTInputRecipeTests {
     )
 
     #expect(result === image)
+  }
+
+  /// Two gray patches in the video-range, high-bit-aligned format used by
+  /// the Log camera. The unequal halves also expose a reversed rotation.
+  private static func makeCameraLogBuffer() throws -> CVPixelBuffer {
+    var storage: CVPixelBuffer?
+    let attributes = [kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary] as CFDictionary
+    let status = CVPixelBufferCreate(
+      nil, 64, 36, kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, attributes, &storage
+    )
+    let buffer = try #require(storage, "10-bit buffer allocation failed: \(status)")
+    try #require(CVPixelBufferLockBaseAddress(buffer, []) == kCVReturnSuccess)
+    defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+    for plane in 0..<2 {
+      let base = try #require(CVPixelBufferGetBaseAddressOfPlane(buffer, plane))
+      let stride = CVPixelBufferGetBytesPerRowOfPlane(buffer, plane)
+      for row in 0..<CVPixelBufferGetHeightOfPlane(buffer, plane) {
+        let words = base.advanced(by: row * stride).assumingMemoryBound(to: UInt16.self)
+        for x in 0..<64 {
+          let code: UInt16 = plane == 0 && x < 32 ? 320 : 512
+          words[x] = code << 6
+        }
+      }
+    }
+    return buffer
   }
 
   private static func makeModel(

@@ -213,6 +213,7 @@ let project = Project(
         .target(name: "FargMotionBlur"),
         .target(name: "FargStabilization"),
         .external(name: "BrightroomParametric"),
+        .external(name: "Camera"),
         .target(name: "ToneCurveUI"),
       ],
       settings: .settings(

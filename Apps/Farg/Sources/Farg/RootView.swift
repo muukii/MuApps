@@ -27,7 +27,7 @@ struct RootView: View {
   @State private var isShowingCamera = false
   /// Camera clips handed over by **Edit**, opened once the camera finishes
   /// dismissing so the two full-screen covers never overlap.
-  @State private var cameraClipsAwaitingEditor: [VideoClip] = []
+  @State private var cameraBatch: (clips: [VideoClip], lookID: LUT.ID?)?
   @State private var defaultVideoFolderAccess: DefaultVideoFolderAccess?
   @State private var errorMessage: String?
   @State private var loadingClips: [VideoClip] = []
@@ -67,8 +67,9 @@ struct RootView: View {
       onDismiss: presentCameraClipsInEditor
     ) {
       CameraCaptureView(
-        onEdit: { clips in
-          cameraClipsAwaitingEditor = clips
+        library: library,
+        onEdit: { clips, lookID in
+          cameraBatch = (clips, lookID)
           isShowingCamera = false
         },
         onClose: { isShowingCamera = false }
@@ -225,10 +226,10 @@ struct RootView: View {
 
   /// Opens the camera's clips as a new editor batch after the camera closes.
   private func presentCameraClipsInEditor() {
-    let clips = cameraClipsAwaitingEditor
-    cameraClipsAwaitingEditor = []
-    guard clips.isEmpty == false else { return }
-    presentEditor(clips: clips)
+    guard let batch = cameraBatch else { return }
+    cameraBatch = nil
+    guard !batch.clips.isEmpty else { return }
+    presentEditor(clips: batch.clips, initialSelectedLookLUTID: batch.lookID)
   }
 
   // MARK: - Shortcuts

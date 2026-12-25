@@ -393,8 +393,7 @@ struct LUTDeliveryVideoCompositionTests {
         feature: FargFrameFeature(),
         motionBlur: .disabled,
         outputColorSpace: .rec709,
-        lutInputColorSpace: .Apple.appleLogBT2020,
-        usesInputColorTransform: true
+        lutInputColorSpace: .Apple.appleLogBT2020
       ),
     ]
     let expectedPolicies: [MotionBlurSourceColorManagement] = [
@@ -414,7 +413,7 @@ struct LUTDeliveryVideoCompositionTests {
         recipe: recipe,
         colorInfo: .sdrRec709,
         strengthSource: MotionBlurStrengthSource(strength: 0),
-        featureSource: FrameFeatureSource(feature: recipe.feature)
+        featureSource: FrameFeatureSource(feature: recipe.frame.feature)
       )
       let export = try await pipeline.prepare(
         asset: asset,
@@ -528,7 +527,7 @@ struct LUTDeliveryVideoCompositionTests {
       colorInfo: .sdrRec709,
       strengthSource: MotionBlurStrengthSource(strength: 0),
       featureSource: FrameFeatureSource(
-        feature: neutralRecipe.feature
+        feature: neutralRecipe.frame.feature
       )
     )
 
@@ -565,7 +564,7 @@ struct LUTDeliveryVideoCompositionTests {
       recipe: recipe,
       colorInfo: .sdrRec709,
       strengthSource: MotionBlurStrengthSource(strength: 0),
-      featureSource: FrameFeatureSource(feature: recipe.feature)
+      featureSource: FrameFeatureSource(feature: recipe.frame.feature)
     )
     let export = try await pipeline.prepare(
       asset: asset,
@@ -627,7 +626,7 @@ struct LUTDeliveryVideoCompositionTests {
       recipe: recipe,
       colorInfo: .sdrRec709,
       strengthSource: MotionBlurStrengthSource(strength: 0),
-      featureSource: FrameFeatureSource(feature: recipe.feature)
+      featureSource: FrameFeatureSource(feature: recipe.frame.feature)
     )
     let export = try await pipeline.prepare(
       asset: asset,
@@ -667,7 +666,7 @@ struct LUTDeliveryVideoCompositionTests {
     ) { image, renderExtent, compositionTime in
       try renderer.makeImage(
         from: image,
-        feature: recipe.feature,
+        feature: recipe.frame.feature,
         renderExtent: renderExtent,
         presentationTime: compositionTime
       )
