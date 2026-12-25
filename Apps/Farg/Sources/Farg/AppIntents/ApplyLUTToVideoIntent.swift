@@ -4,7 +4,6 @@
 
 import AVFoundation
 import AppIntents
-import BrightroomParametric
 import FargMotionBlur
 import Foundation
 import UniformTypeIdentifiers
@@ -118,40 +117,10 @@ struct ApplyColorGradeToVideoIntent: ProgressReportingIntent {
     }
     defer { try? FileManager.default.removeItem(at: inputURL) }
 
-    let usesInputColorTransform: Bool = {
-      switch colorGradePlan.inputConversionMode {
-      case .baseLUT:
-        return false
-      case .noConversion, .daVinciWideGamutIntermediate:
-        return sourceInput?.cameraLogSpecification != nil
-      }
-    }()
-    let effectiveSourceInput = usesInputColorTransform ? sourceInput : nil
-    let colorGrade: ColorGradePipelineFeature?
-    if colorGradePlan.isActive {
-      let baseFeature = try materializedFeature(
-        role: .base,
-        plan: colorGradePlan,
-        library: library
-      )
-      let lookFeature = try materializedFeature(
-        role: .look,
-        plan: colorGradePlan,
-        library: library
-      )
-      colorGrade = ColorGradePipelineFeature(
-        plan: colorGradePlan,
-        baseLUT: baseFeature,
-        lookLUT: lookFeature
-      )
-    } else {
-      colorGrade = nil
-    }
-    let feature = FargFrameFeature(
-      cameraLogDecode: effectiveSourceInput.map {
-        CameraLogDecodeFeature(inputColorSpace: $0)
-      },
-      colorGrade: colorGrade
+    let frame = try FargFrameRenderRecipe(
+      input: sourceInput,
+      plan: colorGradePlan,
+      library: library
     )
     let asset = AVURLAsset(url: inputURL)
     let colorInfo = await VideoColorInfo.resolve(from: asset)
@@ -161,14 +130,7 @@ struct ApplyColorGradeToVideoIntent: ProgressReportingIntent {
       try await VideoRenderResourceGate.shared.withPermit {
         try await ParametricVideoExporter().export(
           asset: asset,
-          recipe: FargVideoRenderRecipe(
-            feature: feature,
-            motionBlur: .disabled,
-            outputColorSpace: .rec709,
-            lutInputColorSpace: effectiveSourceInput,
-            colorGradePipeline: colorGradePlan,
-            usesInputColorTransform: usesInputColorTransform
-          ),
+          recipe: FargVideoRenderRecipe(frame: frame, motionBlur: .disabled),
           colorInfo: colorInfo,
           to: outputURL,
           onProgress: { fraction in
@@ -207,26 +169,6 @@ struct ApplyColorGradeToVideoIntent: ProgressReportingIntent {
       value: output,
       dialog: completionDialog(for: colorGradePlan)
     )
-  }
-
-  @MainActor
-  private func materializedFeature(
-    role: ColorGradeLUTRole,
-    plan: ColorGradePipelinePlan,
-    library: LUTLibrary
-  ) throws -> ColorCubeFeature? {
-    guard plan.operations.contains(.applyLUT(role)) else { return nil }
-    let lut: LUT?
-    switch role {
-    case .base:
-      lut = plan.baseLUT
-    case .look:
-      lut = plan.lookLUT
-    }
-    guard let lut else {
-      throw ColorGradeIntentConfigurationError.lutUnavailable
-    }
-    return try library.feature(for: lut, amount: 1)
   }
 
   private nonisolated func completionDialog(

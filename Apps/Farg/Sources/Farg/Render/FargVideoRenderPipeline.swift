@@ -3,7 +3,6 @@
 //
 
 import AVFoundation
-import BrightroomParametric
 import CoreImage
 import FargMotionBlur
 import FargStabilization
@@ -59,7 +58,7 @@ nonisolated enum FargVideoOutputColorSpace: Equatable, Sendable {
 /// Mixer and film grain. Temporal settings live beside it because they
 /// require decoded frame neighbors rather than another `ImageEffect`.
 nonisolated struct FargVideoRenderRecipe: Sendable {
-  let feature: FargFrameFeature
+  let frame: FargFrameRenderRecipe
   let motionBlur: MotionBlurSettings
 
   /// Clip-specific source analysis and authored stabilization policy.
@@ -69,59 +68,14 @@ nonisolated struct FargVideoRenderRecipe: Sendable {
   /// safely snapshot and share the exact same source-derived observations.
   let stabilization: FargVideoStabilizationRecipe?
 
-  /// Final destination and metadata selected after the fixed grade.
-  ///
-  /// This is `nil` only for pass-through SDR recipes. Rec.709 is selected for
-  /// every analytic Video Input and every current LUT recipe. The compiled
-  /// grade's delivery mode separately decides whether pixels are color-matched
-  /// to this destination or an Unmanaged result is written numerically.
-  let outputColorSpace: FargVideoOutputColorSpace?
-
-  /// Active clip-specific CST input selected before pre-Look adjustments.
-  ///
-  /// `nil` preserves the recorded source path or indicates that Base LUT owns
-  /// input preparation. Non-`nil` values identify the exact transfer-and-gamut
-  /// pairing decoded for the DaVinci Intermediate strategy.
-  let lutInputColorSpace: ColorSpaceDescriptor?
-
-  /// The selected Input strategy and Look LUT plan evaluated after source
-  /// handling and shared pre-Look adjustments.
-  let colorGradePipeline: ColorGradePipelinePlan
-
-  /// Whether this recipe actually evaluates the analytic input transform.
-  ///
-  /// A verified Video Input is decoded even without a LUT, then materialized by
-  /// the recipe's explicit final Rec.709 delivery contract.
-  let usesInputColorTransform: Bool
-
-  /// Source wrapping policy required before the frame feature's first member
-  /// runs.
-  var sourceColorManagement: MotionBlurSourceColorManagement {
-    switch colorGradePipeline.inputConversionMode {
-    case .baseLUT:
-      // An active Base/Look path intentionally owns the source's code values.
-      return colorGradePipeline.isActive ? .unmanaged : .automatic
-    case .noConversion, .daVinciWideGamutIntermediate:
-      return usesInputColorTransform ? .unmanaged : .automatic
-    }
-  }
-
   init(
-    feature: FargFrameFeature,
+    frame: FargFrameRenderRecipe,
     motionBlur: MotionBlurSettings,
-    stabilization: FargVideoStabilizationRecipe? = nil,
-    outputColorSpace: FargVideoOutputColorSpace? = nil,
-    lutInputColorSpace: ColorSpaceDescriptor? = nil,
-    colorGradePipeline: ColorGradePipelinePlan = .inactive,
-    usesInputColorTransform: Bool = false
+    stabilization: FargVideoStabilizationRecipe? = nil
   ) {
-    self.feature = feature
+    self.frame = frame
     self.motionBlur = motionBlur
     self.stabilization = stabilization
-    self.outputColorSpace = outputColorSpace
-    self.lutInputColorSpace = lutInputColorSpace
-    self.colorGradePipeline = colorGradePipeline
-    self.usesInputColorTransform = usesInputColorTransform
   }
 
   /// Resolves concrete output tags without reusing source tags for an authored
@@ -129,7 +83,7 @@ nonisolated struct FargVideoRenderRecipe: Sendable {
   func resolveOutputColorInfo(
     sourceColorInfo: VideoColorInfo
   ) -> VideoColorInfo {
-    outputColorSpace?.videoColorInfo
+    frame.outputColorSpace?.videoColorInfo
       ?? sourceColorInfo.resolvedForCurrentSDRPipeline
   }
 }
@@ -361,15 +315,15 @@ nonisolated struct FargVideoRenderPipeline: Sendable {
       renderTarget: try FargVideoRenderPurpose.preview.motionBlurRenderTarget(
         sourceDisplaySize: source.sourceDisplaySize
       ),
-      sourceColorManagement: recipe.sourceColorManagement,
+      sourceColorManagement: recipe.frame.sourceColorManagement,
       outputColorProperties: outputColorInfo.motionBlurOutputColorProperties,
       outputColorSpace:
-        recipe.outputColorSpace?.coreMediaDeliveryColorSpace,
+        recipe.frame.outputColorSpace?.coreMediaDeliveryColorSpace,
       preProcessor: stabilization?.preProcessor,
       postProcessor: Self.makePostProcessor(
         featureSource: featureSource,
-        outputColorSpace: recipe.outputColorSpace,
-        deliveryMode: recipe.colorGradePipeline.deliveryMode
+        outputColorSpace: recipe.frame.outputColorSpace,
+        deliveryMode: recipe.frame.colorGradePipeline.deliveryMode
       )
     )
     return PreparedFargVideoRender(
@@ -416,15 +370,15 @@ nonisolated struct FargVideoRenderPipeline: Sendable {
       renderTarget: try purpose.motionBlurRenderTarget(
         sourceDisplaySize: source.sourceDisplaySize
       ),
-      sourceColorManagement: recipe.sourceColorManagement,
+      sourceColorManagement: recipe.frame.sourceColorManagement,
       outputColorProperties: outputColorInfo.motionBlurOutputColorProperties,
       outputColorSpace:
-        recipe.outputColorSpace?.coreMediaDeliveryColorSpace,
+        recipe.frame.outputColorSpace?.coreMediaDeliveryColorSpace,
       preProcessor: stabilization?.preProcessor,
       postProcessor: Self.makePostProcessor(
-        featureSource: FrameFeatureSource(feature: recipe.feature),
-        outputColorSpace: recipe.outputColorSpace,
-        deliveryMode: recipe.colorGradePipeline.deliveryMode
+        featureSource: FrameFeatureSource(feature: recipe.frame.feature),
+        outputColorSpace: recipe.frame.outputColorSpace,
+        deliveryMode: recipe.frame.colorGradePipeline.deliveryMode
       )
     )
     return PreparedFargVideoRender(
@@ -578,58 +532,18 @@ nonisolated struct FargVideoRenderPipeline: Sendable {
     outputColorSpace: FargVideoOutputColorSpace?,
     deliveryMode: ColorGradePipelineDeliveryMode
   ) -> MotionBlurVideoCompositionBuilder.PostProcessor {
-    let videoRenderer = VideoRenderer()
-    return { image, renderExtent, compositionTime in
-      let output = try videoRenderer.makeImage(
-        from: image,
-        feature: featureSource.snapshot(),
-        renderExtent: renderExtent,
-        presentationTime: compositionTime
-      )
-      guard let outputColorSpace else { return output }
-      return try FargCIContext.prepareForMaterialization(
-        output,
-        deliveryMode: deliveryMode,
-        destinationColorSpace: outputColorSpace.coreMediaDeliveryColorSpace
-      )
-    }
-  }
-
-  /// Normalizes and downsamples AVFoundation's display-oriented frame before
-  /// the Brightroom feature graph evaluates it.
-  ///
-  /// Exact x/y ratios fill the already aspect-fitted even-pixel target and
-  /// prevent fractional transparent edges at the composition boundary.
-  static func makePreviewSourceImage(
-    _ sourceImage: CIImage,
-    renderExtent: CGRect
-  ) throws -> CIImage {
-    let sourceExtent = sourceImage.extent
-    guard
-      sourceExtent.width.isFinite,
-      sourceExtent.height.isFinite,
-      sourceExtent.width > 0,
-      sourceExtent.height > 0
-    else {
-      throw VideoRendererError.invalidSourceRenderSize(
-        sourceExtent.size
-      )
-    }
-    let normalizedImage = sourceImage.transformed(
-      by: CGAffineTransform(
-        translationX: -sourceExtent.minX,
-        y: -sourceExtent.minY
-      )
+    let renderer = FargFrameRenderer(
+      outputColorSpace: outputColorSpace?.coreMediaDeliveryColorSpace,
+      deliveryMode: deliveryMode
     )
-    return
-      normalizedImage
-      .transformed(
-        by: CGAffineTransform(
-          scaleX: renderExtent.width / sourceExtent.width,
-          y: renderExtent.height / sourceExtent.height
-        )
+    return { image, renderExtent, compositionTime in
+      try renderer.render(
+        image,
+        feature: featureSource.snapshot(),
+        extent: renderExtent,
+        time: compositionTime
       )
-      .cropped(to: renderExtent)
+    }
   }
 }
 

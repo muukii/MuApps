@@ -26,6 +26,22 @@ struct CameraRecording: Identifiable {
 @Observable
 final class CameraCaptureModel {
 
+  /// Nil keeps the native camera preview and releases the custom frame reader.
+  private(set) var monitor: CameraMonitor?
+
+  func startMonitoring(profile: VideoRecordingProfile, lookID: LUT.ID?, library: LUTLibrary) {
+    do {
+      monitor = try CameraMonitor(profile: profile, lookID: lookID, library: library)
+    } catch {
+      stopMonitoring(error: error)
+    }
+  }
+
+  func stopMonitoring(error: (any Error)? = nil) {
+    monitor = nil
+    if let error { alertMessage = error.localizedDescription }
+  }
+
   /// Clips recorded in this camera session, in recording order.
   private(set) var recordings: [CameraRecording] = []
 
@@ -90,7 +106,7 @@ final class CameraCaptureModel {
   }
 }
 
-private extension VideoRecordingProfile {
+extension VideoRecordingProfile {
   var videoInputColorSpace: ColorSpaceDescriptor? {
     switch self {
     case .appleLog2: .Apple.appleLog2WideGamut

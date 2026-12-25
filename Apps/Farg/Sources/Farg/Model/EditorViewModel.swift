@@ -505,36 +505,23 @@ final class EditorViewModel: GraphObject, Identifiable {
     from plan: EditorPreviewRenderPlan,
     requiresReadyStabilization: Bool
   ) throws -> FargVideoRenderRecipe {
-    let selectedSourceInputColorSpace = plan.clipInput?.lutInputColorSpace
-    let colorGradePipeline = try plan.colorGradePipelinePlan
-    let usesInputColorTransform: Bool = {
-      switch colorGradePipeline.inputConversionMode {
-      case .baseLUT:
-        return false
-      case .noConversion, .daVinciWideGamutIntermediate:
-        return selectedSourceInputColorSpace?.cameraLogSpecification != nil
-      }
-    }()
-    let effectiveSourceInputColorSpace =
-      usesInputColorTransform ? selectedSourceInputColorSpace : nil
+    let frame = try FargFrameRenderRecipe(
+      input: plan.clipInput?.lutInputColorSpace,
+      plan: plan.colorGradePipelinePlan,
+      library: library,
+      whiteBalance: plan.whiteBalance.feature,
+      exposure: plan.exposure.feature,
+      toneCurve: plan.toneCurve,
+      colorMixer: plan.colorMixer,
+      grain: plan.grain.feature
+    )
     return FargVideoRenderRecipe(
-      feature: try makeFrameFeature(
-        for: plan,
-        sourceInputColorSpace: effectiveSourceInputColorSpace,
-        colorGradePipeline: colorGradePipeline
-      ),
+      frame: frame,
       motionBlur: plan.motionBlur,
       stabilization: try makeStabilizationRecipe(
         for: plan.clipInput,
         requiresReadyAnalysis: requiresReadyStabilization
-      ),
-      outputColorSpace:
-        usesInputColorTransform || colorGradePipeline.isActive
-        ? .rec709
-        : nil,
-      lutInputColorSpace: effectiveSourceInputColorSpace,
-      colorGradePipeline: colorGradePipeline,
-      usesInputColorTransform: usesInputColorTransform
+      )
     )
   }
 
@@ -558,66 +545,6 @@ final class EditorViewModel: GraphObject, Identifiable {
     return FargVideoStabilizationRecipe(
       analysis: configuration.analysis,
       settings: configuration.settings
-    )
-  }
-
-  /// Compiles the current single-frame adjustments in their evaluation order.
-  ///
-  /// The CST strategy decodes an explicit Video Input before the shared
-  /// pre-Look adjustments. Base LUT instead keeps source values unmanaged
-  /// through those adjustments and does not insert the Video Input transform.
-  /// The selected Input strategy and Look then evaluate before Film Grain.
-  private func makeFrameFeature(
-    for plan: EditorPreviewRenderPlan,
-    sourceInputColorSpace: ColorSpaceDescriptor?,
-    colorGradePipeline: ColorGradePipelinePlan
-  ) throws -> FargFrameFeature {
-    let cameraLogDecode: CameraLogDecodeFeature?
-    if let sourceInputColorSpace,
-      sourceInputColorSpace.cameraLogSpecification != nil
-    {
-      cameraLogDecode = CameraLogDecodeFeature(
-        inputColorSpace: sourceInputColorSpace
-      )
-    } else {
-      cameraLogDecode = nil
-    }
-
-    let colorGrade: ColorGradePipelineFeature?
-    if colorGradePipeline.isActive {
-      let baseFeature: ColorCubeFeature?
-      if colorGradePipeline.operations.contains(.applyLUT(.base)),
-        let baseLUT = colorGradePipeline.baseLUT
-      {
-        baseFeature = try library.feature(for: baseLUT, amount: 1)
-      } else {
-        baseFeature = nil
-      }
-      let lookFeature: ColorCubeFeature?
-      if colorGradePipeline.operations.contains(.applyLUT(.look)),
-        let lookLUT = colorGradePipeline.lookLUT
-      {
-        lookFeature = try library.feature(for: lookLUT, amount: 1)
-      } else {
-        lookFeature = nil
-      }
-      colorGrade = ColorGradePipelineFeature(
-        plan: colorGradePipeline,
-        baseLUT: baseFeature,
-        lookLUT: lookFeature
-      )
-    } else {
-      colorGrade = nil
-    }
-
-    return FargFrameFeature(
-      cameraLogDecode: cameraLogDecode,
-      whiteBalance: plan.whiteBalance.feature,
-      exposure: plan.exposure.feature,
-      toneCurve: ToneCurveFeature(curves: plan.toneCurve),
-      colorMixer: ColorMixerFeature(bands: plan.colorMixer),
-      colorGrade: colorGrade,
-      grain: plan.grain.feature
     )
   }
 

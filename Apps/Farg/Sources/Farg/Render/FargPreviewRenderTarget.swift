@@ -2,9 +2,11 @@
 // Copyright (c) 2026 Hiroshi Kimura(Muukii) <muukii.app@gmail.com>
 //
 
+import BrightroomParametric
+import CoreImage
 import Foundation
 
-/// The fixed pixel-space ceiling for one live editor preview.
+/// The fixed pixel-space ceiling for camera and editor previews.
 ///
 /// Preview quality is an operational render policy rather than a property of
 /// the current SwiftUI layout. Landscape sources fit within 1920×1080, portrait
@@ -75,6 +77,43 @@ nonisolated struct FargPreviewRenderTarget: Equatable, Sendable {
       )
     }
     return resolvedSize
+  }
+
+  /// Normalizes and downsamples a display-oriented frame before
+  /// the Brightroom feature graph evaluates it.
+  ///
+  /// Exact x/y ratios fill the already aspect-fitted even-pixel target and
+  /// prevent fractional transparent edges at the composition boundary.
+  static func makePreviewSourceImage(
+    _ sourceImage: CIImage,
+    renderExtent: CGRect
+  ) throws -> CIImage {
+    let sourceExtent = sourceImage.extent
+    guard
+      sourceExtent.width.isFinite,
+      sourceExtent.height.isFinite,
+      sourceExtent.width > 0,
+      sourceExtent.height > 0
+    else {
+      throw VideoRendererError.invalidSourceRenderSize(
+        sourceExtent.size
+      )
+    }
+    let normalizedImage = sourceImage.transformed(
+      by: CGAffineTransform(
+        translationX: -sourceExtent.minX,
+        y: -sourceExtent.minY
+      )
+    )
+    return
+      normalizedImage
+      .transformed(
+        by: CGAffineTransform(
+          scaleX: renderExtent.width / sourceExtent.width,
+          y: renderExtent.height / sourceExtent.height
+        )
+      )
+      .cropped(to: renderExtent)
   }
 
   private static func evenFloor(_ value: CGFloat) -> CGFloat {

@@ -1,5 +1,5 @@
 {
-  "originHash" : "f436236839d1f3c51506b0b41ed4e444201e634bebc8438b7bec72de9c4a30bd",
+  "originHash" : "97bd3a79d2c23ec0920c05d0b88d355ac28d574296a863d4ed0a1221c8b58ac4",
   "pins" : [
     {
       "identity" : "alamofire",
@@ -191,7 +191,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/FluidGroup/swiftui-camera",
       "state" : {
-        "revision" : "ab7a74d42482490be28176b273f11c063bfdd19c"
+        "revision" : "d4946cc552bcc6e479fd44d34a8f5f8665edb499",
+        "version" : "0.1.0"
       }
     },
     {

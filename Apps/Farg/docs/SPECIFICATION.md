@@ -228,9 +228,22 @@ when a person searches for **Farg** without the diacritic.
   supports it. If the writer rejects HEVC for the camera format, the shutter
   reports that the clip couldn't be recorded. The UI stays portrait, but
   each clip records the horizon-level orientation the phone is held in.
-- The live preview is fitted at 9:16 so it shows the recorded frame. It displays
-  the Log signal as recorded; no View Assist or Look is applied before editing.
-  The top capsule shows the recording encoding (**Apple Log 2**, **Apple Log**,
+- The live preview fits the recorded frame inside a 9:16 area. A menu above
+  the shutter starts at **Original** each time the camera opens. It switches
+  between the native camera preview, a **Rec.709** view assist, and individual
+  **Look LUTs**. The active choice appears on the menu button. The choice
+  affects monitoring only. Changing it never bakes a grade into the movie.
+- Rec.709 and Look previews use the recorded profile as Video Input and
+  the editor's DaVinci Wide Gamut / Intermediate pipeline with neutral
+  adjustments. Rec.709 applies no Look. A Look uses its editor Input and
+  Output boundaries, including numeric delivery for unmanaged outputs.
+  Unmanaged Looks carry a warning. Unsupported and Needs Review entries are
+  disabled. A missing LUT or rendering error restores Original and shows an alert.
+- The graded preview consumes only the latest available frame at up to 30 fps
+  on the editor's Full HD or smaller canvas. Frames the display misses are
+  discarded independently of recording. The camera applies no temporal
+  editing effects.
+- The top capsule shows the recording encoding (**Apple Log 2**, **Apple Log**,
   or **Standard**) and switches to a red elapsed-time counter while recording.
 - Recording runs only while the shutter is held. Touching down starts a clip,
   and lifting the finger stops it; a system-cancelled touch, such as leaving
@@ -253,9 +266,10 @@ when a person searches for **Farg** without the diacritic.
   joined the batch. Closing the camera without editing keeps the Photos copies.
 - Camera clips start with their recorded profile as **Video Input** (Apple Log
   2 / Apple Wide Gamut or Apple Log / BT.2020; As Recorded for standard color),
-  because Färg authored the recording rather than inferring it. The editor's
-  other session defaults are unchanged. Information names their source
-  **Camera**.
+  because Färg authored the recording. The Look active when **Edit Clips**
+  is tapped becomes the initial Look for the entire batch. Original and
+  Rec.709 open with no Look. The editor keeps its default DaVinci Intermediate
+  strategy in all three cases. Information names their source **Camera**.
 - Each clip is edited from an app-cache working copy rather than the Photos
   asset. That copy is deleted once the editor, every export that reads it, and
   its Photos save have released it.
