@@ -33,6 +33,7 @@ struct YouTubeSubtitleApp: App {
           #endif
           .modelContainer(services.library.modelContainer)
           .environment(services.downloads)
+          .environment(services.transcription)
           .environment(services.history)
           .environment(services.library)
           .environment(services.library.sessions)
@@ -64,6 +65,7 @@ struct YouTubeSubtitleApp: App {
             .frame(width: 520, height: 560)
             .modelContainer(services.library.modelContainer)
             .environment(services.downloads)
+            .environment(services.transcription)
             .environment(services.history)
             .environment(services.library)
             .environment(services.library.sessions)
@@ -88,6 +90,7 @@ final class VerseAppServices: AppInstance {
   let context: AppContext
   let library: VerseLibraryRuntime
   let downloads: DownloadManager
+  let transcription = TranscriptionService()
   let history: VideoItemService
   #if DEBUG
   let chatGPT = VerseChatGPTSession()
@@ -120,6 +123,7 @@ final class VerseAppServices: AppInstance {
 
   func shutdown() async {
     startup?.cancel()
+    await transcription.shutdown()
     await downloads.shutdown()
     await library.shutdown()
     await startup?.value

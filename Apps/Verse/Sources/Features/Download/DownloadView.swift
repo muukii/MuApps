@@ -17,6 +17,7 @@ struct DownloadView: View {
   @Environment(\.dismiss) private var dismiss
   @Environment(\.modelContext) private var modelContext
   @Environment(DownloadManager.self) private var downloadManager
+  @Environment(TranscriptionService.self) private var transcription
 
   @State private var streams: [YouTubeKit.Stream] = []
   @State private var isLoadingStreams: Bool = false
@@ -509,7 +510,7 @@ struct DownloadView: View {
 
   private func startTranscription(fileURL: URL) async {
     do {
-      let subtitles = try await TranscriptionService.shared.transcribe(
+      let subtitles = try await transcription.transcribe(
         fileURL: fileURL
       ) { state in
         Task { @MainActor in
@@ -602,5 +603,6 @@ private struct QualityOptionRow: View {
 #Preview {
   NavigationStack {
     DownloadView(videoID: "JKpsGXPqMd8")
+      .environment(TranscriptionService())
   }
 }

@@ -37,6 +37,7 @@ struct PlayerView: View {
   @Environment(\.verticalSizeClass) private var verticalSizeClass
   @Environment(\.openURL) private var openURL
   @Environment(DownloadManager.self) private var downloadManager
+  @Environment(TranscriptionService.self) private var transcription
   @Environment(VideoItemService.self) private var historyService
   @ObjectEdge private var model = PlayerModel()
 
@@ -732,7 +733,7 @@ struct PlayerView: View {
 
     Task {
       do {
-        let subtitles = try await TranscriptionService.shared.transcribe(
+        let subtitles = try await transcription.transcribe(
           fileURL: fileURL,
           locale: Locale(identifier: "en_US")
         ) { state in
@@ -792,7 +793,8 @@ struct PlayerView: View {
         let subtitles =
           try await onDeviceTranscribeViewModel.startTranscription(
             videoID: videoID,
-            downloadManager: downloadManager
+            downloadManager: downloadManager,
+            transcription: transcription
           )
 
         try await MainActor.run {
@@ -830,7 +832,7 @@ struct PlayerView: View {
 
     Task {
       do {
-        let subtitles = try await TranscriptionService.shared.transcribe(
+        let subtitles = try await transcription.transcribe(
           fileURL: fileURL,
           locale: onDeviceTranscribeViewModel.configuration.transcriptionLocale
         ) { state in
@@ -1350,5 +1352,6 @@ enum PlaybackSource {
   }
   .modelContainer(container)
   .environment(downloadManager)
+  .environment(TranscriptionService())
   .environment(historyService)
 }

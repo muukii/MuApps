@@ -111,6 +111,10 @@ struct DownloadRecoveryTests {
     #expect(b.downloads.downloadProgress(for: queued.videoID) == nil)
 
     try await runtime.retire(first.id)
+    #expect(a.transcription !== b.transcription)
+    await #expect(throws: CancellationError.self) {
+      try await a.transcription.transcribe(fileURL: media) { _ in }
+    }
     #expect(a.downloads.pendingItemIDs.isEmpty)
     #expect(a.downloads.activeDownloads.isEmpty)
     #expect(b.context.phase == .active)
@@ -123,6 +127,30 @@ struct DownloadRecoveryTests {
     await b.downloads.restorePendingDownloads()
     #expect(b.downloads.downloadProgress(for: remaining.videoID) != nil)
     try await runtime.retire(second.id)
+  }
+
+  @Test
+  func downloadedFileSurvivesLibraryReopening() throws {
+    let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let file = root.appending(path: "Downloads/movie.mp4")
+    do {
+      let library = try VerseLibraryRuntime(rootURL: root, syncEnabled: false)
+      let item = try library.content.upsertYouTube(
+        videoID: "saved", url: "https://example.com", title: nil, author: nil, thumbnailURL: nil
+      )
+      try FileManager.default.createDirectory(
+        at: file.deletingLastPathComponent(), withIntermediateDirectories: true
+      )
+      try Data([1, 2, 3]).write(to: file)
+      item.downloadedFileURL = file
+      try #require(item.modelContext).save()
+    }
+    let reopened = try VerseLibraryRuntime(rootURL: root, syncEnabled: false)
+    let item = try #require(try reopened.content.findItem(videoID: "saved"))
+    let resolved = try #require(item.downloadedFileURL)
+    #expect(resolved.standardizedFileURL.path == file.standardizedFileURL.path)
+    #expect(try Data(contentsOf: resolved) == Data([1, 2, 3]))
   }
 
   private func makeContainer() throws -> ModelContainer {
