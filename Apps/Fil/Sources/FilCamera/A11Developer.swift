@@ -66,7 +66,7 @@ struct A11Recipe: Sendable {
 
   private init(live: Bool) {
     var setup = AdjustmentRendering.Setup()
-    GradingImplementation().install(into: &setup)
+    GradingImplementation(tonalPoints: .calibrated).install(into: &setup)
     renderer = FeatureRenderer(adjustmentRendering: setup.makeRendering())
 
     // A11.xmp curve coordinates use the XMP byte scale.

@@ -70,6 +70,9 @@ enum YouTubeStreamService {
   static func fetchStreams(videoID: YouTubeContentID) async throws -> [YouTubeKit.Stream] {
     let youtube = YouTube(videoID: videoID.rawValue)
     let streams = try await youtube.streams
+    // An early request can invalidate the URL, including a separate audio track.
+    let lastAvailable = streams.max { $0.availableAt < $1.availableAt }
+    try await lastAvailable?.waitUntilAvailable()
     return streams.sorted { lhs, rhs in
       (lhs.videoResolution ?? 0) > (rhs.videoResolution ?? 0)
     }

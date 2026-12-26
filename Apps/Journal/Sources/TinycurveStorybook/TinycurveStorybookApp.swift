@@ -67,7 +67,7 @@ private struct TinycurveStorybookRoot: View {
         self.destination = .request(launchRequest)
       }
 
-    case .catalog, .invalid:
+    case .catalog, .fullScreenPage, .invalid:
       self.destination = .request(launchRequest)
     }
   }
