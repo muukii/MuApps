@@ -67,7 +67,7 @@ let package = Package(
 
     // Image and video feature-graph rendering
     .package(path: "../submodules/Brightroom"),
-    .package(url: "https://github.com/FluidGroup/BrightroomGradingKit", revision: "b684873a9f6ed97448a7e7848ddc087c1dc8ef32"),
+    .package(url: "https://github.com/FluidGroup/BrightroomGradingKit", revision: "aa512de02c22b3397b88728f72d1540959354e44"),
 
     // Development inspection
     .package(
@@ -78,11 +78,11 @@ let package = Package(
     // from a regular application executable.
     .package(
       url: "https://github.com/eure/swift-storybook",
-      exact: "3.1.2"
+      exact: "3.5.0"
     ),
 
     // YouTube related
-    .package(url: "https://github.com/alexeichhorn/YouTubeKit", from: "0.4.10"),
+    .package(url: "https://github.com/alexeichhorn/YouTubeKit", from: "0.4.12"),
     .package(url: "https://github.com/apple/swift-algorithms", from: "1.2.1"),
 
     // Färg's video capture shares the hardware coordinator across camera views.
@@ -99,7 +99,8 @@ let package = Package(
     // UI components
     .package(url: "https://github.com/FluidGroup/swiftui-object-edge", from: "1.0.0"),
     .package(url: "https://github.com/FluidGroup/swiftui-gaussian-linear-gradient.git", from: "0.2.0"),
-    .package(url: "https://github.com/FluidGroup/swiftui-scroll-edge-effect.git", from: "0.1.2"),
+    // Verse uses the threshold and animation parameters removed in 0.6.
+    .package(url: "https://github.com/FluidGroup/swiftui-scroll-edge-effect.git", .upToNextMinor(from: "0.5.0")),
     .package(url: "https://github.com/FluidGroup/swiftui-ring-slider", from: "0.2.0"),
     .package(url: "https://github.com/FluidGroup/swiftui-async-multiplex-image", from: "1.0.0"),
     .package(url: "https://github.com/FluidGroup/swiftui-support.git", from: "0.13.0"),
