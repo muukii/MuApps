@@ -11,7 +11,8 @@ of renames; GitHub's changed-path filter limit does not truncate the selection.
 Only apps in `.mise/appstore-apps.json` are eligible:
 
 - App-local code, resources, entitlements, and project/version settings select
-  that app. `Tests/`, `UITests/`, `docs/`, and root agent/README files do not.
+  that app. The selector skips app-level `Tests/`, `UITests/`, `docs/`, `metadata/`,
+  `Tools/`, and top-level Markdown files. Markdown bundled in resources still counts.
 - Each app's `dependency_paths` lists the shared module and local-package paths
   that also select it. A submodule pointer change selects its listed consumers.
   Keep these paths synchronized when adding or changing dependencies. This is

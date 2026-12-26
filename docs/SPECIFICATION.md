@@ -5,9 +5,9 @@
 
 ## Ad Hoc installation with Tuist Previews
 - Testers with access to the private Tuist project install signed builds on registered iPhones and iPads using the preview link in the Actions summary or the project's `adhoc` track. GitHub Pages is no longer a distribution target.
-- **Deploy changed apps** selects relevant pushes to `main` by app, declared dependency, signing catalog, shared build configuration, or Ad Hoc publishing inputs. Docs, app-local tests, experiments, and ASC-only tooling do not publish previews. Pull requests never publish.
-- Every qualifying run exports all five iOS apps: Verse, Tinycurve (Journal), AmbientLight, Färg, and VoiceRecorder. Nothing is uploaded to Tuist if any archive or export fails. Once all are ready, Tuist publishes per app: a failed upload can be retried without resending successful apps.
-- **Publish Ad Hoc previews to Tuist** also supports manual dispatch on `main` without an ASC upload. CI uses the Tuist project configured at the repository root and authenticates with GitHub OIDC. See [Ad Hoc distribution](ADHOC_DISTRIBUTION.md) for setup, retirement of existing Pages installs, and real-device verification.
+- **Deploy changed apps** publishes only the iOS schemes affected by a push to `main`, using app files, declared dependencies and shared build configuration. Docs, app-local tests, store metadata, tools, experiments, catalog edits and workflow changes alone skip publication. Pull requests never publish.
+- Each selected scheme archives, exports and shares directly with Tuist on one runner. Signed IPAs stay out of GitHub Actions artifacts. Jobs queue per scheme and check for superseding changes on each attempt. Failed jobs can be rebuilt independently.
+- **Publish Ad Hoc previews to Tuist** supports manual dispatch on `main` for all five previews (Verse, Tinycurve, AmbientLight, Färg and VoiceRecorder). CI uses the Tuist project configured at the repository root and authenticates with GitHub OIDC. See [Ad Hoc distribution](ADHOC_DISTRIBUTION.md) for setup and real-device verification.
 
 ## Tinycurve Home Sync Status
 - Home reveals sync status in `FluidGroup/swiftui-list-support`'s `PullingControl` area when pulled down. It shows process-wide iCloud activity separately from selected-Vault upload waiting state, without asserting cross-device convergence. The detailed interaction and refresh boundary are recorded in `Apps/Journal/docs/SPECIFICATION.md`.
