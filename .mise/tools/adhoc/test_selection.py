@@ -63,9 +63,9 @@ class WorkflowTests(PushDiffFixture):
     self.assertEqual(caller["verify"]["with"]["distribution"], "appstore")
     self.assertEqual(caller["verify-adhoc"]["with"]["distribution"], "adhoc")
     self.assertEqual(caller["deploy"]["needs"], ["select", "verify"])
-    self.assertEqual(caller["adhoc"]["needs"], ["select", "verify-adhoc"])
-    self.assertEqual(caller["adhoc"]["with"]["schemes"], "${{ needs.select.outputs.schemes }}")
-    self.assertEqual(caller["adhoc"]["if"], "needs.select.outputs.schemes != '[]'")
+    self.assertEqual(caller["adhoc"]["needs"], ["select-adhoc", "verify-adhoc"])
+    self.assertEqual(caller["adhoc"]["with"]["schemes"], "${{ needs.select-adhoc.outputs.schemes }}")
+    self.assertEqual(caller["adhoc"]["if"], "needs.select-adhoc.outputs.schemes != '[]'")
     preview = jobs("deploy-adhoc-ota.yml")
     self.assertNotIn("-artifact@", json.dumps(preview))
     publish = preview["publish"]

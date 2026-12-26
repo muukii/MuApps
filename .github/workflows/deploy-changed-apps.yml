@@ -14,7 +14,6 @@ jobs:
     timeout-minutes: 5
     outputs:
       apps: ${{ steps.select.outputs.apps }}
-      schemes: ${{ steps.adhoc.outputs.schemes }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,6 +30,16 @@ jobs:
           printf 'apps=%s\n' "$apps" >> "$GITHUB_OUTPUT"
           printf 'Selected apps: %s\n' "$apps"
 
+  select-adhoc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      schemes: ${{ steps.adhoc.outputs.schemes }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - name: Select affected Ad Hoc schemes
         id: adhoc
         env:
@@ -50,8 +59,8 @@ jobs:
       distribution: appstore
 
   verify-adhoc:
-    needs: select
-    if: needs.select.outputs.schemes != '[]'
+    needs: select-adhoc
+    if: needs.select-adhoc.outputs.schemes != '[]'
     uses: ./.github/workflows/verify-deploy.yml
     with:
       distribution: adhoc
@@ -74,14 +83,14 @@ jobs:
       ASC_TEAM_KEY_CONTENT: ${{ secrets.ASC_TEAM_KEY_CONTENT }}
 
   adhoc:
-    needs: [select, verify-adhoc]
-    if: needs.select.outputs.schemes != '[]'
+    needs: [select-adhoc, verify-adhoc]
+    if: needs.select-adhoc.outputs.schemes != '[]'
     permissions:
       contents: read
       id-token: write
     uses: ./.github/workflows/deploy-adhoc-ota.yml
     with:
-      schemes: ${{ needs.select.outputs.schemes }}
+      schemes: ${{ needs.select-adhoc.outputs.schemes }}
     secrets:
       ASC_TEAM_KEY_ID: ${{ secrets.ASC_TEAM_KEY_ID }}
       ASC_TEAM_ISSUER_ID: ${{ secrets.ASC_TEAM_ISSUER_ID }}
