@@ -21,6 +21,7 @@ Current release-targeted projects:
 - `BrightroomApp` (product name: Brightroom)
 - `Farg`
 - `Journal` (product and scheme name: Tinycurve)
+- `Timer` (not registered for App Store Connect deployment)
 - `Verse`
 - `VoiceRecorder`
 
