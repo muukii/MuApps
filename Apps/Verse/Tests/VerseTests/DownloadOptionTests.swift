@@ -64,7 +64,8 @@ struct DownloadOptionTests {
       averageBitrate: nil,
       audioBitrate: videoCodec == nil ? bitrate : nil,
       videoBitrate: videoCodec == nil ? nil : bitrate,
-      filesize: nil
+      filesize: nil,
+      availableInMs: nil
     ))
   }
 
