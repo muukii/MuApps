@@ -44,12 +44,17 @@ jobs:
 
   verify:
     needs: select
-    if: needs.select.outputs.apps != '[]' || needs.select.outputs.schemes != '[]'
+    if: needs.select.outputs.apps != '[]'
     uses: ./.github/workflows/verify-deploy.yml
     with:
-      distribution: >-
-        ${{ needs.select.outputs.apps == '[]' && 'adhoc' ||
-            needs.select.outputs.schemes == '[]' && 'appstore' || 'both' }}
+      distribution: appstore
+
+  verify-adhoc:
+    needs: select
+    if: needs.select.outputs.schemes != '[]'
+    uses: ./.github/workflows/verify-deploy.yml
+    with:
+      distribution: adhoc
 
   deploy:
     needs: [select, verify]
@@ -69,7 +74,7 @@ jobs:
       ASC_TEAM_KEY_CONTENT: ${{ secrets.ASC_TEAM_KEY_CONTENT }}
 
   adhoc:
-    needs: [select, verify]
+    needs: [select, verify-adhoc]
     if: needs.select.outputs.schemes != '[]'
     permissions:
       contents: read

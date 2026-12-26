@@ -60,6 +60,10 @@ class WorkflowTests(PushDiffFixture):
       ]))
 
     caller = jobs("deploy-changed-apps.yml")
+    self.assertEqual(caller["verify"]["with"]["distribution"], "appstore")
+    self.assertEqual(caller["verify-adhoc"]["with"]["distribution"], "adhoc")
+    self.assertEqual(caller["deploy"]["needs"], ["select", "verify"])
+    self.assertEqual(caller["adhoc"]["needs"], ["select", "verify-adhoc"])
     self.assertEqual(caller["adhoc"]["with"]["schemes"], "${{ needs.select.outputs.schemes }}")
     self.assertEqual(caller["adhoc"]["if"], "needs.select.outputs.schemes != '[]'")
     preview = jobs("deploy-adhoc-ota.yml")
