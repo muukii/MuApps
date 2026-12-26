@@ -13,11 +13,11 @@ The root Tuist configuration is shared build input: changing it on `main` select
 
 ## Publish and install
 
-The cutover itself is a qualifying change. After a qualifying push to `main`, [Deploy changed apps](https://github.com/muukii/MuApps/actions/workflows/deploy-changed-apps.yml) checks the tooling and exports Verse, Tinycurve (Journal), AmbientLight, Färg, and VoiceRecorder. Only after **all five exports succeed** does it share each IPA on Tuist's `adhoc` track. Actions stages IPAs as artifacts for seven days for failed-job retries. Repository readers can download these independently of Tuist; the workflow refuses to stage them in a public repository.
+On a push to `main`, [Deploy changed apps](https://github.com/muukii/MuApps/actions/workflows/deploy-changed-apps.yml) selects affected schemes from Verse, Tinycurve (Journal), AmbientLight, Färg, and VoiceRecorder. Each selected scheme has its own job that archives, exports and shares the IPA directly from the runner's temporary directory to Tuist's `adhoc` track. The signed IPA stays out of public Actions artifacts. A failure affects only that scheme.
 
 Open the app's **Install** link in the Actions run summary on a registered iPhone or iPad, sign in to Tuist, and confirm installation. Testers can also find builds by app and track in Tuist. On first publication verify that a signed-out browser has no access and a project member with a registered device can install and launch the expected build.
 
-App code, resources, listed dependencies, and shared build configuration follow the [ASC selection rules](APPSTORE_DEPLOYMENT.md#automatic-uploads-from-main). VoiceRecorder and its shared UI dependency also qualify, as do changes to the signing catalog, Ad Hoc scheme list, publisher/configuration, exporter, and shared archive/signing helpers. Docs, app-local tests, experiments, and ASC-only tooling do not trigger Ad Hoc builds. A manual run of [Publish Ad Hoc previews to Tuist](https://github.com/muukii/MuApps/actions/workflows/deploy-adhoc-ota.yml) on `main` builds all five without triggering ASC uploads.
+App code, resources, listed dependencies, and shared build configuration follow the [ASC selection rules](APPSTORE_DEPLOYMENT.md#automatic-uploads-from-main). A change to VoiceRecorder alone publishes just its preview. A change to `Shared/MuDesignSystem` publishes Färg and VoiceRecorder previews and uploads Färg to ASC. Workflow, catalog and distribution tooling changes alone skip publication. A manual run of [Publish Ad Hoc previews to Tuist](https://github.com/muukii/MuApps/actions/workflows/deploy-adhoc-ota.yml) on `main` builds all five previews independently of ASC.
 
 ## Publish from a Mac
 
@@ -53,6 +53,6 @@ than uploading every app again.
 
 ## Retry
 
-Uploads are independent: a Tuist failure may leave only some new previews visible. Choose **Re-run failed jobs** to retry the failed apps without resending successful ones. Queued builds and retries skip revisions superseded by newer qualifying changes on `main`. If artifacts expired, Tuist already accepted an upload, or a pending run was replaced, start a **new manual run on main**. A fresh dispatch has a distinct build version even for the same commit.
+Choose **Re-run failed jobs** to rebuild and share failed schemes. Each scheme has its own queue. On every attempt, the job checks the latest `main` after entering that queue. It skips the build if newer changes affect the scheme or remove it from the catalog. Changes to another app let the queued scheme proceed at its original revision. If Tuist already accepted an upload or a pending run was replaced, start a **new manual run on main**. A fresh dispatch has a distinct build version even for the same commit.
 
 For an OIDC failure, verify the project-to-repository connection. For a missing preview, check the project, track, and tester's access. For a failed installation, confirm the device UDID is in the exported profile and its OS meets the app's requirements.

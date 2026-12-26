@@ -23,9 +23,9 @@ def select_apps(catalog, paths):
       file = PurePosixPath(path)
       if within(path, directory):
         relative = file.relative_to(directory)
-        if relative.parts and relative.parts[0] in ("Tests", "UITests", "docs"):
+        if relative.parts and relative.parts[0] in ("Tests", "UITests", "docs", "metadata", "Tools"):
           continue
-        if str(relative) in ("README.md", "AGENTS.md", "AGENT.md", "CLAUDE.md"):
+        if len(relative.parts) == 1 and file.suffix.lower() == ".md":
           continue
         selected.append(app["name"])
         break
@@ -45,19 +45,11 @@ def select_apps(catalog, paths):
   return selected
 
 
-def select_adhoc_schemes(catalog, paths):
+def adhoc_catalog(catalog):
   schemes = json.loads((ROOT / ".mise/tools/adhoc/schemes.json").read_text())
   shared = {app["scheme"]: app for app in catalog["apps"]}
   apps = [{**(config or shared[scheme]), "name": scheme} for scheme, config in schemes.items()]
-  if set(paths).intersection({
-    ".github/workflows/deploy-adhoc-ota.yml",
-    ".mise/appstore-apps.json",
-    ".mise/tools/adhoc/schemes.json",
-    ".mise/tools/adhoc/share.sh", ".mise/tools/adhoc/export.sh",
-    ".mise/tools/deploy/archive.sh", ".mise/tools/deploy/entitlements.py",
-  }):
-    return list(schemes)
-  return select_apps({"apps": apps}, paths)
+  return {"apps": apps}
 
 
 def changed_paths(before, after):
@@ -75,17 +67,17 @@ def main():
   parser = argparse.ArgumentParser(description=__doc__)
   parser.add_argument("before")
   parser.add_argument("after")
-  mode = parser.add_mutually_exclusive_group()
-  mode.add_argument("--adhoc", action="store_true", help="Select affected Ad Hoc schemes instead of ASC apps")
-  mode.add_argument(
+  parser.add_argument("--adhoc", action="store_true", help="Select affected Ad Hoc schemes instead of ASC apps")
+  parser.add_argument(
     "--is-superseded", metavar="APP",
     help="Report whether newer changes affect APP, or APP is no longer in the catalog",
   )
   args = parser.parse_args()
   try:
     catalog = json.loads((ROOT / ".mise/appstore-apps.json").read_text())
-    select = select_adhoc_schemes if args.adhoc else select_apps
-    apps = select(catalog, changed_paths(args.before, args.after))
+    if args.adhoc:
+      catalog = adhoc_catalog(catalog)
+    apps = select_apps(catalog, changed_paths(args.before, args.after))
     if args.is_superseded:
       apps = (
         args.is_superseded in apps

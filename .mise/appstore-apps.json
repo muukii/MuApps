@@ -7,7 +7,7 @@
       "bundle_id": "app.muukii.verse",
       "project_path": "Apps/Verse/Project.swift",
       "platforms": ["iOS"],
-      "dependency_paths": ["Shared/MuComponents", "submodules/swift-state-graph"]
+      "dependency_paths": ["Shared/MuComponents", "Shared/ChatGPTPlan", "submodules/swift-state-graph"]
     },
     {
       "name": "Journal",
