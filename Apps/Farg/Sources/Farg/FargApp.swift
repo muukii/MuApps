@@ -50,9 +50,14 @@ final class FargServices: AppInstance {
   let library: LUTLibrary
   let defaultVideoFolder: DefaultVideoFolderStore
   let previewSamples: LUTPreviewSampleLibrary
+  let shortcutImports = ShortcutVideoImportCenter()
+  let exports: BackgroundExportCoordinator
+  let cacheDirectory: URL
 
   init(context: AppContext) {
     self.context = context
+    cacheDirectory = URL.cachesDirectory.appending(path: context.resourceName)
+    exports = BackgroundExportCoordinator(directory: cacheDirectory.appending(path: "Exports"))
     library = LUTLibrary(applicationSupport: context.directory)
     defaultVideoFolder = DefaultVideoFolderStore(
       indexURL: context.directory.appending(path: "default-video-folder.json")
@@ -61,6 +66,7 @@ final class FargServices: AppInstance {
   }
 
   func shutdown() async {
+    await exports.shutdown()
     await library.shutdown()
   }
 }
@@ -79,7 +85,9 @@ private struct FargAppRootView: View {
         RootView(
           library: services.library,
           defaultVideoFolder: services.defaultVideoFolder,
-          previewSamples: services.previewSamples
+          previewSamples: services.previewSamples,
+          shortcutImports: services.shortcutImports,
+          exports: services.exports
         )
         .transition(.opacity)
       } else {

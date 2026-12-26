@@ -21,6 +21,9 @@ Shortcut runs before the editor opens. Its Application Support directory holds
 the LUT collections, linked folder bookmarks, default video folder bookmark
 and custom preview samples. The first launch uses fresh storage and preferences,
 so users select their folders and import their LUTs again.
+Each container manages its own export queue and caches its rendered movies
+and Shortcut inputs separately. Starting another export clears only that
+container's previous export results.
 
 ## Privacy
 

@@ -16,6 +16,7 @@ import UniformTypeIdentifiers
 struct EditorView: View {
 
   @Environment(EditorViewModel.self) private var viewModel
+  let exports: BackgroundExportCoordinator
   let onFinishEditing: @MainActor @Sendable () -> Void
 
   @State private var pickerItems: [PhotosPickerItem] = []
@@ -169,7 +170,7 @@ struct EditorView: View {
         item: $exportSession,
         onDismiss: exportPresentationDidDismiss
       ) { session in
-        ExportProgressView(session: session)
+        ExportProgressView(session: session, coordinator: exports)
       }
       .sheet(isPresented: $isLUTDiagnosticsPresented) {
         if let diagnostics = viewModel.colorPipelineDiagnostics {
@@ -390,8 +391,7 @@ struct EditorView: View {
     Task {
       // Parent-driven sheet removal is rare, but it must still drain media work
       // before rebuilding the editor's preview pipeline.
-      await BackgroundExportCoordinator.shared
-        .cancelAndDiscardCurrentSession()
+      await exports.cancelAndDiscardCurrentSession()
       if viewModel.hasVideos {
         preview.resumeRendering()
         applyComposition()
@@ -441,7 +441,7 @@ struct EditorView: View {
       )
       // Background leases must be registered and submitted as part of this
       // foreground user action, before presenting the progress sheet.
-      guard BackgroundExportCoordinator.shared.start(session: session) else {
+      guard exports.start(session: session) else {
         preview.resumeRendering()
         applyComposition()
         preview.play()
@@ -1781,6 +1781,7 @@ private struct EditorToolbarContent: ToolbarContent {
 
   NavigationStack {
     EditorView(
+      exports: BackgroundExportCoordinator(directory: .temporaryDirectory.appending(path: UUID().uuidString)),
       onFinishEditing: {}
     )
     .environment(model)

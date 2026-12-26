@@ -20,6 +20,8 @@ struct RootView: View {
   /// The application-scoped preferred starting location for Files video import.
   let defaultVideoFolder: DefaultVideoFolderStore
   let previewSamples: LUTPreviewSampleLibrary
+  let shortcutImports: ShortcutVideoImportCenter
+  let exports: BackgroundExportCoordinator
   @State private var editorSession: EditorViewModel?
   @State private var pickerItems: [PhotosPickerItem] = []
   @State private var isShowingSettings = false
@@ -35,7 +37,6 @@ struct RootView: View {
   @State private var videoLoadTask: Task<Void, Never>?
   @Environment(\.scenePhase) private var scenePhase
   @Namespace var namespace
-  private let shortcutImports = ShortcutVideoImportCenter.shared
 
   var body: some View {
     NavigationStack {
@@ -54,6 +55,7 @@ struct RootView: View {
     .fullScreenCover(item: $editorSession) { session in
       NavigationStack {
         EditorView(
+          exports: exports,
           onFinishEditing: { editorSession = nil }
         )
         .environment(session)
@@ -486,6 +488,8 @@ private struct InitialVideoLoadingHUDPreview: View {
   RootView(
     library: LUTLibrary(),
     defaultVideoFolder: DefaultVideoFolderStore(),
-    previewSamples: LUTPreviewSampleLibrary()
+    previewSamples: LUTPreviewSampleLibrary(),
+    shortcutImports: ShortcutVideoImportCenter(),
+    exports: BackgroundExportCoordinator(directory: .temporaryDirectory.appending(path: UUID().uuidString))
   )
 }

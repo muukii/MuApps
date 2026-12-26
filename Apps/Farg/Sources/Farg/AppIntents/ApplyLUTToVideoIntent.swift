@@ -76,7 +76,8 @@ struct ApplyColorGradeToVideoIntent: ProgressReportingIntent {
   func perform() async throws
     -> some IntentResult & ReturnsValue<IntentFile> & ProvidesDialog
   {
-    let library = try await FargServices.runtime.instance().library
+    let services = try await FargServices.runtime.instance()
+    let library = services.library
     let sourceInput = try ShortcutVideoInputValue.resolve(videoInputID)
     let baseLUT = try ColorGradeIntentConfiguration.lut(
       id: baseLUTID,
@@ -94,7 +95,7 @@ struct ApplyColorGradeToVideoIntent: ProgressReportingIntent {
 
     let inputURL: URL
     do {
-      inputURL = try await ShortcutVideoFileImporter.copyToAppCache(video)
+      inputURL = try await ShortcutVideoFileImporter.copyToAppCache(video, in: services.cacheDirectory)
     } catch {
       throw ColorGradeIntentConfigurationError.videoImportFailed(
         error.localizedDescription
@@ -125,7 +126,7 @@ struct ApplyColorGradeToVideoIntent: ProgressReportingIntent {
     )
     let asset = AVURLAsset(url: inputURL)
     let colorInfo = await VideoColorInfo.resolve(from: asset)
-    let outputURL = try ShortcutVideoRenderOutput.makeURL()
+    let outputURL = try ShortcutVideoRenderOutput.makeURL(in: services.cacheDirectory)
     let progressHandle = IntentProgressHandle(progress)
     let render: @Sendable () async throws -> Void = {
       try await VideoRenderResourceGate.shared.withPermit {
@@ -215,11 +216,8 @@ struct ApplyColorGradeToVideoIntent: ProgressReportingIntent {
 /// Creates unique result files whose lifetime is handed to Shortcuts.
 private nonisolated enum ShortcutVideoRenderOutput {
 
-  static func makeURL() throws -> URL {
-    let directory = FileManager.default.urls(
-      for: .cachesDirectory,
-      in: .userDomainMask
-    )[0].appendingPathComponent("ShortcutRenders", isDirectory: true)
+  static func makeURL(in cache: URL) throws -> URL {
+    let directory = cache.appending(path: "ShortcutRenders")
     try FileManager.default.createDirectory(
       at: directory,
       withIntermediateDirectories: true
