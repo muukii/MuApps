@@ -10,7 +10,13 @@ import SwiftUI
 @Observable
 final class AppContainer {
 
-  let screenBrightness = ScreenBrightness()
+  let defaults: UserDefaults
+  let screenBrightness: ScreenBrightness
+
+  init(defaults: UserDefaults = .standard) {
+    self.defaults = defaults
+    screenBrightness = ScreenBrightness(defaults: defaults)
+  }
 
   private var isAppActive = false
   private var isInForeground = false

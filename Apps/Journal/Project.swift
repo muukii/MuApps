@@ -29,6 +29,7 @@ let journalDevelopmentDependencies: [TargetDependency] =
 /// Keeping their source dependency boundary shared prevents the development
 /// catalog from relying on transitive or implicit links that differ from the app.
 let journalAppSourceDependencies: [TargetDependency] = [
+  .project(target: "MuAppRuntime", path: "../../Shared"),
   .sdk(name: "AVFoundation", type: .framework),
   .sdk(name: "CloudKit", type: .framework),
   .sdk(name: "LinkPresentation", type: .framework),

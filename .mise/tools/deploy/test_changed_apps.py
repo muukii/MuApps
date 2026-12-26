@@ -37,7 +37,8 @@ class ChangedAppSelectionTests(unittest.TestCase):
       ("Shared/MuComponents/Control.swift", ["Verse", "Färg"]),
       ("Shared/ChatGPTPlan/Model.swift", ["Verse"]),
       ("Shared/MuDesignSystem/Colors.swift", ["Färg"]),
-      ("Shared/Project.swift", ["Verse", "Färg"]),
+      ("Shared/MuAppRuntime/AppRuntime.swift", APP_NAMES),
+      ("Shared/Project.swift", APP_NAMES),
     ):
       with self.subTest(path=path):
         self.assertEqual(changed_apps.select_apps(CATALOG, [path]), expected)

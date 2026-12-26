@@ -72,6 +72,7 @@ let project = Project(
       buildableFolders: ["Sources"],
       entitlements: .file(path: "Sources/YouTubeSubtitle.entitlements"),
       dependencies: [
+        .project(target: "MuAppRuntime", path: "../../Shared"),
         // Internal target
         .target(name: "Components"),
         .target(name: "VerseLibrary"),

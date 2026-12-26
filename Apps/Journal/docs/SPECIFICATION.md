@@ -148,7 +148,10 @@ bundle.
 
 ### Fresh schema startup
 
-`TinycurveApp` creates `JournalVaultRuntime` on launch. The runtime starts the
+`TinycurveApp` opens its default app container on launch. The main window and
+native Settings share the same `JournalVaultRuntime` and notification services.
+If opening fails, **Retry** repeats startup with the same App Group storage.
+The vault runtime starts the
 sync layer and leaves the catalog empty when CloudKit recovery finds no owned or
 accepted shared vaults. That empty catalog is the new-user state; the app does
 not create preset vaults at install time and does not open the old App Group

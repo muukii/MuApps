@@ -6,6 +6,7 @@
 //
 
 import AVFoundation
+import MuAppRuntime
 import SwiftUI
 
 /// UserDefaults keys that control Färg's app-level presentation.
@@ -19,6 +20,12 @@ private enum FargDefaults {
 @main
 struct FargApp: App {
 
+  private let runtime = AppRuntime(
+    migratingDefaults: [FargDefaults.hasCompletedOnboarding, "camera.microphoneEnabled"]
+  ) { _ in
+    FargServices()
+  }
+
   init() {
     // AVFoundation requires this opt-in before the first player or player item
     // is initialized; changing the policy after that point raises an exception.
@@ -29,30 +36,35 @@ struct FargApp: App {
 
   var body: some Scene {
     WindowGroup {
-      FargAppRootView()
-        .task {
-          FargGestureHaptics.prepareSharedEngine()
-        }
+      runtime.root { services in
+        FargAppRootView(services: services)
+          .task {
+            FargGestureHaptics.prepareSharedEngine()
+          }
+      }
     }
   }
+}
+
+private struct FargServices {
+  let library = LUTLibrary()
+  let defaultVideoFolder = DefaultVideoFolderStore()
 }
 
 /// Routes a first launch through onboarding before constructing the editor home.
 private struct FargAppRootView: View {
 
+  let services: FargServices
+
   @AppStorage(FargDefaults.hasCompletedOnboarding)
   private var hasCompletedOnboarding = false
-  /// Owns the Base and Look collections for the lifetime of the application.
-  @State private var library = LUTLibrary()
-  /// The app-wide Files starting location shared by Home, Editor, and Settings.
-  @State private var defaultVideoFolder = DefaultVideoFolderStore()
 
   var body: some View {
     Group {
       if hasCompletedOnboarding {
         RootView(
-          library: library,
-          defaultVideoFolder: defaultVideoFolder
+          library: services.library,
+          defaultVideoFolder: services.defaultVideoFolder
         )
         .transition(.opacity)
       } else {

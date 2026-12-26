@@ -5,6 +5,7 @@ import CloudKit
 import Foundation
 import JournalIntents
 import JournalVault
+import MuAppRuntime
 import MuColor
 import SwiftUI
 
@@ -19,17 +20,13 @@ struct TinycurveApp: App {
     @NSApplicationDelegateAdaptor(TinycurveAppDelegate.self) private var appDelegate
   #endif
 
-  let vaultRuntime: JournalVaultRuntime
-  private let systemNotificationAuthorization: SystemNotificationAuthorization
-  private let systemSharingCoordinator: VaultSystemSharingCoordinator
-  private let sharedWithYouNoticeDeliveryCoordinator: SharedWithYouNoticeDeliveryCoordinator
-  private let hasCachedInitialVaultAvailability: Bool
+  private let runtime = AppRuntime { try TinycurveServices() }
+
   #if TINYCURVE_PROFILE && os(iOS)
     @State private var userProfile: JournalUserProfile
   #endif
 
   init() {
-    systemNotificationAuthorization = .shared
     VideoPlaybackObservationConfiguration.configure()
 
     #if TINYCURVE_PROFILE && os(iOS)
@@ -39,32 +36,6 @@ struct TinycurveApp: App {
         )
       )
     #endif
-
-    let defaults = UserDefaults.standard
-    let hasCachedInitialVaultAvailability = defaults.bool(
-      forKey: JournalDefaults.hasResolvedInitialVaultAvailability
-    )
-
-    do {
-      let vaultRuntime = try TinycurveRuntimeLaunchPolicy.makeVaultRuntime()
-      if hasCachedInitialVaultAvailability {
-        let preferredVaultID = defaults.string(forKey: JournalDefaults.lastSelectedVaultID)
-          .flatMap { VaultID(uuidString: $0) }
-        vaultRuntime.restoreCachedLaunchState(preferredVaultID: preferredVaultID)
-      }
-
-      self.vaultRuntime = vaultRuntime
-      self.systemSharingCoordinator = VaultSystemSharingCoordinator(
-        vaultRuntime: vaultRuntime,
-        systemNotificationAuthorization: systemNotificationAuthorization
-      )
-      self.sharedWithYouNoticeDeliveryCoordinator = SharedWithYouNoticeDeliveryCoordinator(
-        runtime: vaultRuntime
-      )
-      self.hasCachedInitialVaultAvailability = hasCachedInitialVaultAvailability
-    } catch {
-      fatalError("Failed to create Journal vault runtime: \(error)")
-    }
   }
 
   var body: some Scene {
@@ -84,28 +55,10 @@ struct TinycurveApp: App {
               .preferredColorScheme(.dark)
 
           case nil:
-            JournalSceneAppearanceHost {
-              RootView(
-                vaultRuntime: vaultRuntime,
-                hasCachedInitialVaultAvailability: hasCachedInitialVaultAvailability,
-                systemNotificationAuthorization: systemNotificationAuthorization,
-                systemSharingCoordinator: systemSharingCoordinator,
-                sharedWithYouNoticeDeliveryCoordinator: sharedWithYouNoticeDeliveryCoordinator
-              )
-              .task { DoodleHaptics.prepareForDrawing() }
-            }
+            journalRoot
           }
         #else
-          JournalSceneAppearanceHost {
-            RootView(
-              vaultRuntime: vaultRuntime,
-              hasCachedInitialVaultAvailability: hasCachedInitialVaultAvailability,
-              systemNotificationAuthorization: systemNotificationAuthorization,
-              systemSharingCoordinator: systemSharingCoordinator,
-              sharedWithYouNoticeDeliveryCoordinator: sharedWithYouNoticeDeliveryCoordinator
-            )
-            .task { DoodleHaptics.prepareForDrawing() }
-          }
+          journalRoot
         #endif
       }
       #if TINYCURVE_PROFILE && os(iOS)
@@ -118,14 +71,65 @@ struct TinycurveApp: App {
 
     #if os(macOS)
       Settings {
-        JournalSceneAppearanceHost {
-          TinycurveSettingsSceneRoot(
-            vaultRuntime: vaultRuntime,
-            systemNotificationAuthorization: systemNotificationAuthorization
-          )
+        runtime.root { services in
+          JournalSceneAppearanceHost {
+            TinycurveSettingsSceneRoot(
+              vaultRuntime: services.vaultRuntime,
+              systemNotificationAuthorization: services.systemNotificationAuthorization
+            )
+          }
         }
       }
     #endif
+  }
+
+  private var journalRoot: some View {
+    runtime.root { services in
+      JournalSceneAppearanceHost {
+        RootView(
+          vaultRuntime: services.vaultRuntime,
+          hasCachedInitialVaultAvailability: services.hasCachedInitialVaultAvailability,
+          systemNotificationAuthorization: services.systemNotificationAuthorization,
+          systemSharingCoordinator: services.systemSharingCoordinator,
+          sharedWithYouNoticeDeliveryCoordinator: services.sharedWithYouNoticeDeliveryCoordinator
+        )
+        .task { DoodleHaptics.prepareForDrawing() }
+      }
+    }
+  }
+}
+
+private struct TinycurveServices {
+  let vaultRuntime: JournalVaultRuntime
+  let systemNotificationAuthorization: SystemNotificationAuthorization
+  let systemSharingCoordinator: VaultSystemSharingCoordinator
+  let sharedWithYouNoticeDeliveryCoordinator: SharedWithYouNoticeDeliveryCoordinator
+  let hasCachedInitialVaultAvailability: Bool
+
+  init() throws {
+    systemNotificationAuthorization = .shared
+
+    let defaults = UserDefaults.standard
+    let hasCachedInitialVaultAvailability = defaults.bool(
+      forKey: JournalDefaults.hasResolvedInitialVaultAvailability
+    )
+
+    let vaultRuntime = try TinycurveRuntimeLaunchPolicy.makeVaultRuntime()
+    if hasCachedInitialVaultAvailability {
+      let preferredVaultID = defaults.string(forKey: JournalDefaults.lastSelectedVaultID)
+        .flatMap { VaultID(uuidString: $0) }
+      vaultRuntime.restoreCachedLaunchState(preferredVaultID: preferredVaultID)
+    }
+
+    self.vaultRuntime = vaultRuntime
+    self.systemSharingCoordinator = VaultSystemSharingCoordinator(
+      vaultRuntime: vaultRuntime,
+      systemNotificationAuthorization: systemNotificationAuthorization
+    )
+    self.sharedWithYouNoticeDeliveryCoordinator = SharedWithYouNoticeDeliveryCoordinator(
+      runtime: vaultRuntime
+    )
+    self.hasCachedInitialVaultAvailability = hasCachedInitialVaultAvailability
   }
 }
 

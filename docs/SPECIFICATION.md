@@ -1,5 +1,11 @@
 # MuApps - Distribution Specification
 
+## Application startup
+
+- Each app under `Apps/` creates its own default container on first launch and restores it on subsequent launches. Windows and native Settings scenes share the same services. Documents and camera galleries remain local to their windows.
+- If the container record cannot be read or services fail to open, the app shows the error and offers **Retry**. Retrying reopens the same storage for all windows.
+- AmbientLight brings over the selected scene, introduction status and brightness. Färg brings over onboarding and the camera microphone preference. Each copies these settings into its container once. Existing LUTs, folder bookmarks, Verse libraries and Tinycurve vaults keep their storage locations.
+
 ## Distribution Boundary
 - App Store Connect uploads and Ad Hoc OTA installation are independent distribution paths.
 

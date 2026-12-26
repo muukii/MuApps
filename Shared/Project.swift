@@ -17,10 +17,32 @@ let project = Project(
     base: .base,
     configurations: [
       .debug(name: "Debug"),
+      .debug(name: "DebugProduction"),
       .release(name: "Release"),
     ]
   ),
   targets: [
+    .target(
+      name: "MuAppRuntime",
+      destinations: [.iPhone, .iPad, .mac],
+      product: .staticFramework,
+      bundleId: "app.muukii.shared.appruntime",
+      deploymentTargets: .multiplatform(iOS: "26.1", macOS: "26.0"),
+      infoPlist: .default,
+      buildableFolders: ["MuAppRuntime"],
+      dependencies: [.external(name: "Containerization")],
+      settings: .settings(base: .frameworkTarget)
+    ),
+    .target(
+      name: "MuAppRuntimeTests",
+      destinations: [.iPhone, .iPad, .mac],
+      product: .unitTests,
+      bundleId: "app.muukii.shared.appruntime.tests",
+      deploymentTargets: .multiplatform(iOS: "26.1", macOS: "26.0"),
+      infoPlist: .default,
+      buildableFolders: ["Tests/MuAppRuntimeTests"],
+      dependencies: [.target(name: "MuAppRuntime")]
+    ),
     .target(
       name: "PokerDesignSystem",
       destinations: [.iPhone, .iPad, .mac],

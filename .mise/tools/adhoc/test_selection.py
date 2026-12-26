@@ -20,6 +20,7 @@ class SelectionTests(unittest.TestCase):
       ("Apps/VoiceRecorder/Sources/Recorder.swift", ["VoiceRecorder"]),
       ("Apps/Journal/Project.swift", ["Tinycurve"]),
       ("Shared/ChatGPTPlan/Model.swift", ["Verse"]),
+      ("Shared/MuAppRuntime/AppRuntime.swift", ADHOC_SCHEMES),
       ("Shared/MuDesignSystem/Colors.swift", ["Farg", "VoiceRecorder"]),
       ("submodules/Brightroom", ["Tinycurve", "Farg"]),
       ("Tuist/Package.resolved", ADHOC_SCHEMES),

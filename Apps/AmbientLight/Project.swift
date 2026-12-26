@@ -46,7 +46,9 @@ let project = Project(
       deploymentTargets: .app,
       infoPlist: ambientLightInfoPlist,
       buildableFolders: ["Sources"],
-      dependencies: [],
+      dependencies: [
+        .project(target: "MuAppRuntime", path: "../../Shared"),
+      ],
       settings: .settings(
         base: .appTarget.merging([
           "ASSETCATALOG_COMPILER_APPICON_NAME": "AmbientLight",

@@ -5,6 +5,6 @@
   "Farg": {},
   "VoiceRecorder": {
     "project_path": "Apps/VoiceRecorder/Project.swift",
-    "dependency_paths": ["Shared/MuDesignSystem"]
+    "dependency_paths": ["Shared/MuAppRuntime", "Shared/MuDesignSystem"]
   }
 }

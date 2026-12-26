@@ -1,3 +1,4 @@
+import MuAppRuntime
 import SwiftData
 import SwiftUI
 import TipKit
@@ -16,17 +17,15 @@ struct YouTubeSubtitleApp: App {
     @NSApplicationDelegateAdaptor(VerseAppDelegate.self) private var appDelegate
   #endif
 
-  private let startup: Result<VerseAppServices, any Error>
+  private let runtime = AppRuntime { try VerseAppServices() }
 
   init() {
     _ = AudioSessionManager.shared
-    startup = Result { try VerseAppServices() }
   }
 
   var body: some Scene {
     WindowGroup {
-      switch startup {
-      case .success(let services):
+      runtime.root { services in
         ContentView()
           #if os(macOS)
             .frame(minWidth: 480, minHeight: 600)
@@ -48,7 +47,7 @@ struct YouTubeSubtitleApp: App {
           .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await services.library.refresh() } }
           }
-      case .failure(let error):
+      } failure: { error in
         startupFailure(error)
       }
     }
@@ -60,8 +59,7 @@ struct YouTubeSubtitleApp: App {
 
     #if os(macOS)
       SwiftUI.Settings {
-        switch startup {
-        case .success(let services):
+        runtime.root { services in
           SettingsView()
             .frame(width: 520, height: 560)
             .modelContainer(services.library.modelContainer)
@@ -69,7 +67,7 @@ struct YouTubeSubtitleApp: App {
             .environment(services.history)
             .environment(services.library)
             .environment(services.library.sessions)
-        case .failure(let error):
+        } failure: { error in
           startupFailure(error)
         }
       }

@@ -86,6 +86,7 @@ final class VoiceRecorderViewModel {
   var selectedInputID = ""
 
   private(set) var isPrepared = false
+  private var isPreparing = false
   private(set) var isPermissionDenied = false
   private(set) var isStreaming = false
   private(set) var audioLevel: Float = 0
@@ -118,6 +119,10 @@ final class VoiceRecorderViewModel {
   }
 
   func prepare() async {
+    // A second window can appear while the shared microphone is already in use.
+    guard !isPreparing, !isStreaming else { return }
+    isPreparing = true
+    defer { isPreparing = false }
     errorMessage = nil
 
     let granted = await AVAudioApplication.requestRecordPermission()

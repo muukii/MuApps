@@ -32,6 +32,7 @@ let project = Project(
       ]),
       buildableFolders: ["Sources"],
       dependencies: [
+        .project(target: "MuAppRuntime", path: "../../Shared"),
         .external(name: "BrightroomEngine"),
         .external(name: "BrightroomParametric"),
         .external(name: "BrightroomUI"),

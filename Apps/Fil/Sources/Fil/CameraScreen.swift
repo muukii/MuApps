@@ -1,4 +1,3 @@
-import AVFoundation
 import Camera
 import FilCamera
 import MuComponents
@@ -17,23 +16,13 @@ struct CameraScreen: View {
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.openURL) private var openURL
 
-  // Avoid a permission prompt when no back camera exists, including Simulator.
-  private static let source: CameraSource? = {
-    #if DEBUG && targetEnvironment(simulator)
-    if ProcessInfo.processInfo.arguments.contains("-FilSimulatedCamera") {
-      return .simulated(.init())
-    }
-    #endif
-    guard AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) != nil
-    else { return nil }
-    return .hardware
-  }()
+  let source: CameraSource?
 
   var body: some View {
     ZStack {
       Color.black.ignoresSafeArea()
 
-      if let source = Self.source {
+      if let source {
         Camera(settings: $settings, photo: .appleProRAW(fallback: .heif), lenses: .physical()) { camera in
           switch camera.status {
           case .available(.running):
