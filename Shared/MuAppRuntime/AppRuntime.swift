@@ -37,7 +37,16 @@ public final class AppRuntime<Services> {
     migratingDefaults keys: [String] = [],
     makeServices: @escaping @MainActor (UserDefaults) throws -> Services
   ) {
-    runtime = ContainerRuntime(rootDirectory: .init(url: root), namespace: namespace) { context in
+    runtime = ContainerRuntime(
+      rootDirectory: .init(url: root),
+      namespace: namespace,
+      beforeRemoving: { _, name in
+        // A missing record looks like an interrupted creation. Never reclaim saved preferences.
+        if UserDefaults(suiteName: name)?.persistentDomain(forName: name)?.isEmpty == false {
+          throw CocoaError(.fileReadCorruptFile)
+        }
+      }
+    ) { context in
       // Only opt in settings whose readers and writers all move together.
       if context.origin == .created {
         for key in keys {

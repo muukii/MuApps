@@ -62,6 +62,39 @@ struct AppRuntimeTests {
   }
 
   @Test
+  func missingRecordPreservesSavedPreferencesUntilRecovery() async throws {
+    defer { cleanUp() }
+    let key = namespace + ".preference"
+    func makeRuntime() -> AppRuntime<Int> {
+      AppRuntime(namespace: namespace, root: root, migratingDefaults: [key]) { defaults in
+        defaults.integer(forKey: key)
+      }
+    }
+
+    do {
+      let runtime = makeRuntime()
+      await runtime.start()
+      let session = try #require(runtime.result).get()
+      session.defaults.set(7, forKey: key)
+    }
+    let directory = try #require(try directories().first)
+    let record = directory.appending(path: "container.json")
+    let metadata = try Data(contentsOf: record)
+    try FileManager.default.removeItem(at: record)
+
+    let nextLaunch = makeRuntime()
+    await nextLaunch.start()
+    let result = try #require(nextLaunch.result)
+    #expect(throws: (any Error).self) { try result.get() }
+    #expect(try directories() == [directory])
+
+    try metadata.write(to: record)
+    await nextLaunch.start()
+    let restored = try #require(nextLaunch.result).get()
+    #expect(restored.services == 7)
+  }
+
+  @Test
   func failedFactoryCanRetry() async throws {
     defer { cleanUp() }
     struct StartupError: Error {}
