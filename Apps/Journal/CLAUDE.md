@@ -54,7 +54,7 @@ behavior).
   closures; `TinycurveStorybook` force-loads it to retain its `#Preview` registry.
 - `Sources/TinycurveStorybook/` — entry point for the development-only iOS
   component catalog. The `TinycurveStorybook` target also compiles
-  `Sources/Journal` and links `StorybookKit` 3.1.2. Tinycurve's project-wide
+  `Sources/Journal` and links `StorybookKit` 3.5.0. Tinycurve's project-wide
   `-all_load` policy makes existing `#Preview` declarations in app sources and
   static frameworks discoverable through a normal app runtime. It is not
   embedded in Tinycurve's production bundle and does not initialize the vault
