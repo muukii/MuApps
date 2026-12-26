@@ -8,6 +8,7 @@ import ChatGPTPlan
 import SwiftUI
 
 struct ChatGPTExplanationSheet: View {
+  @AppStorage(ExplanationLanguage.storageKey) private var explanationLanguage: ExplanationLanguage = .system
 
   struct Request: Identifiable {
     let id = UUID()
@@ -104,7 +105,7 @@ struct ChatGPTExplanationSheet: View {
 
   private var openInChatGPT: some View {
     Button("Open in ChatGPT") {
-      if let url = ChatGPTURLBuilder.buildURL(text: request.text, context: request.context) {
+      if let url = ChatGPTURLBuilder.buildURL(text: request.text, context: request.context, language: explanationLanguage) {
         openURL(url)
       }
     }
@@ -276,7 +277,9 @@ struct ChatGPTExplanationSheet: View {
       switch job.action {
       case .explain(let accountID, let modelID):
         output = ""
-        let input = try ExplanationPrompt.buildUserPrompt(text: request.text, context: request.context)
+        let input = try ExplanationPrompt.buildUserPrompt(
+          text: request.text, context: request.context, targetLanguage: explanationLanguage.promptName
+        )
         try await ChatGPTInferenceClient().stream(
           account: session,
           accountID: accountID,

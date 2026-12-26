@@ -127,10 +127,15 @@ final class JournalVaultRuntime {
     self.syncObservation = syncObservation
   }
 
+  var layout: VaultStoreLayout { catalogStore.layout }
+
+  func shutdown() async {
+    await syncEngine.shutdown()
+  }
+
   /// Creates the production runtime using the App Group vault layout and the
   /// CloudKit-backed sync boundary.
-  static func appGroupCloudKitRuntime() throws -> JournalVaultRuntime {
-    let layout = try VaultStoreLayout.appGroup()
+  static func appGroupCloudKitRuntime(layout: VaultStoreLayout) throws -> JournalVaultRuntime {
     let catalogStore = try VaultCatalogStore.open(layout: layout)
     let dataRuntime = try VaultCloudDataRuntimeFactory.cloudKit(
       layout: layout,
@@ -148,8 +153,7 @@ final class JournalVaultRuntime {
   ///
   /// Keep this for previews, debug probes, and narrow tests that need durable
   /// vault stores without talking to CloudKit.
-  static func appGroupLoggingRuntime() throws -> JournalVaultRuntime {
-    let layout = try VaultStoreLayout.appGroup()
+  static func appGroupLoggingRuntime(layout: VaultStoreLayout) throws -> JournalVaultRuntime {
     let catalogStore = try VaultCatalogStore.open(layout: layout)
     let dataRuntime = try VaultCloudDataRuntimeFactory.offline(
       layout: layout,

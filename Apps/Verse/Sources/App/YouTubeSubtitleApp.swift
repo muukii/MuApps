@@ -1,3 +1,4 @@
+import Containerization
 import MuAppRuntime
 import SwiftData
 import SwiftUI
@@ -17,7 +18,7 @@ struct YouTubeSubtitleApp: App {
     @NSApplicationDelegateAdaptor(VerseAppDelegate.self) private var appDelegate
   #endif
 
-  private let runtime = AppRuntime { try VerseAppServices() }
+  private let runtime = AppRuntime<VerseAppServices>()
 
   init() {
     _ = AudioSessionManager.shared
@@ -42,7 +43,6 @@ struct YouTubeSubtitleApp: App {
             appDelegate.library = services.library
             appDelegate.registerForRemoteNotifications()
             try? Tips.configure([.displayFrequency(.immediate)])
-            await services.start()
           }
           .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await services.library.refresh() } }
@@ -54,7 +54,7 @@ struct YouTubeSubtitleApp: App {
     .defaultSize(width: 900, height: 760)
     .commands {
       LibraryCommands()
-      PlayerCommands()
+      PlayerCommands(defaults: runtime.defaults)
     }
 
     #if os(macOS)
@@ -84,35 +84,46 @@ struct YouTubeSubtitleApp: App {
 }
 
 @MainActor
-private final class VerseAppServices {
+final class VerseAppServices: AppInstance {
+  let context: AppContext
   let library: VerseLibraryRuntime
   let downloads: DownloadManager
   let history: VideoItemService
   #if DEBUG
   let chatGPT = VerseChatGPTSession()
   #endif
-  private var hasStarted = false
+  private var startup: Task<Void, Never>?
 
-  init() throws {
+  init(context: AppContext) throws {
+    self.context = context
     let testing = NSClassFromString("XCTestCase") != nil
     let environment =
       Bundle.main.object(forInfoDictionaryKey: "VerseCloudKitEnvironment") as? String
       ?? "Development"
-    let root = URL.applicationSupportDirectory
-      .appendingPathComponent("VerseLibrary-v1", isDirectory: true)
+    let root = context.directory
       .appendingPathComponent(testing ? "Tests" : environment, isDirectory: true)
     library = try VerseLibraryRuntime(rootURL: root, inMemory: testing, syncEnabled: !testing)
-    downloads = DownloadManager(modelContainer: library.modelContainer)
+    downloads = DownloadManager(
+      modelContainer: library.modelContainer,
+      directory: root.appending(path: "Downloads")
+    )
     history = VideoItemService(content: library.content, downloadManager: downloads)
   }
 
   func start() async {
-    guard !hasStarted else {
-      return
+    startup = Task { [downloads, library] in
+      await downloads.restorePendingDownloads()
+      guard !Task.isCancelled else { return }
+      await library.refresh()
     }
-    hasStarted = true
-    await downloads.restorePendingDownloads()
-    await library.refresh()
+  }
+
+  func shutdown() async {
+    startup?.cancel()
+    await downloads.shutdown()
+    await library.shutdown()
+    await startup?.value
+    startup = nil
   }
 }
 

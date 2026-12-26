@@ -19,7 +19,7 @@ struct RootView: View {
   let library: LUTLibrary
   /// The application-scoped preferred starting location for Files video import.
   let defaultVideoFolder: DefaultVideoFolderStore
-  @State private var previewSamples = LUTPreviewSampleLibrary()
+  let previewSamples: LUTPreviewSampleLibrary
   @State private var editorSession: EditorViewModel?
   @State private var pickerItems: [PhotosPickerItem] = []
   @State private var isShowingSettings = false
@@ -485,6 +485,7 @@ private struct InitialVideoLoadingHUDPreview: View {
 #Preview {
   RootView(
     library: LUTLibrary(),
-    defaultVideoFolder: DefaultVideoFolderStore()
+    defaultVideoFolder: DefaultVideoFolderStore(),
+    previewSamples: LUTPreviewSampleLibrary()
   )
 }

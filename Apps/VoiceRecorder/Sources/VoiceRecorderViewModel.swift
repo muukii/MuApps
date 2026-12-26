@@ -86,7 +86,8 @@ final class VoiceRecorderViewModel {
   var selectedInputID = ""
 
   private(set) var isPrepared = false
-  private var isPreparing = false
+  private var preparation: Task<Void, Never>?
+  private var isClosed = false
   private(set) var isPermissionDenied = false
   private(set) var isStreaming = false
   private(set) var audioLevel: Float = 0
@@ -120,12 +121,23 @@ final class VoiceRecorderViewModel {
 
   func prepare() async {
     // A second window can appear while the shared microphone is already in use.
-    guard !isPreparing, !isStreaming else { return }
-    isPreparing = true
-    defer { isPreparing = false }
+    guard !isClosed, !isStreaming else { return }
+    if let preparation {
+      await preparation.value
+      return
+    }
+    let task = Task { await self.prepareInput() }
+    preparation = task
+    await task.value
+    preparation = nil
+  }
+
+  private func prepareInput() async {
+    guard !isClosed else { return }
     errorMessage = nil
 
     let granted = await AVAudioApplication.requestRecordPermission()
+    guard !isClosed else { return }
     guard granted else {
       isPermissionDenied = true
       isPrepared = false
@@ -181,8 +193,22 @@ final class VoiceRecorderViewModel {
     stopStreaming()
   }
 
+  func shutdown() async {
+    isClosed = true
+    preparation?.cancel()
+    let workers = [preparation, durationTask, transcriptionResultsTask, transcriptCleanupTask]
+    let analysis = transcriptionAnalysisTask
+    stopStreaming(restoreDiscovery: false)
+    for worker in workers { await worker?.value }
+    _ = await analysis?.result
+    if isPrepared {
+      try? session.setActive(false, options: .notifyOthersOnDeactivation)
+      isPrepared = false
+    }
+  }
+
   private func startStreaming() async {
-    guard await ensurePermission() else { return }
+    guard !isClosed, await ensurePermission(), !isClosed, !isStreaming else { return }
 
     stopStreaming(restoreDiscovery: false)
     errorMessage = nil

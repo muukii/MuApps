@@ -16,6 +16,8 @@ import Translation
 import YouTubeKit
 
 struct PlayerView: View {
+  private var featureFlags = FeatureFlags()
+  @AppStorage(ExplanationLanguage.storageKey) private var explanationLanguage: ExplanationLanguage = .system
   private enum PendingTranscriptionRequest {
     case background(showLoadingState: Bool)
     case progressSheet
@@ -499,7 +501,7 @@ struct PlayerView: View {
         )
 
         if videoItem.isYouTubeSource
-          && FeatureFlags.shared.isDownloadFeatureEnabled
+          && featureFlags.isDownloadFeatureEnabled
         {
           DownloadButton(
             state: downloadButtonState,
@@ -924,7 +926,7 @@ struct PlayerView: View {
         return
       }
     #endif
-    guard let url = ChatGPTURLBuilder.buildURL(text: text, context: context)
+    guard let url = ChatGPTURLBuilder.buildURL(text: text, context: context, language: explanationLanguage)
     else { return }
     openURL(url)
   }

@@ -2,6 +2,7 @@ import AppUIComponents
 import CaptureBauhaus
 import CaptureDoodle
 import CloudKit
+import Containerization
 import Foundation
 import JournalIntents
 import JournalVault
@@ -20,7 +21,10 @@ struct TinycurveApp: App {
     @NSApplicationDelegateAdaptor(TinycurveAppDelegate.self) private var appDelegate
   #endif
 
-  private let runtime = AppRuntime { try TinycurveServices() }
+  private let runtime = AppRuntime<TinycurveServices>(
+    root: { try VaultStoreLayout.containersDirectory() },
+    didOpen: { try VaultStoreLayout.publishDefault(directory: $0.directory) }
+  )
 
   #if TINYCURVE_PROFILE && os(iOS)
     @State private var userProfile: JournalUserProfile
@@ -72,7 +76,7 @@ struct TinycurveApp: App {
     #if os(macOS)
       Settings {
         runtime.root { services in
-          JournalSceneAppearanceHost {
+          JournalSceneAppearanceHost(defaults: services.context.defaults) {
             TinycurveSettingsSceneRoot(
               vaultRuntime: services.vaultRuntime,
               systemNotificationAuthorization: services.systemNotificationAuthorization
@@ -85,7 +89,7 @@ struct TinycurveApp: App {
 
   private var journalRoot: some View {
     runtime.root { services in
-      JournalSceneAppearanceHost {
+      JournalSceneAppearanceHost(defaults: services.context.defaults) {
         RootView(
           vaultRuntime: services.vaultRuntime,
           hasCachedInitialVaultAvailability: services.hasCachedInitialVaultAvailability,
@@ -99,22 +103,27 @@ struct TinycurveApp: App {
   }
 }
 
-private struct TinycurveServices {
+@MainActor
+private final class TinycurveServices: AppInstance {
+  let context: AppContext
   let vaultRuntime: JournalVaultRuntime
   let systemNotificationAuthorization: SystemNotificationAuthorization
   let systemSharingCoordinator: VaultSystemSharingCoordinator
   let sharedWithYouNoticeDeliveryCoordinator: SharedWithYouNoticeDeliveryCoordinator
   let hasCachedInitialVaultAvailability: Bool
 
-  init() throws {
+  init(context: AppContext) throws {
+    self.context = context
     systemNotificationAuthorization = .shared
 
-    let defaults = UserDefaults.standard
+    let defaults = context.defaults
     let hasCachedInitialVaultAvailability = defaults.bool(
       forKey: JournalDefaults.hasResolvedInitialVaultAvailability
     )
 
-    let vaultRuntime = try TinycurveRuntimeLaunchPolicy.makeVaultRuntime()
+    let vaultRuntime = try TinycurveRuntimeLaunchPolicy.makeVaultRuntime(
+      layout: VaultStoreLayout(rootDirectoryURL: context.directory)
+    )
     if hasCachedInitialVaultAvailability {
       let preferredVaultID = defaults.string(forKey: JournalDefaults.lastSelectedVaultID)
         .flatMap { VaultID(uuidString: $0) }
@@ -130,6 +139,12 @@ private struct TinycurveServices {
       runtime: vaultRuntime
     )
     self.hasCachedInitialVaultAvailability = hasCachedInitialVaultAvailability
+  }
+
+  func shutdown() async {
+    await systemSharingCoordinator.shutdown()
+    await sharedWithYouNoticeDeliveryCoordinator.shutdown()
+    await vaultRuntime.shutdown()
   }
 }
 
@@ -598,6 +613,7 @@ private struct JournalHomeView: View {
   var body: some View {
     JournalHomeContent(
       state: contentState,
+      layout: vaultRuntime.layout,
       initialAvailabilityResolution: vaultRuntime.lastInitialAvailabilityResolution,
       systemCaptureRequest: $systemCaptureRequest,
       selectedHomeContentKind: $selectedHomeContentKind,
@@ -746,6 +762,7 @@ private enum JournalHomeContentState: Equatable {
 private struct JournalHomeContent: View {
 
   let state: JournalHomeContentState
+  let layout: VaultStoreLayout
   let initialAvailabilityResolution: VaultInitialAvailabilityResolution?
   @Binding var systemCaptureRequest: JournalCaptureRequest?
   @Binding var selectedHomeContentKind: JournalVault.Card.Kind?
@@ -773,6 +790,7 @@ private struct JournalHomeContent: View {
     case .creation(let vaultID):
       CreationView(
         vaultID: vaultID,
+        draftLayout: layout,
         systemCaptureRequest: $systemCaptureRequest,
         selectedHomeContentKind: $selectedHomeContentKind,
         onChangeVault: onOpenVaults,

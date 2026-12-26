@@ -4,6 +4,7 @@
 
 import AVFoundation
 import AppIntents
+import MuAppRuntime
 import FargMotionBlur
 import Foundation
 import UniformTypeIdentifiers
@@ -75,7 +76,7 @@ struct ApplyColorGradeToVideoIntent: ProgressReportingIntent {
   func perform() async throws
     -> some IntentResult & ReturnsValue<IntentFile> & ProvidesDialog
   {
-    let library = LUTLibrary()
+    let library = try await FargServices.runtime.instance().library
     let sourceInput = try ShortcutVideoInputValue.resolve(videoInputID)
     let baseLUT = try ColorGradeIntentConfiguration.lut(
       id: baseLUTID,

@@ -3,6 +3,7 @@
 //
 
 import AppIntents
+import MuAppRuntime
 import Foundation
 import UniformTypeIdentifiers
 
@@ -70,7 +71,7 @@ struct OpenVideoWithColorGradeIntent: AppIntent {
 
   @MainActor
   func perform() async throws -> some IntentResult {
-    let library = LUTLibrary()
+    let library = try await FargServices.runtime.instance().library
     let sourceInput = try ShortcutVideoInputValue.resolve(videoInputID)
     let baseLUT = try ColorGradeIntentConfiguration.lut(
       id: baseLUTID,

@@ -83,6 +83,7 @@ final class LUTLibrary: GraphObject {
   private var featureCache: [String: ColorCubeFeature] = [:]
 
   private let fileManager = FileManager.default
+  @ObservationIgnored private var isClosed = false
   @ObservationIgnored private var isLinkedFolderObservationActive = false
   @ObservationIgnored private var folderPresenters: [String: LUTFolderPresenter] = [:]
   @ObservationIgnored private var presenterRefreshTask: Task<Void, Never>?
@@ -261,6 +262,7 @@ final class LUTLibrary: GraphObject {
 
   /// Scans every link away from the main actor and applies changes automatically.
   func refreshLinkedFolders() async {
+    guard !isClosed else { return }
     if isRefreshingLinkedFolders {
       needsLinkedFolderRefresh = true
       await withCheckedContinuation { continuation in
@@ -277,7 +279,7 @@ final class LUTLibrary: GraphObject {
     repeat {
       needsLinkedFolderRefresh = false
       await performLinkedFolderRefresh()
-    } while needsLinkedFolderRefresh
+    } while needsLinkedFolderRefresh && !isClosed
     isRefreshingLinkedFolders = false
 
     let waiters = linkedFolderRefreshWaiters
@@ -342,6 +344,7 @@ final class LUTLibrary: GraphObject {
 
   /// Registers foreground-only file presenters and synchronizes current changes.
   func activateLinkedFolderObservation() async {
+    guard !isClosed else { return }
     isLinkedFolderObservationActive = true
     await refreshLinkedFolders()
   }
@@ -352,6 +355,16 @@ final class LUTLibrary: GraphObject {
     presenterRefreshTask?.cancel()
     presenterRefreshTask = nil
     removeAllFolderPresenters()
+  }
+
+  func shutdown() async {
+    isClosed = true
+    let refresh = presenterRefreshTask
+    deactivateLinkedFolderObservation()
+    await refresh?.value
+    if isRefreshingLinkedFolders {
+      await withCheckedContinuation { linkedFolderRefreshWaiters.append($0) }
+    }
   }
 
   /// Applies one freshly scanned plan as a durable automatic synchronization.

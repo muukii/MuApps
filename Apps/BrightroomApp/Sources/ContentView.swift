@@ -1,5 +1,6 @@
 import BrightroomEngine
 import BrightroomUI
+import MuAppRuntime
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -64,7 +65,14 @@ struct ContentView: View {
   }
 }
 
-struct ImageDocumentLoader {
+@MainActor
+final class ImageDocumentLoader: AppInstance {
+  let context: AppContext
+
+  init(context: AppContext) {
+    self.context = context
+  }
+
   func open(_ url: URL) throws -> ImageEditorDocument {
     // The picker grants access to the file only while it is held, and the
     // canvas decodes the image later, so read the bytes now.

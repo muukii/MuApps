@@ -4,7 +4,7 @@ import SwiftUI
 @main
 struct BrightroomApp: App {
 
-  private let runtime = AppRuntime { ImageDocumentLoader() }
+  private let runtime = AppRuntime<ImageDocumentLoader>()
 
   var body: some Scene {
     WindowGroup {

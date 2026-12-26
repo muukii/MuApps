@@ -155,7 +155,10 @@ final class LUTPreviewSampleLibrary {
 
   private let fileManager = FileManager.default
 
-  init() {
+  private let applicationSupport: URL
+
+  init(applicationSupport: URL = .applicationSupportDirectory) {
+    self.applicationSupport = applicationSupport
     load()
   }
 
@@ -316,10 +319,6 @@ final class LUTPreviewSampleLibrary {
 
   private var importedSamples: [LUTPreviewSample] {
     samples.filter(\.canEdit)
-  }
-
-  private var applicationSupport: URL {
-    fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
   }
 
   private var imageDirectory: URL {

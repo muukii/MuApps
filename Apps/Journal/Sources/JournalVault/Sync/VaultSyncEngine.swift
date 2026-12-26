@@ -207,6 +207,7 @@ public protocol VaultSyncEngine: Sendable {
 
   /// Brings the engine up as an app-lifetime service. Idempotent.
   func start() async
+  func shutdown() async
 
   /// Resolves whether this installation should start from recovered iCloud
   /// vaults or local-only state.
@@ -274,13 +275,14 @@ public actor LoggingVaultSyncEngine: VaultSyncEngine {
   private let registry: VaultStoreRegistry
   private let log = Logger(subsystem: "app.muukii.journal", category: "VaultSync")
   private var observationTask: Task<Void, Never>?
+  private var isClosed = false
 
   public init(registry: VaultStoreRegistry) {
     self.registry = registry
   }
 
   public func start() async {
-    guard observationTask == nil else { return }
+    guard !isClosed, observationTask == nil else { return }
     log.info("start — logging stub, no CloudKit transport")
     observationTask = Task { [registry, log] in
       for await vaultID in registry.localMutations() {
@@ -290,6 +292,13 @@ public actor LoggingVaultSyncEngine: VaultSyncEngine {
         )
       }
     }
+  }
+
+  public func shutdown() async {
+    isClosed = true
+    observationTask?.cancel()
+    await observationTask?.value
+    observationTask = nil
   }
 
   public func resolveInitialVaultAvailability() async -> VaultInitialAvailabilityResolution {

@@ -185,6 +185,10 @@ final class DownloadManager: Sendable {
     identifierPrefix: "app.muukii.verse.download"
   )
   private let modelContainer: ModelContainer
+  let directory: URL
+  private var isClosed = false
+  private var submissions: [UUID: Task<Void, Never>] = [:]
+  private var temporaryDownloads: [UUID: Task<URL, any Error>] = [:]
   private var jobs: [TypedIdentifier<VideoItem>: ContinuedTaskManager.Job<Bool>] = [:]
   private var urlSessionTasks: [TypedIdentifier<VideoItem>: URLSessionDownloadTask] = [:]
   #if !os(iOS)
@@ -196,9 +200,26 @@ final class DownloadManager: Sendable {
   // MARK: - Initialization
 
   init(
-    modelContainer: ModelContainer
+    modelContainer: ModelContainer,
+    directory: URL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
   ) {
     self.modelContainer = modelContainer
+    self.directory = directory
+  }
+
+  func shutdown() async {
+    isClosed = true
+    let transfers = temporaryDownloads.values
+    for transfer in transfers { transfer.cancel() }
+    // Submission hops to the manager actor before it returns a job handle.
+    for submission in submissions.values { await submission.value }
+    let pending = jobs.values
+    await continuedTasks.cancelAll()
+    for job in pending { _ = try? await job.value }
+    for transfer in transfers { _ = await transfer.result }
+    jobs.removeAll()
+    pendingItemIDs.removeAll()
+    activeDownloads.removeAll()
   }
 
   // MARK: - Public API
@@ -211,6 +232,7 @@ final class DownloadManager: Sendable {
     option: YouTubeStreamService.DownloadOption
   ) async throws -> TypedIdentifier<VideoItem> {
 
+    guard !isClosed else { throw CancellationError() }
     // Fetch VideoItem
     let context = ModelContext(modelContainer)
     let videoIDRaw = videoID.rawValue
@@ -316,7 +338,30 @@ final class DownloadManager: Sendable {
     fileExtension: String,
     progressHandler: @MainActor @escaping (Double) -> Void
   ) async throws -> URL {
-    // Prepare destination file path in temporary directory
+    guard !isClosed else { throw CancellationError() }
+    let id = UUID()
+    let transfer = Task {
+      try await self.transferTemporary(
+        streamURL: streamURL, videoID: videoID, fileExtension: fileExtension,
+        progressHandler: progressHandler
+      )
+    }
+    temporaryDownloads[id] = transfer
+    defer { temporaryDownloads[id] = nil }
+    return try await withTaskCancellationHandler {
+      try await transfer.value
+    } onCancel: {
+      transfer.cancel()
+    }
+  }
+
+  private func transferTemporary(
+    streamURL: URL,
+    videoID: YouTubeContentID,
+    fileExtension: String,
+    progressHandler: @MainActor @escaping (Double) -> Void
+  ) async throws -> URL {
+    try Task.checkCancellation()
     let tempDir = FileManager.default.temporaryDirectory
     let fileName = "\(videoID.rawValue)_temp_\(UUID().uuidString).\(fileExtension)"
     let destinationURL = tempDir.appendingPathComponent(fileName)
@@ -339,6 +384,7 @@ final class DownloadManager: Sendable {
 
     // Start download task
     let downloadTask = session.downloadTask(with: streamURL)
+    defer { session.invalidateAndCancel() }
     downloadTask.resume()
 
     // Track for progress throttling
@@ -367,8 +413,7 @@ final class DownloadManager: Sendable {
       }
     }
 
-    session.finishTasksAndInvalidate()
-
+    try Task.checkCancellation()
     guard let resultURL = finalURL else {
       throw DownloadError.noData
     }
@@ -377,8 +422,8 @@ final class DownloadManager: Sendable {
   }
 
   /// Restore pending downloads on app launch.
-  /// Call this after configure(modelContainer:).
   func restorePendingDownloads() async {
+    guard !isClosed else { return }
 
     let context = ModelContext(modelContainer)
     // Find VideoItems that have active download state
@@ -389,6 +434,7 @@ final class DownloadManager: Sendable {
     // Filter items with downloadState
     let pendingItems = items.filter { $0.downloadState != nil }
 
+    var restoredIDs: [TypedIdentifier<VideoItem>] = []
     for item in pendingItems {
       guard let downloadState = item.downloadState, activeDownloads[item.typedID] == nil else { continue }
 
@@ -403,17 +449,26 @@ final class DownloadManager: Sendable {
       // Transfers and exports are transient; interrupted jobs restart from their source URLs.
       downloadState.status = .pending
       pendingItemIDs.append(item.typedID)
+      restoredIDs.append(item.typedID)
     }
 
-    for itemID in pendingItemIDs {
+    for itemID in restoredIDs {
       await submitDownload(itemID: itemID)
     }
   }
 
   /// Submits one download as a continued task; rejected requests run ordinarily.
   private func submitDownload(itemID: TypedIdentifier<VideoItem>) async {
-    guard let progress = activeDownloads[itemID] else { return }
+    guard !isClosed, pendingItemIDs.contains(itemID), let progress = activeDownloads[itemID] else { return }
+    let id = UUID()
+    let submission = Task { await self.submit(progress) }
+    submissions[id] = submission
+    await submission.value
+    submissions[id] = nil
+  }
 
+  private func submit(_ progress: DownloadProgress) async {
+    let itemID = progress.itemID
     let job = await continuedTasks.submit(
       title: progress.videoTitle ?? "Downloading video",
       subtitle: "YouTube: \(progress.videoID)",
@@ -429,6 +484,11 @@ final class DownloadManager: Sendable {
       #else
       return await self.performDownload(itemID: itemID, context: context)
       #endif
+    }
+    guard pendingItemIDs.contains(itemID) else {
+      job.cancel()
+      _ = try? await job.value
+      return
     }
     jobs[itemID] = job
   }
@@ -503,7 +563,9 @@ final class DownloadManager: Sendable {
         let currentState = currentItem.downloadState
       else { throw DownloadError.videoItemNotFound }
       // Publish only a complete file, with a unique name so a failed run cannot replace saved media.
-      let destination = URL.documentsDirectory.appendingPathComponent(
+      guard !isClosed else { throw CancellationError() }
+      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+      let destination = directory.appendingPathComponent(
         "\(videoID.rawValue)_\(UUID().uuidString).\(fileExtension)"
       )
       try FileManager.default.moveItem(at: completedFile, to: destination)

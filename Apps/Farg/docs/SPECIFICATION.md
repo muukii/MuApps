@@ -14,6 +14,14 @@ its dedicated Färg icon and supports portrait orientation only.
 The visible app name remains **Färg**, while Spotlight can also find the app
 when a person searches for **Farg** without the diacritic.
 
+## Local storage
+
+Färg and its Shortcuts open the same default container, including when a
+Shortcut runs before the editor opens. Its Application Support directory holds
+the LUT collections, linked folder bookmarks, default video folder bookmark
+and custom preview samples. The first launch uses fresh storage and preferences,
+so users select their folders and import their LUTs again.
+
 ## Privacy
 
 - Färg does not collect or transmit personal data. It has no account system,

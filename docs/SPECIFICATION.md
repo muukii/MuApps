@@ -4,7 +4,8 @@
 
 - Each app under `Apps/` creates its own default container on first launch and restores it on subsequent launches. Windows and native Settings scenes share the same services. Documents and camera galleries remain local to their windows.
 - If the container record cannot be read or services fail to open, the app shows the error and offers **Retry**. Retrying reopens the same storage for all windows.
-- AmbientLight brings over the selected scene, introduction status and brightness. Färg brings over onboarding and the camera microphone preference. Each copies these settings into its container once. Existing LUTs, folder bookmarks, Verse libraries and Tinycurve vaults keep their storage locations.
+- Each container starts with fresh preferences and local storage. Earlier local settings, bookmarks, LUTs, downloads and databases are left in their original locations. Tinycurve and Verse continue to sync with the same CloudKit databases, so cloud records may reappear.
+- Färg Shortcuts use the editor’s LUT library. Tinycurve publishes its default container in the App Group for widgets, App Intents and the Share extension.
 
 ## Distribution Boundary
 - App Store Connect uploads and Ad Hoc OTA installation are independent distribution paths.
@@ -451,8 +452,8 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - Imported originals and transcript JSON use package-owned CKAsset staging/retry. Removing a downloaded YouTube cache does not remove content on other devices; deleting history removes its synchronized children and imported original remotely
 - Manual ordering uses stable identity as a tie-breaker when devices independently choose the same position. Concurrent changes to the same record use the shared stack's local-pending-wins policy; there is no field-level or collaborative transcript merge
 - CloudKit starts at launch, refreshes on foreground activation/notifications, and can be refreshed from Settings. iCloud availability is independent of offline local editing
-- Storage starts fresh in the versioned Application Support library directory. Old Verse data is not migrated or restored; Development and Production have separate local stores. A failure opening the new store displays Library Unavailable and never automatically deletes the store
-- YouTube downloaded caches remain in Documents; imported originals are stored under the versioned library's Media directory
+- Storage starts fresh inside the default container. Development and Production have separate local stores. A failure opening the new store displays Library Unavailable and never automatically deletes the store
+- The library keeps completed YouTube downloads in `Downloads` and imported originals in `Media` under the container’s environment directory
 - Imported Files URLs are used only while copying; persistent playback uses the app-managed copy
 - Dropped files are staged as a temporary copy, copied into the versioned library's Media directory like Files imports, and the staged copy is then removed; the original file is never modified
 - Subtitle import/export via Files

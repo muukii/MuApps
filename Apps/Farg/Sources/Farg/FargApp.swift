@@ -6,6 +6,7 @@
 //
 
 import AVFoundation
+import Containerization
 import MuAppRuntime
 import SwiftUI
 
@@ -20,12 +21,6 @@ private enum FargDefaults {
 @main
 struct FargApp: App {
 
-  private let runtime = AppRuntime(
-    migratingDefaults: [FargDefaults.hasCompletedOnboarding, "camera.microphoneEnabled"]
-  ) { _ in
-    FargServices()
-  }
-
   init() {
     // AVFoundation requires this opt-in before the first player or player item
     // is initialized; changing the policy after that point raises an exception.
@@ -36,7 +31,7 @@ struct FargApp: App {
 
   var body: some Scene {
     WindowGroup {
-      runtime.root { services in
+      FargServices.runtime.root { services in
         FargAppRootView(services: services)
           .task {
             FargGestureHaptics.prepareSharedEngine()
@@ -46,9 +41,28 @@ struct FargApp: App {
   }
 }
 
-private struct FargServices {
-  let library = LUTLibrary()
-  let defaultVideoFolder = DefaultVideoFolderStore()
+@MainActor
+final class FargServices: AppInstance {
+  // Shortcuts can launch the app before the first scene appears.
+  static let runtime = AppRuntime<FargServices>()
+
+  let context: AppContext
+  let library: LUTLibrary
+  let defaultVideoFolder: DefaultVideoFolderStore
+  let previewSamples: LUTPreviewSampleLibrary
+
+  init(context: AppContext) {
+    self.context = context
+    library = LUTLibrary(applicationSupport: context.directory)
+    defaultVideoFolder = DefaultVideoFolderStore(
+      indexURL: context.directory.appending(path: "default-video-folder.json")
+    )
+    previewSamples = LUTPreviewSampleLibrary(applicationSupport: context.directory)
+  }
+
+  func shutdown() async {
+    await library.shutdown()
+  }
 }
 
 /// Routes a first launch through onboarding before constructing the editor home.
@@ -64,7 +78,8 @@ private struct FargAppRootView: View {
       if hasCompletedOnboarding {
         RootView(
           library: services.library,
-          defaultVideoFolder: services.defaultVideoFolder
+          defaultVideoFolder: services.defaultVideoFolder,
+          previewSamples: services.previewSamples
         )
         .transition(.opacity)
       } else {

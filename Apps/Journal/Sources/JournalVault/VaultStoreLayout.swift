@@ -8,15 +8,16 @@ import Foundation
 ///   production/                DebugProduction on device/Mac,
 ///                              Release/TestFlight/App Store,
 ///                              CloudKit Production database
-///     catalog.sqlite           VaultCatalogStore
-///     Vaults/
-///       <vault-id>/
-///         store.sqlite         VaultContentStore(vaultID)
-///         media/               attachment bytes, one file per attachment id
-///         .authored-write.lock  advisory lock for app/extension authored writes
-///     SyncState/               CKSyncEngine state envelopes. Engine state
-///                              is per CloudKit *database* (private / shared),
-///                              not per vault, so it lives at the environment root.
+///     Containers/<container-id>/Data/
+///       catalog.sqlite           VaultCatalogStore
+///       Vaults/
+///         <vault-id>/
+///           store.sqlite         VaultContentStore(vaultID)
+///           media/               attachment bytes, one file per attachment id
+///           .authored-write.lock  advisory lock for app/extension authored writes
+///       SyncState/               CKSyncEngine state envelopes. Engine state
+///                                is per CloudKit *database* (private / shared),
+///                                not per vault, so it lives at the container root.
 /// ```
 ///
 /// Per-vault sync bookkeeping (record system fields, the pending-mutation
@@ -48,19 +49,47 @@ public struct VaultStoreLayout: Hashable, Sendable {
   public static func appGroup(
     cloudKitEnvironment: VaultCloudKitEnvironment = .current
   ) throws -> VaultStoreLayout {
-    guard
-      let container = FileManager.default.containerURL(
-        forSecurityApplicationGroupIdentifier: appGroupIdentifier
-      )
-    else {
+    try publishedLayout(in: containersDirectory(cloudKitEnvironment: cloudKitEnvironment))
+  }
+
+  public static func containersDirectory(
+    cloudKitEnvironment: VaultCloudKitEnvironment = .current
+  ) throws -> URL {
+    guard let container = FileManager.default.containerURL(
+      forSecurityApplicationGroupIdentifier: appGroupIdentifier
+    ) else {
       throw Error.appGroupContainerUnavailable
     }
-    return VaultStoreLayout(
-      rootDirectoryURL: appGroupRootDirectoryURL(
-        containerURL: container,
-        cloudKitEnvironment: cloudKitEnvironment
-      )
-    )
+    return appGroupRootDirectoryURL(
+      containerURL: container,
+      cloudKitEnvironment: cloudKitEnvironment
+    ).appending(path: "Containers", directoryHint: .isDirectory)
+  }
+
+  /// Only the app creates containers. Extensions resolve the published UUID
+  /// relative to their own App Group URL, which can change across installs.
+  public static func publishDefault(directory: URL) throws {
+    let root = directory.deletingLastPathComponent().deletingLastPathComponent()
+    guard let id = UUID(uuidString: directory.deletingLastPathComponent().lastPathComponent),
+      directory.lastPathComponent == "Data"
+    else { throw CocoaError(.fileReadCorruptFile) }
+    try JSONEncoder().encode(id).write(to: root.appending(path: ".default"), options: .atomic)
+  }
+
+  static func publishedLayout(in root: URL) throws -> VaultStoreLayout {
+    let data = try Data(contentsOf: root.appending(path: ".default"))
+    let id = try JSONDecoder().decode(UUID.self, from: data)
+    let container = root.appending(path: id.uuidString)
+    let directory = container.appending(path: "Data", directoryHint: .isDirectory)
+    // Retirement marks the record before the next launch deletes its files.
+    struct Record: Decodable {
+      let state: String
+    }
+    let metadata = try Data(contentsOf: container.appending(path: "container.json"))
+    guard try JSONDecoder().decode(Record.self, from: metadata).state == "active",
+      try directory.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true
+    else { throw CocoaError(.fileReadCorruptFile) }
+    return VaultStoreLayout(rootDirectoryURL: directory)
   }
 
   static func appGroupRootDirectoryURL(

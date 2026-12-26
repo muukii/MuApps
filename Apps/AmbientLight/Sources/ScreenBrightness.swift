@@ -50,6 +50,13 @@ final class ScreenBrightness {
     }
   }
 
+  func shutdown() {
+    if let observation {
+      NotificationCenter.default.removeObserver(observation)
+      self.observation = nil
+    }
+  }
+
   /// Applies the remembered level while the light is showing, and returns
   /// the device's own level otherwise.
   func setEngaged(_ engaged: Bool) {

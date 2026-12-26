@@ -7,10 +7,13 @@ import JournalVault
 struct JournalQuickCapturePreferencesTests {
   @Test
   func shareDestination_isEnvironmentScopedAndResolvesWritableDescriptor() throws {
-    let suiteName = "JournalQuickCapturePreferencesTests.\(UUID().uuidString)"
-    let defaults = try #require(UserDefaults(suiteName: suiteName))
-    defer { defaults.removePersistentDomain(forName: suiteName) }
-    let preferences = JournalQuickCapturePreferences(suiteName: suiteName)
+    let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let preferences = JournalQuickCapturePreferences { environment in
+      let directory = root.appending(path: environment.rawValue)
+      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+      return VaultStoreLayout(rootDirectoryURL: directory)
+    }
     let developmentVault = JournalWritableVault(id: VaultID(), title: "Development")
     let productionVault = JournalWritableVault(id: VaultID(), title: "Production")
 
@@ -29,10 +32,14 @@ struct JournalQuickCapturePreferencesTests {
 
   @Test
   func shareDestination_doesNotFallbackWhenStoredVaultIsNoLongerWritable() throws {
-    let suiteName = "JournalQuickCapturePreferencesTests.\(UUID().uuidString)"
-    let defaults = try #require(UserDefaults(suiteName: suiteName))
-    defer { defaults.removePersistentDomain(forName: suiteName) }
-    let preferences = JournalQuickCapturePreferences(suiteName: suiteName)
+    let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let preferences = JournalQuickCapturePreferences { environment in
+      let directory = root.appending(path: environment.rawValue)
+      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+      return VaultStoreLayout(rootDirectoryURL: directory)
+    }
+    #expect(try preferences.selectedVaultID(environment: .development) == nil)
     let removedVault = JournalWritableVault(id: VaultID(), title: "Removed")
     let otherVault = JournalWritableVault(id: VaultID(), title: "Other")
     try preferences.setSelectedVault(removedVault, environment: .development)
@@ -43,5 +50,7 @@ struct JournalQuickCapturePreferencesTests {
     )
 
     #expect(resolved == nil)
+    try preferences.setSelectedVault(nil, environment: .development)
+    #expect(try preferences.selectedVaultID(environment: .development) == nil)
   }
 }
