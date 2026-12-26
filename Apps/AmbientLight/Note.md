@@ -8,7 +8,15 @@
 - Scene の動きは主役にしない。静止、または呼吸に近い非常に遅い変化によって、長く置いておける光にする。
 - 鑑賞中は操作 UI を完全に隠し、光と黒い余白だけを残す。
 
-## Feature Idea: Light Painting Scenes
+## Direction: Sun and Moon (2026-12-27)
+
+- ユーザーの指示で方向転換した。緯度経度と時刻に合わせた太陽と月の光だけを表示し、既存の4 Sceneと調整UIは削除した。
+- 光は黒い空間に浮かぶ物体として扱い、ベゼルには必ず黒で到達する。画面の縁に沿う形のマスクは輪郭を見せてしまうため、光そのものを縁の手前で消す。
+- 位置、色、月の満ち欠けと傾きは実際の空に従う。大きさだけは作品としての誇張で、実寸では点になる。
+- SwiftUIの `dithersColor` はリニア空間でノイズを足し、黒を最大14/255持ち上げるため使わない。
+- 参考: [2D Sun（周縁減光とコロナの減衰、CC0）](https://godotshaders.com/shader/2d-sun-with-bloom-filter-coronal-flares/)、[SunCalc（月の輝く縁の向き）](https://github.com/mourner/suncalc)、[Air mass（Kasten–Youngの式）](https://en.wikipedia.org/wiki/Air_mass_(solar_energy))、[Limb darkening](https://en.wikipedia.org/wiki/Limb_darkening)。コードは移植していない。
+
+## 以前の構想: Light Painting Scenes（2026-12-27 に終了）
 
 - 2026-09-06: ユーザーの指示で先頭の `Solar Field` を削除した。当時は Amber Fog、Aurora、Color Tide、Firelight、Moon Smoke の5種類で、初期表示は Amber Fog とした。
 - 2026-09-23: ユーザーの指示で末尾の Firelight と Moon Smoke を削除した。現在は Amber Fog、Aurora、Color Tide の3種類で、旧ID 5・6の保存値は Amber Fog に戻す。以下の Light Painting の構想は後続候補として扱う。

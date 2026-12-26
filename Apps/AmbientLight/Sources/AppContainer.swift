@@ -11,6 +11,7 @@ import SwiftUI
 final class AppContainer {
 
   let screenBrightness = ScreenBrightness()
+  let observerLocation = ObserverLocation()
 
   private var isAppActive = false
   private var isInForeground = false

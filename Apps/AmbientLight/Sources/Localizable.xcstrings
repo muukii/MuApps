@@ -4,12 +4,6 @@
     "" : {
 
     },
-    "%@ K" : {
-
-    },
-    "%@%%" : {
-
-    },
     "1" : {
 
     },
@@ -22,10 +16,10 @@
     "8" : {
 
     },
-    "Angle: %.0f°" : {
+    "Allow Location in Settings" : {
 
     },
-    "Animation: %.2f" : {
+    "Angle: %.0f°" : {
 
     },
     "Begin" : {
@@ -34,49 +28,25 @@
     "CALM LIGHT" : {
 
     },
-    "Choose a scene, shape its light, and let a timer end the glow quietly." : {
+    "Calm Light uses your approximate location to place the sun and moon. It stays on this device." : {
 
     },
-    "Color 1" : {
+    "Dawn" : {
 
     },
-    "Color 2" : {
+    "Daylight" : {
 
     },
-    "Color 3" : {
-
-    },
-    "Color 4" : {
-
-    },
-    "Color Speed: %.2f" : {
-
-    },
-    "Complexity: %.1f" : {
-
-    },
-    "Density: %.2f" : {
-
-    },
-    "Drift: %.2f" : {
+    "Dusk" : {
 
     },
     "Exposure Adjust" : {
-
-    },
-    "Flow Direction: %@" : {
-
-    },
-    "Frequency: %.1f" : {
 
     },
     "Glow: %.2f" : {
 
     },
     "HDR" : {
-
-    },
-    "HDR Headroom: %.1fx" : {
 
     },
     "Headroom Values" : {
@@ -94,28 +64,25 @@
     "Linear" : {
 
     },
-    "OKLAB" : {
+    "Location" : {
 
     },
-    "OKLCH" : {
+    "Location is off, so the sky is estimated from your time zone. Sunrise, sunset and the moon may be off." : {
 
     },
-    "Peak Brightness: %.1fx" : {
+    "Moon" : {
 
     },
-    "Radial" : {
+    "Moonlight" : {
+
+    },
+    "Night" : {
 
     },
     "Red" : {
 
     },
     "Same HDR color with different headroom values" : {
-
-    },
-    "Saturation: %.2f" : {
-
-    },
-    "Scale: %.1f" : {
 
     },
     "SDR" : {
@@ -127,10 +94,16 @@
     "Set down your screen.\nLet it glow." : {
 
     },
-    "Speed: %.2f" : {
+    "sRGB" : {
 
     },
-    "sRGB" : {
+    "Sun" : {
+
+    },
+    "Sunrise" : {
+
+    },
+    "Sunset" : {
 
     },
     "System colors with exposure adjustment (-2 to +4)" : {
@@ -139,7 +112,22 @@
     "Tap to wake" : {
 
     },
-    "Wave Height: %.2f" : {
+    "The moon has not risen" : {
+
+    },
+    "The moon is %@ lit" : {
+
+    },
+    "The sun and moon as they stand above you now, floating in the dark. Calm Light uses your approximate location to place them." : {
+
+    },
+    "The sun is %@ above the horizon" : {
+
+    },
+    "The sun is %@ below the horizon" : {
+
+    },
+    "Timer" : {
 
     },
     "When time ends, the light turns off and the screen can sleep." : {

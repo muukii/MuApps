@@ -7,6 +7,9 @@ let ambientLightInfoPlist: InfoPlist = .extendingDefault(with: [
   "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)",
   "ITSAppUsesNonExemptEncryption": false,
   "LSApplicationCategoryType": "public.app-category.lifestyle",
+  "NSLocationDefaultAccuracyReduced": true,
+  "NSLocationWhenInUseUsageDescription":
+    "Calm Light places the sun and moon as they stand above you. Your location stays on this device.",
   "UIApplicationSupportsIndirectInputEvents": true,
   "UILaunchScreen": .dictionary([:]),
   "UIStatusBarHidden": true,
@@ -53,6 +56,24 @@ let project = Project(
           "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": "AccentColor",
           "MTL_FAST_MATH": "YES",
         ]),
+        configurations: [
+          .debug(name: "Debug"),
+          .release(name: "Release"),
+        ]
+      )
+    ),
+    .target(
+      name: "AmbientLightTests",
+      destinations: .app,
+      product: .unitTests,
+      bundleId: "app.muukii.ambientlight.tests",
+      deploymentTargets: .app,
+      infoPlist: .default,
+      buildableFolders: ["Tests/AmbientLightTests"],
+      dependencies: [
+        .target(name: "AmbientLight")
+      ],
+      settings: .settings(
         configurations: [
           .debug(name: "Debug"),
           .release(name: "Release"),

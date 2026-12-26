@@ -18,7 +18,7 @@ import UIKit
 ///     xcrun devicectl device process launch --device <id> --console \
 ///       --terminate-existing app.muukii.ambientlight -- \
 ///       -CalmLightHDRProbe YES -CalmLightBrightnessSweep YES \
-///       -hasSeenLightIntroduction YES -currentPage 0
+///       -hasSeenLightIntroduction YES
 @MainActor
 enum HDRProbe {
 
@@ -112,7 +112,7 @@ enum HDRProbe {
 #if DEBUG
 import SwiftUI
 
-/// A patch of candle color at exactly SDR white, for judging HDR by eye.
+/// A white patch at exactly SDR white, for judging HDR by eye.
 ///
 /// Enable with `-CalmLightHDRReference YES`. If the center of a light looks
 /// brighter than this patch, the light is being displayed above SDR white.
@@ -123,21 +123,8 @@ struct HDRReferencePatch: View {
   }
 
   var body: some View {
-    GeometryReader { proxy in
-      Rectangle()
-        .fill(.black)
-        .colorEffect(
-          ShaderLibrary.candleFlame(
-            .float2(proxy.size),
-            .float(1_900),
-            .float(1),
-            .float2(0, 0),
-            .float(1_000),
-            .color(Color(Color.Resolved(colorSpace: .sRGBLinear, red: 1, green: 1, blue: 1)))
-          )
-        )
-        .drawingGroup(opaque: true, colorMode: .extendedLinear)
-    }
+    Rectangle()
+      .fill(Color(Color.Resolved(colorSpace: .sRGBLinear, red: 1, green: 1, blue: 1)))
     .frame(width: 140, height: 140)
     .overlay(alignment: .bottom) {
       Text("SDR 1.0")
