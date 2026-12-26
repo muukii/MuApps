@@ -62,6 +62,35 @@ struct AppRuntimeTests {
   }
 
   @Test
+  func interruptedMigrationCanRelaunch() async throws {
+    let key = namespace + ".preference"
+    UserDefaults.standard.set(42, forKey: key)
+    defer {
+      UserDefaults.standard.removeObject(forKey: key)
+      cleanUp()
+    }
+
+    struct StartupError: Error {}
+    do {
+      let runtime = AppRuntime<Void>(namespace: namespace, root: root, migratingDefaults: [key]) { defaults in
+        #expect(defaults.integer(forKey: key) == 42)
+        throw StartupError()
+      }
+      await runtime.start()
+      let result = try #require(runtime.result)
+      #expect(throws: StartupError.self) { try result.get() }
+    }
+
+    let nextLaunch = AppRuntime(namespace: namespace, root: root, migratingDefaults: [key]) { defaults in
+      defaults.integer(forKey: key)
+    }
+    await nextLaunch.start()
+    let restored = try #require(nextLaunch.result).get()
+    #expect(restored.services == 42)
+    #expect(try directories().count == 1)
+  }
+
+  @Test
   func missingRecordPreservesSavedPreferencesUntilRecovery() async throws {
     defer { cleanUp() }
     let key = namespace + ".preference"

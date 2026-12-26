@@ -41,9 +41,16 @@ public final class AppRuntime<Services> {
       rootDirectory: .init(url: root),
       namespace: namespace,
       beforeRemoving: { _, name in
-        // A missing record looks like an interrupted creation. Never reclaim saved preferences.
-        if UserDefaults(suiteName: name)?.persistentDomain(forName: name)?.isEmpty == false {
-          throw CocoaError(.fileReadCorruptFile)
+        // A lost record looks like an interrupted creation. Only reclaim values
+        // that the next creation can copy again, including a partial migration.
+        guard let saved = UserDefaults(suiteName: name)?.persistentDomain(forName: name) else { return }
+        for (key, value) in saved {
+          guard keys.contains(key),
+            let original = UserDefaults.standard.object(forKey: key) as? NSObject,
+            original.isEqual(value)
+          else {
+            throw CocoaError(.fileReadCorruptFile)
+          }
         }
       }
     ) { context in
