@@ -74,7 +74,9 @@ jobs:
         run: actionlint -shellcheck= .github/workflows/*.yml
       - name: Preview the local publish plan through mise
         if: github.event_name == 'pull_request'
-        run: mise publish --dry-run
+        run: |
+          mise publish --dry-run
+          mise publish Farg --only tuist --dry-run
       - name: Check Tuist configuration for generation and preview publishing
         if: inputs.distribution != 'appstore'
         run: |
@@ -101,9 +103,11 @@ jobs:
       - name: Test deployment versioning and entitlements without Apple credentials
         if: inputs.distribution != 'adhoc'
         run: python3 -m unittest discover -s .mise/tools/deploy -v
-      - name: Test shared signing entitlements for Ad Hoc
+      - name: Test shared signing and publishing for Ad Hoc
         if: inputs.distribution == 'adhoc'
-        run: python3 -m unittest discover -s .mise/tools/deploy -p test_entitlements.py -v
+        run: |
+          python3 -m unittest discover -s .mise/tools/deploy -p test_entitlements.py -v
+          python3 -m unittest discover -s .mise/tools/deploy -p test_local_publish.py -v
       - name: Test Ad Hoc export and preview publication without credentials
         if: inputs.distribution != 'appstore'
         run: |

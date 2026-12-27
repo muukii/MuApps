@@ -40,17 +40,16 @@ class SelectionTests(unittest.TestCase):
 
 
 class WorkflowTests(PushDiffFixture):
-  extra_files = (SCHEMES_PATH,)
+  extra_files = (SCHEMES_PATH, ".mise/tools/deploy/publish-plan.jq")
 
-  def test_generate_workspace_without_package_credentials(self):
-    tuist = self.root / "tuist"
-    tuist.write_text('#!/bin/sh\necho "$@"\n')
-    tuist.chmod(0o755)
-    result, _ = self.run_workflow_step(
-      "deploy-adhoc-ota.yml", "Generate workspace", PATH=f"{self.root}:/usr/bin:/bin",
-    )
-    self.assertEqual(result.returncode, 0, result.stderr)
-    self.assertEqual(result.stdout.splitlines(), ["install", "generate --no-open"])
+  def test_manual_preview_selection(self):
+    for app, scheme in [("Farg", "Farg"), ("Journal", "Tinycurve"), ("unknown", None)]:
+      result, output = self.run_workflow_step(
+        "deploy-adhoc-ota.yml", "Prepare preview matrix and build number",
+        APP=app, GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_RUN_NUMBER="101",
+      )
+      self.assertEqual(result.returncode == 0, scheme is not None, result.stderr)
+      self.assertEqual(output, f'schemes=["{scheme}"]\nbuild=1.1.1\n' if scheme else "")
 
   @unittest.skipUnless(shutil.which("ruby"), "Workflow structure check uses Ruby's YAML parser")
   def test_selected_schemes_export_and_share_on_the_same_runner_without_public_artifacts(self):
@@ -76,7 +75,9 @@ class WorkflowTests(PushDiffFixture):
     self.assertFalse(publish["concurrency"]["cancel-in-progress"])
     steps = publish["steps"]
     names = [step.get("name") for step in steps]
-    self.assertLess(names.index("Export Ad Hoc IPA"), names.index("Publish signed IPA to Tuist"))
+    task = steps[names.index("Publish preview to Tuist")]
+    self.assertEqual(task["run"], 'mise publish "$SCHEME" --only tuist --yes')
+    self.assertEqual(task["env"]["MUAPPS_ADHOC_BUILD"], "${{ needs.prepare.outputs.build }}")
     for step in steps[names.index("Skip superseded previews") + 1:]:
       self.assertEqual(step["if"], "steps.latest.outputs.skip == 'false'")
       self.assertNotIn("continue-on-error", step)

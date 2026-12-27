@@ -567,14 +567,18 @@ class WorkflowInvocationTests(unittest.TestCase):
       mise = Path(directory) / "mise"
       mise.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\"\n")
       mise.chmod(0o755)
-      for dry_run, flags in [("false", []), ("true", ["--dry-run"])]:
+      for dry_run, platform, expected in [
+        ("false", "all", ["publish", "Verse", "--only", "asc", "--yes"]),
+        ("true", "all", ["deploy", "Verse", "--yes", "--dry-run"]),
+        ("false", "iOS", ["deploy", "Verse", "--yes", "--platform", "iOS"]),
+      ]:
         with self.subTest(dry_run=dry_run):
           result = subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True, env={
             "PATH": f"{directory}:/usr/bin:/bin", "DEPLOY_APP": "Verse",
-            "DEPLOY_PLATFORM": "all", "DEPLOY_DRY_RUN": dry_run,
+            "DEPLOY_PLATFORM": platform, "DEPLOY_DRY_RUN": dry_run,
           })
           self.assertEqual(result.returncode, 0, result.stderr)
-          self.assertEqual(result.stdout.splitlines(), ["deploy", "Verse", "--yes", *flags])
+          self.assertEqual(result.stdout.splitlines(), expected)
 
 
 if __name__ == "__main__":

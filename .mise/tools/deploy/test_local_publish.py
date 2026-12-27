@@ -10,7 +10,8 @@ from test_deploy import CREDENTIALS
 
 
 class LocalPublishTests(PushDiffFixture):
-  extra_files = (".mise/tasks/publish", ".mise/tools/deploy/credentials.sh",
+  extra_files = (".gitignore", ".mise/tools/deploy/publish-plan.jq", ".mise/tools/adhoc/share.sh",
+                 ".mise/tasks/publish", ".mise/tools/deploy/credentials.sh",
                  ".mise/tools/deploy/worktree-status.sh", ".mise/tools/adhoc/schemes.json")
 
   def setUp(self):
@@ -28,17 +29,22 @@ class LocalPublishTests(PushDiffFixture):
     script(Path(scratch.name) / "tuist", '''
 test -z "${MUAPPS_ASC_PRIVATE_KEY:-}"
 case "$1" in
-  auth) test "${FAIL_AUTH:-0}" = 0 ;;
+  auth) if [[ "${GITHUB_ACTIONS:-}" == true ]]; then test "$2" = login; fi; test "${FAIL_AUTH:-0}" = 0 ;;
   generate) test "$TUIST_TINYCURVE_INCLUDE_REVEAL" = false ;;
   share)
     test -s "$2" && test "$3 $4" = "--track adhoc"
     echo "share $(basename "$2" .ipa)" >> "$CALLS"
-    test "$(basename "$2" .ipa)" != "${FAIL_SHARE:-}" ;;
+    test "$(basename "$2" .ipa)" != "${FAIL_SHARE:-}"
+    if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+      test "$2" = "$RUNNER_TEMP/ota/Farg.ipa" && test "$5" = --json
+      echo '{"url":"https://tuist.dev/preview"}'
+    fi ;;
 esac
 ''')
     script(self.root / ".mise/tools/deploy/archive.sh", '''
 test -z "${MUAPPS_ASC_PRIVATE_KEY:-}"
 test "$2 $3" = "iOS Release"
+if [[ "${GITHUB_ACTIONS:-}" == true ]]; then test "$5" = CURRENT_PROJECT_VERSION=395.1.2; fi
 echo "archive $1" >> "$CALLS"
 mkdir "$4/$1.xcarchive"
 ''')
@@ -63,6 +69,36 @@ test "$1" != "${FAIL_ASC:-}"
       stdin=subprocess.DEVNULL, env={**self.env, **env}, capture_output=True, text=True)
     self.assertNotIn(CREDENTIALS["MUAPPS_ASC_PRIVATE_KEY"], result.stdout + result.stderr)
     return result
+
+  def test_single_app_by_scheme_or_catalog_name(self):
+    for args, expected in [
+      (("Farg", "--only", "tuist"), ["archive Farg", "export Farg", "share Farg"]),
+      (("--only", "asc", "Farg"), ["asc Färg"]),
+      (("Färg",), ["archive Farg", "export Farg", "share Farg", "asc Färg"]),
+      (("Journal", "--only", "tuist"), ["archive Tinycurve", "export Tinycurve", "share Tinycurve"]),
+      (("Tinycurve", "--only", "asc"), ["asc Journal"]),
+      (("VoiceRecorder",), ["archive VoiceRecorder", "export VoiceRecorder", "share VoiceRecorder"]),
+    ]:
+      with self.subTest(args=args):
+        self.log.write_text("")
+        result = self.publish(*args, "--yes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.log.read_text().splitlines(), expected)
+
+  def test_single_app_plan_and_invalid_targets_never_upload(self):
+    result = self.publish("Farg", "--only", "tuist", "--dry-run", MUAPPS_ASC_PRIVATE_KEY="")
+    self.assertEqual(result.stdout, "Tuist (adhoc):\nFarg\n")
+    for args in [("Unknown",), ("",), ("Farg", "Verse"), ("VoiceRecorder", "--only", "asc")]:
+      self.assertNotEqual(self.publish(*args, "--yes").returncode, 0)
+    self.assertFalse(self.log.exists())
+
+  def test_actions_build_number_oidc_and_install_link(self):
+    summary = self.log.parent / "summary"
+    result = self.publish("Farg", "--only", "tuist", "--yes", GITHUB_ACTIONS="true",
+      MUAPPS_ADHOC_BUILD="395.1.2", RUNNER_TEMP=str(self.log.parent), GITHUB_STEP_SUMMARY=str(summary))
+    self.assertEqual(result.returncode, 0, result.stderr)
+    self.assertEqual(self.log.read_text().splitlines(), ["archive Farg", "export Farg", "share Farg"])
+    self.assertEqual(summary.read_text().strip(), "[Install Farg](https://tuist.dev/preview)")
 
   def test_complete_run_uses_catalog_order_with_all_exports_before_first_upload(self):
     result = self.publish("--yes")

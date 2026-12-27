@@ -158,6 +158,11 @@ The key remains only in the restricted temporary directory, including for dry-ru
 
 ## Local invocation
 
+Use `mise publish Farg --only asc` to upload Färg to App Store Connect. Actions
+uses this command for live uploads of all configured platforms for one app.
+Platform-specific retries and authenticated dry runs still use `mise deploy`.
+The `mise publish` dry run only lists targets offline.
+
 To upload every catalog app from a Mac, run `mise publish --only asc`. Omit
 `--only asc` to also publish the five private Tuist previews. See the
 [bulk publish instructions](ADHOC_DISTRIBUTION.md#publish-from-a-mac) for preflight and retries.
