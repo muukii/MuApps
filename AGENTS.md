@@ -77,9 +77,13 @@ tuist generate
 ```
 
 ### Building an app
+Use `mise build <scheme>` to install dependencies, generate the workspace, and
+build for a generic iOS Simulator. Pass extra xcodebuild arguments after `--`.
+
 ```bash
-xcodebuild -workspace MuApps.xcworkspace -scheme Verse -destination 'platform=iOS Simulator,name=iPhone 16' build
-xcodebuild -workspace MuApps.xcworkspace -scheme HelloWorld -destination 'platform=iOS Simulator,name=iPhone 16' build
+mise build Farg
+mise build HelloWorld
+mise build Verse -- -destination 'platform=iOS Simulator,name=iPhone 16'
 ```
 
 ### Running tests

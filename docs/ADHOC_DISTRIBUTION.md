@@ -17,7 +17,7 @@ On a push to `main`, [Deploy changed apps](https://github.com/muukii/MuApps/acti
 
 Open the app's **Install** link in the Actions run summary on a registered iPhone or iPad, sign in to Tuist, and confirm installation. Testers can also find builds by app and track in Tuist. On first publication verify that a signed-out browser has no access and a project member with a registered device can install and launch the expected build.
 
-App code, resources, listed dependencies, and shared build configuration follow the [ASC selection rules](APPSTORE_DEPLOYMENT.md#automatic-uploads-from-main). A change to VoiceRecorder alone publishes just its preview. A change to `Shared/MuDesignSystem` publishes Färg and VoiceRecorder previews and uploads Färg to ASC. Workflow, catalog and distribution tooling changes alone skip publication. A manual run of [Publish Ad Hoc previews to Tuist](https://github.com/muukii/MuApps/actions/workflows/deploy-adhoc-ota.yml) on `main` builds all five previews independently of ASC.
+App code, resources, listed dependencies, and shared build configuration follow the [ASC selection rules](APPSTORE_DEPLOYMENT.md#automatic-uploads-from-main). A change to VoiceRecorder alone publishes just its preview. A change to `Shared/MuDesignSystem` publishes Färg and VoiceRecorder previews and uploads Färg to ASC. Workflow, catalog and distribution tooling changes alone skip publication. A manual run of [Publish Ad Hoc previews to Tuist](https://github.com/muukii/MuApps/actions/workflows/deploy-adhoc-ota.yml) on `main` accepts an optional `app` name or scheme. Enter `Farg` to publish only Färg, or leave it blank for all five previews. Each job runs `mise publish <scheme> --only tuist --yes` with its assigned build number.
 
 ## Publish from a Mac
 
@@ -28,9 +28,16 @@ Confirm that the connected Tuist project is private and your account can share p
 ```sh
 mise install
 mise exec -- tuist auth login
+mise publish Farg --only tuist --dry-run   # check one preview offline
+mise publish Farg --only tuist             # confirm and share Färg
 mise publish --dry-run    # offline list of apps, platforms and destinations
 mise publish              # confirm once, then publish both catalogs
 ```
+
+Supply one exact catalog name or scheme. Both `Färg` and `Farg` select the
+same app, as do `Journal` and `Tinycurve`. Without `--only`, the selected app
+publishes to every supported destination. VoiceRecorder supports Tuist only.
+An unknown app or unsupported destination stops the command before signing.
 
 Use `mise publish --only tuist` for just the five Ad Hoc apps or
 `mise publish --only asc` for just App Store Connect. Use `--yes` for an

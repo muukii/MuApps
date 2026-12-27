@@ -33,7 +33,7 @@ if sys.argv[1] == "share":
   def share(self, **env):
     return subprocess.run(["bash", ".mise/tools/adhoc/share.sh", str(self.ipa)], cwd=ROOT,
       env={**os.environ, "PATH": f"{self.root}:{os.environ['PATH']}", "CALLS": str(self.calls),
-           "GITHUB_STEP_SUMMARY": str(self.summary),
+           "GITHUB_ACTIONS": "true", "GITHUB_STEP_SUMMARY": str(self.summary),
            "RESPONSE": '{"url":"https://tuist.dev/fixture/muapps/previews/123"}', **env},
       capture_output=True, text=True)
 

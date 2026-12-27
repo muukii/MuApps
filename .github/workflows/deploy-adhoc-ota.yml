@@ -15,6 +15,11 @@ on:
       ASC_TEAM_KEY_CONTENT:
         required: true
   workflow_dispatch:
+    inputs:
+      app:
+        description: App name or scheme (leave blank for all previews)
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -34,13 +39,15 @@ jobs:
       - name: Prepare preview matrix and build number
         id: apps
         env:
+          APP: ${{ inputs.app }}
           SCHEMES: ${{ inputs.schemes }}
         run: |
           set -euo pipefail
           build="$(git rev-list --first-parent --count HEAD)"
           # A fresh dispatch must be able to republish the same commit's binary.
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            SCHEMES="$(jq -ce 'keys_unsorted' .mise/tools/adhoc/schemes.json)"
+            SCHEMES="$(jq -es --arg app "${APP:-}" --arg channel tuist -f .mise/tools/deploy/publish-plan.jq \
+              .mise/appstore-apps.json .mise/tools/adhoc/schemes.json | jq -ce '.schemes')"
             (( GITHUB_RUN_NUMBER <= 9999 )) || { echo 'Manual build suffix exhausted' >&2; exit 1; }
             build="$build.$((GITHUB_RUN_NUMBER / 100)).$((GITHUB_RUN_NUMBER % 100))"
           fi
@@ -87,24 +94,11 @@ jobs:
         if: steps.latest.outputs.skip == 'false'
         with:
           install_args: tuist xcbeautify
-      - name: Generate workspace
-        if: steps.latest.outputs.skip == 'false'
-        run: |
-          set -euo pipefail
-          tuist install
-          TUIST_TINYCURVE_INCLUDE_REVEAL=false tuist generate --no-open
-      - name: Prepare iOS archive
+      - name: Publish preview to Tuist
         if: steps.latest.outputs.skip == 'false'
         env:
-          BUILD: ${{ needs.prepare.outputs.build }}
-        run: bash .mise/tools/deploy/archive.sh "$SCHEME" iOS Release "$RUNNER_TEMP/archive" "CURRENT_PROJECT_VERSION=$BUILD"
-      - name: Export Ad Hoc IPA
-        if: steps.latest.outputs.skip == 'false'
-        env:
+          MUAPPS_ADHOC_BUILD: ${{ needs.prepare.outputs.build }}
           MUAPPS_ASC_KEY_ID: ${{ secrets.ASC_TEAM_KEY_ID }}
           MUAPPS_ASC_ISSUER_ID: ${{ secrets.ASC_TEAM_ISSUER_ID }}
           MUAPPS_ASC_PRIVATE_KEY: ${{ secrets.ASC_TEAM_KEY_CONTENT }}
-        run: bash .mise/tools/adhoc/export.sh "$RUNNER_TEMP/archive/$SCHEME.xcarchive" "$RUNNER_TEMP/ota/$SCHEME.ipa"
-      - name: Publish signed IPA to Tuist
-        if: steps.latest.outputs.skip == 'false'
-        run: bash .mise/tools/adhoc/share.sh "$RUNNER_TEMP/ota/$SCHEME.ipa"
+        run: mise publish "$SCHEME" --only tuist --yes
