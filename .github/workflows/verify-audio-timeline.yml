@@ -1,0 +1,23 @@
+name: Verify AudioTimeline
+
+on:
+  pull_request:
+    paths:
+      - Packages/AudioTimeline/**
+      - .mise/tasks/test-audio-timeline
+      - .github/workflows/verify-audio-timeline.yml
+  push:
+    branches: [main]
+    paths:
+      - Packages/AudioTimeline/**
+      - .mise/tasks/test-audio-timeline
+      - .github/workflows/verify-audio-timeline.yml
+
+jobs:
+  verify:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify standalone package
+        run: .mise/tasks/test-audio-timeline

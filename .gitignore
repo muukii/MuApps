@@ -105,6 +105,7 @@ Apps/*/Derived/
 Experiments/*/*.xcodeproj/
 Experiments/*/*.xcworkspace/
 Experiments/*/Derived/
+Packages/*/*.xcodeproj/
 Shared/**/*.xcodeproj
 Shared/**/*.xcworkspace
 
