@@ -1,10 +1,13 @@
 import BrightroomEngine
 import BrightroomUI
+import MuAppRuntime
 import SwiftUI
 import UniformTypeIdentifiers
 
 /// Opens an image and shows it in Brightroom's canvas.
 struct ContentView: View {
+
+  let loader: ImageDocumentLoader
 
   @State private var document: ImageEditorDocument?
   @State private var isImporting = false
@@ -54,25 +57,33 @@ struct ContentView: View {
   }
 
   private func open(_ result: Result<URL, any Error>) {
-    switch result {
-    case .success(let url):
-      // The picker grants access to the file only while it is held, and the
-      // canvas decodes the image later, so read the bytes now.
-      let isAccessing = url.startAccessingSecurityScopedResource()
-      defer {
-        if isAccessing {
-          url.stopAccessingSecurityScopedResource()
-        }
-      }
-      do {
-        let data = try Data(contentsOf: url)
-        document = ImageEditorDocument(source: try SourceImage(data: data))
-      } catch {
-        openFailure = OpenFailure(message: error.localizedDescription)
-      }
-    case .failure(let error):
+    do {
+      document = try loader.open(result.get())
+    } catch {
       openFailure = OpenFailure(message: error.localizedDescription)
     }
+  }
+}
+
+@MainActor
+final class ImageDocumentLoader: AppInstance {
+  let context: AppContext
+
+  init(context: AppContext) {
+    self.context = context
+  }
+
+  func open(_ url: URL) throws -> ImageEditorDocument {
+    // The picker grants access to the file only while it is held, and the
+    // canvas decodes the image later, so read the bytes now.
+    let isAccessing = url.startAccessingSecurityScopedResource()
+    defer {
+      if isAccessing {
+        url.stopAccessingSecurityScopedResource()
+      }
+    }
+    let data = try Data(contentsOf: url)
+    return ImageEditorDocument(source: try SourceImage(data: data))
   }
 }
 

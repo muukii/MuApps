@@ -8,9 +8,6 @@
 import Foundation
 
 /// The language the ChatGPT explanation prompt asks for answers in.
-///
-/// Stored in `UserDefaults` so both the Settings picker (`@AppStorage`) and the
-/// non-View prompt builders read the same value.
 enum ExplanationLanguage: String, CaseIterable, Identifiable {
   /// Follows the device's preferred language.
   case system
@@ -18,13 +15,6 @@ enum ExplanationLanguage: String, CaseIterable, Identifiable {
   case japanese
 
   static let storageKey = "explanationLanguage"
-
-  /// The language currently selected in Settings.
-  static var current: ExplanationLanguage {
-    UserDefaults.standard.string(forKey: storageKey)
-      .flatMap(ExplanationLanguage.init(rawValue:))
-      ?? .system
-  }
 
   var id: String { rawValue }
 

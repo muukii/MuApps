@@ -63,6 +63,8 @@ let packageSettings = PackageSettings(
 let package = Package(
   name: "MuApps",
   dependencies: [
+    .package(url: "https://github.com/FluidGroup/swift-containerization", exact: "0.6.0"),
+
     // Image and video feature-graph rendering
     .package(path: "../submodules/Brightroom"),
     .package(url: "https://github.com/FluidGroup/BrightroomGradingKit", revision: "aa512de02c22b3397b88728f72d1540959354e44"),

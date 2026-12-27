@@ -3,6 +3,7 @@
 //
 
 import AppIntents
+import MuAppRuntime
 import Foundation
 
 /// The Input Conversion choices exposed by both Farg color-grade actions.
@@ -87,8 +88,9 @@ nonisolated struct LUTIntentOptionsProvider: DynamicOptionsProvider {
   let collection: LUTCollection
 
   func results() async throws -> IntentItemCollection<String> {
+    let library = try await FargServices.runtime.instance().library
     let items = await MainActor.run {
-      LUTLibrary().luts(in: collection).compactMap { lut -> IntentItem<String>? in
+      library.luts(in: collection).compactMap { lut -> IntentItem<String>? in
         guard let renderMode = lut.editorRenderMode else { return nil }
         let format = lut.format == .cube ? "Cube" : "Image"
         let boundary: String

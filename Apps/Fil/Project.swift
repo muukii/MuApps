@@ -81,6 +81,7 @@ let project = Project(
       infoPlist: appInfoPlist,
       buildableFolders: ["Sources/Fil"],
       dependencies: [
+        .project(target: "MuAppRuntime", path: "../../Shared"),
         .target(name: "FilCamera"),
         .external(name: "Camera"),
         .project(target: "MuComponents", path: "../../Shared"),

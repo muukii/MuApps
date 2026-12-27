@@ -3,24 +3,21 @@ import JournalVault
 
 /// App Group preferences for the most recent successful Share destination.
 ///
-/// Development and production catalog stores are independent, so the key is
-/// scoped by `VaultCloudKitEnvironment`. Only a vault identifier is persisted;
-/// its current title and permission are always resolved from the catalog. Other
-/// system capture entry points may use this destination only when they do not
-/// carry an explicit Vault selection of their own.
+/// Each published container owns its destination. Resolve its current title
+/// and permission from the catalog before posting.
 public struct JournalQuickCapturePreferences: Sendable {
-  private let injectedSuiteName: String?
+  private let layout: @Sendable (VaultCloudKitEnvironment) throws -> VaultStoreLayout
 
   public init() {
-    injectedSuiteName = nil
+    self.init { try VaultStoreLayout.appGroup(cloudKitEnvironment: $0) }
   }
 
-  /// Creates preferences backed by isolated defaults in unit tests.
-  ///
-  /// Production callers intentionally cannot supply a different suite; every
-  /// app and extension process must use Journal's App Group container.
-  init(suiteName: String) {
-    injectedSuiteName = suiteName
+  init(layout: @escaping @Sendable (VaultCloudKitEnvironment) throws -> VaultStoreLayout) {
+    self.layout = layout
+  }
+
+  private func destinationURL(for environment: VaultCloudKitEnvironment) throws -> URL {
+    try layout(environment).rootDirectoryURL.appending(path: "quick-capture-vault")
   }
 
   /// Returns the remembered destination, or `nil` before a Share post succeeds.
@@ -30,8 +27,11 @@ public struct JournalQuickCapturePreferences: Sendable {
   public func selectedVaultID(
     environment: VaultCloudKitEnvironment = .current
   ) throws -> VaultID? {
-    let defaults = try appGroupDefaults()
-    guard let value = defaults.string(forKey: key(for: environment)) else {
+    let url = try destinationURL(for: environment)
+    let value: String
+    do {
+      value = try String(contentsOf: url, encoding: .utf8)
+    } catch CocoaError.fileReadNoSuchFile {
       return nil
     }
     guard let vaultID = VaultID(uuidString: value) else {
@@ -56,12 +56,15 @@ public struct JournalQuickCapturePreferences: Sendable {
     _ vaultID: VaultID?,
     environment: VaultCloudKitEnvironment = .current
   ) throws {
-    let defaults = try appGroupDefaults()
-    let key = key(for: environment)
+    let url = try destinationURL(for: environment)
     if let vaultID {
-      defaults.set(vaultID.uuidString, forKey: key)
+      try vaultID.uuidString.write(to: url, atomically: true, encoding: .utf8)
     } else {
-      defaults.removeObject(forKey: key)
+      do {
+        try FileManager.default.removeItem(at: url)
+      } catch CocoaError.fileNoSuchFile {
+        return
+      }
     }
   }
 
@@ -78,33 +81,14 @@ public struct JournalQuickCapturePreferences: Sendable {
     }
     return writableVaults.first { $0.id == selectedVaultID }
   }
-
-  private func appGroupDefaults() throws -> UserDefaults {
-    let suiteName = injectedSuiteName ?? VaultStoreLayout.appGroupIdentifier
-    guard let defaults = UserDefaults(suiteName: suiteName) else {
-      throw Error.appGroupPreferencesUnavailable
-    }
-    return defaults
-  }
-
-  private func key(for environment: VaultCloudKitEnvironment) -> String {
-    "Journal.QuickCapture.selectedVaultID.\(environment.rawValue)"
-  }
 }
 
 extension JournalQuickCapturePreferences {
-  /// Failures reading or resolving the shared Share-destination preference.
   public enum Error: Swift.Error, LocalizedError, Sendable {
-    case appGroupPreferencesUnavailable
     case invalidStoredVaultIdentifier(String)
 
     public var errorDescription: String? {
-      switch self {
-      case .appGroupPreferencesUnavailable:
-        return "Journal's shared destination history is unavailable."
-      case .invalidStoredVaultIdentifier:
-        return "The remembered Share destination is invalid. Choose a Vault in the Share sheet."
-      }
+      "The remembered Share destination is invalid. Choose a Vault in the Share sheet."
     }
   }
 }

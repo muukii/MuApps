@@ -279,12 +279,14 @@ actor VaultActivityRetentionCoordinator {
   private var scheduledGenerations: [VaultActivityRetentionZone: UInt64] = [:]
   private var runningTasks: [VaultActivityRetentionZone: RunningTask] = [:]
   private var nextTaskIdentifier: UInt64 = 0
+  private var isClosed = false
 
   init(operation: @escaping Operation) {
     self.operation = operation
   }
 
   func schedule(_ zone: VaultActivityRetentionZone, generation: UInt64) {
+    guard !isClosed else { return }
     scheduledGenerations[zone] = generation
     guard runningTasks[zone] == nil else { return }
 
@@ -303,6 +305,13 @@ actor VaultActivityRetentionCoordinator {
     for task in tasks {
       task.cancel()
     }
+  }
+
+  func shutdown() async {
+    isClosed = true
+    let tasks = runningTasks.values
+    cancelAll()
+    for work in tasks { await work.task.value }
   }
 
   /// Test-only synchronization point that also makes the coordinator usable by

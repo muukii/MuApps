@@ -6,6 +6,8 @@
 //
 
 import AVFoundation
+import Containerization
+import MuAppRuntime
 import SwiftUI
 
 /// UserDefaults keys that control Färg's app-level presentation.
@@ -29,30 +31,63 @@ struct FargApp: App {
 
   var body: some Scene {
     WindowGroup {
-      FargAppRootView()
-        .task {
-          FargGestureHaptics.prepareSharedEngine()
-        }
+      FargServices.runtime.root { services in
+        FargAppRootView(services: services)
+          .task {
+            FargGestureHaptics.prepareSharedEngine()
+          }
+      }
     }
+  }
+}
+
+@MainActor
+final class FargServices: AppInstance {
+  // Shortcuts can launch the app before the first scene appears.
+  static let runtime = AppRuntime<FargServices>()
+
+  let context: AppContext
+  let library: LUTLibrary
+  let defaultVideoFolder: DefaultVideoFolderStore
+  let previewSamples: LUTPreviewSampleLibrary
+  let shortcutImports = ShortcutVideoImportCenter()
+  let exports: BackgroundExportCoordinator
+  let cacheDirectory: URL
+
+  init(context: AppContext) {
+    self.context = context
+    cacheDirectory = URL.cachesDirectory.appending(path: context.resourceName)
+    exports = BackgroundExportCoordinator(directory: cacheDirectory.appending(path: "Exports"))
+    library = LUTLibrary(applicationSupport: context.directory)
+    defaultVideoFolder = DefaultVideoFolderStore(
+      indexURL: context.directory.appending(path: "default-video-folder.json")
+    )
+    previewSamples = LUTPreviewSampleLibrary(applicationSupport: context.directory)
+  }
+
+  func shutdown() async {
+    await exports.shutdown()
+    await library.shutdown()
   }
 }
 
 /// Routes a first launch through onboarding before constructing the editor home.
 private struct FargAppRootView: View {
 
+  let services: FargServices
+
   @AppStorage(FargDefaults.hasCompletedOnboarding)
   private var hasCompletedOnboarding = false
-  /// Owns the Base and Look collections for the lifetime of the application.
-  @State private var library = LUTLibrary()
-  /// The app-wide Files starting location shared by Home, Editor, and Settings.
-  @State private var defaultVideoFolder = DefaultVideoFolderStore()
 
   var body: some View {
     Group {
       if hasCompletedOnboarding {
         RootView(
-          library: library,
-          defaultVideoFolder: defaultVideoFolder
+          library: services.library,
+          defaultVideoFolder: services.defaultVideoFolder,
+          previewSamples: services.previewSamples,
+          shortcutImports: services.shortcutImports,
+          exports: services.exports
         )
         .transition(.opacity)
       } else {

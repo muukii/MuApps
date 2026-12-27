@@ -49,14 +49,40 @@ final class VaultSystemSharingCoordinator {
 
     observer.systemSharingUIDidSaveShareBlock = { [weak self] recordID, result in
       Task { @MainActor [weak self] in
-        await self?.receiveSystemShareSave(recordID: recordID, result: result)
+        self?.schedule { [weak self] in
+          await self?.receiveSystemShareSave(recordID: recordID, result: result)
+        }
       }
     }
     observer.systemSharingUIDidStopSharingBlock = { [weak self] recordID, result in
       Task { @MainActor [weak self] in
-        await self?.receiveSystemSharingStop(recordID: recordID, result: result)
+        self?.schedule { [weak self] in
+          await self?.receiveSystemSharingStop(recordID: recordID, result: result)
+        }
       }
     }
+  }
+
+  @ObservationIgnored private var tasks: [UUID: Task<Void, Never>] = [:]
+  @ObservationIgnored private var isClosed = false
+
+  private func schedule(_ operation: @escaping @MainActor () async -> Void) {
+    guard !isClosed else { return }
+    let id = UUID()
+    tasks[id] = Task {
+      defer { tasks[id] = nil }
+      await operation()
+    }
+  }
+
+  func shutdown() async {
+    isClosed = true
+    observer.systemSharingUIDidSaveShareBlock = nil
+    observer.systemSharingUIDidStopSharingBlock = nil
+    pendingAuthorizationSessionID = nil
+    let pending = tasks.values
+    for task in pending { task.cancel() }
+    for task in pending { await task.value }
   }
 
   /// Starts tracking one initial owner-invite presentation.
@@ -176,7 +202,7 @@ final class VaultSystemSharingCoordinator {
     let vaultID = presentation.vaultID
     pendingAuthorizationSessionID = presentationID
 
-    Task { @MainActor [weak self] in
+    schedule { [weak self] in
       guard let self else { return }
 
       let refreshResult = await vaultRuntime.refreshCollaborationShares()

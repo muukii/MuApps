@@ -162,6 +162,7 @@ private struct SessionRowView: View {
 // MARK: - Session Detail View
 
 struct TranscriptionSessionDetailView: View {
+  @AppStorage(ExplanationLanguage.storageKey) private var explanationLanguage: ExplanationLanguage = .system
   @Environment(\.dismiss) private var dismiss
   @Environment(TranscriptionSessionService.self) private var sessionService
 
@@ -263,7 +264,7 @@ struct TranscriptionSessionDetailView: View {
         TranscriptionBubbleView(
           item: entry,
           onAskChatGPT: { text in
-            if let url = ChatGPTURLBuilder.buildURL(text: text, context: text) {
+            if let url = ChatGPTURLBuilder.buildURL(text: text, context: text, language: explanationLanguage) {
               openURL(url)
             }
           }

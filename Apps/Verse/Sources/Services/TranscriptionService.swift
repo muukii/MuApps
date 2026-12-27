@@ -7,14 +7,22 @@ import VerseLibrary
 //
 
 import AVFoundation
+import Observation
 import Speech
 
 /// Service for transcribing audio from video files using Apple's SpeechAnalyzer API (iOS 26+).
 @MainActor
+@Observable
 final class TranscriptionService {
-  static let shared = TranscriptionService()
+  private var isClosed = false
+  @ObservationIgnored private var jobs: [UUID: Task<Subtitle, any Error>] = [:]
 
-  private init() {}
+  func shutdown() async {
+    isClosed = true
+    let running = jobs.values
+    for job in running { job.cancel() }
+    for job in running { _ = await job.result }
+  }
 
   // MARK: - Types
 
@@ -76,6 +84,29 @@ final class TranscriptionService {
     locale: Locale = .current,
     onStateChange: @escaping @MainActor (TranscriptionState) -> Void
   ) async throws -> Subtitle {
+    guard !isClosed else { throw CancellationError() }
+    let id = UUID()
+    let job = Task {
+      try Task.checkCancellation()
+      return try await analyze(fileURL: fileURL, locale: locale, onStateChange: onStateChange)
+    }
+    jobs[id] = job
+    defer { jobs[id] = nil }
+    return try await withTaskCancellationHandler {
+      let subtitle = try await job.value
+      try Task.checkCancellation()
+      guard !isClosed else { throw CancellationError() }
+      return subtitle
+    } onCancel: {
+      job.cancel()
+    }
+  }
+
+  private func analyze(
+    fileURL: URL,
+    locale: Locale,
+    onStateChange: @escaping @MainActor (TranscriptionState) -> Void
+  ) async throws -> Subtitle {
     // 0. Check device availability (not available on Simulator)
     guard SpeechTranscriber.isAvailable else {
       throw TranscriptionError.notAvailable
@@ -105,6 +136,7 @@ final class TranscriptionService {
       throw TranscriptionError.assetInstallationFailed(error)
     }
 
+    try Task.checkCancellation()
     // 4. Create AVAudioFile from video
     let audioFile: AVAudioFile
     do {
@@ -192,16 +224,22 @@ final class TranscriptionService {
     // Run analysis
     do {
       let lastTime = try await analyzer.analyzeSequence(from: audioFile)
+      try Task.checkCancellation()
       if let lastTime {
         try await analyzer.finalizeAndFinish(through: lastTime)
+      } else {
+        await analyzer.cancelAndFinishNow()
       }
     } catch {
       resultsTask.cancel()
+      await analyzer.cancelAndFinishNow()
+      _ = await resultsTask.result
       throw TranscriptionError.transcriptionFailed(error)
     }
 
     // Wait for results collection to complete
     try await resultsTask.value
+    try Task.checkCancellation()
 
     // 7. Validate results
     if cues.isEmpty {

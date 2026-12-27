@@ -148,7 +148,10 @@ bundle.
 
 ### Fresh schema startup
 
-`TinycurveApp` creates `JournalVaultRuntime` on launch. The runtime starts the
+`TinycurveApp` opens its default app container on launch. The main window and
+native Settings share the same `JournalVaultRuntime` and notification services.
+If opening fails, **Retry** repeats startup with the same App Group storage.
+The vault runtime starts the
 sync layer and leaves the catalog empty when CloudKit recovery finds no owned or
 accepted shared vaults. That empty catalog is the new-user state; the app does
 not create preset vaults at install time and does not open the old App Group
@@ -158,9 +161,14 @@ The App Group vault tree is scoped by the active CloudKit server environment:
 the standard `Debug` configuration and all iOS Simulator builds read and write
 `Journal/development`, while physical-device/native-Mac `DebugProduction`,
 `Release`, TestFlight, and App Store builds read and write `Journal/production`.
-Each environment owns its own catalog, per-vault stores, media files, and
-CKSyncEngine state so development records, production records, change tokens,
-and archived `CKRecord` system fields do not cross environments.
+Within each environment, the app creates or restores a default container and
+atomically publishes its UUID in `Containers/.default`. The widget, Share
+extension and App Intents resolve that UUID before opening any stores. They
+require the app to have opened the container successfully at least once.
+The catalog, vault stores, media, composer drafts, most recent Share destination
+and sync state live under `Containers/<UUID>/Data`. Appearance and launch
+preferences belong to the same container. Earlier local data stays in place.
+CloudKit recovery can restore previously synced vaults.
 
 Because the app has not shipped with user data, Journal does not keep product
 migration APIs or legacy import DTOs. Schema changes can replace the pre-release

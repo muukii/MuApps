@@ -91,7 +91,9 @@ final class BackgroundExportCoordinator {
   /// Permitted wildcard prefix declared in Farg's Info.plist.
   static let taskIdentifierPrefix = "app.muukii.farg.export"
 
-  static let shared = BackgroundExportCoordinator()
+  private let directory: URL
+  private var isClosed = false
+  private var submissions: [UUID: Task<Void, Never>] = [:]
 
   private static let logger = Logger(
     subsystem: "app.muukii.farg",
@@ -119,6 +121,7 @@ final class BackgroundExportCoordinator {
   private var manualSaveTasks: [UUID: Task<Void, Never>] = [:]
 
   init(
+    directory: URL,
     jobRunner: VideoExportJobRunner = VideoExportJobRunner(
       exporter: ParametricVideoExporter(),
       renderGate: .shared,
@@ -127,6 +130,7 @@ final class BackgroundExportCoordinator {
     maximumConcurrentRenders: Int = VideoRenderResourceGate.productionCapacity
   ) {
     precondition(maximumConcurrentRenders > 0)
+    self.directory = directory
     self.jobRunner = jobRunner
     self.maximumConcurrentRenders = maximumConcurrentRenders
   }
@@ -140,6 +144,7 @@ final class BackgroundExportCoordinator {
   @discardableResult
   func start(session: VideoExportSessionModel) -> Bool {
     guard
+      !isClosed,
       self.session == nil,
       isCancellingAll == false,
       session.items.isEmpty == false
@@ -148,7 +153,7 @@ final class BackgroundExportCoordinator {
     }
 
     self.session = session
-    Self.cleanupExportsDirectory(keeping: [])
+    cleanupExportsDirectory()
 
     for item in session.items {
       startNewAttempt(for: item, in: session)
@@ -190,9 +195,18 @@ final class BackgroundExportCoordinator {
     _ = discardSettledSession(sessionID: sessionID)
   }
 
+  func shutdown() async {
+    isClosed = true
+    let leases = leaseJobsByAttemptID.values
+    await cancelAndDiscardCurrentSession()
+    for submission in submissions.values { await submission.value }
+    for lease in leases { _ = try? await lease.value }
+  }
+
   /// Retries only one failed or cancelled row with a new attempt identity.
   func retry(itemID: VideoClip.ID) {
     guard
+      !isClosed,
       isCancellingAll == false,
       let session,
       let item = session.item(id: itemID),
@@ -322,6 +336,7 @@ final class BackgroundExportCoordinator {
   /// Retries Photos import without rerendering the already-shareable movie.
   func saveToPhotos(itemID: VideoClip.ID) {
     guard
+      !isClosed,
       isCancellingAll == false,
       let session,
       let item = session.item(id: itemID),
@@ -357,7 +372,7 @@ final class BackgroundExportCoordinator {
     in session: VideoExportSessionModel
   ) {
     let attemptID = UUID()
-    let outputURL = Self.makeOutputURL(
+    let outputURL = makeOutputURL(
       position: item.position,
       attemptID: attemptID
     )
@@ -412,12 +427,15 @@ final class BackgroundExportCoordinator {
 
     // Lease submission is asynchronous; render admission waits for its
     // execution path so a preparing attempt cannot be scheduled early.
-    Task {
+    submissions[attempt.id] = Task {
+      defer { submissions[attempt.id] = nil }
+      guard jobsByAttemptID[attempt.id] != nil else { return }
       let path = await submitSystemLease(
         job: job,
         control: control,
         relay: systemRelay
       )
+      guard let path, jobsByAttemptID[attempt.id] != nil else { return }
       pendingAttemptIDs.append(attempt.id)
       item.markWaitingForRenderSlot(
         attemptID: attempt.id,
@@ -438,7 +456,7 @@ final class BackgroundExportCoordinator {
     job: VideoExportJob,
     control: ExportAttemptControl,
     relay: ContinuedProcessingTaskRelay
-  ) async -> VideoExportExecutionPath {
+  ) async -> VideoExportExecutionPath? {
     let resourceDecision =
       VideoExportBackgroundResourceDecision.resolve(
         isMotionBlurEnabled: job.recipe.motionBlur.isEnabled,
@@ -492,6 +510,12 @@ final class BackgroundExportCoordinator {
         throw ExportLeaseEndedUnsuccessfully()
       }
       return true
+    }
+    // Cancellation can settle the attempt while the manager submits its lease.
+    guard jobsByAttemptID[attemptID] != nil else {
+      leaseJob.cancel()
+      _ = try? await leaseJob.value
+      return nil
     }
     relay.attachJob(leaseJob)
     leaseJobsByAttemptID[attemptID] = leaseJob
@@ -909,16 +933,10 @@ final class BackgroundExportCoordinator {
 
   // MARK: - Output storage
 
-  private nonisolated static func cachesExportsDirectory() -> URL {
-    FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-      .appendingPathComponent("Exports", isDirectory: true)
-  }
-
-  private nonisolated static func makeOutputURL(
+  private func makeOutputURL(
     position: Int,
     attemptID: UUID
   ) -> URL {
-    let directory = cachesExportsDirectory()
     try? FileManager.default.createDirectory(
       at: directory,
       withIntermediateDirectories: true
@@ -928,11 +946,8 @@ final class BackgroundExportCoordinator {
     )
   }
 
-  /// Removes files from prior dismissed sessions while preserving this one.
-  private nonisolated static func cleanupExportsDirectory(
-    keeping keepURLs: Set<URL>
-  ) {
-    let directory = cachesExportsDirectory()
+  /// Only this container's dismissed sessions can have files here.
+  private func cleanupExportsDirectory() {
     guard
       let files = try? FileManager.default.contentsOfDirectory(
         at: directory,
@@ -941,7 +956,7 @@ final class BackgroundExportCoordinator {
     else {
       return
     }
-    for file in files where keepURLs.contains(file) == false {
+    for file in files {
       try? FileManager.default.removeItem(at: file)
     }
   }
@@ -1467,5 +1482,3 @@ nonisolated final class ContinuedProcessingTaskRelay:
     )
   }
 }
-
-

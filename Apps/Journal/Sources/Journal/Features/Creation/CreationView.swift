@@ -47,6 +47,7 @@ struct CreationView: View {
 
   init(
     vaultID: VaultID? = nil,
+    draftLayout: VaultStoreLayout? = nil,
     systemCaptureRequest: Binding<JournalCaptureRequest?> = .constant(nil),
     selectedHomeContentKind: Binding<JournalVault.Card.Kind?> = .constant(nil),
     onChangeVault: (@MainActor @Sendable () -> Void)? = nil,
@@ -56,6 +57,10 @@ struct CreationView: View {
     onSystemCaptureFailure: @escaping @MainActor @Sendable (String) -> Void = { _ in }
   ) {
     self.vaultID = vaultID
+    _composerDraftAutosaver = State(initialValue: CreationComposerDraftAutosaver {
+      let layout = try draftLayout ?? VaultStoreLayout.appGroup()
+      return CreationComposerDraftStore(rootDirectoryURL: layout.rootDirectoryURL)
+    })
     _systemCaptureRequest = systemCaptureRequest
     _selectedHomeContentKind = selectedHomeContentKind
     _isRestoringComposerDrafts = State(initialValue: vaultID != nil)
@@ -68,7 +73,7 @@ struct CreationView: View {
   private var shouldAttachLocationToNewCards: Bool = true
 
   @State private var composerState = CreationComposerSession()
-  @State private var composerDraftAutosaver = CreationComposerDraftAutosaver()
+  @State private var composerDraftAutosaver: CreationComposerDraftAutosaver
   @State private var isRestoringComposerDrafts = false
   @State private var savedEntryEditSession: SavedEntryEditSession?
   @State private var composerDraftEditorPresentation: ComposerDraftEditorPresentation?

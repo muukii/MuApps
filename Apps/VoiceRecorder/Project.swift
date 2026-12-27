@@ -35,6 +35,7 @@ let project = Project(
       infoPlist: recorderInfoPlist,
       buildableFolders: ["Sources"],
       dependencies: [
+        .project(target: "MuAppRuntime", path: "../../Shared"),
         .project(target: "MuDesignSystem", path: "../../Shared"),
       ],
       settings: .settings(

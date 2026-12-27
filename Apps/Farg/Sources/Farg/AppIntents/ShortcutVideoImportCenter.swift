@@ -34,17 +34,13 @@ nonisolated struct ShortcutVideoImportRequest: Identifiable, Equatable, Sendable
 /// Buffers the most recent Shortcuts request until `RootView` consumes it.
 ///
 /// Foreground App Intents and SwiftUI scene creation do not have a guaranteed
-/// ordering. This process-local inbox supports both cold launch and an already
+/// ordering. This container's inbox supports both cold launch and an already
 /// running scene without coupling the intent directly to view state.
 @MainActor
 @Observable
 final class ShortcutVideoImportCenter {
 
-  static let shared = ShortcutVideoImportCenter()
-
   private(set) var pendingRequest: ShortcutVideoImportRequest?
-
-  private init() {}
 
   /// Replaces any request that the editor has not consumed yet.
   func submit(

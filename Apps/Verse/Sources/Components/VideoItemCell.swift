@@ -5,6 +5,7 @@ import SwiftUI
 
 /// A unified video item cell component used across the app.
 struct VideoItemCell: View {
+  private var featureFlags = FeatureFlags()
   let video: VideoItem
   var namespace: Namespace.ID?
   var downloadManager: DownloadManager?
@@ -31,7 +32,7 @@ struct VideoItemCell: View {
     HStack(spacing: 12) {
       thumbnailView
         .overlay(alignment: .bottomTrailing) {
-          if FeatureFlags.shared.isDownloadFeatureEnabled, downloadManager != nil {
+          if featureFlags.isDownloadFeatureEnabled, downloadManager != nil {
             downloadStatusBadge
           }
         }
@@ -48,7 +49,7 @@ struct VideoItemCell: View {
             .lineLimit(1)
         }
 
-        if showTimestamp || (FeatureFlags.shared.isDownloadFeatureEnabled && downloadProgress != nil) {
+        if showTimestamp || (featureFlags.isDownloadFeatureEnabled && downloadProgress != nil) {
           HStack(spacing: 6) {
             if showTimestamp {
               Text(formatDate(video.timestamp))
@@ -56,7 +57,7 @@ struct VideoItemCell: View {
                 .foregroundStyle(.tertiary)
             }
 
-            if FeatureFlags.shared.isDownloadFeatureEnabled, let progress = downloadProgress {
+            if featureFlags.isDownloadFeatureEnabled, let progress = downloadProgress {
               downloadStatusText(for: progress)
             }
           }

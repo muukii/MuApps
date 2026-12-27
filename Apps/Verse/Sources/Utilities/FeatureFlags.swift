@@ -6,7 +6,6 @@
 //
 
 import Foundation
-import StateGraph
 import SwiftUI
 
 // MARK: - Feature Flag Definition
@@ -58,28 +57,10 @@ enum FeatureFlag: String, CaseIterable, Identifiable {
 
 // MARK: - Feature Flags Service
 
-/// Feature flags for controlling app functionality.
-/// Provides runtime-configurable flags with compile-time overrides for release builds.
-///
-/// Usage:
-/// ```swift
-/// if FeatureFlags.shared.isEnabled(.downloadFeature) { ... }
-/// // or for backward compatibility:
-/// if FeatureFlags.shared.isDownloadFeatureEnabled { ... }
-/// ```
-@MainActor
-final class FeatureFlags {
-  /// Shared singleton instance
-  static let shared = FeatureFlags()
-
-  private init() {}
-
-  // MARK: - Stored Flags (UserDefaults backed)
-
-  @GraphUserDefault("featureFlag.downloadFeature")
-  var downloadFeatureFlag: Bool = true
-
-  // MARK: - Public API
+/// Each view reads its container's default app storage, including Settings.
+struct FeatureFlags: DynamicProperty {
+  @AppStorage(FeatureFlag.downloadFeature.rawValue)
+  private var downloadFeatureFlag = FeatureFlag.downloadFeature.defaultValue
 
   /// Check if a feature flag is enabled.
   /// Respects compile-time overrides, then falls back to runtime stored value.
@@ -108,10 +89,7 @@ final class FeatureFlags {
   func binding(for flag: FeatureFlag) -> Binding<Bool> {
     switch flag {
     case .downloadFeature:
-      return Binding(
-        get: { self.downloadFeatureFlag },
-        set: { self.downloadFeatureFlag = $0 }
-      )
+      return $downloadFeatureFlag
     }
   }
 
@@ -119,8 +97,6 @@ final class FeatureFlags {
   func resetToDefaults() {
     downloadFeatureFlag = FeatureFlag.downloadFeature.defaultValue
   }
-
-  // MARK: - Backward Compatibility
 
   /// Controls whether video download functionality is visible in the UI.
   ///

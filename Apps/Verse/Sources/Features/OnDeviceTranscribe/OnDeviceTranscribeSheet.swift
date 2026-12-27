@@ -16,6 +16,7 @@ struct OnDeviceTranscribeSheet: View {
   let onComplete: (Subtitle) -> Void
 
   @Environment(DownloadManager.self) private var downloadManager
+  @Environment(TranscriptionService.self) private var transcription
   @Environment(\.dismiss) private var dismiss
 
   var body: some View {
@@ -212,7 +213,8 @@ struct OnDeviceTranscribeSheet: View {
       do {
         let subtitles = try await viewModel.startTranscription(
           videoID: videoID,
-          downloadManager: downloadManager
+          downloadManager: downloadManager,
+          transcription: transcription
         )
         onComplete(subtitles)
       } catch {
@@ -228,4 +230,5 @@ struct OnDeviceTranscribeSheet: View {
     videoID: "test123",
     onComplete: { _ in }
   )
+  .environment(TranscriptionService())
 }

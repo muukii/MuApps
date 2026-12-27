@@ -21,6 +21,7 @@ public actor CloudKitDataVaultSyncEngine: VaultSyncEngine {
   private let log = Logger(subsystem: "app.muukii.journal", category: "VaultSync")
 
   private var didStart = false
+  private var isClosed = false
   private var foregroundSyncTasks: [VaultID: Task<Void, Never>] = [:]
   private var backgroundFetchTask: Task<Void, Never>?
 
@@ -52,8 +53,19 @@ public actor CloudKitDataVaultSyncEngine: VaultSyncEngine {
 
   // MARK: - VaultSyncEngine
 
+  public func shutdown() async {
+    isClosed = true
+    activityRetentionGeneration.invalidate()
+    pendingPulseReconciliationScopes.removeAll()
+    let tasks = Array(foregroundSyncTasks.values)
+      + [backgroundFetchTask, pulseReconciliationTask].compactMap { $0 }
+    for task in tasks { task.cancel() }
+    await activityRetentionCoordinator.shutdown()
+    for task in tasks { await task.value }
+  }
+
   public func start() async {
-    guard didStart == false else { return }
+    guard !isClosed, didStart == false else { return }
     didStart = true
 
     do {
@@ -258,6 +270,7 @@ public actor CloudKitDataVaultSyncEngine: VaultSyncEngine {
   // MARK: - Package events
 
   func handle(_ event: CloudDataTransportEvent) async {
+    guard !isClosed else { return }
     switch event {
     case .importedRecord(
       let storeID,
@@ -536,7 +549,7 @@ public actor CloudKitDataVaultSyncEngine: VaultSyncEngine {
   // MARK: - Background transport
 
   private func scheduleBackgroundFetch() {
-    guard backgroundFetchTask == nil else { return }
+    guard !isClosed, backgroundFetchTask == nil else { return }
     backgroundFetchTask = Task { await self.runBackgroundFetch() }
   }
 
@@ -552,7 +565,7 @@ public actor CloudKitDataVaultSyncEngine: VaultSyncEngine {
   }
 
   private func scheduleForegroundSync(for vaultID: VaultID) {
-    guard foregroundSyncTasks[vaultID] == nil else { return }
+    guard !isClosed, foregroundSyncTasks[vaultID] == nil else { return }
     foregroundSyncTasks[vaultID] = Task {
       await self.runForegroundSync(vaultID: vaultID)
     }
@@ -731,7 +744,7 @@ public actor CloudKitDataVaultSyncEngine: VaultSyncEngine {
   // MARK: - Visible Pulse subscription
 
   private func schedulePulseReconciliation(_ scope: CloudDataDatabaseScope) {
-    guard completedFetchScopes.contains(scope),
+    guard !isClosed, completedFetchScopes.contains(scope),
       pulseSchemaUnavailableScopes.contains(scope) == false
     else {
       return
