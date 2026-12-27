@@ -58,9 +58,9 @@ struct ToneCurveInteractionTests {
   @Test
   func relativeDragUsesEightyPercentPostRecognitionMovement() throws {
     var curve = ToneCurve()
-    let insertedPointID = curve.insertPoint(input: 0.4, output: 0.6)
-    let pointID = try #require(insertedPointID)
-    let point = try #require(curve.point(id: pointID))
+    let insertedIndex = curve.insertPoint(input: 0.4, output: 0.6)
+    let index = try #require(insertedIndex)
+    let point = curve.points[index]
     let recognitionTranslation = CGSize(width: 6, height: 2)
     let drag = ToneCurveRelativeDrag(
       point: point,
@@ -86,7 +86,7 @@ struct ToneCurveInteractionTests {
   @Test
   func relativeDragMovesAnEndpointOnBothAxes() throws {
     var curve = ToneCurve()
-    let point = try #require(curve.point(id: .blackEndpoint))
+    let point = curve.points[0]
     let recognitionTranslation = CGSize(width: 6, height: 2)
     let drag = ToneCurveRelativeDrag(
       point: point,
@@ -98,7 +98,7 @@ struct ToneCurveInteractionTests {
       plotSize: CGSize(width: 200, height: 100)
     )
     curve.movePoint(
-      id: point.id,
+      at: 0,
       input: coordinate.input,
       output: coordinate.output
     )
@@ -110,8 +110,8 @@ struct ToneCurveInteractionTests {
   @Test
   func lineInsertionProjectsThePressOntoTheActiveCurve() throws {
     var curve = ToneCurve()
-    let controlPointID = curve.insertPoint(input: 0.5, output: 0.8)
-    _ = try #require(controlPointID)
+    let controlPointIndex = curve.insertPoint(input: 0.5, output: 0.8)
+    _ = try #require(controlPointIndex)
     let plotRect = CGRect(x: 20, y: 30, width: 200, height: 100)
 
     let insertion = ToneCurveLineInsertion(
@@ -129,13 +129,14 @@ struct ToneCurveInteractionTests {
 
   @Test
   func gangedInsertionSharesOnePointIdentityAcrossYRGB() throws {
-    var value = ToneCurveEditorValue()
-    value.red.movePoint(id: .whiteEndpoint, input: 1, output: 0.8)
-    value.green.movePoint(id: .whiteEndpoint, input: 1, output: 0.6)
-    value.blue.movePoint(id: .whiteEndpoint, input: 1, output: 0.4)
+    var curves = ToneCurveFeature.Curves()
+    curves.red.moveWhiteEndpoint(output: 0.8)
+    curves.green.moveWhiteEndpoint(output: 0.6)
+    curves.blue.moveWhiteEndpoint(output: 0.4)
+    var value = IdentifiedToneCurves(curves: curves)
     let input = 0.4
     let expectedOutputs = Dictionary(
-      uniqueKeysWithValues: ToneCurveChannel.allCases.map { channel in
+      uniqueKeysWithValues: ToneCurveFeature.Channel.allCases.map { channel in
         (
           channel,
           ToneCurveEvaluator(curve: value[channel]).output(at: input)
@@ -151,8 +152,8 @@ struct ToneCurveInteractionTests {
     )
     let pointID = try #require(insertedPointID)
 
-    for channel in ToneCurveChannel.allCases {
-      let point = try #require(value[channel].point(id: pointID))
+    for channel in ToneCurveFeature.Channel.allCases {
+      let point = try #require(value.point(id: pointID, in: channel))
       #expect(point.input == input)
       #expect(point.output == expectedOutputs[channel])
     }
@@ -160,7 +161,7 @@ struct ToneCurveInteractionTests {
 
   @Test
   func gangedDragHasNoRecognitionJumpAndUsesPerChannelBaselines() throws {
-    var value = ToneCurveEditorValue()
+    var value = IdentifiedToneCurves()
     let insertedPointID = ToneCurveGangEditing.insertPoint(
       in: &value,
       activeChannel: .y,
@@ -203,9 +204,9 @@ struct ToneCurveInteractionTests {
       plotSize: CGSize(width: 200, height: 100)
     )
     #expect(didApplyMovement)
-    for channel in ToneCurveChannel.allCases {
-      let baseline = try #require(baselines[channel].point(id: pointID))
-      let point = try #require(value[channel].point(id: pointID))
+    for channel in ToneCurveFeature.Channel.allCases {
+      let baseline = try #require(baselines.point(id: pointID, in: channel))
+      let point = try #require(value.point(id: pointID, in: channel))
       #expect(abs(point.input - (baseline.input + 0.08)) < 0.000_001)
       #expect(abs(point.output - (baseline.output + 0.08)) < 0.000_001)
     }
@@ -213,8 +214,9 @@ struct ToneCurveInteractionTests {
 
   @Test
   func reGangingDoesNotRewriteDivergentCurvesBeforeAnEdit() throws {
-    var value = ToneCurveEditorValue()
-    value.green.movePoint(id: .whiteEndpoint, input: 1, output: 0.7)
+    var curves = ToneCurveFeature.Curves()
+    curves.green.moveWhiteEndpoint(output: 0.7)
+    var value = IdentifiedToneCurves(curves: curves)
     let independentPointID = ToneCurveGangEditing.insertPoint(
       in: &value,
       activeChannel: .red,
@@ -250,14 +252,14 @@ struct ToneCurveInteractionTests {
       plotSize: CGSize(width: 200, height: 100)
     )
     #expect(didApplyMovement)
-    for channel in ToneCurveChannel.allCases {
-      #expect(value[channel].point(id: pointID) != nil)
+    for channel in ToneCurveFeature.Channel.allCases {
+      #expect(value.point(id: pointID, in: channel) != nil)
     }
   }
 
   @Test
   func gangedDeleteAndResetAffectEveryLinkedCurve() throws {
-    var value = ToneCurveEditorValue()
+    var value = IdentifiedToneCurves()
     let insertedPointID = ToneCurveGangEditing.insertPoint(
       in: &value,
       activeChannel: .blue,
@@ -282,8 +284,8 @@ struct ToneCurveInteractionTests {
       isGanged: true
     )
     #expect(didDelete)
-    for channel in ToneCurveChannel.allCases {
-      #expect(value[channel].point(id: pointID) == nil)
+    for channel in ToneCurveFeature.Channel.allCases {
+      #expect(value.point(id: pointID, in: channel) == nil)
     }
 
     let didMoveWhiteEndpoint = ToneCurveGangEditing.offsetPoint(
@@ -295,7 +297,7 @@ struct ToneCurveInteractionTests {
       isGanged: true
     )
     #expect(didMoveWhiteEndpoint)
-    #expect(value.isNeutral == false)
+    #expect(value.curves.isDefault == false)
 
     ToneCurveGangEditing.reset(
       &value,
@@ -308,8 +310,8 @@ struct ToneCurveInteractionTests {
   @Test
   func movedEndpointsDrawHorizontalPlateausInARectangularPlot() throws {
     var curve = ToneCurve()
-    curve.movePoint(id: .blackEndpoint, input: 0.2, output: 0.1)
-    curve.movePoint(id: .whiteEndpoint, input: 0.8, output: 0.9)
+    curve.movePoint(at: 0, input: 0.2, output: 0.1)
+    curve.movePoint(at: 1, input: 0.8, output: 0.9)
     let plotRect = CGRect(x: 20, y: 30, width: 200, height: 100)
     var elements: [Path.Element] = []
 
@@ -336,5 +338,147 @@ struct ToneCurveInteractionTests {
     #expect(graphLowerBoundary.x == plotRect.minX)
     #expect(graphUpperBoundary.y == upperEndpoint.y)
     #expect(graphUpperBoundary.x == plotRect.maxX)
+  }
+}
+
+@Suite("Tone Curve point identities")
+struct IdentifiedToneCurvesTests {
+
+  @Test
+  func identitiesFollowTheirPointsThroughInsertionAndRemoval() {
+    var value = IdentifiedToneCurves()
+    let upperID = ToneCurvePointID.interior(UUID())
+    let lowerID = ToneCurvePointID.interior(UUID())
+
+    let didInsertUpper = value.insertPoint(
+      id: upperID,
+      input: 0.6,
+      output: 0.7,
+      in: .red
+    )
+    let didInsertLower = value.insertPoint(
+      id: lowerID,
+      input: 0.3,
+      output: 0.2,
+      in: .red
+    )
+    #expect(didInsertUpper)
+    #expect(didInsertLower)
+    #expect(
+      value.pointIDs(in: .red) == [.blackEndpoint, lowerID, upperID, .whiteEndpoint]
+    )
+    #expect(value.point(id: upperID, in: .red) == ToneCurve.Point(input: 0.6, output: 0.7))
+    #expect(value.point(id: lowerID, in: .red) == ToneCurve.Point(input: 0.3, output: 0.2))
+    #expect(value.pointIDs(in: .y) == [.blackEndpoint, .whiteEndpoint])
+
+    let didRemoveLower = value.removePoint(id: lowerID, in: .red)
+    #expect(didRemoveLower)
+    #expect(value.pointIDs(in: .red) == [.blackEndpoint, upperID, .whiteEndpoint])
+    #expect(value.point(id: upperID, in: .red) == ToneCurve.Point(input: 0.6, output: 0.7))
+  }
+
+  @Test
+  func endpointsAndDuplicateIdentitiesAreRejected() {
+    var value = IdentifiedToneCurves()
+    let pointID = ToneCurvePointID.interior(UUID())
+
+    let didInsertEndpoint = value.insertPoint(
+      id: .blackEndpoint,
+      input: 0.5,
+      output: 0.5,
+      in: .y
+    )
+    let didInsertPoint = value.insertPoint(
+      id: pointID,
+      input: 0.5,
+      output: 0.5,
+      in: .y
+    )
+    let didInsertDuplicate = value.insertPoint(
+      id: pointID,
+      input: 0.8,
+      output: 0.8,
+      in: .y
+    )
+    let didRemoveEndpoint = value.removePoint(id: .whiteEndpoint, in: .y)
+
+    #expect(didInsertEndpoint == false)
+    #expect(didInsertPoint)
+    #expect(didInsertDuplicate == false)
+    #expect(didRemoveEndpoint == false)
+    #expect(value.pointIDs(in: .y) == [.blackEndpoint, pointID, .whiteEndpoint])
+  }
+
+  @Test
+  func linkedEditFollowsAPointWhoseIndexDiffersBetweenChannels() throws {
+    var value = IdentifiedToneCurves()
+    let insertedLinkedID = ToneCurveGangEditing.insertPoint(
+      in: &value,
+      activeChannel: .y,
+      input: 0.6,
+      isGanged: true
+    )
+    let linkedID = try #require(insertedLinkedID)
+    // An unlinked point below it moves the linked point's index in Red only.
+    let insertedRedID = ToneCurveGangEditing.insertPoint(
+      in: &value,
+      activeChannel: .red,
+      input: 0.3,
+      isGanged: false
+    )
+    _ = try #require(insertedRedID)
+    #expect(value.index(of: linkedID, in: .red) == 2)
+    #expect(value.index(of: linkedID, in: .green) == 1)
+
+    let didMove = ToneCurveGangEditing.offsetPoint(
+      in: &value,
+      activeChannel: .green,
+      pointID: linkedID,
+      inputDelta: 0,
+      outputDelta: 0.1,
+      isGanged: true
+    )
+
+    #expect(didMove)
+    for channel in ToneCurveFeature.Channel.allCases {
+      let point = try #require(value.point(id: linkedID, in: channel))
+      #expect(abs(point.output - 0.7) < 0.000_001)
+    }
+    #expect(value[.red].points.count == 4)
+    #expect(value[.green].points.count == 3)
+  }
+
+  @Test
+  func curvesWithoutIdentitiesShareInteriorIdentitiesAtTheSameInput() throws {
+    var linkedCurve = ToneCurve()
+    let linkedIndex = linkedCurve.insertPoint(input: 0.5, output: 0.6)
+    _ = try #require(linkedIndex)
+    var separateCurve = ToneCurve()
+    let separateIndex = separateCurve.insertPoint(input: 0.25, output: 0.3)
+    _ = try #require(separateIndex)
+
+    let value = IdentifiedToneCurves(
+      curves: ToneCurveFeature.Curves(
+        y: linkedCurve,
+        red: linkedCurve,
+        green: separateCurve
+      )
+    )
+
+    let yPointIDs = value.pointIDs(in: .y)
+    #expect(yPointIDs.count == 3)
+    #expect(yPointIDs.first == .blackEndpoint)
+    #expect(yPointIDs.last == .whiteEndpoint)
+    #expect(value.pointIDs(in: .red) == yPointIDs)
+    #expect(value.pointIDs(in: .green)[1] != yPointIDs[1])
+    #expect(value.pointIDs(in: .blue) == [.blackEndpoint, .whiteEndpoint])
+  }
+}
+
+extension ToneCurve {
+
+  /// Moves the white endpoint, the last point, to a new output at Input 1.
+  fileprivate mutating func moveWhiteEndpoint(output: Double) {
+    movePoint(at: points.count - 1, input: 1, output: output)
   }
 }

@@ -72,11 +72,13 @@ let project = Project(
       buildableFolders: ["Sources"],
       entitlements: .file(path: "Sources/YouTubeSubtitle.entitlements"),
       dependencies: [
+        .project(target: "MuAppRuntime", path: "../../Shared"),
         // Internal target
         .target(name: "Components"),
         .target(name: "VerseLibrary"),
         .external(name: "CloudKitDataStack"),
         .project(target: "MuComponents", path: "../../Shared"),
+        .project(target: "ChatGPTPlan", path: "../../Shared"),
 
         // External SPM dependencies
         .external(name: "YouTubeKit"),
@@ -100,7 +102,11 @@ let project = Project(
           "VERSE_CLOUDKIT_ENVIRONMENT[sdk=iphonesimulator*]": "Development",
         ]),
         configurations: [
-          .debug(name: "Debug", settings: ["VERSE_CLOUDKIT_ENVIRONMENT": "Development", "VERSE_APS_ENVIRONMENT": "development"], xcconfig: "xcconfig/Version.xcconfig"),
+          .debug(name: "Debug", settings: [
+            "VERSE_CLOUDKIT_ENVIRONMENT": "Development",
+            "VERSE_APS_ENVIRONMENT": "development",
+            "ENABLE_INCOMING_NETWORK_CONNECTIONS[sdk=macosx*]": "YES",
+          ], xcconfig: "xcconfig/Version.xcconfig"),
           .release(name: "Release", settings: ["VERSE_CLOUDKIT_ENVIRONMENT": "Production", "VERSE_APS_ENVIRONMENT": "production"], xcconfig: "xcconfig/Version.xcconfig"),
         ]
       )

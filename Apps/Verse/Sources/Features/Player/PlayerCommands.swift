@@ -48,11 +48,23 @@ extension FocusedValues {
 struct PlayerCommands: Commands {
   @FocusedValue(\.playerCommandTarget) private var target
 
-  @AppStorage(PlaybackPreferences.innerBackwardSeekModeKey)
-  private var backwardSeekMode: BackwardSeekMode = PlaybackPreferences.innerBackwardSeekMode
-  @AppStorage(PlaybackPreferences.innerForwardSeekModeKey)
-  private var forwardSeekMode: ForwardSeekMode = PlaybackPreferences.innerForwardSeekMode
-  @AppStorage(PlaybackPreferences.stepModeKey) private var isStepModeEnabled: Bool = false
+  @AppStorage private var backwardSeekMode: BackwardSeekMode
+  @AppStorage private var forwardSeekMode: ForwardSeekMode
+  @AppStorage private var isStepModeEnabled: Bool
+
+  init(defaults: UserDefaults?) {
+    _backwardSeekMode = AppStorage(
+      wrappedValue: PlaybackPreferences.innerBackwardSeekMode,
+      PlaybackPreferences.innerBackwardSeekModeKey, store: defaults
+    )
+    _forwardSeekMode = AppStorage(
+      wrappedValue: PlaybackPreferences.innerForwardSeekMode,
+      PlaybackPreferences.innerForwardSeekModeKey, store: defaults
+    )
+    _isStepModeEnabled = AppStorage(
+      wrappedValue: false, PlaybackPreferences.stepModeKey, store: defaults
+    )
+  }
 
   var body: some Commands {
     CommandMenu("Playback") {

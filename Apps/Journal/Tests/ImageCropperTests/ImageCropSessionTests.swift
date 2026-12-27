@@ -44,7 +44,7 @@ struct ImageCropSessionTests {
       imageData: makeJPEG(width: 80, height: 40)
     )
 
-    // Brightroom publishes readiness after its asynchronous document load.
+    // Readiness waits for the canvas to report its first crop.
     #expect(session.isEditorReady == false)
   }
 
@@ -89,13 +89,13 @@ struct ImageCropSessionTests {
   }
 
   @Test
-  func brightroomEditingStackOwnsTheInitialSquareRender() async throws {
+  func brightroomDocumentOwnsTheInitialSquareRender() async throws {
     let session = try ImageCropSession(
       imageData: makeJPEG(width: 800, height: 400)
     )
 
     // No crop editor is mounted. The square is seeded in and rendered by the
-    // EditingStack document, proving there is no app-side fallback crop.
+    // Brightroom document, proving there is no app-side fallback crop.
     let renderedImage = try await session.brightroomDocument.renderCurrentImage(
       maximumPixelLength: 512
     )

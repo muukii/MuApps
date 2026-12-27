@@ -19,7 +19,9 @@ struct RootView: View {
   let library: LUTLibrary
   /// The application-scoped preferred starting location for Files video import.
   let defaultVideoFolder: DefaultVideoFolderStore
-  @State private var previewSamples = LUTPreviewSampleLibrary()
+  let previewSamples: LUTPreviewSampleLibrary
+  let shortcutImports: ShortcutVideoImportCenter
+  let exports: BackgroundExportCoordinator
   @State private var editorSession: EditorViewModel?
   @State private var pickerItems: [PhotosPickerItem] = []
   @State private var isShowingSettings = false
@@ -27,7 +29,7 @@ struct RootView: View {
   @State private var isShowingCamera = false
   /// Camera clips handed over by **Edit**, opened once the camera finishes
   /// dismissing so the two full-screen covers never overlap.
-  @State private var cameraClipsAwaitingEditor: [VideoClip] = []
+  @State private var cameraBatch: (clips: [VideoClip], lookID: LUT.ID?)?
   @State private var defaultVideoFolderAccess: DefaultVideoFolderAccess?
   @State private var errorMessage: String?
   @State private var loadingClips: [VideoClip] = []
@@ -35,7 +37,6 @@ struct RootView: View {
   @State private var videoLoadTask: Task<Void, Never>?
   @Environment(\.scenePhase) private var scenePhase
   @Namespace var namespace
-  private let shortcutImports = ShortcutVideoImportCenter.shared
 
   var body: some View {
     NavigationStack {
@@ -54,6 +55,7 @@ struct RootView: View {
     .fullScreenCover(item: $editorSession) { session in
       NavigationStack {
         EditorView(
+          exports: exports,
           onFinishEditing: { editorSession = nil }
         )
         .environment(session)
@@ -67,8 +69,9 @@ struct RootView: View {
       onDismiss: presentCameraClipsInEditor
     ) {
       CameraCaptureView(
-        onEdit: { clips in
-          cameraClipsAwaitingEditor = clips
+        library: library,
+        onEdit: { clips, lookID in
+          cameraBatch = (clips, lookID)
           isShowingCamera = false
         },
         onClose: { isShowingCamera = false }
@@ -225,10 +228,10 @@ struct RootView: View {
 
   /// Opens the camera's clips as a new editor batch after the camera closes.
   private func presentCameraClipsInEditor() {
-    let clips = cameraClipsAwaitingEditor
-    cameraClipsAwaitingEditor = []
-    guard clips.isEmpty == false else { return }
-    presentEditor(clips: clips)
+    guard let batch = cameraBatch else { return }
+    cameraBatch = nil
+    guard !batch.clips.isEmpty else { return }
+    presentEditor(clips: batch.clips, initialSelectedLookLUTID: batch.lookID)
   }
 
   // MARK: - Shortcuts
@@ -484,6 +487,9 @@ private struct InitialVideoLoadingHUDPreview: View {
 #Preview {
   RootView(
     library: LUTLibrary(),
-    defaultVideoFolder: DefaultVideoFolderStore()
+    defaultVideoFolder: DefaultVideoFolderStore(),
+    previewSamples: LUTPreviewSampleLibrary(),
+    shortcutImports: ShortcutVideoImportCenter(),
+    exports: BackgroundExportCoordinator(directory: .temporaryDirectory.appending(path: UUID().uuidString))
   )
 }

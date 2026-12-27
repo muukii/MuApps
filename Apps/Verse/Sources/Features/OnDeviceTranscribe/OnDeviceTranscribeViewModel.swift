@@ -106,7 +106,8 @@ final class OnDeviceTranscribeViewModel {
   /// - Returns: Generated subtitles
   func startTranscription(
     videoID: YouTubeContentID,
-    downloadManager: DownloadManager
+    downloadManager: DownloadManager,
+    transcription: TranscriptionService
   ) async throws -> Subtitle {
     // Store task for cancellation support
     let task = Task { @MainActor [weak self] () throws -> Subtitle in
@@ -150,7 +151,7 @@ final class OnDeviceTranscribeViewModel {
         // 4. Transcribe using existing service
         let subtitles: Subtitle
         do {
-          subtitles = try await TranscriptionService.shared.transcribe(
+          subtitles = try await transcription.transcribe(
             fileURL: fileURL,
             locale: configuration.transcriptionLocale
           ) { [weak self] state in

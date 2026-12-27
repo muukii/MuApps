@@ -61,14 +61,11 @@ nonisolated struct WhiteBalanceAdjustment: Equatable, Sendable {
     self.tint = Self.clamped(tint, to: Self.supportedTintRange)
   }
 
-  /// The stable Brightroom node compiled into Färg's parametric document.
-  var feature: TemperatureFeature {
-    TemperatureFeature(
-      id: FeatureID(rawValue: "farg.white-balance"),
-      isEnabled: isNeutral == false,
-      value: temperature,
-      tint: tint
-    )
+  /// The Brightroom feature compiled into Färg's frame feature, or `nil`
+  /// while both axes are neutral.
+  var feature: WhiteBalanceFeature? {
+    guard isNeutral == false else { return nil }
+    return WhiteBalanceFeature(temperature: temperature, tint: tint)
   }
 
   private static func clamped(

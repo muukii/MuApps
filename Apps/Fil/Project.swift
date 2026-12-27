@@ -41,7 +41,9 @@ let project = Project(
       infoPlist: .default,
       buildableFolders: ["Sources/FilCamera"],
       dependencies: [
-        .sdk(name: "AVFoundation", type: .framework),
+        .external(name: "BrightroomParametric"),
+        .external(name: "BrightroomGradingKit"),
+        .external(name: "Camera"),
         .sdk(name: "Photos", type: .framework),
       ],
       settings: .settings(
@@ -79,7 +81,10 @@ let project = Project(
       infoPlist: appInfoPlist,
       buildableFolders: ["Sources/Fil"],
       dependencies: [
-        .target(name: "FilCamera")
+        .project(target: "MuAppRuntime", path: "../../Shared"),
+        .target(name: "FilCamera"),
+        .external(name: "Camera"),
+        .project(target: "MuComponents", path: "../../Shared"),
       ],
       settings: .settings(
         base: .appTarget,

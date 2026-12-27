@@ -279,6 +279,39 @@ struct ExportAttemptCancellationDispatchTests {
 struct VideoExportItemIdentityTests {
 
   @Test
+  func shutdownBeforeLeaseSubmissionPreservesOtherContainerExports() async throws {
+    let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let directory = root.appending(path: "first")
+    let previous = directory.appending(path: "previous.mov")
+    let other = root.appending(path: "second/export.mov")
+    for url in [previous, other] {
+      try FileManager.default.createDirectory(
+        at: url.deletingLastPathComponent(), withIntermediateDirectories: true
+      )
+      try Data([1]).write(to: url)
+    }
+    let coordinator = BackgroundExportCoordinator(directory: directory)
+    let session = VideoExportSessionModel(items: [
+      VideoExportSessionItem(
+        id: UUID(),
+        displayName: "Test",
+        source: VideoSource(appOwnedURL: root.appending(path: "input.mov")),
+        colorInfo: .sdrRec709,
+        recipe: FargVideoRenderRecipe(feature: FargFrameFeature(), motionBlur: .disabled)
+      )
+    ])
+    #expect(coordinator.start(session: session))
+    let output = try #require(session.items.first?.attempt?.outputURL)
+    #expect(output.deletingLastPathComponent().path == directory.path)
+    await coordinator.shutdown()
+    #expect(session.isSettled)
+    #expect(!coordinator.start(session: session))
+    #expect(!FileManager.default.fileExists(atPath: previous.path))
+    #expect(try Data(contentsOf: other) == Data([1]))
+  }
+
+  @Test
   func retryKeepsRowIdentityAndRejectsOldAttemptUpdates() {
     let rowID = UUID()
     let item = VideoExportItemModel(
@@ -290,7 +323,7 @@ struct VideoExportItemIdentityTests {
         ),
         colorInfo: .sdrRec709,
         recipe: FargVideoRenderRecipe(
-          document: EditingDocument(),
+          feature: FargFrameFeature(),
           motionBlur: .disabled
         )
       ),
@@ -359,7 +392,7 @@ struct VideoExportItemIdentityTests {
         ),
         colorInfo: .sdrRec709,
         recipe: FargVideoRenderRecipe(
-          document: EditingDocument(),
+          feature: FargFrameFeature(),
           motionBlur: .disabled
         )
       ),
@@ -606,9 +639,7 @@ struct VideoExportJobRunnerTests {
       source: source,
       colorInfo: .sdrRec709,
       recipe: FargVideoRenderRecipe(
-        document: EditingDocument(
-          mainTree: MainTree(features: [])
-        ),
+        feature: FargFrameFeature(),
         motionBlur: .disabled
       ),
       outputURL: outputURL

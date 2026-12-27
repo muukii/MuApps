@@ -15,7 +15,8 @@ public final class VerseLibraryRuntime {
   public let sessions: TranscriptionSessionService
   let media: VerseMediaStore
   public private(set) var lastRefreshError: String?
-  private var isRefreshing = false
+  @ObservationIgnored private var refreshTask: Task<Void, Never>?
+  private var isClosed = false
 
   public var modelContainer: ModelContainer {
     content.store.modelContainer
@@ -72,14 +73,25 @@ public final class VerseLibraryRuntime {
   }
 
   public func refresh() async {
-    guard !isRefreshing else {
-      return
-    }
-    isRefreshing = true
-    defer { isRefreshing = false }
+    guard !isClosed, refreshTask == nil else { return }
+    let task = Task { await self.refreshStack() }
+    refreshTask = task
+    await task.value
+    refreshTask = nil
+  }
+
+  public func shutdown() async {
+    isClosed = true
+    refreshTask?.cancel()
+    await refreshTask?.value
+  }
+
+  private func refreshStack() async {
     await stack.start()
     do {
+      try Task.checkCancellation()
       try await stack.fetchChanges()
+      try Task.checkCancellation()
       try await stack.sendChanges()
       lastRefreshError = nil
     } catch {
@@ -88,6 +100,7 @@ public final class VerseLibraryRuntime {
   }
 
   public func keepLibraryAndResumeAfterAccountChange() async throws {
+    guard !isClosed else { throw CancellationError() }
     try await stack.resumeTransportAfterAccountChange()
     await refresh()
   }

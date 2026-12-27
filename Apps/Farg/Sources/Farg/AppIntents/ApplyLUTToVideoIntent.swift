@@ -4,7 +4,7 @@
 
 import AVFoundation
 import AppIntents
-import BrightroomParametric
+import MuAppRuntime
 import FargMotionBlur
 import Foundation
 import UniformTypeIdentifiers
@@ -76,7 +76,8 @@ struct ApplyColorGradeToVideoIntent: ProgressReportingIntent {
   func perform() async throws
     -> some IntentResult & ReturnsValue<IntentFile> & ProvidesDialog
   {
-    let library = LUTLibrary()
+    let services = try await FargServices.runtime.instance()
+    let library = services.library
     let sourceInput = try ShortcutVideoInputValue.resolve(videoInputID)
     let baseLUT = try ColorGradeIntentConfiguration.lut(
       id: baseLUTID,
@@ -94,7 +95,7 @@ struct ApplyColorGradeToVideoIntent: ProgressReportingIntent {
 
     let inputURL: URL
     do {
-      inputURL = try await ShortcutVideoFileImporter.copyToAppCache(video)
+      inputURL = try await ShortcutVideoFileImporter.copyToAppCache(video, in: services.cacheDirectory)
     } catch {
       throw ColorGradeIntentConfigurationError.videoImportFailed(
         error.localizedDescription
@@ -118,59 +119,20 @@ struct ApplyColorGradeToVideoIntent: ProgressReportingIntent {
     }
     defer { try? FileManager.default.removeItem(at: inputURL) }
 
-    var features: [MainFeature] = []
-    let usesInputColorTransform: Bool = {
-      switch colorGradePlan.inputConversionMode {
-      case .baseLUT:
-        return false
-      case .noConversion, .daVinciWideGamutIntermediate:
-        return sourceInput?.cameraLogSpecification != nil
-      }
-    }()
-    let effectiveSourceInput = usesInputColorTransform ? sourceInput : nil
-    if let effectiveSourceInput {
-      features.append(
-        .effect(CameraLogDecodeFeature(inputColorSpace: effectiveSourceInput))
-      )
-    }
-    if colorGradePlan.isActive {
-      let baseFeature = try materializedFeature(
-        role: .base,
-        plan: colorGradePlan,
-        library: library
-      )
-      let lookFeature = try materializedFeature(
-        role: .look,
-        plan: colorGradePlan,
-        library: library
-      )
-      features.append(
-        .effect(
-          ColorGradePipelineFeature(
-            plan: colorGradePlan,
-            baseLUT: baseFeature,
-            lookLUT: lookFeature
-          )
-        )
-      )
-    }
-    let document = EditingDocument(mainTree: MainTree(features: features))
+    let frame = try FargFrameRenderRecipe(
+      input: sourceInput,
+      plan: colorGradePlan,
+      library: library
+    )
     let asset = AVURLAsset(url: inputURL)
     let colorInfo = await VideoColorInfo.resolve(from: asset)
-    let outputURL = try ShortcutVideoRenderOutput.makeURL()
+    let outputURL = try ShortcutVideoRenderOutput.makeURL(in: services.cacheDirectory)
     let progressHandle = IntentProgressHandle(progress)
     let render: @Sendable () async throws -> Void = {
       try await VideoRenderResourceGate.shared.withPermit {
         try await ParametricVideoExporter().export(
           asset: asset,
-          recipe: FargVideoRenderRecipe(
-            document: document,
-            motionBlur: .disabled,
-            outputColorSpace: .rec709,
-            lutInputColorSpace: effectiveSourceInput,
-            colorGradePipeline: colorGradePlan,
-            usesInputColorTransform: usesInputColorTransform
-          ),
+          recipe: FargVideoRenderRecipe(frame: frame, motionBlur: .disabled),
           colorInfo: colorInfo,
           to: outputURL,
           onProgress: { fraction in
@@ -209,26 +171,6 @@ struct ApplyColorGradeToVideoIntent: ProgressReportingIntent {
       value: output,
       dialog: completionDialog(for: colorGradePlan)
     )
-  }
-
-  @MainActor
-  private func materializedFeature(
-    role: ColorGradeLUTRole,
-    plan: ColorGradePipelinePlan,
-    library: LUTLibrary
-  ) throws -> ColorCubeFeature? {
-    guard plan.operations.contains(.applyLUT(role)) else { return nil }
-    let lut: LUT?
-    switch role {
-    case .base:
-      lut = plan.baseLUT
-    case .look:
-      lut = plan.lookLUT
-    }
-    guard let lut else {
-      throw ColorGradeIntentConfigurationError.lutUnavailable
-    }
-    return try library.feature(for: lut, amount: 1)
   }
 
   private nonisolated func completionDialog(
@@ -274,11 +216,8 @@ struct ApplyColorGradeToVideoIntent: ProgressReportingIntent {
 /// Creates unique result files whose lifetime is handed to Shortcuts.
 private nonisolated enum ShortcutVideoRenderOutput {
 
-  static func makeURL() throws -> URL {
-    let directory = FileManager.default.urls(
-      for: .cachesDirectory,
-      in: .userDomainMask
-    )[0].appendingPathComponent("ShortcutRenders", isDirectory: true)
+  static func makeURL(in cache: URL) throws -> URL {
+    let directory = cache.appending(path: "ShortcutRenders")
     try FileManager.default.createDirectory(
       at: directory,
       withIntermediateDirectories: true

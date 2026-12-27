@@ -8,12 +8,12 @@ struct ColorMixerPreviewRegressionTests {
 
   @Test
   func authoredChangesInvalidateBothPreviewCacheKeys() throws {
-    var first = ColorMixerAdjustment.neutral
+    var first = ColorMixerFeature.Bands.neutral
     first.red.hue = 10
-    var changed = ColorMixerAdjustment.neutral
+    var changed = ColorMixerFeature.Bands.neutral
     changed.red.hue = 11
-    let firstIdentity = try #require(ColorMixerRenderIdentity(activeAdjustment: first))
-    let changedIdentity = try #require(ColorMixerRenderIdentity(activeAdjustment: changed))
+    let firstIdentity = try #require(ColorMixerFeature.RenderKey(activeBands: first))
+    let changedIdentity = try #require(ColorMixerFeature.RenderKey(activeBands: changed))
 
     let firstRequest = LUTPreviewRequestID(
       sourceID: "source",

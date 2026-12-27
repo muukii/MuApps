@@ -83,6 +83,7 @@ final class LUTLibrary: GraphObject {
   private var featureCache: [String: ColorCubeFeature] = [:]
 
   private let fileManager = FileManager.default
+  @ObservationIgnored private var isClosed = false
   @ObservationIgnored private var isLinkedFolderObservationActive = false
   @ObservationIgnored private var folderPresenters: [String: LUTFolderPresenter] = [:]
   @ObservationIgnored private var presenterRefreshTask: Task<Void, Never>?
@@ -261,6 +262,7 @@ final class LUTLibrary: GraphObject {
 
   /// Scans every link away from the main actor and applies changes automatically.
   func refreshLinkedFolders() async {
+    guard !isClosed else { return }
     if isRefreshingLinkedFolders {
       needsLinkedFolderRefresh = true
       await withCheckedContinuation { continuation in
@@ -277,7 +279,7 @@ final class LUTLibrary: GraphObject {
     repeat {
       needsLinkedFolderRefresh = false
       await performLinkedFolderRefresh()
-    } while needsLinkedFolderRefresh
+    } while needsLinkedFolderRefresh && !isClosed
     isRefreshingLinkedFolders = false
 
     let waiters = linkedFolderRefreshWaiters
@@ -342,6 +344,7 @@ final class LUTLibrary: GraphObject {
 
   /// Registers foreground-only file presenters and synchronizes current changes.
   func activateLinkedFolderObservation() async {
+    guard !isClosed else { return }
     isLinkedFolderObservationActive = true
     await refreshLinkedFolders()
   }
@@ -352,6 +355,16 @@ final class LUTLibrary: GraphObject {
     presenterRefreshTask?.cancel()
     presenterRefreshTask = nil
     removeAllFolderPresenters()
+  }
+
+  func shutdown() async {
+    isClosed = true
+    let refresh = presenterRefreshTask
+    deactivateLinkedFolderObservation()
+    await refresh?.value
+    if isRefreshingLinkedFolders {
+      await withCheckedContinuation { linkedFolderRefreshWaiters.append($0) }
+    }
   }
 
   /// Applies one freshly scanned plan as a durable automatic synchronization.
@@ -464,7 +477,7 @@ final class LUTLibrary: GraphObject {
             )
             return (name: feature.name, dimension: feature.dimension)
           }
-        } catch ColorCubeFeatureLoadingError.unsupportedLUT1DSize {
+        } catch ColorCubeLoadingError.unsupportedLUT1DSize {
           // A linked directory can contain both 1D and 3D LUTs. Exclude
           // unsupported 1D files without hiding failures in supported formats.
           continue
@@ -779,8 +792,9 @@ final class LUTLibrary: GraphObject {
 
   // MARK: - Feature materialization
 
-  /// Resolves a LUT into a `ColorCubeFeature`, applying `amount` and a stable
-  /// `FeatureID` so equal selections compare equal and the CI filter caches.
+  /// Resolves a LUT into a `ColorCubeFeature`, applying `amount` as its
+  /// intensity and the LUT's stable id so equal selections compare equal and
+  /// the CI filter caches.
   func feature(for lut: LUT, amount: Double = 1) throws -> ColorCubeFeature {
     let base: ColorCubeFeature
     if let cached = featureCache[lut.id] {
@@ -797,10 +811,9 @@ final class LUTLibrary: GraphObject {
     }
 
     return ColorCubeFeature(
-      id: FeatureID(rawValue: lut.id),
       name: base.name,
-      identifier: lut.id,
-      amount: amount,
+      id: lut.id,
+      intensity: amount,
       dimension: base.dimension,
       cubeData: base.cubeData
     )
@@ -817,16 +830,16 @@ final class LUTLibrary: GraphObject {
     case .cube:
       return try ColorCubeFeature(
         contentsOfCubeFile: url,
-        id: FeatureID(rawValue: id),
         name: fallbackName,
-        amount: amount
+        id: id,
+        intensity: amount
       )
     case .image:
       return try ColorCubeFeature(
-        cubeImageAt: url,
-        id: FeatureID(rawValue: id),
+        contentsOfCubeImage: url,
         name: fallbackName,
-        amount: amount
+        id: id,
+        intensity: amount
       )
     }
   }

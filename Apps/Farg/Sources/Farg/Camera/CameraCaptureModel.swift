@@ -26,8 +26,29 @@ struct CameraRecording: Identifiable {
 @Observable
 final class CameraCaptureModel {
 
+  /// Nil keeps the native camera preview and releases the custom frame reader.
+  private(set) var monitor: CameraMonitor?
+
+  func startMonitoring(profile: VideoRecordingProfile, lookID: LUT.ID?, library: LUTLibrary) {
+    do {
+      monitor = try CameraMonitor(profile: profile, lookID: lookID, library: library)
+    } catch {
+      stopMonitoring(error: error)
+    }
+  }
+
+  func stopMonitoring(error: (any Error)? = nil) {
+    monitor = nil
+    if let error { alertMessage = error.localizedDescription }
+  }
+
   /// Clips recorded in this camera session, in recording order.
   private(set) var recordings: [CameraRecording] = []
+
+  /// Clips that finished recording but are not in ``recordings`` yet. The
+  /// camera returns to idle before a clip is inspected, so the editor batch
+  /// must wait for these.
+  private(set) var pendingRecordingCount = 0
 
   /// Why the latest recording could not be kept or saved to Photos.
   var alertMessage: String?
@@ -38,6 +59,9 @@ final class CameraCaptureModel {
   private var hasReportedPhotoLibraryFailure = false
 
   func keep(_ video: Video) async {
+    pendingRecordingCount += 1
+    defer { pendingRecordingCount -= 1 }
+
     let file = video.file
     saveToPhotoLibrary(file)
 
@@ -82,7 +106,7 @@ final class CameraCaptureModel {
   }
 }
 
-private extension VideoRecordingProfile {
+extension VideoRecordingProfile {
   var videoInputColorSpace: ColorSpaceDescriptor? {
     switch self {
     case .appleLog2: .Apple.appleLog2WideGamut

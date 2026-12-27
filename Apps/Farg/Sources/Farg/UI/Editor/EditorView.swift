@@ -16,6 +16,7 @@ import UniformTypeIdentifiers
 struct EditorView: View {
 
   @Environment(EditorViewModel.self) private var viewModel
+  let exports: BackgroundExportCoordinator
   let onFinishEditing: @MainActor @Sendable () -> Void
 
   @State private var pickerItems: [PhotosPickerItem] = []
@@ -169,7 +170,7 @@ struct EditorView: View {
         item: $exportSession,
         onDismiss: exportPresentationDidDismiss
       ) { session in
-        ExportProgressView(session: session)
+        ExportProgressView(session: session, coordinator: exports)
       }
       .sheet(isPresented: $isLUTDiagnosticsPresented) {
         if let diagnostics = viewModel.colorPipelineDiagnostics {
@@ -390,8 +391,7 @@ struct EditorView: View {
     Task {
       // Parent-driven sheet removal is rare, but it must still drain media work
       // before rebuilding the editor's preview pipeline.
-      await BackgroundExportCoordinator.shared
-        .cancelAndDiscardCurrentSession()
+      await exports.cancelAndDiscardCurrentSession()
       if viewModel.hasVideos {
         preview.resumeRendering()
         applyComposition()
@@ -441,7 +441,7 @@ struct EditorView: View {
       )
       // Background leases must be registered and submitted as part of this
       // foreground user action, before presenting the progress sheet.
-      guard BackgroundExportCoordinator.shared.start(session: session) else {
+      guard exports.start(session: session) else {
         preview.resumeRendering()
         applyComposition()
         preview.play()
@@ -725,8 +725,8 @@ private struct EditorInputBindingView: View {
   let source: LUTPreviewSourceImage?
   let whiteBalance: WhiteBalanceAdjustment
   let exposure: ExposureAdjustment
-  let toneCurve: ToneCurveEditorValue
-  let colorMixer: ColorMixerAdjustment
+  let toneCurve: ToneCurveFeature.Curves
+  let colorMixer: ColorMixerFeature.Bands
 
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
@@ -828,8 +828,8 @@ private struct EditorLookLUTBindingView: View {
   let source: LUTPreviewSourceImage?
   let whiteBalance: WhiteBalanceAdjustment
   let exposure: ExposureAdjustment
-  let toneCurve: ToneCurveEditorValue
-  let colorMixer: ColorMixerAdjustment
+  let toneCurve: ToneCurveFeature.Curves
+  let colorMixer: ColorMixerFeature.Bands
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
@@ -1042,10 +1042,10 @@ private struct EditorLayout: View {
   let hdrVideoCount: Int
   let whiteBalance: Stored<WhiteBalanceAdjustment>
   let exposure: Stored<ExposureAdjustment>
-  let toneCurve: Stored<ToneCurveEditorValue>
-  let colorMixer: Stored<ColorMixerAdjustment>
+  let toneCurve: Stored<IdentifiedToneCurves>
+  let colorMixer: Stored<ColorMixerFeature.Bands>
   let motionBlur: Stored<MotionBlurSettings>
-  let grain: Stored<FilmGrainFeature>
+  let grain: Stored<FilmGrainSettings>
   @Binding var selectedEffect: EditorEffectTab
   let onSelectClip: @MainActor @Sendable (VideoClip.ID) -> Void
   let onRemoveClip: @MainActor @Sendable (VideoClip.ID) -> Void
@@ -1150,10 +1150,10 @@ private struct EditorLowerPanel: View {
   let lutPreviewSource: LUTPreviewSourceImage?
   let whiteBalance: Stored<WhiteBalanceAdjustment>
   let exposure: Stored<ExposureAdjustment>
-  let toneCurve: Stored<ToneCurveEditorValue>
-  let colorMixer: Stored<ColorMixerAdjustment>
+  let toneCurve: Stored<IdentifiedToneCurves>
+  let colorMixer: Stored<ColorMixerFeature.Bands>
   let motionBlur: Stored<MotionBlurSettings>
-  let grain: Stored<FilmGrainFeature>
+  let grain: Stored<FilmGrainSettings>
   let selectedEffect: EditorEffectTab
   let onSelectClip: @MainActor @Sendable (VideoClip.ID) -> Void
   let onRemoveClip: @MainActor @Sendable (VideoClip.ID) -> Void
@@ -1190,10 +1190,10 @@ private struct EditorLowerPanel: View {
     let lutPreviewSource: LUTPreviewSourceImage?
     let whiteBalance: Stored<WhiteBalanceAdjustment>
     let exposure: Stored<ExposureAdjustment>
-    let toneCurve: Stored<ToneCurveEditorValue>
-    let colorMixer: Stored<ColorMixerAdjustment>
+    let toneCurve: Stored<IdentifiedToneCurves>
+    let colorMixer: Stored<ColorMixerFeature.Bands>
     let motionBlur: Stored<MotionBlurSettings>
-    let grain: Stored<FilmGrainFeature>
+    let grain: Stored<FilmGrainSettings>
     let selectedEffect: EditorEffectTab
     let onSelectClip: @MainActor @Sendable (VideoClip.ID) -> Void
     let onRemoveClip: @MainActor @Sendable (VideoClip.ID) -> Void
@@ -1230,10 +1230,10 @@ private struct EditorLowerPanel: View {
     let lutPreviewSource: LUTPreviewSourceImage?
     let whiteBalance: Stored<WhiteBalanceAdjustment>
     let exposure: Stored<ExposureAdjustment>
-    let toneCurve: Stored<ToneCurveEditorValue>
-    let colorMixer: Stored<ColorMixerAdjustment>
+    let toneCurve: Stored<IdentifiedToneCurves>
+    let colorMixer: Stored<ColorMixerFeature.Bands>
     let motionBlur: Stored<MotionBlurSettings>
-    let grain: Stored<FilmGrainFeature>
+    let grain: Stored<FilmGrainSettings>
 
     var body: some View {
       ZStack(alignment: .topLeading) {
@@ -1244,7 +1244,7 @@ private struct EditorLowerPanel: View {
             source: lutPreviewSource,
             whiteBalance: whiteBalance.wrappedValue,
             exposure: exposure.wrappedValue,
-            toneCurve: toneCurve.wrappedValue,
+            toneCurve: toneCurve.wrappedValue.curves,
             colorMixer: colorMixer.wrappedValue
           )
           .transition(.opacity)
@@ -1255,7 +1255,7 @@ private struct EditorLowerPanel: View {
             source: lutPreviewSource,
             whiteBalance: whiteBalance.wrappedValue,
             exposure: exposure.wrappedValue,
-            toneCurve: toneCurve.wrappedValue,
+            toneCurve: toneCurve.wrappedValue.curves,
             colorMixer: colorMixer.wrappedValue
           )
           .transition(.opacity)
@@ -1602,7 +1602,7 @@ private struct EditorLowerPanel: View {
   /// presents no availability state.
   fileprivate struct EditorGrainControls: View {
 
-    @Binding var settings: FilmGrainFeature
+    @Binding var settings: FilmGrainSettings
 
     private var intensity: Binding<Double> {
       Binding(
@@ -1620,8 +1620,8 @@ private struct EditorLowerPanel: View {
 
     private var valueRange: ClosedRange<Double> {
       Double(
-        FilmGrainFeature.valueRange.lowerBound
-      )...Double(FilmGrainFeature.valueRange.upperBound)
+        FilmGrainSettings.valueRange.lowerBound
+      )...Double(FilmGrainSettings.valueRange.upperBound)
     }
 
     var body: some View {
@@ -1781,6 +1781,7 @@ private struct EditorToolbarContent: ToolbarContent {
 
   NavigationStack {
     EditorView(
+      exports: BackgroundExportCoordinator(directory: .temporaryDirectory.appending(path: UUID().uuidString)),
       onFinishEditing: {}
     )
     .environment(model)

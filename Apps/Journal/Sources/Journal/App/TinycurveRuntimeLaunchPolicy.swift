@@ -1,4 +1,5 @@
 import Foundation
+import JournalVault
 
 /// Runtime transport selected for the Tinycurve application process.
 ///
@@ -37,13 +38,14 @@ enum TinycurveRuntimeLaunchPolicy {
 
   /// Creates the app-lifetime vault runtime for the detected process mode.
   static func makeVaultRuntime(
+    layout: VaultStoreLayout,
     environment: [String: String] = ProcessInfo.processInfo.environment
   ) throws -> JournalVaultRuntime {
     switch runtimeMode(environment: environment) {
     case .cloudKit:
-      try JournalVaultRuntime.appGroupCloudKitRuntime()
+      try JournalVaultRuntime.appGroupCloudKitRuntime(layout: layout)
     case .logging:
-      try JournalVaultRuntime.appGroupLoggingRuntime()
+      try JournalVaultRuntime.appGroupLoggingRuntime(layout: layout)
     }
   }
 }

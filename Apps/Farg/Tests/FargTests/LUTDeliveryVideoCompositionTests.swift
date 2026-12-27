@@ -67,7 +67,7 @@ struct LUTDeliveryVideoCompositionTests {
       model.load(source)
       model.apply(
         recipe: FargVideoRenderRecipe(
-          document: EditingDocument(),
+          feature: FargFrameFeature(),
           motionBlur: .disabled
         ),
         for: source,
@@ -82,7 +82,7 @@ struct LUTDeliveryVideoCompositionTests {
       model.resumeRendering()
       model.apply(
         recipe: FargVideoRenderRecipe(
-          document: EditingDocument(),
+          feature: FargFrameFeature(),
           motionBlur: .disabled
         ),
         for: source,
@@ -137,27 +137,21 @@ struct LUTDeliveryVideoCompositionTests {
       let frameCountBeforePausedEdit = drawDelegate.renderedFrameCount
 
       var pausedCurve = ToneCurve()
-      let pausedPointID = pausedCurve.insertPoint(input: 0.5, output: 0.75)
-      _ = try #require(pausedPointID)
-      let pausedEditDocument = EditingDocument(
-        mainTree: MainTree(
-          features: [
-            .effect(
-              ToneCurveFeature(
-                value: ToneCurveEditorValue(y: pausedCurve)
-              )
-            )
-          ]
+      let pausedPointIndex = pausedCurve.insertPoint(input: 0.5, output: 0.75)
+      _ = try #require(pausedPointIndex)
+      let pausedEditFeature = FargFrameFeature(
+        toneCurve: ToneCurveFeature(
+          curves: ToneCurveFeature.Curves(y: pausedCurve)
         )
       )
       model.apply(
         recipe: FargVideoRenderRecipe(
-          document: pausedEditDocument,
+          feature: pausedEditFeature,
           motionBlur: .disabled
         ),
         for: source,
         colorInfo: .sdrRec709,
-        change: .parametricDocument
+        change: .frameFeature
       )
       #expect(model.player.currentItem === pausedItem)
       #expect(model.player.timeControlStatus == .paused)
@@ -184,7 +178,7 @@ struct LUTDeliveryVideoCompositionTests {
       drawableUnavailableView.drawableSize = CGSize(width: 320, height: 180)
       model.apply(
         recipe: FargVideoRenderRecipe(
-          document: EditingDocument(),
+          feature: FargFrameFeature(),
           motionBlur: .disabled
         ),
         for: source,
@@ -218,7 +212,7 @@ struct LUTDeliveryVideoCompositionTests {
       model.resumeRendering()
       model.apply(
         recipe: FargVideoRenderRecipe(
-          document: EditingDocument(),
+          feature: FargFrameFeature(),
           motionBlur: .disabled
         ),
         for: source,
@@ -259,7 +253,7 @@ struct LUTDeliveryVideoCompositionTests {
       model.load(source)
       model.apply(
         recipe: FargVideoRenderRecipe(
-          document: EditingDocument(),
+          feature: FargFrameFeature(),
           motionBlur: .disabled
         ),
         for: source,
@@ -267,7 +261,7 @@ struct LUTDeliveryVideoCompositionTests {
       )
       model.apply(
         recipe: FargVideoRenderRecipe(
-          document: EditingDocument(),
+          feature: FargFrameFeature(),
           motionBlur: MotionBlurSettings(isEnabled: true)
         ),
         for: source,
@@ -288,7 +282,7 @@ struct LUTDeliveryVideoCompositionTests {
       // Turning the unsupported feature back off must start a fresh prepare.
       model.apply(
         recipe: FargVideoRenderRecipe(
-          document: EditingDocument(),
+          feature: FargFrameFeature(),
           motionBlur: .disabled
         ),
         for: source,
@@ -327,7 +321,7 @@ struct LUTDeliveryVideoCompositionTests {
     model.load(source)
     model.apply(
       recipe: FargVideoRenderRecipe(
-        document: EditingDocument(),
+        feature: FargFrameFeature(),
         motionBlur: .disabled
       ),
       for: source,
@@ -392,15 +386,14 @@ struct LUTDeliveryVideoCompositionTests {
     )
     let recipes = [
       FargVideoRenderRecipe(
-        document: EditingDocument(),
+        feature: FargFrameFeature(),
         motionBlur: .disabled
       ),
       FargVideoRenderRecipe(
-        document: EditingDocument(),
+        feature: FargFrameFeature(),
         motionBlur: .disabled,
         outputColorSpace: .rec709,
-        lutInputColorSpace: .Apple.appleLogBT2020,
-        usesInputColorTransform: true
+        lutInputColorSpace: .Apple.appleLogBT2020
       ),
     ]
     let expectedPolicies: [MotionBlurSourceColorManagement] = [
@@ -420,7 +413,7 @@ struct LUTDeliveryVideoCompositionTests {
         recipe: recipe,
         colorInfo: .sdrRec709,
         strengthSource: MotionBlurStrengthSource(strength: 0),
-        documentSource: ParametricDocumentSource(document: recipe.document)
+        featureSource: FrameFeatureSource(feature: recipe.frame.feature)
       )
       let export = try await pipeline.prepare(
         asset: asset,
@@ -443,21 +436,15 @@ struct LUTDeliveryVideoCompositionTests {
     defer { try? FileManager.default.removeItem(at: fixtureURL) }
 
     var yCurve = ToneCurve()
-    let pointID = yCurve.insertPoint(input: 0.55, output: 0.8)
-    _ = try #require(pointID)
-    let curveDocument = EditingDocument(
-      mainTree: MainTree(
-        features: [
-          .effect(
-            ToneCurveFeature(
-              value: ToneCurveEditorValue(y: yCurve)
-            )
-          )
-        ]
+    let pointIndex = yCurve.insertPoint(input: 0.55, output: 0.8)
+    _ = try #require(pointIndex)
+    let curveFeature = FargFrameFeature(
+      toneCurve: ToneCurveFeature(
+        curves: ToneCurveFeature.Curves(y: yCurve)
       )
     )
     let recipe = FargVideoRenderRecipe(
-      document: curveDocument,
+      feature: curveFeature,
       motionBlur: .disabled
     )
     let pipeline = FargVideoRenderPipeline()
@@ -475,7 +462,7 @@ struct LUTDeliveryVideoCompositionTests {
       recipe: recipe,
       colorInfo: .sdrRec709,
       strengthSource: MotionBlurStrengthSource(strength: 0),
-      documentSource: ParametricDocumentSource(document: curveDocument)
+      featureSource: FrameFeatureSource(feature: curveFeature)
     )
     let temporalStageAsRender = PreparedFargVideoRender(
       asset: temporalStage.asset,
@@ -501,25 +488,19 @@ struct LUTDeliveryVideoCompositionTests {
     defer { try? FileManager.default.removeItem(at: fixtureURL) }
 
     var yCurve = ToneCurve()
-    let pointID = yCurve.insertPoint(input: 0.55, output: 0.8)
-    _ = try #require(pointID)
-    let curveDocument = EditingDocument(
-      mainTree: MainTree(
-        features: [
-          .effect(
-            ToneCurveFeature(
-              value: ToneCurveEditorValue(y: yCurve)
-            )
-          )
-        ]
+    let pointIndex = yCurve.insertPoint(input: 0.55, output: 0.8)
+    _ = try #require(pointIndex)
+    let curveFeature = FargFrameFeature(
+      toneCurve: ToneCurveFeature(
+        curves: ToneCurveFeature.Curves(y: yCurve)
       )
     )
     let curveRecipe = FargVideoRenderRecipe(
-      document: curveDocument,
+      feature: curveFeature,
       motionBlur: .disabled
     )
     let neutralRecipe = FargVideoRenderRecipe(
-      document: EditingDocument(),
+      feature: FargFrameFeature(),
       motionBlur: .disabled
     )
     let pipeline = FargVideoRenderPipeline()
@@ -532,7 +513,7 @@ struct LUTDeliveryVideoCompositionTests {
       recipe: curveRecipe,
       colorInfo: .sdrRec709,
       strengthSource: MotionBlurStrengthSource(strength: 0),
-      documentSource: ParametricDocumentSource(document: curveDocument)
+      featureSource: FrameFeatureSource(feature: curveFeature)
     )
     let export = try await pipeline.prepare(
       asset: asset,
@@ -545,8 +526,8 @@ struct LUTDeliveryVideoCompositionTests {
       recipe: neutralRecipe,
       colorInfo: .sdrRec709,
       strengthSource: MotionBlurStrengthSource(strength: 0),
-      documentSource: ParametricDocumentSource(
-        document: neutralRecipe.document
+      featureSource: FrameFeatureSource(
+        feature: neutralRecipe.frame.feature
       )
     )
 
@@ -570,7 +551,7 @@ struct LUTDeliveryVideoCompositionTests {
 
     let asset = AVURLAsset(url: fixtureURL)
     let recipe = FargVideoRenderRecipe(
-      document: ConstantRec709ColorCubeFixture.document,
+      feature: ConstantRec709ColorCubeFixture.feature,
       motionBlur: .disabled,
       outputColorSpace: .rec709
     )
@@ -583,7 +564,7 @@ struct LUTDeliveryVideoCompositionTests {
       recipe: recipe,
       colorInfo: .sdrRec709,
       strengthSource: MotionBlurStrengthSource(strength: 0),
-      documentSource: ParametricDocumentSource(document: recipe.document)
+      featureSource: FrameFeatureSource(feature: recipe.frame.feature)
     )
     let export = try await pipeline.prepare(
       asset: asset,
@@ -631,7 +612,7 @@ struct LUTDeliveryVideoCompositionTests {
 
     let asset = AVURLAsset(url: fixtureURL)
     let recipe = FargVideoRenderRecipe(
-      document: UnmanagedConstantColorGradeFixture.document,
+      feature: UnmanagedConstantColorGradeFixture.feature,
       motionBlur: .disabled,
       outputColorSpace: .rec709,
       colorGradePipeline: UnmanagedConstantColorGradeFixture.plan
@@ -645,7 +626,7 @@ struct LUTDeliveryVideoCompositionTests {
       recipe: recipe,
       colorInfo: .sdrRec709,
       strengthSource: MotionBlurStrengthSource(strength: 0),
-      documentSource: ParametricDocumentSource(document: recipe.document)
+      featureSource: FrameFeatureSource(feature: recipe.frame.feature)
     )
     let export = try await pipeline.prepare(
       asset: asset,
@@ -670,7 +651,7 @@ struct LUTDeliveryVideoCompositionTests {
     source: PreparedMotionBlurSource,
     recipe: FargVideoRenderRecipe
   ) throws -> PreparedFargVideoRender {
-    let renderer = ParametricVideoRenderer()
+    let renderer = VideoRenderer()
     let composition = try MotionBlurVideoCompositionBuilder(
       ciContext: FargCIContext.shared
     )
@@ -683,9 +664,9 @@ struct LUTDeliveryVideoCompositionTests {
       outputColorSpace:
         FargVideoOutputColorSpace.rec709.lutResultColorSpace
     ) { image, renderExtent, compositionTime in
-      try renderer.makeFrameImage(
+      try renderer.makeImage(
         from: image,
-        document: recipe.document,
+        feature: recipe.frame.feature,
         renderExtent: renderExtent,
         presentationTime: compositionTime
       )
@@ -873,19 +854,12 @@ private enum NeutralRec709VideoFixture {
 /// input, isolating the final delivery materialization from source conversion.
 private enum ConstantRec709ColorCubeFixture {
 
-  static let document = EditingDocument(
-    mainTree: MainTree(
-      features: [
-        .effect(
-          ColorCubeFeature(
-            id: FeatureID(rawValue: "delivery-integration.constant-midtone"),
-            name: "Constant Midtone",
-            identifier: "delivery-integration.constant-midtone-2",
-            dimension: 2,
-            cubeData: makeCubeData()
-          )
-        )
-      ]
+  static let feature = FargFrameFeature(
+    directLUT: ColorCubeFeature(
+      name: "Constant Midtone",
+      id: "delivery-integration.constant-midtone-2",
+      dimension: 2,
+      cubeData: makeCubeData()
     )
   )
 
@@ -917,23 +891,16 @@ private enum UnmanagedConstantColorGradeFixture {
     lookLUT: lut
   )
 
-  static let document = EditingDocument(
-    mainTree: MainTree(
-      features: [
-        .effect(
-          ColorGradePipelineFeature(
-            plan: plan,
-            baseLUT: nil,
-            lookLUT: ColorCubeFeature(
-              id: FeatureID(rawValue: lut.id),
-              name: lut.name,
-              identifier: lut.id,
-              dimension: 2,
-              cubeData: makeCubeData()
-            )
-          )
-        )
-      ]
+  static let feature = FargFrameFeature(
+    colorGrade: ColorGradePipelineFeature(
+      plan: plan,
+      baseLUT: nil,
+      lookLUT: ColorCubeFeature(
+        name: lut.name,
+        id: lut.id,
+        dimension: 2,
+        cubeData: makeCubeData()
+      )
     )
   )
 

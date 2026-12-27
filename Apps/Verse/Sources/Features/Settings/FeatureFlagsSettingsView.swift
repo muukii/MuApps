@@ -10,12 +10,12 @@ import SwiftUI
 /// Settings section for configuring feature flags.
 /// Only available in DEBUG builds.
 struct FeatureFlagsSettingsView: View {
-  private let featureFlags = FeatureFlags.shared
+  private var featureFlags = FeatureFlags()
 
   var body: some View {
     Section {
       ForEach(FeatureFlag.allCases) { flag in
-        FeatureFlagRow(flag: flag, featureFlags: featureFlags)
+        FeatureFlagRow(flag: flag)
       }
 
       Button(role: .destructive) {
@@ -35,11 +35,10 @@ struct FeatureFlagsSettingsView: View {
 
 private struct FeatureFlagRow: View {
   let flag: FeatureFlag
-  let featureFlags: FeatureFlags
+  private var featureFlags = FeatureFlags()
 
   var body: some View {
     if featureFlags.canToggle(flag) {
-      // swift-state-graph の $property.binding を使用
       Toggle(isOn: featureFlags.binding(for: flag)) {
         VStack(alignment: .leading, spacing: 2) {
           Text(flag.displayName)

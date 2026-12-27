@@ -12,7 +12,7 @@ import ToneCurveUI
 /// the hierarchy so continuous feedback cannot outlive the chart.
 struct FargToneCurveEditor: View {
 
-  @Binding var value: ToneCurveEditorValue
+  @Binding var value: IdentifiedToneCurves
   @State private var haptics = FargGestureHaptics()
 
   var body: some View {

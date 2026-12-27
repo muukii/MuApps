@@ -1,6 +1,7 @@
 import BrightroomParametric
 import CoreGraphics
 import Testing
+import ToneCurveUI
 
 @testable import Farg
 
@@ -20,12 +21,11 @@ struct ExposureAdjustmentTests {
   func neutralStateDisablesItsParametricFeature() {
     let neutral = ExposureAdjustment.neutral
     #expect(neutral.isNeutral)
-    #expect(neutral.feature.isEnabled == false)
+    #expect(neutral.feature == nil)
 
     let adjusted = ExposureAdjustment(ev: 0.5)
     #expect(adjusted.isNeutral == false)
-    #expect(adjusted.feature.isEnabled)
-    #expect(adjusted.feature.value == 0.5)
+    #expect(adjusted.feature == ExposureFeature(ev: 0.5))
   }
 
   @Test
@@ -95,7 +95,7 @@ struct ExposureAdjustmentTests {
   }
 }
 
-@Suite("Pre-grade adjustment document order", .serialized)
+@Suite("Pre-grade adjustment feature order", .serialized)
 @MainActor
 struct ExposureDocumentOrderTests {
 
@@ -128,11 +128,13 @@ struct ExposureDocumentOrderTests {
     model.whiteBalance = WhiteBalanceAdjustment(temperature: 500, tint: 8)
     model.exposure = ExposureAdjustment(ev: 0.7)
     var redCurve = ToneCurve()
-    let pointID = redCurve.insertPoint(input: 0.5, output: 0.65)
-    _ = try #require(pointID)
-    model.toneCurve = ToneCurveEditorValue(red: redCurve)
-    var colorMixer = ColorMixerAdjustment.neutral
-    colorMixer[.orange] = ColorMixerBandAdjustment(
+    let pointIndex = redCurve.insertPoint(input: 0.5, output: 0.65)
+    _ = try #require(pointIndex)
+    model.toneCurve = IdentifiedToneCurves(
+      curves: ToneCurveFeature.Curves(red: redCurve)
+    )
+    var colorMixer = ColorMixerFeature.Bands.neutral
+    colorMixer[.orange] = ColorMixerFeature.BandCorrection(
       hue: 12,
       saturation: 24,
       luminance: -8
@@ -140,56 +142,37 @@ struct ExposureDocumentOrderTests {
     model.colorMixer = colorMixer
     model.grain.isEnabled = true
 
-    let features = try model.makeRenderRecipe().document.mainTree.features
-    #expect(features.count == 6)
+    let feature = try model.makeRenderRecipe().frame.feature
+    #expect(
+      FeatureTreeNode.nodes(for: feature).map(\.typeName) == [
+        "WhiteBalanceFeature",
+        "ExposureFeature",
+        "ToneCurveFeature",
+        "ColorMixerFeature",
+        "ColorGradePipelineFeature",
+        "FilmGrainFeature",
+      ]
+    )
 
-    guard case .effect(let firstEffect) = features[0] else {
-      Issue.record("Expected White Balance as the first image effect.")
-      return
-    }
-    let whiteBalance = try #require(firstEffect as? TemperatureFeature)
-    #expect(whiteBalance.value == 500)
+    let whiteBalance = try #require(feature.whiteBalance)
+    #expect(whiteBalance.temperature == 500)
     #expect(whiteBalance.tint == 8)
 
-    guard case .effect(let secondEffect) = features[1] else {
-      Issue.record("Expected Exposure as the second image effect.")
-      return
-    }
-    let exposure = try #require(secondEffect as? ExposureFeature)
-    #expect(exposure.value == 0.7)
+    let exposure = try #require(feature.exposure)
+    #expect(exposure.ev == 0.7)
 
-    guard case .effect(let thirdEffect) = features[2] else {
-      Issue.record("Expected Tone Curve as the third image effect.")
-      return
-    }
-    let toneCurve = try #require(thirdEffect as? ToneCurveFeature)
-    #expect(toneCurve.isEnabled)
-    #expect(toneCurve.value == model.toneCurve)
+    let toneCurve = try #require(feature.toneCurve)
+    #expect(ToneCurveFeature.RenderKey(activeCurves: toneCurve.curves) != nil)
+    #expect(toneCurve.curves == model.toneCurve.curves)
 
-    guard case .effect(let fourthEffect) = features[3] else {
-      Issue.record("Expected Color Mixer as the fourth image effect.")
-      return
-    }
-    let renderedColorMixer = try #require(
-      fourthEffect as? ColorMixerFeature
-    )
-    #expect(renderedColorMixer.isEnabled)
-    #expect(renderedColorMixer.adjustment == colorMixer)
+    let renderedColorMixer = try #require(feature.colorMixer)
+    #expect(renderedColorMixer.bands.isIdentity == false)
+    #expect(renderedColorMixer.bands == colorMixer)
 
-    guard case .effect(let fifthEffect) = features[4] else {
-      Issue.record("Expected Color Grade as the fifth image effect.")
-      return
-    }
-    let colorGrade = try #require(
-      fifthEffect as? ColorGradePipelineFeature
-    )
-    #expect(colorGrade.baseLUT?.identifier == lut.id)
+    let colorGrade = try #require(feature.colorGrade)
+    #expect(colorGrade.baseLUT?.id == lut.id)
     #expect(colorGrade.lookLUT == nil)
 
-    guard case .effect(let sixthEffect) = features[5] else {
-      Issue.record("Expected Grain as the sixth image effect.")
-      return
-    }
-    #expect(sixthEffect is FilmGrainFeature)
+    #expect(feature.grain != nil)
   }
 }

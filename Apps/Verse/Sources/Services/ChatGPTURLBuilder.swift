@@ -36,8 +36,10 @@ struct ChatGPTURLBuilder {
   ///   - text: The exact English text to ask about.
   ///   - context: Surrounding source text used to interpret `text`.
   /// - Returns: A URL if the prompt and URL can be built; otherwise, `nil`.
-  static func buildURL(text: String, context: String) -> URL? {
-    guard let prompt = try? ExplanationPrompt.buildFullPrompt(text: text, context: context)
+  static func buildURL(text: String, context: String, language: ExplanationLanguage = .system) -> URL? {
+    guard let prompt = try? ExplanationPrompt.buildFullPrompt(
+      text: text, context: context, targetLanguage: language.promptName
+    )
     else { return nil }
     return buildURL(prompt: prompt)
   }

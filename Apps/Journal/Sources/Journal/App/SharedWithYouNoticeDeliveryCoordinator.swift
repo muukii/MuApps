@@ -184,6 +184,13 @@ final class SharedWithYouNoticeDeliveryCoordinator {
     readyNoticeTask?.cancel()
   }
 
+  func shutdown() async {
+    readyNoticeTask?.cancel()
+    await readyNoticeTask?.value
+    readyNoticeTask = nil
+    activeSceneIDs.removeAll()
+  }
+
   /// Starts ack observation once and recovers local vaults after an active
   /// scene is known.
   ///

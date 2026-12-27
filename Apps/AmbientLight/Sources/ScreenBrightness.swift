@@ -16,8 +16,8 @@ final class ScreenBrightness {
 
   @ObservationIgnored
   private var preferredLevel: Double? {
-    get { UserDefaults.standard.object(forKey: Self.preferredLevelKey) as? Double }
-    set { UserDefaults.standard.set(newValue, forKey: Self.preferredLevelKey) }
+    get { defaults.object(forKey: Self.preferredLevelKey) as? Double }
+    set { defaults.set(newValue, forKey: Self.preferredLevelKey) }
   }
 
   /// The device's brightness before Calm Light changed it, while overriding.
@@ -34,9 +34,11 @@ final class ScreenBrightness {
   @ObservationIgnored
   private var observation: (any NSObjectProtocol)?
 
-  private static let preferredLevelKey = "screenBrightness"
+  static let preferredLevelKey = "screenBrightness"
+  private let defaults: UserDefaults
 
-  init() {
+  init(defaults: UserDefaults) {
+    self.defaults = defaults
     observation = NotificationCenter.default.addObserver(
       forName: UIScreen.brightnessDidChangeNotification,
       object: nil,
@@ -45,6 +47,13 @@ final class ScreenBrightness {
       MainActor.assumeIsolated {
         self?.screenBrightnessDidChange()
       }
+    }
+  }
+
+  func shutdown() {
+    if let observation {
+      NotificationCenter.default.removeObserver(observation)
+      self.observation = nil
     }
   }
 

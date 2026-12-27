@@ -21,7 +21,8 @@ struct ContentView: View {
 
   private let interfaceHideDelay: Duration = .seconds(6)
 
-  init() {
+  init(defaults: UserDefaults = .standard) {
+    _currentPage = AppStorage(wrappedValue: LightScene.ambientFog.rawValue, "currentPage", store: defaults)
     // Seed the position before the first layout so a saved scene restores
     // without briefly displaying the first carousel item.
     let initialPage =

@@ -1,20 +1,13 @@
-import AVFoundation
+import Microphone
 import SwiftUI
 
-#if os(iOS)
-  import Combine
-#endif
-
-/// A self-contained ambient-sound capture surface: a record/stop control, a live
-/// elapsed timer, and an input-level meter. Emits the finished recording through
-/// `onFinish`.
+/// A self-contained ambient-sound capture surface backed by `swiftui-microphone`:
+/// a record/stop control, a live elapsed timer, and an input-level meter.
+/// Emits the finished recording through `onFinish`.
 public struct AudioCaptureView: View {
 
-  @State private var recorder = AmbientAudioRecorder()
   @State private var permissionDenied = false
-  @State private var errorMessage: String?
-  @State private var inputRefreshTask: Task<Void, Never>?
-  @State private var isChangingRecordingState = false
+  @State private var copyErrorMessage: String?
 
   private let onFinish: @MainActor @Sendable (AudioRecording) -> Void
 
@@ -23,194 +16,164 @@ public struct AudioCaptureView: View {
   }
 
   public var body: some View {
-    VStack(spacing: 40) {
-      Spacer()
+    Microphone(
+      format: .aac(),
+      meteringInterval: AmbientAudioRecorder.sampleInterval,
+      interruptionBehavior: .cancel,
+      enablesInputSelection: true
+    ) { mic in
+      let isRecording: Bool = switch mic.status {
+      case .recording: true
+      case .idle, .requestingPermission, .accessDenied, .failed: false
+      }
+      let canSelectRoute: Bool = switch mic.status {
+      case .idle, .accessDenied, .failed: true
+      case .requestingPermission, .recording: false
+      }
+      let statusErrorMessage: String? = switch mic.status {
+      case .failed(let message): message
+      case .idle, .requestingPermission, .recording, .accessDenied: nil
+      }
 
-      AudioRecordingDurationLabel(recorder: recorder)
+      VStack(spacing: 40) {
+        Spacer()
 
-      AudioRecordingWaveformMeter(recorder: recorder)
+        AudioRecordingDurationLabel(meter: mic.meter)
+
+        AudioRecordingWaveformMeter(
+          meter: mic.meter,
+          isRecording: isRecording
+        )
         .frame(height: 64)
         .padding(.horizontal, 32)
 
-      #if os(iOS)
-        AudioInputSelector(
-          inputs: recorder.availableInputs,
-          selection: recorder.inputSelection,
-          resolvedInputName: recorder.resolvedInput?.name
-            ?? String(localized: "Automatic"),
-          isEnabled: recorder.state != .recording
-            && isChangingRecordingState == false
-            && recorder.availableInputs.isEmpty == false,
-          onSelect: { recorder.selectInput($0) }
-        )
-        .padding(.horizontal, 32)
-
-        if recorder.availableChannelModes.count > 1 {
-          AudioChannelModePicker(
-            modes: recorder.availableChannelModes,
-            selection: recorder.channelMode,
-            isEnabled: recorder.state != .recording
-              && isChangingRecordingState == false,
-            onSelect: { recorder.selectChannelMode($0) }
+        #if os(iOS)
+          AudioInputSelector(
+            inputs: mic.availableInputs,
+            selection: mic.inputSelection,
+            resolvedInputName: mic.resolvedInput?.name
+              ?? String(localized: "Automatic"),
+            isEnabled: canSelectRoute && mic.availableInputs.isEmpty == false,
+            onSelect: { mic.selectInput($0) }
           )
           .padding(.horizontal, 32)
+
+          if mic.availableChannelModes.count > 1 {
+            AudioChannelModePicker(
+              modes: mic.availableChannelModes,
+              selection: mic.channelMode,
+              isEnabled: canSelectRoute,
+              onSelect: { mic.selectChannelMode($0) }
+            )
+            .padding(.horizontal, 32)
+          }
+        #endif
+
+        Spacer()
+
+        Button {
+          switch mic.status {
+          case .recording:
+            mic.stopRecording()
+          case .accessDenied:
+            permissionDenied = true
+            mic.startRecording()
+          case .idle, .failed:
+            mic.startRecording()
+          case .requestingPermission:
+            break
+          }
+        } label: {
+          ZStack {
+            Circle()
+              .strokeBorder(.secondary, lineWidth: 4)
+              .frame(width: 84, height: 84)
+            RoundedRectangle(cornerRadius: isRecording ? 6 : 32)
+              .fill(.red)
+              .frame(
+                width: isRecording ? 34 : 64,
+                height: isRecording ? 34 : 64
+              )
+          }
         }
-      #endif
-
-      Spacer()
-
-      recordButton
+        .buttonStyle(.plain)
+        .disabled(
+          {
+            switch mic.status {
+            case .requestingPermission: true
+            case .idle, .recording, .accessDenied, .failed: false
+            }
+          }()
+        )
+        .animation(.smooth, value: isRecording)
+        .accessibilityLabel(isRecording ? "Stop recording" : "Start recording")
         .padding(.bottom, 40)
 
-      if let errorMessage {
-        Text(errorMessage)
-          .font(.footnote)
-          .foregroundStyle(.red)
+        if let errorMessage = copyErrorMessage ?? statusErrorMessage {
+          Text(errorMessage)
+            .font(.footnote)
+            .foregroundStyle(.red)
+        }
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .onChange(of: mic.status) { _, next in
+        switch next {
+        case .accessDenied:
+          permissionDenied = true
+        case .recording:
+          copyErrorMessage = nil
+        case .idle, .requestingPermission, .failed:
+          break
+        }
       }
     }
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .onAudioCapture { recording in
+      let destinationURL = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ambient-\(UUID().uuidString)")
+        .appendingPathExtension("m4a")
+
+      do {
+        do {
+          try FileManager.default.moveItem(at: recording.url, to: destinationURL)
+        } catch {
+          try FileManager.default.copyItem(at: recording.url, to: destinationURL)
+        }
+      } catch {
+        copyErrorMessage = "Couldn't save recording: \(error.localizedDescription)"
+        return
+      }
+
+      let waveform: AudioWaveform? =
+        recording.meterSamples.isEmpty
+        ? nil
+        : AudioWaveform(
+          normalizedLevels: recording.meterSamples.map(\.normalizedLevel),
+          sampleInterval: AmbientAudioRecorder.sampleInterval
+        )
+
+      copyErrorMessage = nil
+      onFinish(
+        AudioRecording(
+          fileURL: destinationURL,
+          duration: recording.duration,
+          waveform: waveform
+        )
+      )
+    }
     .alert("Microphone Access Needed", isPresented: $permissionDenied) {
       Button("OK", role: .cancel) {}
     } message: {
       Text("Enable microphone access in Settings to record ambient sound.")
     }
-    #if os(iOS)
-      .task {
-        await refreshAudioInputs(reportingErrors: false)
-      }
-      .onReceive(
-        NotificationCenter.default.publisher(
-          for: AVAudioSession.availableInputsChangeNotification
-        )
-      ) { _ in
-        scheduleAudioInputRefresh(reportingErrors: recorder.state == .recording)
-      }
-      .onReceive(
-        NotificationCenter.default.publisher(
-          for: AVAudioSession.routeChangeNotification
-        )
-      ) { _ in
-        scheduleAudioInputRefresh(reportingErrors: recorder.state == .recording)
-      }
-      .onReceive(
-        NotificationCenter.default.publisher(
-          for: AVAudioSession.interruptionNotification
-        )
-      ) { notification in
-        finishRecordingOnInterruption(notification)
-      }
-      .onDisappear {
-        inputRefreshTask?.cancel()
-      }
-    #endif
   }
-
-  private var recordButton: some View {
-    Button {
-      guard isChangingRecordingState == false else { return }
-      isChangingRecordingState = true
-      Task {
-        defer { isChangingRecordingState = false }
-        await toggleRecording()
-      }
-    } label: {
-      ZStack {
-        Circle()
-          .strokeBorder(.secondary, lineWidth: 4)
-          .frame(width: 84, height: 84)
-        RoundedRectangle(cornerRadius: recorder.state == .recording ? 6 : 32)
-          .fill(.red)
-          .frame(
-            width: recorder.state == .recording ? 34 : 64,
-            height: recorder.state == .recording ? 34 : 64
-          )
-      }
-    }
-    .buttonStyle(.plain)
-    .disabled(isChangingRecordingState)
-    .animation(.smooth, value: recorder.state)
-    .accessibilityLabel(
-      recorder.state == .recording ? "Stop recording" : "Start recording"
-    )
-  }
-
-  private func toggleRecording() async {
-    switch recorder.state {
-    case .recording:
-      if let recording = await recorder.stop() {
-        onFinish(recording)
-      }
-    case .idle, .finished:
-      await beginRecording()
-    }
-  }
-
-  private func beginRecording() async {
-    guard await AmbientAudioRecorder.requestPermission() else {
-      permissionDenied = true
-      return
-    }
-    do {
-      errorMessage = nil
-      try await recorder.start()
-    } catch {
-      errorMessage = "Couldn't start recording: \(error.localizedDescription)"
-    }
-  }
-
-  #if os(iOS)
-    /// Ends the take when the system interrupts recording (phone call, Siri).
-    /// The partial recording is delivered instead of leaving the surface stuck
-    /// in a recording state whose audio I/O already stopped.
-    private func finishRecordingOnInterruption(_ notification: Notification) {
-      guard
-        let rawType =
-          notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
-        AVAudioSession.InterruptionType(rawValue: rawType) == .began,
-        recorder.state == .recording,
-        isChangingRecordingState == false
-      else { return }
-
-      isChangingRecordingState = true
-      Task {
-        defer { isChangingRecordingState = false }
-        if let recording = await recorder.stop() {
-          onFinish(recording)
-        }
-      }
-    }
-
-    private func scheduleAudioInputRefresh(reportingErrors: Bool) {
-      inputRefreshTask?.cancel()
-      inputRefreshTask = Task {
-        try? await Task.sleep(for: .milliseconds(50))
-        guard Task.isCancelled == false else { return }
-        await refreshAudioInputs(reportingErrors: reportingErrors)
-      }
-    }
-
-    private func refreshAudioInputs(reportingErrors: Bool) async {
-      do {
-        try await recorder.refreshAudioInputs()
-      } catch is CancellationError {
-        return
-      } catch {
-        if reportingErrors {
-          errorMessage = error.localizedDescription
-        }
-        // An inactive session may not expose inputs until permission or hardware
-        // is ready. `start()` repeats configuration and reports actionable errors.
-      }
-    }
-  #endif
 }
 
 /// Isolates the high-frequency duration observation from the capture surface.
 private struct AudioRecordingDurationLabel: View {
-  let recorder: AmbientAudioRecorder
+  let meter: MicrophoneMeter
 
   var body: some View {
-    Text(Self.formatted(recorder.duration))
+    Text(Self.formatted(meter.duration))
       .font(.system(size: 56, weight: .light, design: .rounded))
       .monospacedDigit()
       .contentTransition(.numericText())
@@ -223,14 +186,14 @@ private struct AudioRecordingDurationLabel: View {
 }
 
 #if os(iOS)
-  /// Stateless microphone selector. The recorder owns route state; this view only
+  /// Stateless microphone selector. `Microphone` owns route state; this view only
   /// renders narrow values and sends the user's next transient selection upward.
   private struct AudioInputSelector: View {
-    let inputs: [AudioRecordingInput]
-    let selection: AudioRecordingInputSelection
+    let inputs: [MicrophoneInput]
+    let selection: MicrophoneInputSelection
     let resolvedInputName: String
     let isEnabled: Bool
-    let onSelect: @MainActor @Sendable (AudioRecordingInputSelection) -> Void
+    let onSelect: @MainActor @Sendable (MicrophoneInputSelection) -> Void
 
     var body: some View {
       Menu {
@@ -242,11 +205,11 @@ private struct AudioRecordingDurationLabel: View {
           )
         ) {
           Text("Automatic")
-            .tag(AudioRecordingInputSelection.automatic)
+            .tag(MicrophoneInputSelection.automatic)
 
           ForEach(inputs) { input in
             Text(verbatim: input.name)
-              .tag(AudioRecordingInputSelection.input(id: input.id))
+              .tag(MicrophoneInputSelection.input(id: input.id))
           }
         }
       } label: {
@@ -281,17 +244,14 @@ private struct AudioRecordingDurationLabel: View {
       .accessibilityValue(Text(verbatim: resolvedInputName))
     }
   }
-#endif
 
-#if os(iOS)
   /// Stateless channel-layout selector shown only when the resolved microphone
-  /// can record stereo. The recorder owns the effective mode; this view renders
-  /// narrow values and sends the user's next transient choice upward.
+  /// can record stereo.
   private struct AudioChannelModePicker: View {
-    let modes: [AudioRecordingChannelMode]
-    let selection: AudioRecordingChannelMode
+    let modes: [MicrophoneChannelMode]
+    let selection: MicrophoneChannelMode
     let isEnabled: Bool
-    let onSelect: @MainActor @Sendable (AudioRecordingChannelMode) -> Void
+    let onSelect: @MainActor @Sendable (MicrophoneChannelMode) -> Void
 
     var body: some View {
       Picker(
@@ -316,19 +276,33 @@ private struct AudioRecordingDurationLabel: View {
 
 // MARK: - Waveform Meter
 
-/// Isolates the recorder's high-frequency meter observation from unrelated controls.
+/// Isolates high-frequency meter observation from unrelated controls.
 private struct AudioRecordingWaveformMeter: View {
-  let recorder: AmbientAudioRecorder
+  let meter: MicrophoneMeter
+  let isRecording: Bool
+
+  @State private var liveMeter = LiveAudioMeterSnapshot.resting(
+    sampleCount: AmbientAudioRecorder.sampleCount
+  )
 
   var body: some View {
-    let liveMeter = recorder.liveMeter
     WaveformMeter(
       samples: liveMeter.renderingSamples,
       visibleBarCount: liveMeter.samples.count,
       newestSampleDate: liveMeter.newestSampleDate,
       sampleInterval: AmbientAudioRecorder.sampleInterval,
-      isActive: recorder.state == .recording
+      isActive: isRecording
     )
+    .onChange(of: meter.latestSample) { _, sample in
+      if let sample {
+        liveMeter = liveMeter.appending(sample.normalizedLevel, at: sample.date)
+      }
+    }
+    .onChange(of: isRecording) { _, recording in
+      if recording == false {
+        liveMeter = .resting(sampleCount: AmbientAudioRecorder.sampleCount)
+      }
+    }
   }
 }
 
@@ -383,7 +357,7 @@ private struct WaveformMeter: View {
 
 // MARK: - Formatting Helpers
 
-extension AudioRecordingChannelMode {
+extension MicrophoneChannelMode {
   fileprivate var displayName: String {
     switch self {
     case .mono:

@@ -127,8 +127,7 @@ struct ExplanationPrompt {
   /// - Parameters:
   ///   - text: The exact English text to explain.
   ///   - context: Surrounding source text used to interpret `text`.
-  ///   - targetLanguage: The response language. When omitted, the value comes
-  ///     from the existing explanation-language setting.
+  ///   - targetLanguage: The response language, defaulting to the device language.
   ///   - version: The prompt contract that will interpret the request.
   static func buildUserPrompt(
     text: String,
@@ -138,7 +137,7 @@ struct ExplanationPrompt {
   ) throws -> String {
     let request = Request(
       schema: version.rawValue,
-      userLanguage: targetLanguage ?? ExplanationLanguage.current.promptName,
+      userLanguage: targetLanguage ?? ExplanationLanguage.system.promptName,
       target: text,
       context: context
     )
@@ -162,8 +161,7 @@ struct ExplanationPrompt {
   /// - Parameters:
   ///   - text: The exact English text to explain.
   ///   - context: Surrounding source text used to interpret `text`.
-  ///   - targetLanguage: The response language. When omitted, the value comes
-  ///     from the existing explanation-language setting.
+  ///   - targetLanguage: The response language, defaulting to the device language.
   ///   - version: The prompt contract to render.
   static func buildFullPrompt(
     text: String,

@@ -1,88 +1,117 @@
-import AVKit
+import Camera
 import FilCamera
-import ImageIO
+import MuComponents
 import SwiftUI
 import UIKit
 
-/// The capture screen.
-///
-/// This layout is an engineering surface for exercising the capture engine.
-/// The production design is chosen from the Mobbin UI research.
 struct CameraScreen: View {
 
-  @State private var model = CameraModel()
+  @Namespace private var transition
+  @State private var gallery: Gallery?
+  @State private var settings = CameraSettings(position: .back, photoResolution: .full)
+  @State private var sessionPhotos: [SessionPhoto] = []
+  @State private var canSave: Bool?
+  @State private var lastErrorMessage: String?
   @State private var focusIndicator: FocusIndicator?
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.openURL) private var openURL
+
+  let source: CameraSource?
 
   var body: some View {
     ZStack {
       Color.black.ignoresSafeArea()
 
-      switch model.status {
-      case .preparing:
-        ProgressView()
-          .tint(.white)
-      case .running:
-        runningLayout
-      case .cameraAccessDenied:
-        CameraMessage(
-          title: "Camera access is off",
-          message: "Allow camera access in Settings to capture ProRAW photos.",
-          onOpenSettings: openSettings
-        )
-      case .cameraUnavailable:
-        CameraMessage(
-          title: "No camera available",
-          message: model.lastErrorMessage ?? "Fil needs an iPhone camera to capture photos.",
-          onOpenSettings: nil
-        )
+      if let source {
+        Camera(settings: $settings, photo: .appleProRAW(fallback: .heif), lenses: .physical()) { camera in
+          switch camera.status {
+          case .available(.running):
+            runningLayout(camera)
+              .task(id: scenePhase) {
+                guard scenePhase == .active else { return }
+                canSave = await PhotoLibrary.requestAddAccess()
+              }
+          case .available:
+            ProgressView().tint(.white)
+          case .accessDenied:
+            CameraMessage(
+              title: "Camera access is off",
+              message: "Allow camera access in Settings to capture ProRAW photos.",
+              onOpenSettings: openSettings
+            )
+          case .unavailable(.noCamera):
+            noCamera
+          case .unavailable(.configurationFailed(let message)):
+            CameraMessage(title: "No camera available", message: message, onOpenSettings: nil)
+          }
+        }
+        .onPhotoCapture(isEnabled: canSave == true && gallery == nil) { photo in
+          do {
+            if let saved = try await PhotoLibrary.save(photo) {
+              sessionPhotos.insert(saved, at: 0)
+              if sessionPhotos.count > 20 { sessionPhotos.removeLast() }
+            }
+            lastErrorMessage = nil
+          } catch {
+            lastErrorMessage = error.localizedDescription
+          }
+        }
+        .onFailure { lastErrorMessage = $0.message }
+        .cameraSource(source)
+      } else {
+        noCamera
       }
     }
     .preferredColorScheme(.dark)
     .statusBarHidden()
-    .task {
-      await model.start()
-    }
-    .onChange(of: scenePhase) { _, phase in
-      switch phase {
-      case .active:
-        Task { await model.start() }
-      case .inactive, .background:
-        break
-      @unknown default:
-        break
-      }
-    }
-    .onCameraCaptureEvent { event in
-      // Volume buttons and Camera Control capture on release, like the
-      // system Camera app.
-      switch event.phase {
-      case .ended:
-        model.capturePhoto()
-      case .began, .cancelled:
-        break
-      @unknown default:
-        break
-      }
+    .fullScreenCover(item: $gallery) { gallery in
+      GalleryView(gallery: gallery)
+        .navigationTransition(.zoom(sourceID: "recent", in: transition))
     }
   }
 
-  private var runningLayout: some View {
-    VStack(spacing: 0) {
+  private var noCamera: some View {
+    CameraMessage(
+      title: "No camera available",
+      message: "Fil needs an iPhone camera to capture photos.",
+      onOpenSettings: nil
+    )
+  }
+
+  private func runningLayout(_ camera: CameraProxy) -> some View {
+    let standard = camera.photoResolution(for: .standard)
+    let full = camera.photoResolution(for: .full)
+    let selected = camera.photoResolution(for: settings.photoResolution)
+    let sizes = standard == full ? [standard] : [standard, full]
+    return VStack(spacing: 0) {
       CaptureOptionsBar(
-        formatLabel: model.format?.label ?? "",
-        resolutionOptions: resolutionOptions,
-        onSelectResolution: { model.select($0) }
+        formatLabel: camera.photoFormat == .appleProRAW ? "ProRAW → A11 JPG" : camera.photoFormat?.label ?? "",
+        resolutionOptions: sizes.compactMap { size in
+          guard let size else { return nil }
+          return ResolutionOption(
+            resolution: size,
+            label: "\(size.width * size.height / 1_000_000) MP",
+            isSelected: size == selected
+          )
+        },
+        onSelectResolution: { size in
+          guard standard != full else { return }
+          settings.photoResolution = size == standard ? .standard : .full
+        }
       )
       .frame(height: 52)
       .padding(.horizontal, 16)
 
-      CameraPreview(model: model) { location, devicePoint in
-        model.focusAndExpose(at: devicePoint)
-        withAnimation(.smooth) {
-          focusIndicator = FocusIndicator(location: location)
-        }
+      CameraPreview(camera, contentMode: .fit) { preview in
+        Color.clear
+          .contentShape(.rect)
+          .gesture(SpatialTapGesture().onEnded { tap in
+            guard let point = preview.devicePoint(from: tap.location) else { return }
+            settings.focus(at: point)
+            withAnimation(.smooth) {
+              focusIndicator = FocusIndicator(location: tap.location)
+            }
+          })
       }
       .aspectRatio(3 / 4, contentMode: .fit)
       .overlay(alignment: .topLeading) {
@@ -92,7 +121,7 @@ struct CameraScreen: View {
 
       Spacer(minLength: 12)
 
-      if let notice {
+      if let notice = notice(for: camera.photoFormat) {
         Text(notice)
           .font(.footnote)
           .foregroundStyle(.white.opacity(0.8))
@@ -101,21 +130,34 @@ struct CameraScreen: View {
           .padding(.bottom, 12)
       }
 
-      if case .denied = model.photoLibraryAccess {
+      if canSave == false {
         Button("Allow Photos Access", action: openSettings)
           .buttonStyle(.bordered)
           .tint(.yellow)
           .padding(.bottom, 12)
       }
 
-      LensStopPicker(options: lensOptions, onSelect: { model.select($0) })
-        .padding(.bottom, 20)
+      LensStopPicker(
+        options: camera.lenses.map { lens in
+          LensOption(lensStop: lens, label: lens.label, isSelected: lens == settings.lens)
+        },
+        onSelect: { settings.lens = $0 }
+      )
+      .padding(.bottom, 20)
 
       ShutterBar(
-        thumbnail: model.lastCapture?.thumbnail,
-        shutter: ShutterAppearance(state: model.shutterState, canCapture: model.canCapture),
-        onShutter: { model.capturePhoto() }
-      )
+        thumbnail: sessionPhotos.first.map { $0.thumbnailImage ?? Image(systemName: "photo") },
+        transition: transition,
+        onOpen: {
+          if let newest = sessionPhotos.first {
+            gallery = Gallery(id: newest.id, photos: sessionPhotos)
+          }
+        }
+      ) {
+        Shutter(camera) { state in
+          ShutterFace(state: state)
+        }
+      }
       .padding(.horizontal, 32)
       .padding(.bottom, 16)
     }
@@ -139,37 +181,17 @@ struct CameraScreen: View {
   }
 
   /// Explains why the shutter can't save photos, or the last capture failure.
-  private var notice: String? {
-    if case .denied = model.photoLibraryAccess {
+  private func notice(for format: PhotoFormat?) -> String? {
+    if canSave == false {
       return "Photos access is off, so Fil can't save what you capture."
     }
-    if let lastErrorMessage = model.lastErrorMessage {
+    if let lastErrorMessage {
       return lastErrorMessage
     }
-    if case .heif = model.format {
+    if case .heif = format {
       return "This iPhone doesn't support Apple ProRAW, so Fil captures HEIF."
     }
     return nil
-  }
-
-  private var resolutionOptions: [ResolutionOption] {
-    model.availableResolutions.map { resolution in
-      ResolutionOption(
-        resolution: resolution,
-        label: resolution.label,
-        isSelected: resolution == model.selectedResolution
-      )
-    }
-  }
-
-  private var lensOptions: [LensOption] {
-    model.lensStops.map { lensStop in
-      LensOption(
-        lensStop: lensStop,
-        label: lensStop.label,
-        isSelected: lensStop == model.activeLensStop
-      )
-    }
   }
 
   private func openSettings() {
@@ -192,34 +214,9 @@ fileprivate struct ResolutionOption: Hashable {
 }
 
 fileprivate struct LensOption: Hashable {
-  let lensStop: LensStop
+  let lensStop: CameraLens
   let label: String
   let isSelected: Bool
-}
-
-/// The shutter's look. `momentarilyBusy` keeps the ready look on purpose:
-/// it only lasts between rapid presses.
-fileprivate struct ShutterAppearance: Hashable {
-  let isEnabled: Bool
-  let isDimmed: Bool
-  let isProcessing: Bool
-
-  init(isEnabled: Bool, isDimmed: Bool, isProcessing: Bool) {
-    self.isEnabled = isEnabled
-    self.isDimmed = isDimmed
-    self.isProcessing = isProcessing
-  }
-
-  init(state: CameraModel.ShutterState, canCapture: Bool) {
-    switch state {
-    case .ready, .momentarilyBusy:
-      self.init(isEnabled: canCapture, isDimmed: !canCapture, isProcessing: false)
-    case .waitingForCapture, .unavailable:
-      self.init(isEnabled: false, isDimmed: true, isProcessing: false)
-    case .processing:
-      self.init(isEnabled: false, isDimmed: true, isProcessing: true)
-    }
-  }
 }
 
 fileprivate struct CaptureOptionsBar: View {
@@ -257,7 +254,7 @@ fileprivate struct CaptureOptionsBar: View {
 fileprivate struct LensStopPicker: View {
 
   let options: [LensOption]
-  let onSelect: @MainActor @Sendable (LensStop) -> Void
+  let onSelect: @MainActor @Sendable (CameraLens) -> Void
 
   var body: some View {
     HStack(spacing: 10) {
@@ -278,15 +275,16 @@ fileprivate struct LensStopPicker: View {
   }
 }
 
-fileprivate struct ShutterBar: View {
+fileprivate struct ShutterBar<Control: View>: View {
 
   let thumbnail: Image?
-  let shutter: ShutterAppearance
-  let onShutter: @MainActor @Sendable () -> Void
+  let transition: Namespace.ID
+  let onOpen: () -> Void
+  @ViewBuilder let control: () -> Control
 
   var body: some View {
     HStack {
-      Group {
+      Button(action: onOpen) {
         if let thumbnail {
           thumbnail
             .resizable()
@@ -295,30 +293,16 @@ fileprivate struct ShutterBar: View {
           Color.white.opacity(0.08)
         }
       }
+      .buttonStyle(.plain)
+      .disabled(thumbnail == nil)
       .frame(width: 56, height: 56)
       .clipShape(.rect(cornerRadius: 8))
-      .accessibilityLabel("Last photo")
+      .matchedTransitionSource(id: "recent", in: transition)
+      .accessibilityLabel("View recent photos")
 
       Spacer()
 
-      Button(action: onShutter) {
-        ZStack {
-          Circle()
-            .strokeBorder(.white, lineWidth: 4)
-            .frame(width: 78, height: 78)
-          Circle()
-            .fill(.white)
-            .frame(width: 64, height: 64)
-            .opacity(shutter.isDimmed ? 0.35 : 1)
-          if shutter.isProcessing {
-            ProgressView()
-              .tint(.black)
-          }
-        }
-      }
-      .buttonStyle(ShutterButtonStyle())
-      .disabled(!shutter.isEnabled)
-      .accessibilityLabel("Take photo")
+      control()
 
       Spacer()
 
@@ -328,13 +312,24 @@ fileprivate struct ShutterBar: View {
   }
 }
 
-/// Owns the shutter's whole appearance, so `disabled` never adds the
-/// system's dimming during the brief busy moments between rapid presses.
-fileprivate struct ShutterButtonStyle: ButtonStyle {
-  func makeBody(configuration: Configuration) -> some View {
-    configuration.label
-      .scaleEffect(configuration.isPressed ? 0.92 : 1)
-      .animation(.spring(duration: 0.2), value: configuration.isPressed)
+fileprivate struct ShutterFace: View {
+  let state: ShutterState
+
+  var body: some View {
+    ZStack {
+      Circle()
+        .strokeBorder(.white, lineWidth: 4)
+        .frame(width: 78, height: 78)
+      Circle()
+        .fill(.white)
+        .frame(width: 64, height: 64)
+        .opacity(state.isDimmed ? 0.35 : 1)
+      if state.showsProgress {
+        ProgressView().tint(.black)
+      }
+    }
+    .scaleEffect(state.isPressed ? 0.92 : 1)
+    .animation(.spring(duration: 0.2), value: state.isPressed)
   }
 }
 
@@ -383,67 +378,16 @@ fileprivate struct CameraMessage: View {
   }
 }
 
-// MARK: - Formatting Helpers
-
-extension CaptureFormat {
-  fileprivate var label: String {
-    switch self {
-    case .proRAW:
-      return "ProRAW"
-    case .heif:
-      return "HEIF"
-    }
-  }
-}
-
-extension PhotoResolution {
-  fileprivate var label: String {
-    "\(megapixels) MP"
-  }
-}
-
-extension LensStop {
-  fileprivate var label: String {
-    Double(displayZoomFactor).formatted(.number.precision(.fractionLength(0...1))) + "×"
-  }
-}
-
-extension CapturedPhoto {
-  fileprivate var thumbnail: Image? {
-    previewImage.map {
-      Image(decorative: $0, scale: 1, orientation: Image.Orientation(previewOrientation))
-    }
-  }
-}
-
-extension Image.Orientation {
-  fileprivate init(_ orientation: CGImagePropertyOrientation) {
-    switch orientation {
-    case .up:
-      self = .up
-    case .upMirrored:
-      self = .upMirrored
-    case .down:
-      self = .down
-    case .downMirrored:
-      self = .downMirrored
-    case .left:
-      self = .left
-    case .leftMirrored:
-      self = .leftMirrored
-    case .right:
-      self = .right
-    case .rightMirrored:
-      self = .rightMirrored
-    @unknown default:
-      self = .up
-    }
+extension SessionPhoto {
+  fileprivate var thumbnailImage: Image? {
+    thumbnail.map { Image(decorative: $0, scale: 1) }
   }
 }
 
 // MARK: - Previews
 
 #Preview("Controls") {
+  @Previewable @Namespace var transition
   VStack(spacing: 24) {
     CaptureOptionsBar(
       formatLabel: "ProRAW",
@@ -466,22 +410,22 @@ extension Image.Orientation {
     LensStopPicker(
       options: [
         LensOption(
-          lensStop: LensStop(camera: .ultraWide, cameraZoomFactor: 1, displayZoomFactor: 0.5),
+          lensStop: CameraLens(id: "0.5", position: .back, kind: .ultraWide, crop: 1, displayZoom: 0.5),
           label: "0.5×",
           isSelected: false
         ),
         LensOption(
-          lensStop: LensStop(camera: .wide, cameraZoomFactor: 1, displayZoomFactor: 1),
+          lensStop: CameraLens(id: "1", position: .back, kind: .wide, crop: 1, displayZoom: 1),
           label: "1×",
           isSelected: true
         ),
         LensOption(
-          lensStop: LensStop(camera: .wide, cameraZoomFactor: 2, displayZoomFactor: 2),
+          lensStop: CameraLens(id: "2", position: .back, kind: .wide, crop: 2, displayZoom: 2),
           label: "2×",
           isSelected: false
         ),
         LensOption(
-          lensStop: LensStop(camera: .telephoto, cameraZoomFactor: 1, displayZoomFactor: 4),
+          lensStop: CameraLens(id: "4", position: .back, kind: .telephoto, crop: 1, displayZoom: 4),
           label: "4×",
           isSelected: false
         ),
@@ -491,16 +435,20 @@ extension Image.Orientation {
 
     ShutterBar(
       thumbnail: nil,
-      shutter: ShutterAppearance(isEnabled: true, isDimmed: false, isProcessing: false),
-      onShutter: {}
-    )
+      transition: transition,
+      onOpen: {}
+    ) {
+      ShutterFace(state: .init(phase: .ready))
+    }
     .padding(.horizontal, 32)
 
     ShutterBar(
       thumbnail: nil,
-      shutter: ShutterAppearance(isEnabled: false, isDimmed: true, isProcessing: true),
-      onShutter: {}
-    )
+      transition: transition,
+      onOpen: {}
+    ) {
+      ShutterFace(state: .init(phase: .busy(.processing)))
+    }
     .padding(.horizontal, 32)
   }
   .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -515,4 +463,76 @@ extension Image.Orientation {
   )
   .frame(maxWidth: .infinity, maxHeight: .infinity)
   .background(.black)
+}
+
+private struct Gallery: Identifiable {
+  let id: URL
+  let photos: [SessionPhoto]
+}
+
+private struct GalleryView: View {
+  let gallery: Gallery
+  @State private var selection: URL
+  @Environment(\.dismiss) private var dismiss
+
+  init(gallery: Gallery) {
+    self.gallery = gallery
+    _selection = State(initialValue: gallery.id)
+  }
+
+  var body: some View {
+    PhotoCarousel(items: gallery.photos, selection: $selection) { photo in
+      GalleryPhoto(photo: photo, selected: selection == photo.id)
+    }
+    .background(Color.black.ignoresSafeArea())
+    .overlay(alignment: .topTrailing) {
+      Button("Close", systemImage: "xmark") { dismiss() }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.glass)
+        .buttonBorderShape(.circle)
+        .controlSize(.large)
+        .padding()
+    }
+    .overlay(alignment: .bottom) {
+      if let index = gallery.photos.firstIndex(where: { $0.id == selection }) {
+        Text("\(index + 1) / \(gallery.photos.count)")
+          .font(.subheadline.monospacedDigit())
+          .padding(.horizontal, 14)
+          .padding(.vertical, 8)
+          .background(.black.opacity(0.55), in: Capsule())
+          .padding()
+          .allowsHitTesting(false)
+      }
+    }
+    .preferredColorScheme(.dark)
+    .statusBarHidden()
+  }
+}
+
+private struct GalleryPhoto: View {
+  let photo: SessionPhoto
+  let selected: Bool
+  @State private var image: CGImage?
+
+  var body: some View {
+    Group {
+      if let image {
+        Image(decorative: image, scale: 1)
+          .resizable()
+          .scaledToFit()
+      } else if let thumbnail = photo.thumbnailImage {
+        thumbnail.resizable().scaledToFit()
+      } else {
+        ProgressView()
+      }
+    }
+    .task(id: selected) {
+      guard selected else {
+        image = nil
+        return
+      }
+      let decoded = try? await photo.image(maxPixelSize: 4096)
+      if !Task.isCancelled { image = decoded }
+    }
+  }
 }

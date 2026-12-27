@@ -146,15 +146,7 @@ struct SubtitleManagementView: View {
   }
 
   private var subtitleContentTypes: [UTType] {
-    [
-      UTType(filenameExtension: "srt") ?? .plainText,
-      UTType(filenameExtension: "vtt") ?? .plainText,
-      UTType(filenameExtension: "sbv") ?? .plainText,
-      UTType(filenameExtension: "csv") ?? .commaSeparatedText,
-      UTType(filenameExtension: "lrc") ?? .plainText,
-      UTType(filenameExtension: "ttml") ?? .xml,
-      .plainText
-    ]
+    SubtitleDocument.readableContentTypes
   }
 
   private func handleImport(_ result: Result<[URL], any Error>) {
@@ -228,6 +220,8 @@ struct ExportSheetView: View {
 
   @State private var showExporter = false
   @State private var exportContent = ""
+  @State private var exportErrorMessage: String?
+  @State private var isShowingExportError = false
   @Environment(\.dismiss) private var dismiss
 
   var body: some View {
@@ -267,15 +261,21 @@ struct ExportSheetView: View {
       .fileExporter(
         isPresented: $showExporter,
         document: SubtitleDocument(content: exportContent, format: selectedFormat),
-        contentType: UTType(filenameExtension: selectedFormat.fileExtension) ?? .plainText,
+        contentType: selectedFormat.contentType ?? .plainText,
         defaultFilename: "\(videoID).\(selectedFormat.fileExtension)"
       ) { result in
         switch result {
         case .success:
           dismiss()
         case .failure(let error):
-          print("Export failed: \(error)")
+          exportErrorMessage = error.localizedDescription
+          isShowingExportError = true
         }
+      }
+      .alert("Export Failed", isPresented: $isShowingExportError) {
+        Button("OK", role: .cancel) {}
+      } message: {
+        Text(exportErrorMessage ?? "Unknown error occurred")
       }
     }
     #if os(macOS)
@@ -286,19 +286,26 @@ struct ExportSheetView: View {
   private func prepareExport() {
     guard let subtitles else { return }
 
-    do {
-      exportContent = try SubtitleAdapter.encode(subtitles, format: selectedFormat)
-      showExporter = true
-    } catch {
-      print("Failed to encode: \(error)")
-    }
+    exportContent = SubtitleAdapter.encode(subtitles, format: selectedFormat)
+    showExporter = true
   }
 }
 
 // MARK: - Subtitle Document for Export
 
+fileprivate extension SubtitleFormat {
+  nonisolated var contentType: UTType? {
+    UTType(filenameExtension: fileExtension)
+  }
+}
+
 struct SubtitleDocument: FileDocument {
-  static var readableContentTypes: [UTType] { [.plainText] }
+  static var readableContentTypes: [UTType] { supportedContentTypes }
+  static var writableContentTypes: [UTType] { supportedContentTypes }
+
+  private static var supportedContentTypes: [UTType] {
+    SubtitleFormat.allCases.compactMap { $0.contentType }
+  }
 
   let content: String
   let format: SubtitleFormat

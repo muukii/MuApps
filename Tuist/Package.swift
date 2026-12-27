@@ -19,6 +19,7 @@ let packageSettings = PackageSettings(
   productTypes: [
     // The app and ToneCurveUI share the same kernel and render-plan caches.
     "BrightroomParametric": .framework,
+    "BrightroomGradingKit": .framework,
     "Camera": .framework,
   ],
   baseSettings: .settings(
@@ -31,8 +32,13 @@ let packageSettings = PackageSettings(
   ),
   targetSettings: [
     // Tuist's external-package conversion does not execute SwiftPM build-tool
-    // plugins. Compile only the general Core Image target in legacy kernel mode;
+    // plugins. Compile the Core Image kernel targets in legacy kernel mode;
     // BrightroomParametric's stitchable and live brush shaders keep their flags.
+    "BrightroomGradingKit": .settings(base: [
+      "MTL_COMPILER_FLAGS": "$(inherited) -fcikernel -fmetal-math-mode=fast -fmetal-math-fp32-functions=fast",
+      "MTLLINKER_FLAGS": "$(inherited) -fcikernel",
+      "SWIFT_ACTIVE_COMPILATION_CONDITIONS": "$(inherited) BRIGHTROOM_GRADINGKIT_DEFAULT_LIBRARY",
+    ]),
     "BrightroomColorAdjustmentKernels": .settings(base: [
       "MTL_COMPILER_FLAGS": "$(inherited) -fcikernel -fmetal-math-mode=fast -fmetal-math-fp32-functions=fast",
       "MTLLINKER_FLAGS": "$(inherited) -fcikernel",
@@ -58,9 +64,11 @@ let package = Package(
   name: "MuApps",
   dependencies: [
     .package(path: "../Packages/AudioTimeline"),
+    .package(url: "https://github.com/FluidGroup/swift-containerization", exact: "0.6.0"),
 
     // Image and video feature-graph rendering
     .package(path: "../submodules/Brightroom"),
+    .package(url: "https://github.com/FluidGroup/BrightroomGradingKit", revision: "aa512de02c22b3397b88728f72d1540959354e44"),
 
     // Development inspection
     .package(
@@ -71,23 +79,29 @@ let package = Package(
     // from a regular application executable.
     .package(
       url: "https://github.com/eure/swift-storybook",
-      exact: "3.1.2"
+      exact: "3.5.0"
     ),
 
     // YouTube related
-    .package(url: "https://github.com/alexeichhorn/YouTubeKit", from: "0.4.10"),
+    .package(url: "https://github.com/alexeichhorn/YouTubeKit", from: "0.4.12"),
     .package(url: "https://github.com/apple/swift-algorithms", from: "1.2.1"),
 
     // Färg's video capture shares the hardware coordinator across camera views.
     .package(
       url: "https://github.com/FluidGroup/swiftui-camera",
-      revision: "24c4dc55f7d4cbfb92da7404d0788f5374eec92e"
+      from: "0.1.0"
+    ),
+    // Tinycurve's ambient audio recording session and controls.
+    .package(
+      url: "https://github.com/FluidGroup/swiftui-microphone",
+      revision: "6008aaa09c3912be967cdbdfa60c780183c93596"
     ),
 
     // UI components
     .package(url: "https://github.com/FluidGroup/swiftui-object-edge", from: "1.0.0"),
     .package(url: "https://github.com/FluidGroup/swiftui-gaussian-linear-gradient.git", from: "0.2.0"),
-    .package(url: "https://github.com/FluidGroup/swiftui-scroll-edge-effect.git", from: "0.1.2"),
+    // Verse uses the threshold and animation parameters removed in 0.6.
+    .package(url: "https://github.com/FluidGroup/swiftui-scroll-edge-effect.git", .upToNextMinor(from: "0.5.0")),
     .package(url: "https://github.com/FluidGroup/swiftui-ring-slider", from: "0.2.0"),
     .package(url: "https://github.com/FluidGroup/swiftui-async-multiplex-image", from: "1.0.0"),
     .package(url: "https://github.com/FluidGroup/swiftui-support.git", from: "0.13.0"),

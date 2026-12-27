@@ -67,12 +67,12 @@ nonisolated enum VideoPreviewRecipeState: Equatable, Sendable {
 
 /// Identifies how narrowly the editor may update an existing Preview recipe.
 ///
-/// Motion-blur-only and parametric-document edits can preserve both the current
+/// Motion-blur-only and frame-feature edits can preserve both the current
 /// video composition and player item when only live frame parameters changed.
 enum VideoPreviewRecipeChange: Equatable, Sendable {
   case complete
   case motionBlur
-  case parametricDocument
+  case frameFeature
 }
 
 /// Crop-policy summary installed for one concrete Preview source.
@@ -103,8 +103,8 @@ final class VideoPreviewModel {
   /// The three-track asset is independent of editor layout, LUT, enablement,
   /// Strength, and parametric features. The strength source and installed
   /// strength source exposes only changes that are safe for the temporal
-  /// composition to consume live. Current-frame documents live in the final
-  /// Metal renderer instead.
+  /// composition to consume live. Frame features live in the final Metal
+  /// renderer instead.
   private struct TemporalPreviewState: Sendable {
     let sourceID: VideoSource.ID
     let source: PreparedMotionBlurSource
@@ -397,7 +397,7 @@ final class VideoPreviewModel {
         return
       }
 
-      if change == .parametricDocument {
+      if change == .frameFeature {
         if previousRequest?.source.id == source.id,
           player.currentItem?.asset === temporalPreviewState.source.asset
         {

@@ -6,6 +6,7 @@ import BrightroomParametric
 import FargMotionBlur
 import Foundation
 import StateGraph
+import ToneCurveUI
 
 /// The pure render inputs consumed by the interactive Preview sink.
 ///
@@ -32,25 +33,25 @@ nonisolated struct EditorPreviewRenderPlan: Equatable, Sendable {
   /// White balance evaluated before exposure.
   let whiteBalance: WhiteBalanceAdjustment
 
-  /// The full authored tone curve retained for document compilation.
-  let toneCurve: ToneCurveEditorValue
+  /// The full authored tone curves retained for frame-feature compilation.
+  let toneCurve: ToneCurveFeature.Curves
 
   /// Perceptual band corrections evaluated after Tone Curve and before the grade.
-  let colorMixer: ColorMixerAdjustment
+  let colorMixer: ColorMixerFeature.Bands
 
   /// Motion blur shared by every clip in the editor session.
   let motionBlur: MotionBlurSettings
 
   /// Film grain shared by every clip in the editor session.
-  let grain: FilmGrainFeature
+  let grain: FilmGrainSettings
 
   /// The LUT catalog revision used to invalidate still-image previews.
   let libraryRevision: UInt
 
-  /// Tone-curve changes that preserve the rendered identity are ignored by
-  /// ``Equatable`` so a UI-only point identity update does not rebuild Preview.
-  private var toneCurveRenderIdentity: ToneCurveRenderIdentity? {
-    ToneCurveRenderIdentity(activeValue: toneCurve)
+  /// Tone-curve changes that render the same, such as a point added on the
+  /// diagonal, are ignored by ``Equatable`` so they do not rebuild Preview.
+  private var toneCurveRenderKey: ToneCurveFeature.RenderKey? {
+    ToneCurveFeature.RenderKey(activeCurves: toneCurve)
   }
 
   /// Compiles the fixed color-grade stages without touching LUT file bytes.
@@ -74,7 +75,7 @@ nonisolated struct EditorPreviewRenderPlan: Equatable, Sendable {
       && lhs.lookLUT == rhs.lookLUT
       && lhs.exposure == rhs.exposure
       && lhs.whiteBalance == rhs.whiteBalance
-      && lhs.toneCurveRenderIdentity == rhs.toneCurveRenderIdentity
+      && lhs.toneCurveRenderKey == rhs.toneCurveRenderKey
       && lhs.colorMixer == rhs.colorMixer
       && lhs.motionBlur == rhs.motionBlur
       && lhs.grain == rhs.grain
@@ -98,7 +99,7 @@ nonisolated struct EditorPreviewRenderPlan: Equatable, Sendable {
       guard
         exposure == previous.exposure,
         whiteBalance == previous.whiteBalance,
-        toneCurveRenderIdentity == previous.toneCurveRenderIdentity,
+        toneCurveRenderKey == previous.toneCurveRenderKey,
         colorMixer == previous.colorMixer,
         grain == previous.grain
       else {
@@ -106,7 +107,7 @@ nonisolated struct EditorPreviewRenderPlan: Equatable, Sendable {
       }
       return .motionBlur
     }
-    return .parametricDocument
+    return .frameFeature
   }
 }
 
@@ -166,10 +167,13 @@ final class EditorViewModel: GraphObject, Identifiable {
   @GraphStored var exposure: ExposureAdjustment = .neutral
 
   /// Batch-shared YRGB Tone Curve evaluated after Exposure and before the grade.
-  @GraphStored var toneCurve: ToneCurveEditorValue = .neutral
+  ///
+  /// The value keeps the curve editor's point identities beside the curves, so
+  /// linked points stay linked when the editor leaves and re-enters the screen.
+  @GraphStored var toneCurve: IdentifiedToneCurves = .neutral
 
   /// Batch-shared Color Mixer evaluated after Tone Curve and before the grade.
-  @GraphStored var colorMixer: ColorMixerAdjustment = .neutral
+  @GraphStored var colorMixer: ColorMixerFeature.Bands = .neutral
 
   /// Relative white balance evaluated before Exposure, Tone Curve, and the grade.
   @GraphStored var whiteBalance: WhiteBalanceAdjustment = .neutral
@@ -177,10 +181,8 @@ final class EditorViewModel: GraphObject, Identifiable {
   /// Optical Flow motion blur shared by every clip in the collection.
   @GraphStored var motionBlur: MotionBlurSettings = .disabled
 
-  /// Identity-stable film-grain node shared by every clip in the collection.
-  @GraphStored var grain: FilmGrainFeature = FilmGrainFeature(
-    id: FeatureID(rawValue: "farg.film-grain")
-  )
+  /// Film grain shared by every clip in the collection.
+  @GraphStored var grain: FilmGrainSettings = FilmGrainSettings()
 
   /// A pure plan derived from graph nodes and consumed by Preview separately.
   @GraphComputed var previewRenderPlan: EditorPreviewRenderPlan
@@ -293,7 +295,7 @@ final class EditorViewModel: GraphObject, Identifiable {
         lookLUT: lookLUT,
         exposure: exposure.wrappedValue,
         whiteBalance: whiteBalance.wrappedValue,
-        toneCurve: toneCurve.wrappedValue,
+        toneCurve: toneCurve.wrappedValue.curves,
         colorMixer: colorMixer.wrappedValue,
         motionBlur: motionBlur.wrappedValue,
         grain: grain.wrappedValue,
@@ -322,7 +324,7 @@ final class EditorViewModel: GraphObject, Identifiable {
       selectedLookLUTID: selectedLookLUTID,
       exposure: exposure,
       whiteBalance: whiteBalance,
-      toneCurve: toneCurve,
+      toneCurve: toneCurve.curves,
       colorMixer: colorMixer,
       motionBlur: motionBlur,
       grain: grain,
@@ -389,12 +391,11 @@ final class EditorViewModel: GraphObject, Identifiable {
         exposureEV: plan.exposure.ev,
         whiteBalanceTemperature: plan.whiteBalance.temperature,
         whiteBalanceTint: plan.whiteBalance.tint,
-        toneCurveIdentity: ToneCurveRenderIdentity(
-          activeValue: plan.toneCurve
+        toneCurveIdentity: ToneCurveFeature.RenderKey(
+          activeCurves: plan.toneCurve
         ),
-        colorMixerIdentity: ColorMixerRenderIdentity(
-          activeAdjustment: plan.colorMixer,
-          algorithm: .oklch
+        colorMixerIdentity: ColorMixerFeature.RenderKey(
+          activeBands: plan.colorMixer
         ),
         lutInputColorSpace: plan.clipInput?.lutInputColorSpace
       )
@@ -495,7 +496,7 @@ final class EditorViewModel: GraphObject, Identifiable {
     )
   }
 
-  /// Materializes a pure plan into Brightroom features and temporal settings.
+  /// Materializes a pure plan into the frame feature and temporal settings.
   ///
   /// This is intentionally separate from ``previewRenderPlan``. The graph
   /// remains a deterministic value computation, while LUT bytes are loaded
@@ -504,36 +505,23 @@ final class EditorViewModel: GraphObject, Identifiable {
     from plan: EditorPreviewRenderPlan,
     requiresReadyStabilization: Bool
   ) throws -> FargVideoRenderRecipe {
-    let selectedSourceInputColorSpace = plan.clipInput?.lutInputColorSpace
-    let colorGradePipeline = try plan.colorGradePipelinePlan
-    let usesInputColorTransform: Bool = {
-      switch colorGradePipeline.inputConversionMode {
-      case .baseLUT:
-        return false
-      case .noConversion, .daVinciWideGamutIntermediate:
-        return selectedSourceInputColorSpace?.cameraLogSpecification != nil
-      }
-    }()
-    let effectiveSourceInputColorSpace =
-      usesInputColorTransform ? selectedSourceInputColorSpace : nil
+    let frame = try FargFrameRenderRecipe(
+      input: plan.clipInput?.lutInputColorSpace,
+      plan: plan.colorGradePipelinePlan,
+      library: library,
+      whiteBalance: plan.whiteBalance.feature,
+      exposure: plan.exposure.feature,
+      toneCurve: plan.toneCurve,
+      colorMixer: plan.colorMixer,
+      grain: plan.grain.feature
+    )
     return FargVideoRenderRecipe(
-      document: try makeDocument(
-        for: plan,
-        sourceInputColorSpace: effectiveSourceInputColorSpace,
-        colorGradePipeline: colorGradePipeline
-      ),
+      frame: frame,
       motionBlur: plan.motionBlur,
       stabilization: try makeStabilizationRecipe(
         for: plan.clipInput,
         requiresReadyAnalysis: requiresReadyStabilization
-      ),
-      outputColorSpace:
-        usesInputColorTransform || colorGradePipeline.isActive
-        ? .rec709
-        : nil,
-      lutInputColorSpace: effectiveSourceInputColorSpace,
-      colorGradePipeline: colorGradePipeline,
-      usesInputColorTransform: usesInputColorTransform
+      )
     )
   }
 
@@ -560,71 +548,6 @@ final class EditorViewModel: GraphObject, Identifiable {
     )
   }
 
-  /// Compiles the current single-frame adjustments in their evaluation order.
-  ///
-  /// The CST strategy decodes an explicit Video Input before the shared
-  /// pre-Look adjustments. Base LUT instead keeps source values unmanaged
-  /// through those adjustments and does not insert the Video Input transform.
-  /// The selected Input strategy and Look then evaluate before Film Grain.
-  private func makeDocument(
-    for plan: EditorPreviewRenderPlan,
-    sourceInputColorSpace: ColorSpaceDescriptor?,
-    colorGradePipeline: ColorGradePipelinePlan
-  ) throws -> EditingDocument {
-    var features: [MainFeature] = []
-    if let sourceInputColorSpace,
-      sourceInputColorSpace.cameraLogSpecification != nil
-    {
-      features.append(
-        .effect(
-          CameraLogDecodeFeature(inputColorSpace: sourceInputColorSpace)
-        )
-      )
-    }
-    features.append(.effect(plan.whiteBalance.feature))
-    features.append(.effect(plan.exposure.feature))
-    features.append(
-      .effect(ToneCurveFeature(id: FeatureID(rawValue: "farg.tone-curve"), value: plan.toneCurve)))
-    features.append(
-      .effect(
-        ColorMixerFeature(
-          id: FeatureID(rawValue: "farg.color-mixer"),
-          adjustment: plan.colorMixer,
-          algorithm: .oklch
-        ))
-    )
-
-    if colorGradePipeline.isActive {
-      let baseFeature: ColorCubeFeature?
-      if colorGradePipeline.operations.contains(.applyLUT(.base)),
-        let baseLUT = colorGradePipeline.baseLUT
-      {
-        baseFeature = try library.feature(for: baseLUT, amount: 1)
-      } else {
-        baseFeature = nil
-      }
-      let lookFeature: ColorCubeFeature?
-      if colorGradePipeline.operations.contains(.applyLUT(.look)),
-        let lookLUT = colorGradePipeline.lookLUT
-      {
-        lookFeature = try library.feature(for: lookLUT, amount: 1)
-      } else {
-        lookFeature = nil
-      }
-      features.append(
-        .effect(
-          ColorGradePipelineFeature(
-            plan: colorGradePipeline,
-            baseLUT: baseFeature,
-            lookLUT: lookFeature
-          )
-        )
-      )
-    }
-    features.append(.effect(plan.grain))
-    return EditingDocument(mainTree: MainTree(features: features))
-  }
-
   /// Combines graph node values without touching the LUT filesystem cache.
   private nonisolated static func makeRenderPlan(
     clipInput: VideoClipRenderInput?,
@@ -634,10 +557,10 @@ final class EditorViewModel: GraphObject, Identifiable {
     selectedLookLUTID: LUT.ID?,
     exposure: ExposureAdjustment,
     whiteBalance: WhiteBalanceAdjustment,
-    toneCurve: ToneCurveEditorValue,
-    colorMixer: ColorMixerAdjustment,
+    toneCurve: ToneCurveFeature.Curves,
+    colorMixer: ColorMixerFeature.Bands,
     motionBlur: MotionBlurSettings,
-    grain: FilmGrainFeature,
+    grain: FilmGrainSettings,
     libraryRevision: UInt
   ) -> EditorPreviewRenderPlan {
     let baseLUT = selectedBaseLUTID.flatMap { id in

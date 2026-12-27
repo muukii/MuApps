@@ -14,6 +14,7 @@ import Speech
 
 /// Sample view demonstrating real-time microphone transcription using SpeechAnalyzer (iOS 26+)
 struct RealtimeTranscriptionView: View {
+  @AppStorage(ExplanationLanguage.storageKey) private var explanationLanguage: ExplanationLanguage = .system
   @Environment(TranscriptionSessionService.self) private var sessionService
   @Environment(\.openURL) private var openURL
   @State private var viewModel: RealtimeTranscriptionViewModel?
@@ -134,7 +135,7 @@ struct RealtimeTranscriptionView: View {
             TranscriptionBubbleView(
               item: item,
               onAskChatGPT: { text in
-                if let url = ChatGPTURLBuilder.buildURL(text: text, context: text) {
+                if let url = ChatGPTURLBuilder.buildURL(text: text, context: text, language: explanationLanguage) {
                   openURL(url)
                 }
               }

@@ -27,7 +27,7 @@ struct JournalSceneAppearanceHost<Content: View>: View {
   ///     The injectable store keeps previews and tests isolated from live app settings.
   ///   - content: The scene subtree that receives the resolved color scheme.
   init(
-    defaults: UserDefaults = .standard,
+    defaults: UserDefaults,
     @ViewBuilder content: () -> Content
   ) {
     _appearancePreferenceID = AppStorage(

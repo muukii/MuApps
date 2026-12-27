@@ -110,22 +110,11 @@ struct ExplanationPromptTests {
   }
 
   @Test
-  func usesConfiguredLanguageUnlessExplicitlyOverridden() throws {
-    let defaults = UserDefaults.standard
-    let previousValue = defaults.object(forKey: ExplanationLanguage.storageKey)
-    defer {
-      if let previousValue {
-        defaults.set(previousValue, forKey: ExplanationLanguage.storageKey)
-      } else {
-        defaults.removeObject(forKey: ExplanationLanguage.storageKey)
-      }
-    }
-
-    defaults.set(ExplanationLanguage.japanese.rawValue, forKey: ExplanationLanguage.storageKey)
-
+  func usesTheLanguagePassedByTheView() throws {
     let configuredRequest = try decodeRequest(
       text: "pitch",
-      context: "Her pitch convinced the investors."
+      context: "Her pitch convinced the investors.",
+      targetLanguage: ExplanationLanguage.japanese.promptName
     )
     let overriddenRequest = try decodeRequest(
       text: "pitch",

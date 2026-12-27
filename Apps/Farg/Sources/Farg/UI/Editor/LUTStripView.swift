@@ -20,8 +20,8 @@ struct LUTStripView: View {
   let source: LUTPreviewSourceImage?
   let whiteBalance: WhiteBalanceAdjustment
   let exposure: ExposureAdjustment
-  var toneCurve: ToneCurveEditorValue = .neutral
-  var colorMixer: ColorMixerAdjustment = .neutral
+  var toneCurve: ToneCurveFeature.Curves = .neutral
+  var colorMixer: ColorMixerFeature.Bands = .neutral
   var videoInputNode: Stored<ColorSpaceDescriptor?>? = nil
   let selectedLUTID: Stored<LUT.ID?>
 
@@ -315,8 +315,8 @@ private struct LUTRolePreviewCell: View {
   let library: LUTLibrary
   let whiteBalance: WhiteBalanceAdjustment
   let exposure: ExposureAdjustment
-  let toneCurve: ToneCurveEditorValue
-  let colorMixer: ColorMixerAdjustment
+  let toneCurve: ToneCurveFeature.Curves
+  let colorMixer: ColorMixerFeature.Bands
   let lutInputColorSpace: ColorSpaceDescriptor?
   let unavailableReason: String?
   let isSelected: Bool

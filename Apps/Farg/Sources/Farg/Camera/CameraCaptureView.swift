@@ -14,8 +14,10 @@ import UIKit
 /// recorded here as one editor batch.
 struct CameraCaptureView: View {
 
+  let library: LUTLibrary
+
   /// Opens the recorded clips in the editor, in recording order.
-  let onEdit: @MainActor @Sendable ([VideoClip]) -> Void
+  let onEdit: @MainActor @Sendable ([VideoClip], LUT.ID?) -> Void
   let onClose: @MainActor @Sendable () -> Void
 
   @AppStorage("camera.microphoneEnabled") private var microphoneEnabled = false
@@ -94,32 +96,114 @@ struct CameraCaptureView: View {
   }
 
   private func recordingLayout(_ camera: VideoCameraProxy) -> some View {
-    VideoCameraPreview(camera)
-      .aspectRatio(9 / 16, contentMode: .fit)
-      .clipShape(.rect(cornerRadius: 24))
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .overlay(alignment: .top) {
-        CameraStatusBar(
-          profileName: camera.profile.displayName,
-          recordingStartDate: camera.recordingState.recordingStartDate
-        )
-        .padding(.top, 8)
+    ZStack {
+      if let monitor = model.monitor {
+        CameraMonitorView(camera: camera, monitor: monitor) { error in
+          model.stopMonitoring(error: error)
+        }
+      } else {
+        VideoCameraPreview(camera)
       }
-      .overlay(alignment: .bottom) {
+    }
+    .onChange(of: camera.profile, initial: true) { _, _ in
+      refreshMonitor(camera)
+    }
+    .onChange(of: library.revision) { _, _ in
+      refreshMonitor(camera)
+    }
+    .aspectRatio(9 / 16, contentMode: .fit)
+    .clipShape(.rect(cornerRadius: 24))
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .overlay(alignment: .top) {
+      CameraStatusBar(
+        profileName: camera.profile.displayName,
+        recordingStartDate: camera.recordingState.recordingStartDate
+      )
+      .padding(.top, 8)
+    }
+    .overlay(alignment: .bottom) {
+      VStack(spacing: 12) {
+        monitorMenu(camera)
         CameraControlBar(
           hint: model.recordings.isEmpty ? camera.profile.hint : nil,
           latestThumbnail: model.recordings.last?.thumbnail,
           recordingCount: model.recordings.count,
-          canEdit: model.recordings.isEmpty == false && camera.recordingState.isIdle,
-          onEdit: { onEdit(model.recordings.map(\.clip)) }
+          canEdit: model.recordings.isEmpty == false
+            && model.pendingRecordingCount == 0
+            && camera.recordingState.isIdle,
+          onEdit: { onEdit(model.recordings.map(\.clip), model.monitor?.look?.id) }
         ) {
           RecordButton(camera) { state in
             ShutterLabel(appearance: ShutterAppearance(state: state))
           }
         }
-        .padding(.horizontal, 24)
-        .padding(.bottom, 16)
       }
+      .padding(.horizontal, 24)
+      .padding(.bottom, 16)
+    }
+  }
+
+  private func refreshMonitor(_ camera: VideoCameraProxy) {
+    guard let monitor = model.monitor else { return }
+    model.startMonitoring(profile: camera.profile, lookID: monitor.look?.id, library: library)
+  }
+
+  /// The badge at the top still describes the recording, independently of this menu.
+  private func monitorMenu(_ camera: VideoCameraProxy) -> some View {
+    Menu {
+      Section("Preview Only") {
+        Button("Original", systemImage: model.monitor == nil ? "checkmark" : "camera") {
+          model.stopMonitoring()
+        }
+        Button(
+          "Rec.709",
+          systemImage: model.monitor != nil && model.monitor?.look == nil ? "checkmark" : "display"
+        ) {
+          model.startMonitoring(profile: camera.profile, lookID: nil, library: library)
+        }
+      }
+      Section("DaVinci Intermediate · Look LUT") {
+        let looks = library.luts(in: .look)
+        if looks.isEmpty {
+          Text("Add Look LUTs in Settings")
+        }
+        ForEach(looks) { lut in
+          Button {
+            model.startMonitoring(profile: camera.profile, lookID: lut.id, library: library)
+          } label: {
+            let selected = model.monitor?.look?.id == lut.id
+            if lut.editorRenderMode == nil {
+              Label("\(lut.name) · Needs Review", systemImage: "exclamationmark.triangle")
+            } else if lut.editorDiagnostic == .unmanaged {
+              Label(
+                "\(lut.name) · Unmanaged",
+                systemImage: selected ? "checkmark" : "exclamationmark.triangle"
+              )
+            } else if selected {
+              Label(lut.name, systemImage: "checkmark")
+            } else {
+              Text(verbatim: lut.name)
+            }
+          }
+          .disabled(lut.editorRenderMode == nil)
+        }
+      }
+    } label: {
+      HStack(spacing: 6) {
+        if model.monitor?.look?.editorDiagnostic == .unmanaged {
+          LUTUnmanagedContractBadge()
+        }
+        Label(
+          model.monitor.map { $0.look?.name ?? "Rec.709" } ?? String(localized: "Original"),
+          systemImage: "camera.filters"
+        )
+      }
+      .font(.footnote.weight(.semibold))
+      .lineLimit(1)
+      .frame(maxWidth: 210)
+    }
+    .buttonStyle(.glass)
+    .accessibilityHint("Changes the preview only. Recordings keep their original color.")
   }
 
   private func toggleMicrophone() {

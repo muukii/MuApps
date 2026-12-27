@@ -35,6 +35,26 @@ struct VaultStoreLayoutTests {
   }
 
   @Test
+  func extensionsOnlyOpenThePublishedContainer() throws {
+    let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    #expect(throws: (any Error).self) { try VaultStoreLayout.publishedLayout(in: root) }
+    for _ in 0..<2 {
+      let container = root.appending(path: UUID().uuidString)
+      let directory = container.appending(path: "Data", directoryHint: .isDirectory)
+      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+      let record = container.appending(path: "container.json")
+      try Data(#"{"state":"active"}"#.utf8).write(to: record)
+      try VaultStoreLayout.publishDefault(directory: directory)
+      #expect(try VaultStoreLayout.publishedLayout(in: root).rootDirectoryURL == directory)
+      try Data(#"{"state":"pendingRemoval"}"#.utf8).write(to: record)
+      #expect(throws: (any Error).self) { try VaultStoreLayout.publishedLayout(in: root) }
+      try FileManager.default.removeItem(at: record)
+      #expect(throws: (any Error).self) { try VaultStoreLayout.publishedLayout(in: root) }
+    }
+  }
+
+  @Test
   func pathsAreVaultScoped() {
     let layout = makeTemporaryLayout()
     let vaultID = VaultID()

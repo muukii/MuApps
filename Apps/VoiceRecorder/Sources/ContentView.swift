@@ -4,8 +4,7 @@ import SwiftUI
 import UIKit
 
 struct ContentView: View {
-  @Environment(\.scenePhase) private var scenePhase
-  @State private var viewModel = VoiceRecorderViewModel()
+  let viewModel: VoiceRecorderViewModel
 
   var body: some View {
     NavigationStack {
@@ -28,11 +27,6 @@ struct ContentView: View {
       }
       .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { _ in
         viewModel.refreshAudioInputs()
-      }
-      .onChange(of: scenePhase) { _, newPhase in
-        if newPhase == .background {
-          viewModel.stopAll()
-        }
       }
     }
   }
@@ -578,5 +572,5 @@ private struct DissolvingTranscriptText: View {
 }
 
 #Preview {
-  ContentView()
+  ContentView(viewModel: VoiceRecorderViewModel())
 }

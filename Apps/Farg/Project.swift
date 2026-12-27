@@ -176,6 +176,7 @@ let project = Project(
         "com.apple.developer.background-tasks.continued-processing.gpu": true
       ]),
       dependencies: [
+        .project(target: "MuAppRuntime", path: "../../Shared"),
         .target(name: "FargMotionBlur"),
         .target(name: "FargStabilization"),
         .external(name: "BrightroomParametric"),
@@ -213,6 +214,7 @@ let project = Project(
         .target(name: "FargMotionBlur"),
         .target(name: "FargStabilization"),
         .external(name: "BrightroomParametric"),
+        .external(name: "Camera"),
         .target(name: "ToneCurveUI"),
       ],
       settings: .settings(

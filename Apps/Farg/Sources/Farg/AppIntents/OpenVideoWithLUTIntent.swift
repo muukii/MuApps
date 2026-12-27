@@ -3,6 +3,7 @@
 //
 
 import AppIntents
+import MuAppRuntime
 import Foundation
 import UniformTypeIdentifiers
 
@@ -70,7 +71,8 @@ struct OpenVideoWithColorGradeIntent: AppIntent {
 
   @MainActor
   func perform() async throws -> some IntentResult {
-    let library = LUTLibrary()
+    let services = try await FargServices.runtime.instance()
+    let library = services.library
     let sourceInput = try ShortcutVideoInputValue.resolve(videoInputID)
     let baseLUT = try ColorGradeIntentConfiguration.lut(
       id: baseLUTID,
@@ -88,14 +90,14 @@ struct OpenVideoWithColorGradeIntent: AppIntent {
 
     let videoURL: URL
     do {
-      videoURL = try await ShortcutVideoFileImporter.copyToAppCache(video)
+      videoURL = try await ShortcutVideoFileImporter.copyToAppCache(video, in: services.cacheDirectory)
     } catch {
       throw ColorGradeIntentConfigurationError.videoImportFailed(
         error.localizedDescription
       )
     }
 
-    ShortcutVideoImportCenter.shared.submit(
+    services.shortcutImports.submit(
       videoURL: videoURL,
       videoInputColorSpaceID: sourceInput?.id,
       inputConversionMode: inputConversion.pipelineValue,
@@ -109,16 +111,13 @@ struct OpenVideoWithColorGradeIntent: AppIntent {
 /// Moves an ephemeral IntentFile representation into app-owned storage.
 nonisolated enum ShortcutVideoFileImporter {
 
-  static func copyToAppCache(_ file: IntentFile) async throws -> URL {
+  static func copyToAppCache(_ file: IntentFile, in cache: URL) async throws -> URL {
     try await file.withFile(
       contentType: .movie,
       allowOpenInPlace: true
     ) { sourceURL, _ in
       let fileManager = FileManager.default
-      let directory = fileManager.urls(
-        for: .cachesDirectory,
-        in: .userDomainMask
-      )[0].appendingPathComponent("ShortcutVideos", isDirectory: true)
+      let directory = cache.appending(path: "ShortcutVideos")
       try fileManager.createDirectory(
         at: directory,
         withIntermediateDirectories: true

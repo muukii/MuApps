@@ -1,11 +1,13 @@
+import Camera
 import Foundation
+import ImageIO
 import Photos
 
 /// Adds finished captures to the photo library. Fil never reads the library,
 /// so it only asks for add-only access.
-enum PhotoLibrary {
+public enum PhotoLibrary {
 
-  static func requestAddAccess() async -> Bool {
+  public static func requestAddAccess() async -> Bool {
     let status: PHAuthorizationStatus
     switch PHPhotoLibrary.authorizationStatus(for: .addOnly) {
     case .notDetermined:
@@ -24,24 +26,38 @@ enum PhotoLibrary {
     }
   }
 
-  /// Saves the capture as a single asset: a ProRAW DNG becomes the asset's
-  /// primary photo, which Photos presents as RAW, like the system Camera app.
-  static func save(_ photo: CapturedPhoto) async throws {
-    let fileURL = photo.fileURL
-    do {
-      try await PHPhotoLibrary.shared().performChanges {
-        let options = PHAssetResourceCreationOptions()
-        // The library takes over the temporary file instead of copying it.
-        options.shouldMoveFile = true
-        PHAssetCreationRequest.forAsset().addResource(
-          with: .photo,
-          fileURL: fileURL,
-          options: options
-        )
+  @concurrent public static func save(_ photo: Photo) async throws -> SessionPhoto? {
+    // Camera owns the source file. Keep its token through the Photos transaction.
+    defer { withExtendedLifetime(photo.file) {} }
+    switch photo.format {
+    case .heif, .jpeg:
+      return try await saveFile(photo.file.url, thumbnail: photo.preview)
+    case .appleProRAW:
+      let jpeg = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".jpg")
+      defer { try? FileManager.default.removeItem(at: jpeg) }
+      try await A11Developer.shared.develop(photo.file.url, to: jpeg)
+      let source = CGImageSourceCreateWithURL(jpeg as CFURL, nil)
+      let thumbnail = source.flatMap {
+        CGImageSourceCreateThumbnailAtIndex($0, 0, [
+          kCGImageSourceCreateThumbnailFromImageAlways: true,
+          kCGImageSourceCreateThumbnailWithTransform: true,
+          kCGImageSourceThumbnailMaxPixelSize: 256,
+        ] as CFDictionary)
       }
-    } catch {
-      try? FileManager.default.removeItem(at: fileURL)
-      throw error
+      return try await saveFile(jpeg, thumbnail: thumbnail)
     }
+  }
+
+  private static func saveFile(_ url: URL, thumbnail: CGImage?) async throws -> SessionPhoto? {
+    // Carousel availability must never prevent saving a capture.
+    let snapshot = try? SessionPhoto(fileURL: url, thumbnail: thumbnail)
+    try await PHPhotoLibrary.shared().performChanges {
+      PHAssetCreationRequest.forAsset().addResource(
+        with: .photo,
+        fileURL: url,
+        options: nil
+      )
+    }
+    return snapshot
   }
 }

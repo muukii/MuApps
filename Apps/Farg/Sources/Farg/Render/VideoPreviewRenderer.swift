@@ -3,10 +3,8 @@
 //
 
 import AVFoundation
-import BrightroomParametric
 import CoreImage
 import CoreVideo
-import FargMotionBlur
 import Foundation
 @preconcurrency import MetalKit
 import QuartzCore
@@ -144,7 +142,7 @@ struct VideoPreviewRenderSource: Equatable, Sendable {
         sourceImage
         .transformed(by: sourceToDisplayTransform)
         .cropped(to: displayExtent)
-      return try FargVideoRenderPipeline.makePreviewSourceImage(
+      return try FargPreviewRenderTarget.makePreviewSourceImage(
         displayImage,
         renderExtent: featureExtent
       )
@@ -164,10 +162,8 @@ final class VideoPreviewRenderer {
 
   private struct Configuration {
     let source: VideoPreviewRenderSource
-    let documentSource: ParametricDocumentSource
-    let sourceColorManagement: MotionBlurSourceColorManagement
-    let outputColorSpace: CGColorSpace?
-    let deliveryMode: ColorGradePipelineDeliveryMode
+    let frame: FargFrameRenderRecipe
+    let renderer: FargFrameRenderer
     let revision: UInt
   }
 
@@ -175,9 +171,7 @@ final class VideoPreviewRenderer {
   /// the same render-state and alert contract as the device compositor.
   var onRenderingFailure: (@MainActor @Sendable (any Error) -> Void)?
 
-  private let ciContext: CIContext
-  private let parametricRenderer = ParametricVideoRenderer()
-  private var commandQueue: (any MTLCommandQueue)?
+  private let surface: FargPreviewSurface
   private weak var item: AVPlayerItem?
   private var output: AVPlayerItemVideoOutput?
   private var configuration: Configuration?
@@ -195,7 +189,7 @@ final class VideoPreviewRenderer {
   private(set) var needsDrawableRetry = false
 
   init(ciContext: CIContext = FargCIContext.shared) {
-    self.ciContext = ciContext
+    self.surface = FargPreviewSurface(ciContext: ciContext)
   }
 
   /// Attaches one pull output before the item is installed in `AVPlayer`.
@@ -228,22 +222,16 @@ final class VideoPreviewRenderer {
     sourceColorInfo: VideoColorInfo
   ) {
     revision &+= 1
-    let documentSource: ParametricDocumentSource
-    if let configuration {
-      configuration.documentSource.update(document: recipe.document)
-      documentSource = configuration.documentSource
-    } else {
-      documentSource = ParametricDocumentSource(document: recipe.document)
-    }
     configuration = Configuration(
       source: source,
-      documentSource: documentSource,
-      sourceColorManagement: recipe.sourceColorManagement,
-      outputColorSpace: Self.destinationColorSpace(
-        recipe: recipe,
-        sourceColorInfo: sourceColorInfo
+      frame: recipe.frame,
+      renderer: FargFrameRenderer(
+        outputColorSpace: Self.destinationColorSpace(
+          recipe: recipe,
+          sourceColorInfo: sourceColorInfo
+        ),
+        deliveryMode: recipe.frame.colorGradePipeline.deliveryMode
       ),
-      deliveryMode: recipe.colorGradePipeline.deliveryMode,
       revision: revision
     )
     didReportRenderingFailure = false
@@ -252,7 +240,7 @@ final class VideoPreviewRenderer {
   /// Invalidates the cached frame while preserving its installed geometry.
   ///
   /// This is the paused-edit path: no seek, item replacement, or fresh player
-  /// frame is required before the new document can reach the drawable.
+  /// frame is required before the new frame feature can reach the drawable.
   func update(
     recipe: FargVideoRenderRecipe,
     sourceColorInfo: VideoColorInfo
@@ -269,7 +257,7 @@ final class VideoPreviewRenderer {
   func reset() {
     resetItem()
     configuration = nil
-    commandQueue = nil
+    surface.reset()
     revision &+= 1
   }
 
@@ -282,7 +270,7 @@ final class VideoPreviewRenderer {
     guard
       let output,
       let configuration,
-      let device = view.device
+      view.device != nil
     else {
       return false
     }
@@ -324,19 +312,7 @@ final class VideoPreviewRenderer {
       return false
     }
 
-    let sourceImage: CIImage
-    switch configuration.sourceColorManagement {
-    case .automatic:
-      sourceImage = CIImage(cvPixelBuffer: pixelBuffer)
-    case .unmanaged:
-      // Camera-Log kernels must receive the decoder's numeric channel values;
-      // Core Image must not interpret the source transfer function first.
-      sourceImage = CIImage(
-        cvPixelBuffer: pixelBuffer,
-        options: [.colorSpace: NSNull()]
-      )
-    }
-
+    let sourceImage = configuration.frame.sourceImage(from: pixelBuffer)
     let featureExtent = CGRect(
       origin: .zero,
       size: configuration.source.previewRenderSize
@@ -344,67 +320,23 @@ final class VideoPreviewRenderer {
     let fittedSource = try configuration.source.makeFeatureSourceImage(
       from: sourceImage
     )
-    let featureImage = try parametricRenderer.makeFrameImage(
-      from: fittedSource,
-      document: configuration.documentSource.snapshot(),
-      renderExtent: featureExtent,
-      presentationTime: latestPresentationTime
+    let deliveryImage = try configuration.renderer.render(
+      fittedSource,
+      feature: configuration.frame.feature,
+      extent: featureExtent,
+      time: latestPresentationTime
     )
-    let deliveryImage: CIImage
-    if let outputColorSpace = configuration.outputColorSpace {
-      deliveryImage = try FargCIContext.prepareForMaterialization(
-        featureImage,
-        deliveryMode: configuration.deliveryMode,
-        destinationColorSpace: outputColorSpace
-      )
-    } else {
-      deliveryImage = featureImage
-    }
-    let renderExtent = CGRect(origin: .zero, size: drawableSize)
-    let renderedImage =
-      deliveryImage
-      .transformed(
-        by: CGAffineTransform(
-          scaleX: drawableSize.width / featureExtent.width,
-          y: drawableSize.height / featureExtent.height
-        )
-      )
-      .cropped(to: renderExtent)
     let renderColorSpace =
-      configuration.outputColorSpace
+      configuration.renderer.outputColorSpace
       ?? sourceImage.colorSpace
       ?? CVImageBufferGetColorSpace(pixelBuffer)?.takeUnretainedValue()
       ?? CGColorSpace(name: CGColorSpace.itur_709)
       ?? CGColorSpaceCreateDeviceRGB()
 
-    // Drawable starvation is transient (for example while the surface is
-    // offscreen or all CAMetalLayer drawables are in flight). Keep the frame
-    // dirty and retry on the next display tick instead of failing Preview.
-    guard let drawable = view.currentDrawable else {
+    guard try surface.present(deliveryImage, in: view, colorSpace: renderColorSpace) else {
       needsDrawableRetry = true
       return false
     }
-
-    if commandQueue == nil {
-      commandQueue = device.makeCommandQueue()
-    }
-    guard
-      let commandQueue,
-      let commandBuffer = commandQueue.makeCommandBuffer()
-    else {
-      throw VideoPreviewRendererError.cannotCreateMetalCommand
-    }
-
-    (view.layer as? CAMetalLayer)?.colorspace = renderColorSpace
-    ciContext.render(
-      renderedImage,
-      to: drawable.texture,
-      commandBuffer: commandBuffer,
-      bounds: renderExtent,
-      colorSpace: renderColorSpace
-    )
-    commandBuffer.present(drawable)
-    commandBuffer.commit()
     renderedRevision = configuration.revision
     renderedDrawableSize = drawableSize
     needsDrawableRetry = false
@@ -442,7 +374,7 @@ final class VideoPreviewRenderer {
     recipe: FargVideoRenderRecipe,
     sourceColorInfo: VideoColorInfo
   ) -> CGColorSpace? {
-    if let outputColorSpace = recipe.outputColorSpace {
+    if let outputColorSpace = recipe.frame.outputColorSpace {
       return outputColorSpace.coreMediaDeliveryColorSpace
     }
     guard sourceColorInfo.isHDR else { return nil }

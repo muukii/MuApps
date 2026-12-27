@@ -14,6 +14,17 @@ its dedicated Färg icon and supports portrait orientation only.
 The visible app name remains **Färg**, while Spotlight can also find the app
 when a person searches for **Farg** without the diacritic.
 
+## Local storage
+
+Färg and its Shortcuts open the same default container, including when a
+Shortcut runs before the editor opens. Its Application Support directory holds
+the LUT collections, linked folder bookmarks, default video folder bookmark
+and custom preview samples. The first launch uses fresh storage and preferences,
+so users select their folders and import their LUTs again.
+Each container manages its own export queue and caches its rendered movies
+and Shortcut inputs separately. Starting another export clears only that
+container's previous export results.
+
 ## Privacy
 
 - Färg does not collect or transmit personal data. It has no account system,
@@ -142,7 +153,7 @@ when a person searches for **Farg** without the diacritic.
   authored camera-Log input. Motion Blur enablement and Stabilization changes
   replace only that temporal composition on the existing player item. Motion
   Blur Strength updates its live temporal parameter. The final Metal surface
-  interprets the current source policy and applies the current-frame document,
+  interprets the current source policy and applies the current frame feature,
   preserving the same temporal-then-color order as Export.
 - Simulator Live Preview keeps `AVPlayerItem.videoComposition` unset and pulls
   raw decoded frames into that same Metal surface. This compatibility path
@@ -228,9 +239,22 @@ when a person searches for **Farg** without the diacritic.
   supports it. If the writer rejects HEVC for the camera format, the shutter
   reports that the clip couldn't be recorded. The UI stays portrait, but
   each clip records the horizon-level orientation the phone is held in.
-- The live preview is fitted at 9:16 so it shows the recorded frame. It displays
-  the Log signal as recorded; no View Assist or Look is applied before editing.
-  The top capsule shows the recording encoding (**Apple Log 2**, **Apple Log**,
+- The live preview fits the recorded frame inside a 9:16 area. A menu above
+  the shutter starts at **Original** each time the camera opens. It switches
+  between the native camera preview, a **Rec.709** view assist, and individual
+  **Look LUTs**. The active choice appears on the menu button. The choice
+  affects monitoring only. Changing it never bakes a grade into the movie.
+- Rec.709 and Look previews use the recorded profile as Video Input and
+  the editor's DaVinci Wide Gamut / Intermediate pipeline with neutral
+  adjustments. Rec.709 applies no Look. A Look uses its editor Input and
+  Output boundaries, including numeric delivery for unmanaged outputs.
+  Unmanaged Looks carry a warning. Unsupported and Needs Review entries are
+  disabled. A missing LUT or rendering error restores Original and shows an alert.
+- The graded preview consumes only the latest available frame at up to 30 fps
+  on the editor's Full HD or smaller canvas. Frames the display misses are
+  discarded independently of recording. The camera applies no temporal
+  editing effects.
+- The top capsule shows the recording encoding (**Apple Log 2**, **Apple Log**,
   or **Standard**) and switches to a red elapsed-time counter while recording.
 - Recording runs only while the shutter is held. Touching down starts a clip,
   and lifting the finger stops it; a system-cancelled touch, such as leaving
@@ -249,12 +273,14 @@ when a person searches for **Farg** without the diacritic.
 - The trailing **Edit Clips** action closes the camera and opens all clips
   recorded in that camera session, in recording order, as one new editor batch.
   It and the close control are disabled while a clip is recording or
-  finishing. Closing the camera without editing keeps the Photos copies.
+  finishing. **Edit Clips** also stays disabled until every finished clip has
+  joined the batch. Closing the camera without editing keeps the Photos copies.
 - Camera clips start with their recorded profile as **Video Input** (Apple Log
   2 / Apple Wide Gamut or Apple Log / BT.2020; As Recorded for standard color),
-  because Färg authored the recording rather than inferring it. The editor's
-  other session defaults are unchanged. Information names their source
-  **Camera**.
+  because Färg authored the recording. The Look active when **Edit Clips**
+  is tapped becomes the initial Look for the entire batch. Original and
+  Rec.709 open with no Look. The editor keeps its default DaVinci Intermediate
+  strategy in all three cases. Information names their source **Camera**.
 - Each clip is edited from an app-cache working copy rather than the Photos
   asset. That copy is deleted once the editor, every export that reads it, and
   its Photos save have released it.
@@ -580,6 +606,10 @@ when a person searches for **Farg** without the diacritic.
   full-strength LUT processing.
 - The LUT library imports `.cube`, `.png`, `.jpg`, and `.jpeg` LUT files from
   Files and stores private copies in Application Support.
+- An image LUT (`.png`, `.jpg`, or `.jpeg`) is read as the pixel values it
+  stores. An embedded color profile, such as Display P3, does not convert those
+  values, so the LUT applies the same numbers a `.cube` file with that table
+  would.
 - Each app-owned LUT copy has a SHA-256 content identity. A saved color-space
   contract is valid only for the exact digest it was confirmed against.
 - LUT display names use the source file name without its extension. Embedded
@@ -713,16 +743,16 @@ when a person searches for **Farg** without the diacritic.
   transformation. White Balance is applied after optional Optical Flow motion
   blur and before Exposure, Tone Curve, Color Mixer, the selected Input
   strategy's DaVinci encoding or Base LUT, and Look.
-- White Balance changes update the live Brightroom parametric document without
-  replacing the Preview composition, player item, or playhead.
+- White Balance changes update the live frame feature without replacing the
+  Preview composition, player item, or playhead.
 - Editor LUT stills include both White Balance axes in their request identity
   and cache key. DaVinci candidates also include the clip's Video Input; Base
   candidates deliberately ignore it. An empty-grade DaVinci still applies
   analytic source decode, White Balance, Exposure, Tone Curve, and Color Mixer
   plus DaVinci preparation and final Rec.709 delivery, without adding either
   LUT; obsolete results are discarded after any active input changes.
-- Preview and export evaluate the same White Balance node in the same feature
-  order. Existing Brightroom Temperature documents decode with neutral Tint.
+- Preview and export evaluate the same White Balance feature in the same
+  feature order. Neutral White Balance is left out of the frame feature.
 
 ## Exposure
 
@@ -739,8 +769,8 @@ when a person searches for **Farg** without the diacritic.
   and before Tone Curve and the fixed grade stages. It therefore changes the
   Tone Curve input and both selected LUTs' input and color response rather than
   only brightening the final display-referred result.
-- Exposure changes update the live Brightroom parametric document without
-  replacing the Preview composition, player item, or playhead.
+- Exposure changes update the live frame feature without replacing the
+  Preview composition, player item, or playhead.
 - Editor LUT stills apply the current Exposure, Tone Curve, and Color Mixer
   before every grade candidate. An empty-grade still applies all three without
   adding a LUT, so every visible choice matches the same authored input
@@ -751,11 +781,12 @@ when a person searches for **Farg** without the diacritic.
 ## Tone Curve
 
 - **Adjust > Curve** presents the **YRGB** editor supplied by Farg-local
-  `ToneCurveUI`. It owns touch interaction over the renderer-independent values
-  supplied by `BrightroomParametric` and explicitly depends on Shared
-  `MuDesignSystem`. Brightroom owns curve evaluation and rendering; Färg owns
-  source interpretation, placement in its grade pipeline, and preview lifecycle.
-  Tone Curve is shared across the current video collection.
+  `ToneCurveUI`. It owns touch interaction and point identities over the
+  renderer-independent curve values supplied by `BrightroomParametric` and
+  explicitly depends on Shared `MuDesignSystem`. Brightroom owns curve
+  evaluation and rendering; Färg owns source interpretation, placement in its
+  grade pipeline, and preview lifecycle. Tone Curve is shared across the
+  current video collection.
 - **Y**, **R**, **G**, and **B** remain independently stored curves and each
   starts as a neutral diagonal. The chain-link control starts enabled, so the
   default contrast workflow edits all four together. Turning Link off edits
@@ -786,10 +817,12 @@ when a person searches for **Farg** without the diacritic.
   opacity. Only the active channel displays handles and accepts editing.
 - While Link is enabled, insertion gives the corresponding point one shared
   identity in Y/R/G/B, and movement applies the same normalized delta from each
-  curve's own starting coordinate. Deletion removes that shared point from all
-  linked curves. If a point was created while unlinked, its counterparts are
-  created transactionally only when a linked edit actually moves it; merely
-  enabling Link does not alter any curve.
+  curve's own starting coordinate. These identities belong to the editor and
+  are kept with the collection's curves, so links survive leaving and
+  reopening **Adjust > Curve**; rendering never reads them. Deletion removes
+  that shared point from all linked curves. If a point was created while
+  unlinked, its counterparts are created transactionally only when a linked
+  edit actually moves it; merely enabling Link does not alter any curve.
 - Touching and holding the active curve inserts and selects an interior point.
   Its horizontal press location chooses Input, while Output is projected onto
   each affected curve so the new point starts on its visible line. Compact dot
@@ -825,12 +858,13 @@ when a person searches for **Farg** without the diacritic.
   luminance. Identical linked YRGB curves therefore affect a neutral input once
   instead of being composed serially as `f(f(x))`.
 - The renderer compiles the authored coordinates into an immutable 4,096-sample
-  Float32 table per channel when the document changes and reuses that plan for
-  frame evaluation. Point UUIDs are not render-significant. A neutral curve, or
-  a curve with any number of points that all remain mathematically diagonal, is
-  an exact node, table, and cache-identity bypass.
-- Live Preview on Simulator and physical devices updates the active parametric
-  document in the shared Metal renderer without replacing the player item,
+  Float32 table per channel when the frame feature changes and reuses that
+  plan for frame evaluation. The editor's point identities are not
+  render-significant. A neutral curve, or a curve with any number of points
+  that all remain mathematically diagonal, is an exact node, table, and
+  cache-identity bypass.
+- Live Preview on Simulator and physical devices updates the active frame
+  feature in the shared Metal renderer without replacing the player item,
   composition, or playhead. A paused Preview immediately redraws its cached
   current frame with the new Tone Curve.
 - One-video, batch, and background-eligible exports snapshot and evaluate the
@@ -855,12 +889,11 @@ when a person searches for **Farg** without the diacritic.
   exposes that band's independent **Hue**, **Saturation**, and **Luminance**
   values. Edited bands retain a compact indicator, and **Reset** returns all 24
   values to zero without changing the grade or Grain.
-- Färg uses Brightroom's `ColorMixerFeature.Algorithm.oklch` for Preview,
-  Export, and LUT candidates. This is the library's only current algorithm and
-  the default for feature and render-identity construction. The algorithm is
-  carried through the compiled plan, feature equality, and preview cache
-  identity. The existing controls remain unchanged, with no algorithm selector
-  or Adobe Lightroom compatibility mode.
+- Färg uses Brightroom's `ColorMixerFeature`, the standard OKLCh mixer, for
+  Preview, Export, and LUT candidates. The feature has no algorithm selector:
+  its authored bands alone decide feature equality and the preview cache
+  identity (`ColorMixerFeature.RenderKey`). The existing controls remain
+  unchanged, with no algorithm selector or Adobe Lightroom compatibility mode.
 - The compact editor is arranged as `[Colors, Hue, Saturation, Luminance]`: a
   two-column by four-row color palette followed by three aligned vertical
   sliders. Every vertical value increases upward from -100 at the bottom to
@@ -893,15 +926,11 @@ when a person searches for **Farg** without the diacritic.
   values are colorimetrically Display-P3. Achromatic pixels remain unchanged,
   alpha is preserved, and extended values are not gamut-clipped by the mixer.
 - A fully neutral mixer is an exact image and Metal-pass bypass. An active
-  mixer updates the current parametric document, so a paused Live Preview
+  mixer updates the current frame feature, so a paused Live Preview
   redraws its cached frame without replacing the player item, composition, or
   playhead. One-video and batch exports snapshot the same adjustment and feature
   order. Base and Look candidate stills include the same upstream Mixer and stop
   after their candidate LUT role, before Grain.
-- Brightroom's Color Mixer feature persistence uses schema version 2 and stores
-  the algorithm identifier `"oklch"` with the authored values. Version 1 feature
-  payloads migrate to `.oklch`; unsupported algorithm identifiers are rejected.
-  Decoding rebuilds the render plan from the stored values and algorithm.
 
 ## Stabilization
 
@@ -1049,9 +1078,11 @@ when a person searches for **Farg** without the diacritic.
 - Grain is applied after Tone Curve, Color Mixer, the selected Input strategy,
   and Look, modeling a post-grade film-emulation stage; Optical Flow motion blur,
   when enabled, runs before all of them.
-- Grain is a Färg-owned Brightroom parametric feature. Its authored parameters
-  live in the same ordered editing document as Tone Curve and the grade, while the
+- Grain is a Färg-owned Brightroom image effect. Its authored parameters
+  live in the same ordered frame feature as Tone Curve and the grade, while the
   current frame's presentation time arrives separately as a render-time input.
+  Turning Grain off leaves it out of the frame feature and keeps Intensity and
+  Size for when it is turned on again.
 - **Intensity** (1–100) controls the grain contrast. **Size** (1–100) controls
   the grain pitch relative to the output height, so the fixed-1080p preview and
   the source-resolution export show the same texture scale.
@@ -1181,8 +1212,8 @@ frame hook to combine both in one Preview/Export pass. Preview and Export
   encoding or optional Base LUT → optional Look LUT → Grain → Rec.709
   Delivery. Tone Curve and Color Mixer use Brightroom's public `ToneCurveFeature`
   and `ColorMixerFeature`; their values, render identities, evaluation, and Metal
-  kernels belong to the Brightroom package. Färg retains both editors and the
-  stable `farg.tone-curve` / `farg.color-mixer` document node IDs. Brightroom loads
+  kernels belong to the Brightroom package. Färg retains both editors and places
+  both features as named members of its frame feature. Brightroom loads
   these kernels from its own resource bundle and uses `OSAllocatedUnfairLock`
   for the curve caches without raising its minimum supported OS. The build
   system compiles the `.metal` sources in `BrightroomColorAdjustmentKernels`;

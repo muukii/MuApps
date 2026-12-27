@@ -1,13 +1,21 @@
 {
-  "originHash" : "b55a97b403e883d4663b03225b2d88e17272ed8f72821797a5436e567689e9f7",
+  "originHash" : "b8ff864e07444f539b640fe2192849cf7785ebe69d5a7e4cbb51439af4fd135f",
   "pins" : [
     {
       "identity" : "alamofire",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/Alamofire/Alamofire",
+      "location" : "https://github.com/Alamofire/Alamofire.git",
       "state" : {
-        "revision" : "e938f8c66708e7352fc7e3512647fa54255b267a",
-        "version" : "5.11.2"
+        "revision" : "bda9ed57d72988a3a2ada33d824583541f86eac6",
+        "version" : "5.12.2"
+      }
+    },
+    {
+      "identity" : "brightroomgradingkit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/FluidGroup/BrightroomGradingKit",
+      "state" : {
+        "revision" : "aa512de02c22b3397b88728f72d1540959354e44"
       }
     },
     {
@@ -24,14 +32,14 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/dmrschmidt/DSWaveformImage",
       "state" : {
-        "revision" : "a7a96cf4478c6fa084e76c175bcf7f4c9a38f80a",
-        "version" : "14.3.0"
+        "revision" : "00afb7930863b9cc3bd011389d601735e548093c",
+        "version" : "14.5.0"
       }
     },
     {
       "identity" : "nextgrowingtextview",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/FluidGroup/NextGrowingTextView",
+      "location" : "https://github.com/FluidGroup/NextGrowingTextView.git",
       "state" : {
         "revision" : "95bbe28f3a6cef6fc0de4f2e5e1be77f8626c324"
       }
@@ -39,10 +47,10 @@
     {
       "identity" : "nuke",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/kean/Nuke",
+      "location" : "https://github.com/kean/Nuke.git",
       "state" : {
-        "revision" : "0ead44350d2737db384908569c012fe67c421e4d",
-        "version" : "12.8.0"
+        "revision" : "9e37a277bdb527bf3ae71156ded1423f495f5168",
+        "version" : "13.2.3"
       }
     },
     {
@@ -74,10 +82,10 @@
     {
       "identity" : "swift-collections",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/apple/swift-collections",
+      "location" : "https://github.com/apple/swift-collections.git",
       "state" : {
-        "revision" : "6675bc0ff86e61436e615df6fc5174e043e57924",
-        "version" : "1.4.1"
+        "revision" : "c423e344e9d88520855da70b8e51c38624895e8b",
+        "version" : "1.7.8"
       }
     },
     {
@@ -87,6 +95,15 @@
       "state" : {
         "revision" : "bb1a916298bc45e26577e69a3af173cfa0c0599d",
         "version" : "2.2.0"
+      }
+    },
+    {
+      "identity" : "swift-containerization",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/FluidGroup/swift-containerization",
+      "state" : {
+        "revision" : "a9d583b1356128a7874a0754113c4a6e0c761a2b",
+        "version" : "0.6.0"
       }
     },
     {
@@ -111,14 +128,14 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/muukii/swift-macro-hex-color",
       "state" : {
-        "revision" : "ae47afeeec73bb83188f7d82000951af5636e05e",
-        "version" : "0.2.2"
+        "revision" : "5c7b16b1aae36e8c4f3bfb692049553edf399dd3",
+        "version" : "0.2.3"
       }
     },
     {
       "identity" : "swift-numerics",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/apple/swift-numerics",
+      "location" : "https://github.com/apple/swift-numerics.git",
       "state" : {
         "revision" : "0c0290ff6b24942dadb83a929ffaaa1481df04a2",
         "version" : "1.1.1"
@@ -138,14 +155,14 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/eure/swift-storybook",
       "state" : {
-        "revision" : "996cf758c29f5460596275703ff9b0288d191031",
-        "version" : "3.1.2"
+        "revision" : "900a2fcdeed5b0c69f31a78b7a07735889ad4896",
+        "version" : "3.5.0"
       }
     },
     {
       "identity" : "swift-syntax",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/swiftlang/swift-syntax",
+      "location" : "https://github.com/swiftlang/swift-syntax.git",
       "state" : {
         "revision" : "4799286537280063c85a32f09884cfbca301b1a1",
         "version" : "602.0.0"
@@ -154,7 +171,7 @@
     {
       "identity" : "swift-typed-identifier",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/VergeGroup/swift-typed-identifier",
+      "location" : "https://github.com/VergeGroup/swift-typed-identifier.git",
       "state" : {
         "revision" : "ea7afa2ce943c6bf3ef87d385c8a6e9f67fea4f3",
         "version" : "2.0.4"
@@ -174,8 +191,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/FluidGroup/swiftui-async-multiplex-image",
       "state" : {
-        "revision" : "2c0dc7bd7dd7fa51b4161b6ae6b15ff59412f2c2",
-        "version" : "1.0.0"
+        "revision" : "6bec012bd54d0754e880c8d1ec2dd554cb174025",
+        "version" : "1.2.0"
       }
     },
     {
@@ -183,13 +200,14 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/FluidGroup/swiftui-camera",
       "state" : {
-        "revision" : "24c4dc55f7d4cbfb92da7404d0788f5374eec92e"
+        "revision" : "d4946cc552bcc6e479fd44d34a8f5f8665edb499",
+        "version" : "0.1.0"
       }
     },
     {
       "identity" : "swiftui-gaussian-linear-gradient",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/FluidGroup/swiftui-gaussian-linear-gradient",
+      "location" : "https://github.com/FluidGroup/swiftui-gaussian-linear-gradient.git",
       "state" : {
         "revision" : "24a73857bfe5d58d8946097856b5d3d92e1b10cc",
         "version" : "0.3.0"
@@ -200,8 +218,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/siteline/swiftui-introspect",
       "state" : {
-        "revision" : "26986a57e31c813f98262ddb62d4b07d40008535",
-        "version" : "26.0.1"
+        "revision" : "2efc72f4f698b5f0394274729e820708c69ccaf4",
+        "version" : "26.3.0"
       }
     },
     {
@@ -210,6 +228,14 @@
       "location" : "https://github.com/FluidGroup/swiftui-list-support",
       "state" : {
         "revision" : "d04acc376a71407bbf9ef73ed8358027e9546c84"
+      }
+    },
+    {
+      "identity" : "swiftui-microphone",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/FluidGroup/swiftui-microphone",
+      "state" : {
+        "revision" : "6008aaa09c3912be967cdbdfa60c780183c93596"
       }
     },
     {
@@ -224,7 +250,7 @@
     {
       "identity" : "swiftui-persistent-control",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/FluidGroup/swiftui-persistent-control",
+      "location" : "https://github.com/FluidGroup/swiftui-persistent-control.git",
       "state" : {
         "revision" : "093554c7a02642acb306b8e8482fd3b8322314f3"
       }
@@ -241,10 +267,10 @@
     {
       "identity" : "swiftui-scroll-edge-effect",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/FluidGroup/swiftui-scroll-edge-effect",
+      "location" : "https://github.com/FluidGroup/swiftui-scroll-edge-effect.git",
       "state" : {
-        "revision" : "2d613b6e265f88261d85a2357330d6f166c0b921",
-        "version" : "0.1.2"
+        "revision" : "99281f53ffed68930bd092340a4e454019bbede7",
+        "version" : "0.5.0"
       }
     },
     {
@@ -261,8 +287,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/FluidGroup/swiftui-support",
       "state" : {
-        "revision" : "fbc3f1770889f74818a56eea3d7099a0d3a9c5e1",
-        "version" : "0.13.0"
+        "revision" : "f8058066c1d310458390d6c73462bf6722b71fc9",
+        "version" : "0.14.0"
       }
     },
     {
@@ -272,15 +298,6 @@
       "state" : {
         "revision" : "63f30830cd986de84cd844d59926cf1aa2009f0b",
         "version" : "0.5.3"
-      }
-    },
-    {
-      "identity" : "transitionpatch",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/FluidGroup/TransitionPatch",
-      "state" : {
-        "revision" : "88aac5305fe568ef62f73a3cf19f0b8392ffb52c",
-        "version" : "1.0.5"
       }
     },
     {
@@ -306,8 +323,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/alexeichhorn/YouTubeKit",
       "state" : {
-        "revision" : "89854c93207ad0d2b3d78d6f1aea24595ca66552",
-        "version" : "0.4.10"
+        "revision" : "7618e15c0fe10c8b0aff86b7241cd90cbe447f35",
+        "version" : "0.4.12"
       }
     }
   ],

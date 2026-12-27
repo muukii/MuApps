@@ -8,11 +8,10 @@ import SwiftUI
 struct ExportProgressView: View {
 
   let session: VideoExportSessionModel
+  let coordinator: BackgroundExportCoordinator
 
   @Environment(\.dismiss) private var dismiss
   @State private var isCancellingAll = false
-
-  private let coordinator = BackgroundExportCoordinator.shared
 
   var body: some View {
     NavigationStack {

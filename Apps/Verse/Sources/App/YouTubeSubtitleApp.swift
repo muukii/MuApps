@@ -1,7 +1,12 @@
+import Containerization
+import MuAppRuntime
 import SwiftData
 import SwiftUI
 import TipKit
 import VerseLibrary
+#if DEBUG
+import ChatGPTPlan
+#endif
 
 @main
 struct YouTubeSubtitleApp: App {
@@ -13,57 +18,58 @@ struct YouTubeSubtitleApp: App {
     @NSApplicationDelegateAdaptor(VerseAppDelegate.self) private var appDelegate
   #endif
 
-  private let startup: Result<VerseAppServices, any Error>
+  private let runtime = AppRuntime<VerseAppServices>()
 
   init() {
     _ = AudioSessionManager.shared
-    startup = Result { try VerseAppServices() }
   }
 
   var body: some Scene {
     WindowGroup {
-      switch startup {
-      case .success(let services):
+      runtime.root { services in
         ContentView()
           #if os(macOS)
             .frame(minWidth: 480, minHeight: 600)
           #endif
           .modelContainer(services.library.modelContainer)
           .environment(services.downloads)
+          .environment(services.transcription)
           .environment(services.history)
           .environment(services.library)
           .environment(services.library.sessions)
+          #if DEBUG
+            .environment(\.verseChatGPT, services.chatGPT)
+          #endif
           .task {
             appDelegate.library = services.library
             appDelegate.registerForRemoteNotifications()
             try? Tips.configure([.displayFrequency(.immediate)])
-            await services.start()
           }
           .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await services.library.refresh() } }
           }
-      case .failure(let error):
+      } failure: { error in
         startupFailure(error)
       }
     }
     .defaultSize(width: 900, height: 760)
     .commands {
       LibraryCommands()
-      PlayerCommands()
+      PlayerCommands(defaults: runtime.defaults)
     }
 
     #if os(macOS)
       SwiftUI.Settings {
-        switch startup {
-        case .success(let services):
+        runtime.root { services in
           SettingsView()
             .frame(width: 520, height: 560)
             .modelContainer(services.library.modelContainer)
             .environment(services.downloads)
+            .environment(services.transcription)
             .environment(services.history)
             .environment(services.library)
             .environment(services.library.sessions)
-        case .failure(let error):
+        } failure: { error in
           startupFailure(error)
         }
       }
@@ -80,31 +86,69 @@ struct YouTubeSubtitleApp: App {
 }
 
 @MainActor
-private final class VerseAppServices {
+final class VerseAppServices: AppInstance {
+  let context: AppContext
   let library: VerseLibraryRuntime
   let downloads: DownloadManager
+  let transcription = TranscriptionService()
   let history: VideoItemService
-  private var hasStarted = false
+  #if DEBUG
+  let chatGPT = VerseChatGPTSession()
+  #endif
+  private var startup: Task<Void, Never>?
 
-  init() throws {
+  init(context: AppContext) throws {
+    self.context = context
     let testing = NSClassFromString("XCTestCase") != nil
     let environment =
       Bundle.main.object(forInfoDictionaryKey: "VerseCloudKitEnvironment") as? String
       ?? "Development"
-    let root = URL.applicationSupportDirectory
-      .appendingPathComponent("VerseLibrary-v1", isDirectory: true)
+    let root = context.directory
       .appendingPathComponent(testing ? "Tests" : environment, isDirectory: true)
     library = try VerseLibraryRuntime(rootURL: root, inMemory: testing, syncEnabled: !testing)
-    downloads = DownloadManager(modelContainer: library.modelContainer)
+    downloads = DownloadManager(
+      modelContainer: library.modelContainer,
+      directory: root.appending(path: "Downloads")
+    )
     history = VideoItemService(content: library.content, downloadManager: downloads)
   }
 
   func start() async {
-    guard !hasStarted else {
-      return
+    startup = Task { [downloads, library] in
+      await downloads.restorePendingDownloads()
+      guard !Task.isCancelled else { return }
+      await library.refresh()
     }
-    hasStarted = true
-    await downloads.restorePendingDownloads()
-    await library.refresh()
+  }
+
+  func shutdown() async {
+    startup?.cancel()
+    await transcription.shutdown()
+    await downloads.shutdown()
+    await library.shutdown()
+    await startup?.value
+    startup = nil
   }
 }
+
+#if DEBUG
+extension EnvironmentValues {
+  @Entry var verseChatGPT: VerseChatGPTSession?
+}
+
+@MainActor
+final class VerseChatGPTSession {
+
+  private var session: ChatGPTAccountSession?
+
+  func accountSession() throws -> ChatGPTAccountSession {
+    if let session { return session }
+    let session = try ChatGPTAccountSession(
+      appName: "Verse", keychainService: "app.muukii.verse.chatgpt-plan"
+    )
+    self.session = session
+    return session
+  }
+
+}
+#endif

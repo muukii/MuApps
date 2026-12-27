@@ -97,31 +97,29 @@ struct ColorGradePipelineTests {
   }
 
   @Test
-  func sameLUTUsesDistinctRoleScopedFeatureIdentities() throws {
+  func sameLUTEvaluatesInBothBaseAndLookRoles() throws {
     let shared = makeLUT(id: "shared-unmanaged", input: nil, output: nil)
     let plan = try ColorGradePipelinePlan(
       inputConversionMode: .baseLUT,
       baseLUT: shared,
       lookLUT: shared
     )
-    let materialized = makeIdentityFeature(identifier: shared.id)
+    let materialized = makeIdentityFeature(id: shared.id)
     let grade = ColorGradePipelineFeature(
       plan: plan,
       baseLUT: materialized,
       lookLUT: materialized
     )
 
-    #expect(grade.baseLUT?.id != grade.lookLUT?.id)
+    #expect(grade.baseLUT?.id == shared.id)
+    #expect(grade.lookLUT?.id == shared.id)
 
     let source = CIImage(
       color: CIColor(red: 0.2, green: 0.3, blue: 0.4)
     ).cropped(to: CGRect(x: 0, y: 0, width: 2, height: 2))
-    let document = EditingDocument(
-      mainTree: MainTree(features: [.effect(grade)])
-    )
-    _ = try FeatureGraphCompiler().makeOutput(
+    _ = try FeatureRenderer().makeImage(
       from: source,
-      document: document
+      feature: FargFrameFeature(colorGrade: grade)
     )
   }
 
@@ -291,13 +289,13 @@ struct ColorGradePipelineTests {
     let feature = ColorGradePipelineFeature(
       plan: plan,
       baseLUT: nil,
-      lookLUT: makeIdentityFeature(identifier: look.id)
+      lookLUT: makeIdentityFeature(id: look.id)
     )
     let linearDisplayP3 = SIMD3(0.18, 0.37, 0.05)
 
-    let output = try feature.apply(
-      to: makeUnmanagedImage(linearDisplayP3),
-      context: FeatureEvaluationContext()
+    let output = try FeatureRenderer().makeImage(
+      from: makeUnmanagedImage(linearDisplayP3),
+      feature: feature
     )
     let actual = sample(output)
     let expected = InputColorTransformReference.encodeDaVinciIntermediate(
@@ -359,7 +357,7 @@ struct ColorGradePipelineTests {
     )
   }
 
-  private func makeIdentityFeature(identifier: String) -> ColorCubeFeature {
+  private func makeIdentityFeature(id: String) -> ColorCubeFeature {
     var values: [Float] = []
     values.reserveCapacity(2 * 2 * 2 * 4)
     for blue in 0..<2 {
@@ -375,10 +373,9 @@ struct ColorGradePipelineTests {
       }
     }
     return ColorCubeFeature(
-      id: FeatureID(rawValue: identifier),
       name: "Identity",
-      identifier: identifier,
-      amount: 1,
+      id: id,
+      intensity: 1,
       dimension: 2,
       cubeData: values.withUnsafeBufferPointer { Data(buffer: $0) }
     )

@@ -18,6 +18,7 @@ Connect membership remains explicit in `.mise/appstore-apps.json`.
 Current release-targeted projects:
 
 - `AmbientLight`
+- `BrightroomApp` (product name: Brightroom)
 - `Farg`
 - `Journal` (product and scheme name: Tinycurve)
 - `Verse`

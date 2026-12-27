@@ -148,7 +148,10 @@ bundle.
 
 ### Fresh schema startup
 
-`TinycurveApp` creates `JournalVaultRuntime` on launch. The runtime starts the
+`TinycurveApp` opens its default app container on launch. The main window and
+native Settings share the same `JournalVaultRuntime` and notification services.
+If opening fails, **Retry** repeats startup with the same App Group storage.
+The vault runtime starts the
 sync layer and leaves the catalog empty when CloudKit recovery finds no owned or
 accepted shared vaults. That empty catalog is the new-user state; the app does
 not create preset vaults at install time and does not open the old App Group
@@ -158,9 +161,14 @@ The App Group vault tree is scoped by the active CloudKit server environment:
 the standard `Debug` configuration and all iOS Simulator builds read and write
 `Journal/development`, while physical-device/native-Mac `DebugProduction`,
 `Release`, TestFlight, and App Store builds read and write `Journal/production`.
-Each environment owns its own catalog, per-vault stores, media files, and
-CKSyncEngine state so development records, production records, change tokens,
-and archived `CKRecord` system fields do not cross environments.
+Within each environment, the app creates or restores a default container and
+atomically publishes its UUID in `Containers/.default`. The widget, Share
+extension and App Intents resolve that UUID before opening any stores. They
+require the app to have opened the container successfully at least once.
+The catalog, vault stores, media, composer drafts, most recent Share destination
+and sync state live under `Containers/<UUID>/Data`. Appearance and launch
+preferences belong to the same container. Earlier local data stays in place.
+CloudKit recovery can restore previously synced vaults.
 
 Because the app has not shipped with user data, Journal does not keep product
 migration APIs or legacy import DTOs. Schema changes can replace the pre-release
@@ -699,9 +707,10 @@ and generated mp4 use the same per-frame values.
 
 ### CaptureAudio → `AudioRecording`
 
-`AudioCaptureView` over `AmbientAudioRecorder` — records the whole ambient
-soundscape to an AAC (`.m4a`) file in the temp directory via `AVAudioRecorder`,
-exposing live duration and normalized input levels for a scrolling waveform.
+`AudioCaptureView` over `swiftui-microphone` (`Microphone`) — records the whole
+ambient soundscape to an AAC (`.m4a`) file in the temp directory via
+`AVAudioRecorder`, exposing live duration and normalized input levels for a
+scrolling waveform.
 
 - `AudioRecording`: `Sendable, Equatable, Codable` — `fileURL: URL` (temp dir;
   host must move it to keep it), `duration: TimeInterval`, and optional
@@ -709,14 +718,14 @@ exposing live duration and normalized input levels for a scrolling waveform.
 - `AudioWaveform`: versioned `Codable` value with a nominal sample interval and
   the complete ordered meter history quantized from `0...1` to `0...255`. Its
   JSON representation encodes the byte `Data` as Base64.
-- `AmbientAudioRecorder`: `@MainActor @Observable` — `state` (`idle` /
-  `recording` / `finished`), `duration`, `samples: [Float]` (rolling
-  normalized-amplitude window, fixed length 48, ~2.4s at a 50ms poll). Static
-  `requestPermission()` / `permission`. `start()` throws; `stop()` returns the
-  `AudioRecording` with every level measured during that take. The rolling UI
-  window resets after stop while the completed waveform stays on the returned
-  value. Level mapping is linear-in-dB above a −50dB silence floor so the meter
-  tracks perceived loudness.
+- `Microphone` (`swiftui-microphone`): owns the recording session, AAC `.m4a`
+  encoding, 50ms metering (`MicrophoneMeter`), iOS input/stereo selection, and
+  interruption handling (`.cancel`). `AudioCaptureView` moves each finished
+  temporary file into an `AudioRecording` with the take's `AudioWaveform` while
+  keeping a 48-slot rolling live-meter window that resets after stop. Level
+  mapping is linear-in-dB above a −50dB silence floor so the meter tracks
+  perceived loudness. `AmbientAudioRecorder` retains the static
+  `requestPermission()` / `permission` helpers and metering constants.
 - The recording surface keeps 48 bars visible and draws them in one synchronous
   `Canvas` pass. `TimelineView(.animation)` derives horizontal travel from the
   newest sample time, moving every measured bar left by one slot over the next

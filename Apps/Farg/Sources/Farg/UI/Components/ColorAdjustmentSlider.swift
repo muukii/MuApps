@@ -485,7 +485,7 @@ private struct ColorAdjustmentSliderPreview: View {
       ColorAdjustmentSliderPreviewAxis(
         title: "Color Mixer Hue",
         value: $colorMixerValue,
-        range: ColorMixerBandAdjustment.supportedRange,
+        range: ColorMixerFeature.BandCorrection.supportedRange,
         step: 1,
         gradient: Gradient(colors: [.purple, .red, .orange])
       )
@@ -572,7 +572,7 @@ private struct ColorAdjustmentSliderVerticalPreview: View {
       ColorAdjustmentSliderPreviewVerticalAxis(
         title: "Hue",
         value: $colorMixerValue,
-        range: ColorMixerBandAdjustment.supportedRange,
+        range: ColorMixerFeature.BandCorrection.supportedRange,
         step: 1,
         gradient: Gradient(colors: [.purple, .red, .orange])
       )

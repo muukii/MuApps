@@ -5,6 +5,7 @@ let workspace = Workspace(
   projects: [
     // Release-targeted apps.
     "Apps/AmbientLight",
+    "Apps/BrightroomApp",
     "Apps/Farg",
     "Apps/Fil",
     "Apps/Journal",
@@ -18,6 +19,7 @@ let workspace = Workspace(
     "Experiments/ColorPlayground",
     "Experiments/HearAugment",
     "Experiments/HelloWorld",
+    "Experiments/PhotoCarouselDemo",
     "Experiments/SafariReactor",
     "Experiments/TabLab",
 
