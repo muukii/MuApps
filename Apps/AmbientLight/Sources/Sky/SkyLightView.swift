@@ -7,6 +7,7 @@ struct SkyLightView: View {
   let lightFrame: SkyLightFrame
   let motion: SkyLightMotion
   let coordinate: GeographicCoordinate
+  let display: LightDisplay
   let isActive: Bool
 
   @Environment(\.deviceHeadroom) private var deviceHeadroom
@@ -14,43 +15,34 @@ struct SkyLightView: View {
   @State private var clock = SkyClock()
 
   var body: some View {
-    GeometryReader { geometry in
-      let insets = geometry.safeAreaInsets
-      let size = lightFrame.lightSize(
-        in: CGSize(
-          width: geometry.size.width + insets.leading + insets.trailing,
-          height: geometry.size.height + insets.top + insets.bottom
+    let size = lightFrame.lightSize(in: display.size, safeAreaInsets: display.safeAreaInsets)
+
+    TimelineView(
+      // The sky alone changes too slowly to need more than a frame a second.
+      .animation(minimumInterval: reducesMotion ? 1 : 1.0 / 30, paused: !isActive)
+    ) { context in
+      let sky = SkyEphemeris(date: clock.skyDate(at: context.date), coordinate: coordinate)
+
+      SkyLightSurface(
+        form: form,
+        lightFrame: lightFrame,
+        composition: SkyComposition(sky: sky, coordinate: coordinate, size: size),
+        size: size,
+        motionTime: reducesMotion ? 0 : clock.motionTime(at: context.date),
+        exposure: LightExposure.exposure(
+          availableHeadroom: deviceHeadroom,
+          daylight: SkyPalette.daylight(sunAltitude: sky.sun.altitude)
         ),
-        safeAreaInsets: insets
+        motion: motion
       )
-
-      TimelineView(
-        // The sky alone changes too slowly to need more than a frame a second.
-        .animation(minimumInterval: reducesMotion ? 1 : 1.0 / 30, paused: !isActive)
-      ) { context in
-        let sky = SkyEphemeris(date: clock.skyDate(at: context.date), coordinate: coordinate)
-
-        SkyLightSurface(
-          form: form,
-          lightFrame: lightFrame,
-          composition: SkyComposition(sky: sky, coordinate: coordinate, size: size),
-          size: size,
-          motionTime: reducesMotion ? 0 : clock.motionTime(at: context.date),
-          exposure: LightExposure.exposure(
-            availableHeadroom: deviceHeadroom,
-            daylight: SkyPalette.daylight(sunAltitude: sky.sun.altitude)
-          ),
-          motion: motion
-        )
-        .id([form.rawValue, lightFrame.rawValue, motion.rawValue])
-        .transition(.opacity)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-      }
-      .animation(.smooth(duration: 0.8), value: form)
-      .animation(.smooth(duration: 0.8), value: lightFrame)
-      .animation(.smooth(duration: 0.8), value: motion)
-      .ignoresSafeArea()
+      .id([form.rawValue, lightFrame.rawValue, motion.rawValue])
+      .transition(.opacity)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+    .animation(.smooth(duration: 0.8), value: form)
+    .animation(.smooth(duration: 0.8), value: lightFrame)
+    .animation(.smooth(duration: 0.8), value: motion)
+    .ignoresSafeArea()
     #if DEBUG
     .overlay(alignment: .top) {
       if HDRReferencePatch.isEnabled {

@@ -15,89 +15,95 @@ struct ContentView: View {
   @Environment(AppContainer.self) private var appContainer
   @Environment(\.scenePhase) private var scenePhase
 
-  @State private var isInterfaceVisible = false
+  /// The toolbar only leads to the settings, so it leaves the light by itself.
+  @State private var isToolbarVisible = false
+  @State private var isSettingsPresented = false
   @State private var lightTimer = LightTimer()
-  @State private var interfaceHideTask: Task<Void, Never>?
+  @State private var toolbarHideTask: Task<Void, Never>?
   @State private var isLightRisen = false
-  @State private var display = LightDisplay()
 
   private var observerLocation: ObserverLocation { appContainer.observerLocation }
 
   var body: some View {
-    ZStack {
-      Color.black
-        .ignoresSafeArea()
+    // Read outside the stack, so the toolbar does not count as part of the display.
+    GeometryReader { geometry in
+      let display = LightDisplay(geometry)
 
-      SkyLightView(
-        form: lightForm,
-        lightFrame: lightFrame,
-        motion: lightMotion,
-        coordinate: observerLocation.coordinate,
-        isActive: !lightTimer.isExpired && scenePhase == .active
-      )
-      .opacity(isLightRisen ? 1 : 0)
-      .contentShape(Rectangle())
-      .gesture(
-        TapGesture().onEnded {
-          if isInterfaceVisible {
-            hideInterface()
-          } else {
-            revealInterface()
+      NavigationStack {
+        ZStack {
+          Color.black
+            .ignoresSafeArea()
+
+          SkyLightView(
+            form: lightForm,
+            lightFrame: lightFrame,
+            motion: lightMotion,
+            coordinate: observerLocation.coordinate,
+            display: display,
+            isActive: !lightTimer.isExpired && scenePhase == .active
+          )
+          .opacity(isLightRisen ? 1 : 0)
+          .contentShape(Rectangle())
+          .gesture(
+            TapGesture().onEnded {
+              if isSettingsPresented {
+                isSettingsPresented = false
+              } else if isToolbarVisible {
+                hideToolbar()
+              } else {
+                revealToolbar()
+              }
+            },
+            isEnabled: hasSeenLightIntroduction && !lightTimer.isExpired
+          )
+          .allowsHitTesting(!lightTimer.isExpired)
+
+          if lightTimer.isExpired {
+            LightRestView(onWake: lightTimer.wake)
+              .transition(.opacity)
+          } else if !hasSeenLightIntroduction {
+            LightIntroductionView {
+              hasSeenLightIntroduction = true
+              observerLocation.update()
+              revealToolbar()
+            }
+            .transition(.opacity.combined(with: .blurReplace))
           }
-        },
-        isEnabled: hasSeenLightIntroduction && !lightTimer.isExpired
-      )
-      .onGeometryChange(for: LightDisplay.self) {
-        let insets = $0.safeAreaInsets
-        return LightDisplay(
-          size: CGSize(
-            width: $0.size.width + insets.leading + insets.trailing,
-            height: $0.size.height + insets.top + insets.bottom
-          ),
-          safeAreaInsets: insets
-        )
-      } action: {
-        display = $0
-      }
-      .allowsHitTesting(!lightTimer.isExpired)
-
-      if lightTimer.isExpired {
-        LightRestView(onWake: lightTimer.wake)
-          .transition(.opacity)
-      } else if !hasSeenLightIntroduction {
-        LightIntroductionView {
-          hasSeenLightIntroduction = true
-          observerLocation.update()
-          revealInterface()
         }
-        .transition(.opacity.combined(with: .blurReplace))
+        .toolbar {
+          ToolbarItem(placement: .topBarTrailing) {
+            Button("Settings", systemImage: "slider.horizontal.3") {
+              hideToolbar()
+              isSettingsPresented = true
+            }
+            .accessibilityIdentifier("light.settings")
+          }
+        }
+        .toolbarVisibility(isToolbarVisible ? .visible : .hidden, for: .navigationBar)
+      }
+      .sheet(isPresented: $isSettingsPresented) {
+        LightControls(
+          form: $lightForm,
+          lightFrame: $lightFrame,
+          coordinate: observerLocation.coordinate,
+          display: display,
+          timer: lightTimer,
+          screenBrightness: appContainer.screenBrightness,
+          isLocationDenied: observerLocation.isDenied,
+          isLocationEstimated: observerLocation.isEstimated
+        )
       }
     }
     // The light reaches the edges, so the Home indicator would stay on top of it.
-    .persistentSystemOverlays(isInterfaceVisible ? .automatic : .hidden)
+    .persistentSystemOverlays(isToolbarVisible || isSettingsPresented ? .automatic : .hidden)
     .animation(.smooth, value: hasSeenLightIntroduction)
+    .animation(.smooth, value: isToolbarVisible)
     .animation(.smooth(duration: 0.8), value: lightTimer.isExpired)
-    .sheet(
-      isPresented: $isInterfaceVisible,
-      onDismiss: { interfaceHideTask?.cancel()
-      }) {
-      LightControls(
-        form: $lightForm,
-        lightFrame: $lightFrame,
-        coordinate: observerLocation.coordinate,
-        display: display,
-        timer: lightTimer,
-        screenBrightness: appContainer.screenBrightness,
-        isLocationDenied: observerLocation.isDenied,
-        isLocationEstimated: observerLocation.isEstimated,
-        onUse: scheduleInterfaceHide(after:)
-      )
-    }
     .onChange(of: lightTimer.isExpired, initial: true) { _, isExpired in
       appContainer.setLightEmissionActive(!isExpired)
       if isExpired {
-        interfaceHideTask?.cancel()
-        isInterfaceVisible = false
+        hideToolbar()
+        isSettingsPresented = false
       }
     }
     .onChange(of: scenePhase, initial: true) { _, newPhase in
@@ -114,36 +120,30 @@ struct ContentView: View {
         isLightRisen = true
       }
       if hasSeenLightIntroduction {
-        revealInterface()
+        revealToolbar()
       }
     }
     .onDisappear {
-      interfaceHideTask?.cancel()
+      toolbarHideTask?.cancel()
     }
   }
 
-  private func hideInterface() {
-    interfaceHideTask?.cancel()
-    isInterfaceVisible = false
+  private func hideToolbar() {
+    toolbarHideTask?.cancel()
+    isToolbarVisible = false
   }
 
-  private func revealInterface() {
+  private func revealToolbar() {
     guard hasSeenLightIntroduction, !lightTimer.isExpired else { return }
 
-    isInterfaceVisible = true
-    scheduleInterfaceHide(after: .seconds(6))
-  }
-
-  private func scheduleInterfaceHide(after stay: Duration?) {
-    interfaceHideTask?.cancel()
-    guard let stay else { return }
-    interfaceHideTask = Task {
+    isToolbarVisible = true
+    toolbarHideTask?.cancel()
+    toolbarHideTask = Task {
       do {
-        try await Task.sleep(for: stay)
-        guard !Task.isCancelled else { return }
-        isInterfaceVisible = false
+        try await Task.sleep(for: .seconds(6))
+        isToolbarVisible = false
       } catch {
-        // Cancellation is expected whenever the interface is used again.
+        // Cancellation is expected whenever the toolbar is hidden or shown again.
       }
     }
   }

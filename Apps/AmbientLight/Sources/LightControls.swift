@@ -1,11 +1,10 @@
 import MapKit
 import SwiftUI
 
-/// The controls of the light, in a sheet that rests low and can be pulled up.
+/// The settings of the light, in a sheet that can be pulled down low.
 ///
-/// At its low height it only adjusts the screen brightness, so almost all of the
-/// light stays in view. Pulling it up continues the same column with the looks
-/// of the light, the timer, what the sky does and About.
+/// It opens at the height of all its rows. At its low height only the screen
+/// brightness is left, so almost all of the light is in view while adjusting it.
 struct LightControls: View {
 
   @Binding var form: SkyLightForm
@@ -16,14 +15,9 @@ struct LightControls: View {
   let screenBrightness: ScreenBrightness
   let isLocationDenied: Bool
   let isLocationEstimated: Bool
-  /// Called on each use with how long the controls should stay, or `nil` to
-  /// keep them until the next call.
-  let onUse: @MainActor @Sendable (_ stay: Duration?) -> Void
 
   @State private var isAboutPresented = false
-  @State private var isRaised = false
-  /// The map loads from the network, so it waits until the sheet is pulled up.
-  @State private var hasBeenPulled = false
+  @State private var isRaised = true
   @State private var lowHeight: CGFloat = 76
   @State private var fullHeight: CGFloat = 372
 
@@ -32,13 +26,10 @@ struct LightControls: View {
 
     ScrollView {
       VStack(spacing: 20) {
-        BrightnessRow(
-          screenBrightness: screenBrightness,
-          onEditingChanged: use(isHeld:)
-        )
-        .onGeometryChange(for: CGFloat.self, of: \.size.height) {
-          lowHeight = $0 + 32
-        }
+        BrightnessRow(screenBrightness: screenBrightness)
+          .onGeometryChange(for: CGFloat.self, of: \.size.height) {
+            lowHeight = $0 + 32
+          }
 
         LookPicker(
           form: $form,
@@ -49,18 +40,16 @@ struct LightControls: View {
         )
         .fadesAtSheetEdge()
 
-        TimerRow(timer: timer) { use() }
+        TimerRow(timer: timer)
           .fadesAtSheetEdge()
 
         HStack(spacing: 12) {
           PlaceRow(
             summary: SkyMoment(sky: sky).summary(sky: sky),
             coordinate: coordinate,
-            isEstimated: isLocationEstimated,
-            showsMap: hasBeenPulled
+            isEstimated: isLocationEstimated
           )
           Button("About Calm Light", systemImage: "info.circle") {
-            use(isHeld: true)
             isAboutPresented = true
           }
           .labelStyle(.iconOnly)
@@ -89,16 +78,6 @@ struct LightControls: View {
     // iPhone Duo reserves the edge beside its outer camera all the way down.
     // The sheet lies below the camera, so its column stays centered.
     .ignoresSafeArea(.container, edges: .horizontal)
-    .onGeometryChange(for: CGFloat.self, of: \.size.height) { height in
-      // Reported all the way through a pull, so the sheet never leaves the hand.
-      use()
-      if height > lowHeight + 40 {
-        hasBeenPulled = true
-      }
-    }
-    .onChange(of: isRaised) { use() }
-    .onChange(of: form) { use() }
-    .onChange(of: lightFrame) { use() }
     .presentationDetents(
       [.height(lowHeight), .height(fullHeight)],
       selection: Binding(
@@ -112,14 +91,9 @@ struct LightControls: View {
     .presentationCompactAdaptation(horizontal: .sheet, vertical: .sheet)
     .background(StraightSheetDismissal())
     .statusBarHidden()
-    .sheet(isPresented: $isAboutPresented, onDismiss: { use() }) {
+    .sheet(isPresented: $isAboutPresented) {
       LightAboutView(isLocationDenied: isLocationDenied)
     }
-  }
-
-  private func use(isHeld: Bool = false) {
-    // Raised, the controls are being read and chosen from, which takes longer.
-    onUse(isHeld ? nil : .seconds(isRaised ? 15 : 6))
   }
 }
 
@@ -165,17 +139,10 @@ private struct StraightSheetDismissal: UIViewControllerRepresentable {
   }
 }
 
-/// The display that the light fills, for drawing it in small.
-nonisolated struct LightDisplay: Equatable {
-  var size = CGSize.zero
-  var safeAreaInsets = EdgeInsets()
-}
-
 /// Adjusts the device's screen brightness.
 private struct BrightnessRow: View {
 
   let screenBrightness: ScreenBrightness
-  let onEditingChanged: @MainActor @Sendable (_ isEditing: Bool) -> Void
 
   var body: some View {
     Slider(
@@ -190,8 +157,6 @@ private struct BrightnessRow: View {
       Image(systemName: "sun.min")
     } maximumValueLabel: {
       Image(systemName: "sun.max")
-    } onEditingChanged: {
-      onEditingChanged($0)
     }
     .sliderThumbVisibility(.hidden)
     .accessibilityIdentifier("light.screenBrightness")
@@ -354,7 +319,6 @@ private struct PlaceRow: View {
   let summary: LocalizedStringResource
   let coordinate: GeographicCoordinate
   let isEstimated: Bool
-  let showsMap: Bool
 
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -367,14 +331,10 @@ private struct PlaceRow: View {
       ZStack {
         Rectangle()
           .fill(.quaternary)
-        if showsMap {
-          PlaceMap(coordinate: coordinate, isEstimated: isEstimated)
-            .transition(.opacity)
-        }
+        PlaceMap(coordinate: coordinate, isEstimated: isEstimated)
       }
       .frame(width: 128, height: 80)
       .clipShape(.rect(cornerRadius: 14))
-      .animation(.smooth, value: showsMap)
 
       VStack(alignment: .leading, spacing: 4) {
         Text(summary)
@@ -451,7 +411,6 @@ private struct MotionCandidatePicker: View {
 private struct TimerRow: View {
 
   let timer: LightTimer
-  let onUse: @MainActor @Sendable () -> Void
 
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -474,13 +433,11 @@ private struct TimerRow: View {
 
         Button("Stop Timer") {
           timer.cancel()
-          onUse()
         }
       } else {
         ForEach(LightTimer.Preset.allCases) { preset in
           Button {
             timer.start(preset)
-            onUse()
           } label: {
             Text(preset.title)
               .frame(maxWidth: .infinity)
