@@ -8,6 +8,8 @@ import SwiftUI
 /// this sheet leaves the running timer unchanged.
 struct LightSettingsView: View {
 
+  /// The time the light shows.
+  let skyDate: Date
   let coordinate: GeographicCoordinate
   let isLocationDenied: Bool
   let isLocationEstimated: Bool
@@ -16,7 +18,7 @@ struct LightSettingsView: View {
   @Environment(\.openURL) private var openURL
 
   var body: some View {
-    let sky = SkyEphemeris(date: SkyClock().skyDate(), coordinate: coordinate)
+    let sky = SkyEphemeris(date: skyDate, coordinate: coordinate)
 
     NavigationStack {
       List {
@@ -111,6 +113,7 @@ private struct PlaceMap: View {
 
 #Preview {
   LightSettingsView(
+    skyDate: .now,
     coordinate: GeographicCoordinate(latitude: 35.7, longitude: 139.8),
     isLocationDenied: true,
     isLocationEstimated: true
