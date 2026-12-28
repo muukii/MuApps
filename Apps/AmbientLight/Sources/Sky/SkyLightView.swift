@@ -70,6 +70,7 @@ struct SkyLightSurface: View {
   let motionTime: TimeInterval
   let exposure: Float
 
+  @AppStorage(SkyLightGlass.storageKey) private var glass = SkyLightGlass.off
   @Environment(\.displayScale) private var displayScale
 
   var body: some View {
@@ -120,6 +121,7 @@ struct SkyLightSurface: View {
         .float(capsuleFlag),
         .floatArray(composition.palette.stops.flatMap { [Float($0.x), Float($0.y), Float($0.z)] }),
         .float(exposure),
+        .float(Float(glass.rawValue)),
         .color(LightExposure.tag),
       ]
     )

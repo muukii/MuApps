@@ -285,62 +285,111 @@ static inline float3 skyDither(float3 color, float2 pixel) {
 
 // MARK: - Scene
 
-/// `sun` holds the direction (right, up), the fill and the height; `moon` holds
-/// the direction, the fill and the fullness. `size` is the size of the pane, and
-/// `isCapsule` is 1 when it is a capsule. `stops` holds five Oklab colors,
-/// darkest first.
-///
-/// `exposure` multiplies the brightest light.
-template <typename Form>
-static half4 skyScene(
-  float2 position,
-  float2 size,
-  float displayScale,
-  float time,
-  float4 sun,
-  float4 moon,
-  float moonPresence,
-  float isCapsule,
-  device const float *stops,
-  float exposure
-) {
-  float shorterSide = min(size.x, size.y);
-  float2 p = float2(position.x - 0.5f * size.x, 0.5f * size.y - position.y) / shorterSide;
+/// The glass around the light: how far a point is into the rim.
+struct SkyRim {
+  /// Points out of the pane.
+  float2 normal;
+  /// 0 inside the pane, rising to 1 at its outline.
+  float x;
+  float depth;
 
+  static SkyRim at(float2 p, float2 halfSize, bool isCapsule, float width) {
+    float radius = min(halfSize.x, halfSize.y) * (isCapsule ? 1.0f : 0.30f);
+    float2 q = abs(p) - (halfSize - radius);
+    float2 outer = max(q, 0.0f);
+    float l = length(outer);
+    SkyRim rim;
+    rim.depth = radius - l - min(max(q.x, q.y), 0.0f);
+    float2 axis = q.x > q.y ? float2(1.0f, 0.0f) : float2(0.0f, 1.0f);
+    rim.normal = select(float2(1.0f), float2(-1.0f), p < 0.0f) * (l > 1e-5f ? outer / l : axis);
+    rim.x = saturate(1.0f - rim.depth / width);
+    return rim;
+  }
+};
+
+struct SkyLamps {
+  float time; float4 sun; float4 moon; float moonPresence; float isCapsule; float2 halfSize;
+};
+
+template <typename Form>
+static float skyTone(float2 p, SkyLamps lamps, float2 sunward, float2 moonward) {
+  float time = lamps.time;
   SkyPoint point;
   point.p = p;
   point.bend = skyBend(p, time);
-  point.halfSize = 0.5f * size / shorterSide;
-  point.isCapsule = isCapsule > 0.5f;
+  point.halfSize = lamps.halfSize;
+  point.isCapsule = lamps.isCapsule > 0.5f;
   point.time = time;
-  point.sunShare = 1.0f - moonPresence;
-  point.sunHeight = sun.w;
-
-  // The light's direction itself sways a little.
-  float sway = 0.08f * skyAir(float2(0.37f, 0.71f), 1.0f, time);
-
+  point.sunShare = 1.0f - lamps.moonPresence;
+  point.sunHeight = lamps.sun.w;
   float t = 0.0f;
-  if (moonPresence < 1.0f) {
-    float2 u = skyTurn(sun.xy, sway);
-    point.stir = skyOoze(p, u, time);
-    t += (1.0f - moonPresence) * Form::field(point, u, sun.z);
+  if (lamps.moonPresence < 1.0f) {
+    point.stir = skyOoze(p, sunward, time);
+    t += (1.0f - lamps.moonPresence) * Form::field(point, sunward, lamps.sun.z);
   }
-  if (moonPresence > 0.0f) {
-    // A full moon has no dark side: light fills the display and only a faint
-    // sway is left.
+  if (lamps.moonPresence > 0.0f) {
     float whole = 0.97f + 0.05f * skyAir(p * 0.7f, 4.0f, time) + 0.04f * p.y;
-    float2 u = skyTurn(moon.xy, sway);
-    point.stir = skyOoze(p, u, time);
-    t += moonPresence * mix(Form::field(point, u, moon.z), whole, moon.w);
+    point.stir = skyOoze(p, moonward, time);
+    t += lamps.moonPresence * mix(Form::field(point, moonward, lamps.moon.z), whole, lamps.moon.w);
   }
-
-  // Each border between two colors bends by its own amount, so the bands pull
-  // apart and close up.
   t += 1.3f * t * t * (1.0f - t) * (1.0f - t) * skyWave(p * 1.2f, 25.0f, time);
+  return t + 0.05f * skyDrift(p, 9.0f, time);
+}
 
-  float3 color = skyLinearSRGB(skyRamp(stops, t + 0.05f * skyDrift(p, 9.0f, time)));
+template <typename Form>
+static half4 skyScene(
+  float2 position, float2 size, float displayScale, float time, float4 sun, float4 moon,
+  float moonPresence, float isCapsule, device const float *stops, float exposure, int glass
+) {
+  float shorterSide = min(size.x, size.y);
+  float2 p = float2(position.x - 0.5f * size.x, 0.5f * size.y - position.y) / shorterSide;
+  float2 halfSize = 0.5f * size / shorterSide;
+  float sway = 0.08f * skyAir(float2(0.37f, 0.71f), 1.0f, time);
+  float2 sunward = skyTurn(sun.xy, sway), moonward = skyTurn(moon.xy, sway);
+  SkyLamps lamps = { time, sun, moon, moonPresence, isCapsule, halfSize };
+
+  float t;
+  float3 shine = float3(0.0f);
+  float shade = 1.0f;
+  if (glass == 0) {
+    t = skyTone<Form>(p, lamps, sunward, moonward);
+  } else {
+    SkyRim rim = SkyRim::at(p, halfSize, isCapsule > 0.5f, glass == 1 ? 0.19f : 0.23f);
+    float x = rim.x;
+    // A dome's surface tilts slowly, then all at once at the rim.
+    float dome = 1.0f - sqrt(max(1.0f - x * x, 0.0f));
+    float bent = glass == 1 ? 0.80f : (glass == 2 ? 0.0f : 0.22f);
+    t = skyTone<Form>(p - rim.normal * bent * dome, lamps, sunward, moonward);
+
+    if (glass >= 2) {
+      // Light runs around inside the rim, and thins out on the far side.
+      SkyPoint point;
+      point.halfSize = halfSize;
+      point.isCapsule = isCapsule > 0.5f;
+      float air = 0.22f * skyAir(p * 0.7f, 41.0f, time);
+      float bySun = skySoftStep(point.along(p, sunward) - (1.0f - 2.0f * sun.z) * 0.8f + 0.48f + air, 0.50f);
+      float byMoon = mix(skySoftStep(point.along(p, moonward) - (1.0f - 2.0f * moon.z) * 0.8f + 0.48f + air, 0.50f), 1.0f, moon.w);
+      float carried = mix(0.10f, 0.92f, mix(bySun, byMoon, moonPresence));
+      // A smooth maximum: the rim never darkens what is already bright.
+      float d = carried - t;
+      float brighter = t + 0.5f * (d + sqrt(d * d + 0.006f));
+      t = mix(t, brighter, 0.92f * x * x * (3.0f - 2.0f * x));
+    }
+    // The outermost edge turns away from the eye, into the sky's deeper colors.
+    float away = 1.0f - smoothstep(0.0f, glass == 3 ? 0.030f : 0.060f, rim.depth);
+    t -= (glass == 1 ? 0.10f : 0.34f) * away * away;
+    shade = 1.0f - (glass == 1 ? 0.30f : 0.45f) * away * away * away;
+
+    if (glass == 3) {
+      float2 lightward = normalize(mix(sunward, moonward, moonPresence) + 1e-4f);
+      float facing = dot(rim.normal, lightward);
+      float line = exp(-pow((rim.depth - 0.013f) / 0.0055f, 2.0f));
+      shine = 0.55f * line * (0.10f + 0.90f * pow(abs(facing), 3.0f) * (facing > 0.0f ? 1.0f : 0.55f))
+        * skyLinearSRGB(skyRamp(stops, 1.0f));
+    }
+  }
+  float3 color = skyLinearSRGB(skyRamp(stops, t)) * shade + shine;
   color = skyRollOff(color);
-  // The boost grows with the light, so the shadow keeps its depth beside it.
   float glow = smoothstep(0.25f, 1.0f, max3(color.r, color.g, color.b));
   color *= mix(1.0f, exposure, glow);
   color = skyDither(color, position * displayScale);
@@ -362,10 +411,11 @@ static half4 skyScene(
   device const float *stops,
   int stopValueCount,
   float exposure,
+  float glass,
   half4 headroomTag
 ) {
   return skyScene<SkyEdge>(
-    position, size, displayScale, time, sun, moon, moonPresence, isCapsule, stops, exposure);
+    position, size, displayScale, time, sun, moon, moonPresence, isCapsule, stops, exposure, int(glass));
 }
 
 [[ stitchable ]] half4 skyLightSides(
@@ -381,8 +431,9 @@ static half4 skyScene(
   device const float *stops,
   int stopValueCount,
   float exposure,
+  float glass,
   half4 headroomTag
 ) {
   return skyScene<SkySides>(
-    position, size, displayScale, time, sun, moon, moonPresence, isCapsule, stops, exposure);
+    position, size, displayScale, time, sun, moon, moonPresence, isCapsule, stops, exposure, int(glass));
 }

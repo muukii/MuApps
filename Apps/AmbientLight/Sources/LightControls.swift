@@ -50,6 +50,11 @@ struct LightControls: View {
 
         TimerRow(timer: timer) { use() }
           .fadesAtSheetEdge()
+
+        #if DEBUG
+        SkyLightGlassPicker()
+          .fadesAtSheetEdge()
+        #endif
       }
       .padding(.horizontal, 24)
       .padding(.top, 20)
