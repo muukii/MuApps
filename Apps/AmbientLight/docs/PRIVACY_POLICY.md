@@ -48,6 +48,10 @@ You can turn location off at any time in the Settings app. Calm Light then
 erases the saved location the next time it runs, and estimates the sky from your
 device's time zone instead.
 
+If you add the Calm Light widget, the app shares the saved approximate location and
+the form of the light with it on your device. The widget does not request your
+location itself, and sends nothing to the developer.
+
 ## Settings on your device
 
 Calm Light also stores these preferences locally:

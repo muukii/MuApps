@@ -330,7 +330,7 @@ struct ObserverLocationTests {
   @Test func estimateIgnoresDaylightSavingTime() throws {
     let newYork = try #require(TimeZone(identifier: "America/New_York"))
     let july = try Date("2026-07-01T00:00:00Z", strategy: .iso8601)
-    #expect(ObserverLocation.estimatedCoordinate(for: newYork, at: july).longitude == -75)
+    #expect(GeographicCoordinate.estimated(for: newYork, at: july).longitude == -75)
   }
 
   @Test @MainActor func onlyAStoredPlaceCountsAsKnown() throws {

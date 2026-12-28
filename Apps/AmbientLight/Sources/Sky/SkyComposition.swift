@@ -7,6 +7,10 @@ import simd
 /// comes from, how much of the display it fills and which colors it has.
 nonisolated struct SkyComposition: Equatable, Sendable {
 
+  /// The moment of the motion the light starts from, and rests at when motion
+  /// is reduced. Shared with the design study, so the two can be compared.
+  static let initialMotionTime: Double = 20
+
   /// Unit vector toward the sunlight: right, up.
   let sunDirection: SIMD2<Float>
   /// How far the sun has filled the display, from 0.34 at night to 0.70.
