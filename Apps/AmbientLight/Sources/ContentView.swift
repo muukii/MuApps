@@ -16,6 +16,7 @@ struct ContentView: View {
   @State private var lightTimer = LightTimer()
   @State private var interfaceHideTask: Task<Void, Never>?
   @State private var isLightRisen = false
+  @State private var clock = SkyClock()
 
   private var observerLocation: ObserverLocation { appContainer.observerLocation }
 
@@ -32,6 +33,7 @@ struct ContentView: View {
           SkyLightView(
             form: lightForm,
             lightFrame: lightFrame,
+            clock: clock,
             coordinate: observerLocation.coordinate,
             display: display,
             isActive: !lightTimer.isExpired && scenePhase == .active
@@ -61,6 +63,18 @@ struct ContentView: View {
             }
             .transition(.opacity.combined(with: .blurReplace))
           }
+
+          if isInterfaceVisible {
+            TimeRuler(clock: clock) { isMoving in
+              scheduleInterfaceHide(after: isMoving ? nil : .seconds(6))
+            }
+            .padding(.trailing, 16)
+            .padding(.top, 8)
+            // Clears the raised sheet, or the low one where there is no more room.
+            .padding(.bottom, display.size.height > display.size.width ? 290 : 100)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+            .transition(.opacity)
+          }
         }
         .toolbar {
           ToolbarItem(placement: .topBarTrailing) {
@@ -76,6 +90,7 @@ struct ContentView: View {
         LightControls(
           form: $lightForm,
           lightFrame: $lightFrame,
+          clock: clock,
           coordinate: observerLocation.coordinate,
           display: display,
           timer: lightTimer,

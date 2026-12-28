@@ -9,6 +9,7 @@ struct LightControls: View {
 
   @Binding var form: SkyLightForm
   @Binding var lightFrame: SkyLightFrame
+  let clock: SkyClock
   let coordinate: GeographicCoordinate
   let display: LightDisplay
   let timer: LightTimer
@@ -26,7 +27,7 @@ struct LightControls: View {
   @State private var fullHeight: CGFloat = 272
 
   var body: some View {
-    let sky = SkyEphemeris(date: SkyClock().skyDate(), coordinate: coordinate)
+    let sky = SkyEphemeris(date: clock.settledSkyDate(), coordinate: coordinate)
 
     ScrollView {
       VStack(spacing: 20) {
@@ -87,6 +88,7 @@ struct LightControls: View {
     .onChange(of: isSettingsPresented) { use() }
     .sheet(isPresented: $isSettingsPresented) {
       LightSettingsView(
+        skyDate: clock.settledSkyDate(),
         coordinate: coordinate,
         isLocationDenied: isLocationDenied,
         isLocationEstimated: isLocationEstimated
@@ -266,7 +268,7 @@ private struct LookButtonStyle: ButtonStyle {
   }
 }
 
-/// The display in small, with the light it would show right now.
+/// The display in small, with the light it would show at the time of the sky.
 ///
 /// The light is kept as an image. Drawn live, its content is discarded as soon
 /// as the sheet settles on a height that leaves it out, which turns the picture

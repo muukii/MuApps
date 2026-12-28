@@ -646,7 +646,7 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
 
 ### Light of the Sky
 - The light follows the real sky for the observer's latitude, longitude and the
-  current time, and keeps changing while it is shown.
+  current time, or the time chosen on the ruler, and keeps changing while it is shown.
 - **Border** (the default): one wide, soft border between light and shadow
   crosses the frame.
 - **Sides**: light enters from the sides of the frame that face the sun or the
@@ -693,10 +693,29 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
 - On iPhone Duo the light and the controls follow the display as it folds and
   unfolds. Half open, the system places the sheet on one side of the fold.
 
+### Time of the Sky
+- A vertical ruler of the hours in Liquid Glass stands at the trailing edge. It
+  comes and goes with the controls and moves the light to another time.
+- Dragging moves the hours under a fixed white line, which points at the time the
+  light shows. Later is lower. The light follows continuously, and a quick swipe
+  coasts. Each quarter of an hour gives a light tap.
+- The time stands beside the line, with **Yesterday** or **Tomorrow** when it is
+  not today. The ruler reaches 24 hours to either side of the present.
+- While the light shows another time, a **Now** button below the time glides back
+  to the present. The ruler also comes to rest on the present when it stops close
+  to it.
+- A moved sky keeps running at the pace of the clock, and stays after the
+  controls disappear. It is not stored: a new launch shows the present.
+- The pictures of the light and the sky described in the settings follow the
+  chosen time once the ruler rests.
+- With VoiceOver the ruler is adjustable in steps of 30 minutes.
+- In landscape the ruler is shorter, and the raised sheet covers the time beside
+  it.
+
 ### Choosing the Light
 - The raised controls show the four combinations of **Border / Sides** and
   **Full Screen / Capsule** as small pictures of the display with the light it
-  would show right now. The current one is outlined in white.
+  would show at the time of the sky. The current one is outlined in white.
 - Tapping a picture cross-fades to that light. The choice is remembered on the
   device for later launches.
 

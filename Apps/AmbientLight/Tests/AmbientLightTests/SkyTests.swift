@@ -323,6 +323,28 @@ struct LightExposureTests {
       previous = time
     }
   }
+
+  @Test func movedSkyKeepsRunning() {
+    let clock = SkyClock()
+    let start = Date.now
+    clock.shift = 3 * 3_600
+    let hourLater = start.addingTimeInterval(3_600)
+    #expect(abs(clock.skyDate(at: start).timeIntervalSince(clock.present(at: start)) - 10_800) < 0.001)
+    #expect(abs(clock.skyDate(at: hourLater).timeIntervalSince(clock.skyDate(at: start)) - 3_600) < 0.001)
+  }
+}
+
+struct RulerScaleTests {
+
+  @Test(arguments: [-86_400.0, -900, 0, 5_400, 86_400])
+  func offsetAndShiftMatch(shift: TimeInterval) {
+    #expect(abs(RulerScale.shift(at: RulerScale.offset(for: shift)) - shift) < 0.001)
+  }
+
+  @Test func overscrollStaysWithinReach() {
+    #expect(RulerScale.shift(at: -200) == -SkyClock.reach)
+    #expect(RulerScale.shift(at: RulerScale.length + 200) == SkyClock.reach)
+  }
 }
 
 struct ObserverLocationTests {

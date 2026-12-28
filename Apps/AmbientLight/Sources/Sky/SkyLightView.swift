@@ -5,13 +5,13 @@ struct SkyLightView: View {
 
   let form: SkyLightForm
   let lightFrame: SkyLightFrame
+  let clock: SkyClock
   let coordinate: GeographicCoordinate
   let display: LightDisplay
   let isActive: Bool
 
   @Environment(\.deviceHeadroom) private var deviceHeadroom
   @Environment(\.accessibilityReduceMotion) private var reducesMotion
-  @State private var clock = SkyClock()
 
   var body: some View {
     let size = lightFrame.lightSize(in: display.size, safeAreaInsets: display.safeAreaInsets)
