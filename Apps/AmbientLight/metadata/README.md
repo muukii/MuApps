@@ -1,9 +1,9 @@
-# Calm Light — App Store submission preparation
+# Dusklit (formerly Calm Light) — App Store submission preparation
 
 ## Status
 
-Prepared on 2026-09-27. These files are proposals for review. They have not been
-approved, uploaded to App Store Connect, submitted to App Review, or published.
+Prepared on 2026-09-27; the store text was rewritten and saved to version 1.1 on
+2026-12-28. Nothing has been submitted to App Review or published.
 The privacy policy draft has not replaced the public policy.
 
 - [English metadata and review notes](en/app-store.md)
@@ -13,6 +13,14 @@ The privacy policy draft has not replaced the public policy.
 
 The current app interface is English-only. Japanese metadata does not add a
 Japanese app localization. Both descriptions disclose the interface language.
+
+> **Checked again on 2026-12-28 through the App Store Connect API.** Version
+> `1.0` is now `READY_FOR_DISTRIBUTION`, and version `1.1` is
+> `PREPARE_FOR_SUBMISSION`. The rejection, version and build notes below were
+> written on 2026-09-27 and are out of date. The store text in `en/` and `ja/`
+> was rewritten for 1.1 under the name Dusklit and saved to that version on
+> 2026-12-28. The App Review Notes and screenshots have not been uploaded, and
+> nothing has been submitted for review.
 
 ## Existing App Store Connect record
 
