@@ -197,6 +197,7 @@ private struct BrightnessRow: View {
       } onEditingChanged: {
         onEditingChanged($0)
       }
+      .sliderThumbVisibility(.hidden)
       .accessibilityIdentifier("light.screenBrightness")
     }
     .frame(minHeight: 44)

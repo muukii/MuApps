@@ -690,6 +690,8 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
 ### Screen Brightness
 - Whenever the controls are visible, a **Screen Brightness** slider shows the
   device's current screen brightness and changes it directly.
+- The slider is a bar without a thumb. Dragging anywhere on it changes the level
+  by the distance of the drag, so touching it does not make the level jump.
 - Calm Light does not change the screen brightness until the slider is used.
   From then on it remembers the chosen level and applies it whenever the light
   is showing in the foreground, including on later launches.
