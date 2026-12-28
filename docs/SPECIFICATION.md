@@ -769,11 +769,25 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
 ### Interaction
 - The light fills the window, while labels and controls respect its safe area in
   portrait and landscape, including the camera cutout and home indicator.
-- A fresh installation opens with a single introduction over the live light. It
-  explains that the light follows the sky above and that Dusklit uses the
-  approximate location to follow it.
+- A fresh installation opens with the last 24 hours of the sky, played over the
+  whole display in 14 seconds. The date and, in large bold type, the time of day
+  stand at the bottom left. The time steps by ten minutes while it passes quickly
+  and ends at the exact present, without AM or PM in 12-hour regions. The day
+  passes more slowly around sunrise and sunset. Tapping anywhere skips to the
+  present. With Reduce Motion or VoiceOver on, the day is left out.
+- The day comes to rest as the label of a work: the date, the large bold title
+  **Your Sky,** with the current time, and **Light, changing with the sun and moon.
+  Seen from where you are.** The time stays current. Why the location is needed
+  is left to the location prompt that follows. A round glass button with
+  an arrow, named **Continue** for assistive technologies, brings up the
+  system's location prompt over the light, without the controls.
+- After that, **Tap for brightness and timer** shows how to reach the controls.
+  It leaves with the first tap or by itself after 12 seconds. With VoiceOver on, it
+  stays until it is used.
 - The introduction scrolls when its content does not fit the available height,
-  keeping **Begin** reachable at larger text sizes and in shorter windows.
+  keeping **Continue** reachable. The light behind its text is blurred and
+  darkened, both fading out above it, and daylight stays within SDR white until
+  the introduction has ended.
 - During normal viewing, the controls disappear completely, along with the
   system's Home indicator. Tapping the display brings them up from the bottom, and
   they leave straight down.

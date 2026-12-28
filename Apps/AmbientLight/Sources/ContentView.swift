@@ -10,7 +10,13 @@ struct ContentView: View {
 
   @Environment(AppContainer.self) private var appContainer
   @Environment(\.scenePhase) private var scenePhase
+  @Environment(\.accessibilityReduceMotion) private var reducesMotion
+  @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverEnabled
 
+  @State private var introductionStep: LightIntroductionStep?
+  /// The day the first launch plays. It stays after it has passed, since taking
+  /// it away replaces the light, which would show.
+  @State private var dayPassage: DayPassage?
   /// The controls and the toolbar, which come and go together.
   @State private var isInterfaceVisible = false
   @State private var isSettingsPresented = false
@@ -56,7 +62,9 @@ struct ContentView: View {
             clock: clock,
             coordinate: observerLocation.coordinate,
             display: display,
-            isActive: !lightTimer.isExpired && scenePhase == .active
+            isActive: !lightTimer.isExpired && scenePhase == .active,
+            passage: dayPassage,
+            headroomShare: introductionStep == nil ? 1 : 0
           )
           .opacity(isLightRisen ? 1 : 0)
           .allowsHitTesting(false)
@@ -65,13 +73,24 @@ struct ContentView: View {
             LightRestView(onWake: lightTimer.wake)
               .ignoresSafeArea()
               .transition(.opacity)
-          } else if !hasSeenLightIntroduction {
-            LightIntroductionView {
-              hasSeenLightIntroduction = true
-              observerLocation.update()
-              revealInterface()
-            }
-            .transition(.opacity.combined(with: .blurReplace))
+          } else if let introductionStep {
+            LightIntroductionView(
+              step: introductionStep,
+              clock: clock,
+              onArrive: { showIntroduction(.words) },
+              onSkip: {
+                dayPassage = nil
+                showIntroduction(.words)
+              },
+              onContinue: {
+                hasSeenLightIntroduction = true
+                observerLocation.update()
+                showIntroduction(.hint)
+              },
+              onShowControls: revealInterface,
+              onLeaveHint: { showIntroduction(nil) }
+            )
+            .transition(.opacity)
           }
 
           ZStack {
@@ -127,7 +146,6 @@ struct ContentView: View {
     }
     // The light reaches the edges, so the Home indicator would stay on top of it.
     .persistentSystemOverlays(isInterfaceVisible ? .automatic : .hidden)
-    .animation(.smooth, value: hasSeenLightIntroduction)
     .animation(.smooth, value: isInterfaceVisible)
     .animation(.smooth(duration: 0.8), value: lightTimer.isExpired)
     .onChange(of: lightTimer.isExpired, initial: true) { _, isExpired in
@@ -162,10 +180,26 @@ struct ContentView: View {
       }
       if hasSeenLightIntroduction {
         revealInterface()
+      } else if reducesMotion || isVoiceOverEnabled {
+        introductionStep = .words
+      } else {
+        let passage = DayPassage(
+          coordinate: observerLocation.coordinate,
+          start: .now,
+          arrival: clock.present(at: .now + DayPassage.duration)
+        )
+        dayPassage = passage
+        introductionStep = .passing(passage)
       }
     }
     .onDisappear {
       interfaceHideTask?.cancel()
+    }
+  }
+
+  private func showIntroduction(_ step: LightIntroductionStep?) {
+    withAnimation(.smooth(duration: 1.2)) {
+      introductionStep = step
     }
   }
 
@@ -177,6 +211,7 @@ struct ContentView: View {
   private func revealInterface() {
     guard hasSeenLightIntroduction, !lightTimer.isExpired else { return }
 
+    showIntroduction(nil)
     isInterfaceVisible = true
     scheduleInterfaceHide(after: .seconds(6))
   }
@@ -270,111 +305,6 @@ private struct NavigationBarInteraction: UIViewControllerRepresentable {
     private func apply() {
       navigationController?.navigationBar.isUserInteractionEnabled = isBarInteractionEnabled
     }
-  }
-}
-
-/// First-run product introduction layered directly over the live light.
-private struct LightIntroductionView: View {
-
-  let onBegin: @MainActor @Sendable () -> Void
-
-  var body: some View {
-    ScrollView {
-      LightIntroductionContent(onBegin: onBegin)
-        .padding(26)
-        .frame(maxWidth: 560, alignment: .leading)
-        .frame(maxWidth: .infinity)
-    }
-    .scrollBounceBehavior(.basedOnSize)
-    .defaultScrollAnchor(.bottom, for: .alignment)
-    .safeAreaPadding(.bottom, 12)
-    .background {
-      LinearGradient(
-        stops: [
-          .init(color: .black.opacity(0.08), location: 0),
-          .init(color: .black.opacity(0.22), location: 0.45),
-          .init(color: .black.opacity(0.92), location: 1),
-        ],
-        startPoint: .top,
-        endPoint: .bottom
-      )
-      .ignoresSafeArea()
-    }
-  }
-}
-
-/// Introduction content that can scroll when the window or text size requires it.
-private struct LightIntroductionContent: View {
-
-  let onBegin: @MainActor @Sendable () -> Void
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 24) {
-      VStack(alignment: .leading, spacing: 10) {
-        Text("DUSKLIT")
-          .font(.caption.weight(.semibold))
-          .tracking(2.4)
-          .foregroundStyle(.white.opacity(0.68))
-
-        Text("Set down your screen.\nLet it glow.")
-          .font(.largeTitle.weight(.semibold))
-          .foregroundStyle(Color(red: 0.97, green: 0.96, blue: 0.93))
-          .fixedSize(horizontal: false, vertical: true)
-
-        Text(
-          "The light of the sky above you now, changing with the sun and the moon. Dusklit uses your approximate location to follow it."
-        )
-        .font(.body)
-        .foregroundStyle(.white.opacity(0.72))
-        .fixedSize(horizontal: false, vertical: true)
-      }
-
-      IntroductionFeatureStrip()
-
-      Button(action: onBegin) {
-        Text("Begin")
-          .font(.headline)
-          .foregroundStyle(.black)
-          .frame(maxWidth: .infinity)
-          .padding(.vertical, 6)
-      }
-      .buttonStyle(.glassProminent)
-      .controlSize(.large)
-    }
-  }
-}
-
-/// What the light offers, introduced before the live controls appear.
-private struct IntroductionFeatureStrip: View {
-
-  var body: some View {
-    ViewThatFits {
-      HStack(spacing: 20) {
-        IntroductionFeature(title: "Daylight", systemImage: "sun.max")
-        IntroductionFeature(title: "Moonlight", systemImage: "moon")
-        IntroductionFeature(title: "Timer", systemImage: "timer")
-      }
-
-      VStack(alignment: .leading, spacing: 12) {
-        IntroductionFeature(title: "Daylight", systemImage: "sun.max")
-        IntroductionFeature(title: "Moonlight", systemImage: "moon")
-        IntroductionFeature(title: "Timer", systemImage: "timer")
-      }
-    }
-  }
-}
-
-/// A single concise capability in the first-run feature strip.
-private struct IntroductionFeature: View {
-
-  let title: LocalizedStringResource
-  let systemImage: String
-
-  var body: some View {
-    Label(title, systemImage: systemImage)
-      .font(.subheadline.weight(.medium))
-      .foregroundStyle(.white.opacity(0.82))
-      .frame(maxWidth: .infinity, alignment: .leading)
   }
 }
 

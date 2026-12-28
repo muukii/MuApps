@@ -67,6 +67,8 @@ let project = Project(
       dependencies: [
         .project(target: "MuAppRuntime", path: "../../Shared"),
         .target(name: "CalmLightWidget"),
+        .external(name: "BackdropBlur"),
+        .external(name: "GaussianLinearGradient"),
       ],
       settings: .settings(
         base: .appTarget.merging([
