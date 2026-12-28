@@ -334,6 +334,42 @@ struct LightExposureTests {
   }
 }
 
+struct SpringFollowerTests {
+
+  /// The ruler gives a new target in every frame while it moves.
+  @Test func followsAMovingTargetWithoutStallingOrJumping() {
+    var follower = SpringFollower()
+    let start = Date.now
+    let speed = 10_000.0
+    var previous = 0.0
+    var largestStep = 0.0
+
+    for frame in 1...360 {
+      let time = Double(frame) / 120
+      let date = start.addingTimeInterval(time)
+      if time <= 1 { follower.follow(speed * time, at: date) }
+      let value = follower.value(at: date)
+      #expect(value >= previous - 0.001)
+      largestStep = max(largestStep, value - previous)
+      previous = value
+      if frame == 60 {
+        #expect(value > 500 && value < speed * time)
+      }
+    }
+    // Never faster than the hand, and there in the end.
+    #expect(largestStep <= speed / 120 * 1.01)
+    #expect(abs(previous - speed) < speed * 0.01)
+  }
+
+  @Test func restsAtTheTargetForLong() {
+    var follower = SpringFollower()
+    let start = Date.now
+    #expect(follower.value(at: start) == 0)
+    follower.follow(3_600, at: start)
+    #expect(abs(follower.value(at: start.addingTimeInterval(86_400)) - 3_600) < 0.01)
+  }
+}
+
 struct RulerScaleTests {
 
   @Test(arguments: [-86_400.0, -900, 0, 5_400, 86_400])

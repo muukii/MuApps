@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 
 /// The time the sky shows: the present, or as far from it as the person moved it.
 ///
@@ -18,7 +19,13 @@ final class SkyClock {
   nonisolated static let reach: TimeInterval = 24 * 3_600
 
   /// How far the sky is from the present, in seconds. Later is positive.
-  var shift: TimeInterval = 0
+  var shift: TimeInterval = 0 {
+    didSet { lightShift.follow(shift, at: .now) }
+  }
+
+  /// `shift` as the light shows it, trailing softly behind the hand.
+  @ObservationIgnored
+  private var lightShift = SpringFollower()
 
   /// `shift` as it was when the sky last came to rest, for what is too costly
   /// to follow it all the way.
@@ -48,6 +55,11 @@ final class SkyClock {
   /// The time the sky shows at `date`.
   func skyDate(at date: Date = .now) -> Date {
     present(at: date).addingTimeInterval(shift)
+  }
+
+  /// The time the light shows at `date`, on its way to `skyDate(at:)`.
+  func lightDate(at date: Date) -> Date {
+    present(at: date).addingTimeInterval(lightShift.value(at: date))
   }
 
   /// The time the sky last came to rest on, carried on to now.
@@ -83,4 +95,45 @@ final class SkyClock {
     )
   }()
   #endif
+}
+
+/// A value on a spring toward a target that may move at any time.
+///
+/// Each new target takes over the position and the speed of the moment. SwiftUI
+/// animations did not get anywhere while the ruler gave them a new target in
+/// every frame, and jumped once it stopped.
+nonisolated struct SpringFollower {
+
+  private let spring = Spring(duration: 1.5, bounce: 0)
+  private var target = 0.0
+  private var startValue = 0.0
+  private var startVelocity = 0.0
+  private var startDate = Date.distantPast
+
+  func value(at date: Date) -> Double {
+    startValue
+      + spring.value(
+        target: target - startValue,
+        initialVelocity: startVelocity,
+        time: elapsedTime(at: date)
+      )
+  }
+
+  mutating func follow(_ target: Double, at date: Date) {
+    let value = value(at: date)
+    startVelocity = spring.velocity(
+      target: self.target - startValue,
+      initialVelocity: startVelocity,
+      time: elapsedTime(at: date)
+    )
+    startValue = value
+    startDate = date
+    self.target = target
+  }
+
+  private func elapsedTime(at date: Date) -> TimeInterval {
+    // A frame can be dated just before the latest target. Later than a minute,
+    // the spring rests, and its formula need not cope with huge times.
+    min(max(date.timeIntervalSince(startDate), 0), 60)
+  }
 }

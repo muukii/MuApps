@@ -21,10 +21,9 @@ struct SkyLightView: View {
     Color.clear
       .overlay {
         TimelineView(
-          // The sky alone changes too slowly to need more than a frame a second.
-          .animation(minimumInterval: reducesMotion ? 1 : 1.0 / 30, paused: !isActive)
+          .animation(minimumInterval: 1.0 / 30, paused: !isActive)
         ) { context in
-          let sky = SkyEphemeris(date: clock.skyDate(at: context.date), coordinate: coordinate)
+          let sky = SkyEphemeris(date: clock.lightDate(at: context.date), coordinate: coordinate)
 
           SkyLightSurface(
             form: form,
