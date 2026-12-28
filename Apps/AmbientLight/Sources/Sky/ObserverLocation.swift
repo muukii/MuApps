@@ -1,7 +1,7 @@
 import CoreLocation
 import Observation
 
-/// The place whose sky Calm Light shows.
+/// The place whose sky Dusklit shows.
 ///
 /// The sky needs only a rough position, so this asks for reduced accuracy and
 /// keeps a tenth of a degree. The last known place is stored on the device to

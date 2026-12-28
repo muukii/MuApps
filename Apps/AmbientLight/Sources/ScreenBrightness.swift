@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Calm Light's own screen brightness, kept only while the light is showing.
+/// Dusklit's own screen brightness, kept only while the light is showing.
 ///
-/// Calm Light leaves the device brightness alone until the person adjusts it
+/// Dusklit leaves the device brightness alone until the person adjusts it
 /// in the app. From then on, it applies the remembered level whenever the
 /// light comes to the foreground, and returns the brightness the device had
 /// before whenever the app moves to the background or the timer turns the
@@ -20,11 +20,11 @@ final class ScreenBrightness {
     set { defaults.set(newValue, forKey: Self.preferredLevelKey) }
   }
 
-  /// The device's brightness before Calm Light changed it, while overriding.
+  /// The device's brightness before Dusklit changed it, while overriding.
   @ObservationIgnored
   private var deviceLevel: Double?
 
-  /// The value Calm Light last applied. It stays when someone else changes the
+  /// The value Dusklit last applied. It stays when someone else changes the
   /// brightness, so a late notification about an older value corrects itself.
   @ObservationIgnored
   private var appliedLevel: Double?
@@ -80,7 +80,7 @@ final class ScreenBrightness {
     }
   }
 
-  /// Sets and remembers Calm Light's brightness.
+  /// Sets and remembers Dusklit's brightness.
   func setLevel(_ value: Double) {
     let value = min(max(value, 0), 1)
     preferredLevel = value
@@ -124,7 +124,7 @@ final class ScreenBrightness {
     return applied
   }
 
-  /// Calm Light presents a single window scene.
+  /// Dusklit presents a single window scene.
   private var screen: UIScreen? {
     let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
     return (scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)?.screen

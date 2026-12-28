@@ -17,6 +17,7 @@ struct ContentView: View {
   @State private var lightTimer = LightTimer()
   @State private var interfaceHideTask: Task<Void, Never>?
   @State private var isLightRisen = false
+  @State private var clock = SkyClock()
 
   private var observerLocation: ObserverLocation { appContainer.observerLocation }
 
@@ -52,6 +53,7 @@ struct ContentView: View {
           SkyLightView(
             form: lightForm,
             lightFrame: lightFrame,
+            clock: clock,
             coordinate: observerLocation.coordinate,
             display: display,
             isActive: !lightTimer.isExpired && scenePhase == .active
@@ -70,6 +72,18 @@ struct ContentView: View {
               revealInterface()
             }
             .transition(.opacity.combined(with: .blurReplace))
+          }
+
+          if isInterfaceVisible {
+            TimeRuler(clock: clock) { isMoving in
+              scheduleInterfaceHide(after: isMoving ? nil : .seconds(6))
+            }
+            .padding(.trailing, 16)
+            .padding(.top, 8)
+            // Clears the raised sheet, or the low one where there is no more room.
+            .padding(.bottom, display.size.height > display.size.width ? 320 : 100)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+            .transition(.opacity)
           }
         }
         .background {
@@ -90,6 +104,7 @@ struct ContentView: View {
         LightControls(
           form: $lightForm,
           lightFrame: $lightFrame,
+          clock: clock,
           coordinate: observerLocation.coordinate,
           display: display,
           timer: lightTimer,
@@ -112,6 +127,9 @@ struct ContentView: View {
         isSettingsPresented = false
         hideInterface()
       }
+    }
+    .onChange(of: observerLocation.coordinate, initial: true) { _, coordinate in
+      clock.coordinate = coordinate
     }
     .onChange(of: scenePhase, initial: true) { _, newPhase in
       guard newPhase == .active else { return }
@@ -273,7 +291,7 @@ private struct LightIntroductionContent: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 24) {
       VStack(alignment: .leading, spacing: 10) {
-        Text("CALM LIGHT")
+        Text("DUSKLIT")
           .font(.caption.weight(.semibold))
           .tracking(2.4)
           .foregroundStyle(.white.opacity(0.68))
@@ -284,7 +302,7 @@ private struct LightIntroductionContent: View {
           .fixedSize(horizontal: false, vertical: true)
 
         Text(
-          "The light of the sky above you now, changing with the sun and the moon. Calm Light uses your approximate location to follow it."
+          "The light of the sky above you now, changing with the sun and the moon. Dusklit uses your approximate location to follow it."
         )
         .font(.body)
         .foregroundStyle(.white.opacity(0.72))

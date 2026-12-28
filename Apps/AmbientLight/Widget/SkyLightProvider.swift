@@ -25,7 +25,7 @@ nonisolated struct SkyLightProvider: TimelineProvider {
   private static let scale: CGFloat = 1
 
   func placeholder(in context: Context) -> SkyLightEntry {
-    SkyLightEntry(date: .now, light: nil, scale: 1, summary: "Calm Light")
+    SkyLightEntry(date: .now, light: nil, scale: 1, summary: "Dusklit")
   }
 
   func getSnapshot(in context: Context, completion: @escaping @Sendable (SkyLightEntry) -> Void) {

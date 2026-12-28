@@ -8,6 +8,8 @@ import SwiftUI
 /// this sheet leaves the running timer unchanged.
 struct LightSettingsView: View {
 
+  /// The time the light shows.
+  let skyDate: Date
   let coordinate: GeographicCoordinate
   let isLocationDenied: Bool
   let isLocationEstimated: Bool
@@ -16,7 +18,7 @@ struct LightSettingsView: View {
   @Environment(\.openURL) private var openURL
 
   var body: some View {
-    let sky = SkyEphemeris(date: SkyClock().skyDate(), coordinate: coordinate)
+    let sky = SkyEphemeris(date: skyDate, coordinate: coordinate)
 
     NavigationStack {
       List {
@@ -48,7 +50,7 @@ struct LightSettingsView: View {
           if isLocationDenied {
             Text("Location is off, so the sky is estimated from your time zone. Sunrise, sunset and the moon may be off.")
           } else {
-            Text("Calm Light uses your approximate location to follow the sky above you. The calculation happens on this device. The map is loaded from Apple.")
+            Text("Dusklit uses your approximate location to follow the sky above you. The calculation happens on this device. The map is loaded from Apple.")
           }
         }
 
@@ -111,6 +113,7 @@ private struct PlaceMap: View {
 
 #Preview {
   LightSettingsView(
+    skyDate: .now,
     coordinate: GeographicCoordinate(latitude: 35.7, longitude: 139.8),
     isLocationDenied: true,
     isLocationEstimated: true

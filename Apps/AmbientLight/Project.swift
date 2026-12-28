@@ -2,14 +2,14 @@ import ProjectDescription
 import ProjectDescriptionHelpers
 
 let ambientLightInfoPlist: InfoPlist = .extendingDefault(with: [
-  "CFBundleDisplayName": "Calm Light",
+  "CFBundleDisplayName": "Dusklit",
   "CFBundleShortVersionString": "$(MARKETING_VERSION)",
   "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)",
   "ITSAppUsesNonExemptEncryption": false,
   "LSApplicationCategoryType": "public.app-category.lifestyle",
   "NSLocationDefaultAccuracyReduced": true,
   "NSLocationWhenInUseUsageDescription":
-    "Calm Light follows the light of the sky above you, and shows the area on a small map.",
+    "Dusklit follows the light of the sky above you, and shows the area on a small map.",
   "UIApplicationSupportsIndirectInputEvents": true,
   "UILaunchScreen": .dictionary([:]),
   "UIStatusBarHidden": true,
@@ -87,7 +87,7 @@ let project = Project(
       bundleId: "app.muukii.ambientlight.widget",
       deploymentTargets: .app,
       infoPlist: .extendingDefault(with: [
-        "CFBundleDisplayName": "Calm Light",
+        "CFBundleDisplayName": "Dusklit",
         "CFBundleShortVersionString": "$(MARKETING_VERSION)",
         "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)",
         "NSExtension": .dictionary([

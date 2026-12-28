@@ -29,10 +29,10 @@
     "Begin" : {
 
     },
-    "CALM LIGHT" : {
+    "DUSKLIT" : {
 
     },
-    "Calm Light uses your approximate location to follow the sky above you. The calculation happens on this device. The small map is loaded from Apple." : {
+    "Dusklit uses your approximate location to follow the sky above you. The calculation happens on this device. The map is loaded from Apple." : {
 
     },
     "Exposure Adjust" : {
@@ -80,7 +80,7 @@
     "Tap to wake" : {
 
     },
-    "The light of the sky above you now, changing with the sun and the moon. Calm Light uses your approximate location to follow it." : {
+    "The light of the sky above you now, changing with the sun and the moon. Dusklit uses your approximate location to follow it." : {
 
     },
     "White" : {
