@@ -14,6 +14,7 @@ let workspace = Workspace(
 
     // Active experiments. Archived experiments stay under Experiments but are
     // intentionally omitted from the generated workspace.
+    "Experiments/AudioTimelinePlayground",
     "Experiments/CodexPet",
     "Experiments/ColorPlayground",
     "Experiments/HearAugment",

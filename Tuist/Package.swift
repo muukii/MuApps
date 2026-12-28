@@ -63,6 +63,7 @@ let packageSettings = PackageSettings(
 let package = Package(
   name: "MuApps",
   dependencies: [
+    .package(path: "../Packages/AudioTimeline"),
     .package(url: "https://github.com/FluidGroup/swift-containerization", exact: "0.6.0"),
 
     // Image and video feature-graph rendering
@@ -70,6 +71,10 @@ let package = Package(
     .package(url: "https://github.com/FluidGroup/BrightroomGradingKit", revision: "aa512de02c22b3397b88728f72d1540959354e44"),
 
     // Development inspection
+    .package(
+      url: "https://github.com/LookInsideApp/LookInside-Release",
+      exact: "1.2.0"
+    ),
     .package(
       url: "https://github.com/muukii/reveal-sdk-spm",
       exact: "59.0.0"

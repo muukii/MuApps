@@ -239,7 +239,7 @@ printf '%s\n' "$version_plan" > "$deploy_output_path/version-plan.json"
 printf 'Deploy output: %s\n' "$deploy_output_path"
 
 tuist install
-TUIST_TINYCURVE_INCLUDE_REVEAL=false tuist generate --no-open
+TUIST_INCLUDE_LOOKINSIDE=false TUIST_TINYCURVE_INCLUDE_REVEAL=false tuist generate --no-open
 
 for platform in "${deployment_platforms[@]}"; do
   platform_output_path="$deploy_output_path/$platform"

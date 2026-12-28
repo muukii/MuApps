@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+#MISE description="Generate, build and test the AudioTimeline playground on iOS Simulator"
+
+set -euo pipefail
+
+repository_root="$(git rev-parse --show-toplevel)"
+cd "$repository_root"
+
+tuist install
+tuist generate --no-open
+
+sdk_version="$(xcrun --sdk iphonesimulator --show-sdk-version)"
+destination="${MUAPPS_TEST_DESTINATION:-platform=iOS Simulator,OS=$sdk_version,name=iPhone 17}"
+set -o pipefail
+xcodebuild test \
+  -workspace MuApps.xcworkspace \
+  -scheme AudioTimelinePlayground \
+  -destination "$destination" \
+  -skipMacroValidation \
+  CODE_SIGNING_ALLOWED=NO | xcbeautify

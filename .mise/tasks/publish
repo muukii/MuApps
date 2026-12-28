@@ -78,7 +78,7 @@ if [[ -n "$schemes" ]]; then
     output="$(mktemp -d "$root/build/adhoc/$build.XXXXXX")"
   fi
   tuist install
-  TUIST_TINYCURVE_INCLUDE_REVEAL=false tuist generate --no-open
+  TUIST_INCLUDE_LOOKINSIDE=false TUIST_TINYCURVE_INCLUDE_REVEAL=false tuist generate --no-open
   printf 'Signed IPAs: %s\n' "$output"
   archive="$(mktemp -d)"
   trap 'rm -rf -- "$archive"' EXIT

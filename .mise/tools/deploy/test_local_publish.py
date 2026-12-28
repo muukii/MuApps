@@ -30,7 +30,9 @@ class LocalPublishTests(PushDiffFixture):
 test -z "${MUAPPS_ASC_PRIVATE_KEY:-}"
 case "$1" in
   auth) if [[ "${GITHUB_ACTIONS:-}" == true ]]; then test "$2" = login; fi; test "${FAIL_AUTH:-0}" = 0 ;;
-  generate) test "$TUIST_TINYCURVE_INCLUDE_REVEAL" = false ;;
+  generate)
+    test "$TUIST_INCLUDE_LOOKINSIDE" = false
+    test "$TUIST_TINYCURVE_INCLUDE_REVEAL" = false ;;
   share)
     test -s "$2" && test "$3 $4" = "--track adhoc"
     echo "share $(basename "$2" .ipa)" >> "$CALLS"

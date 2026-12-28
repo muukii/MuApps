@@ -93,6 +93,7 @@ jobs:
       - name: Verify Färg's iOS Release archive with the pinned SDK
         if: github.event_name == 'pull_request'
         env:
+          TUIST_INCLUDE_LOOKINSIDE: 'false'
           TUIST_TINYCURVE_INCLUDE_REVEAL: 'false'
         run: |
           mise exec tuist -- tuist generate --no-open
