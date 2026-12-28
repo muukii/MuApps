@@ -5,7 +5,6 @@ struct SkyLightView: View {
 
   let form: SkyLightForm
   let lightFrame: SkyLightFrame
-  let motion: SkyLightMotion
   let coordinate: GeographicCoordinate
   let isActive: Bool
 
@@ -39,16 +38,14 @@ struct SkyLightView: View {
           exposure: LightExposure.exposure(
             availableHeadroom: deviceHeadroom,
             daylight: SkyPalette.daylight(sunAltitude: sky.sun.altitude)
-          ),
-          motion: motion
+          )
         )
-        .id([form.rawValue, lightFrame.rawValue, motion.rawValue])
+        .id([form.rawValue, lightFrame.rawValue])
         .transition(.opacity)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
       .animation(.smooth(duration: 0.8), value: form)
       .animation(.smooth(duration: 0.8), value: lightFrame)
-      .animation(.smooth(duration: 0.8), value: motion)
       .ignoresSafeArea()
     }
     #if DEBUG
@@ -77,7 +74,6 @@ struct SkyLightSurface: View {
   let size: CGSize
   let motionTime: TimeInterval
   let exposure: Float
-  var motion = SkyLightMotion.ripples
 
   @Environment(\.displayScale) private var displayScale
 
@@ -130,7 +126,6 @@ struct SkyLightSurface: View {
         .floatArray(composition.palette.stops.flatMap { [Float($0.x), Float($0.y), Float($0.z)] }),
         .float(exposure),
         .color(LightExposure.tag),
-        .float(motion.shaderValue),
       ]
     )
   }

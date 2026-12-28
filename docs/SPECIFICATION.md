@@ -666,12 +666,12 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
 - **Night**: the light dims after sunset so that it stays gentle in a dark room.
 - **Motion**: the edge of the shadow bends and sways slowly in place, and its
   softness varies. It never travels across the frame.
-- Over that slow motion, the borders between colors carry a quicker and much
-  smaller one: irregular ripples of two to four seconds, and a tide that brings
-  the light slightly in for four seconds and out for six, like a calm breath.
-  Only the borders move; the even parts of the light and its brightness stay
-  still.
-- With **Reduce Motion** on, the sway, bending, ripples and tide stop; only the real change of
+- Over that slow motion, the borders between colors flow like a thick liquid:
+  broad lobes swell out of the light and draw back over about seven seconds, and
+  what lies farther from the light follows later. The flow is irregular and does
+  not visibly repeat. Only the borders move; the even parts of the light and its
+  brightness stay still.
+- With **Reduce Motion** on, the sway, bending and flow stop; only the real change of
   the sky remains.
 - Sun positions are accurate to about 0.05° and moon positions to about 0.5°.
 
@@ -720,6 +720,8 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
   device's current screen brightness and changes it directly.
 - The slider is a bar without a thumb. Dragging anywhere on it changes the level
   by the distance of the drag, so touching it does not make the level jump.
+  It stays exactly where it is released, although iOS reports the brightness only
+  in steps of 5%.
 - Calm Light does not change the screen brightness until the slider is used.
   From then on it remembers the chosen level and applies it whenever the light
   is showing in the foreground, including on later launches.
