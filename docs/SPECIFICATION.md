@@ -749,7 +749,8 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
   brightness as a white fill that rises from the bottom, and changes it directly.
 - The slider has no thumb. Dragging anywhere on it, up for brighter, changes the
   level by the distance of the drag, so touching it does not make the level jump.
-  Reaching either end gives a light tap.
+  It moves like any system slider: flicked, it coasts to rest, and it can be caught
+  on the way. Pulled past either end, the column stretches a little and springs back.
   It stays exactly where it is released, although iOS reports the brightness only
   in steps of 5%.
 - Dusklit does not change the screen brightness until the slider is used.
@@ -761,7 +762,7 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
 - A brightness change made outside the app while the light is showing, such as
   in Control Center, becomes Dusklit's remembered level.
 - Using the slider keeps the controls visible; they hide again after the usual
-  delay once the slider is released.
+  delay once the slider has come to rest.
 
 ### Interaction
 - The light fills the window, while labels and controls respect its safe area in
