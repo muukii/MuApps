@@ -1,3 +1,4 @@
+import MapKit
 import SwiftUI
 
 /// The controls of the light, in a sheet that rests low and can be pulled up.
@@ -14,12 +15,15 @@ struct LightControls: View {
   let timer: LightTimer
   let screenBrightness: ScreenBrightness
   let isLocationDenied: Bool
+  let isLocationEstimated: Bool
   /// Called on each use with how long the controls should stay, or `nil` to
   /// keep them until the next call.
   let onUse: @MainActor @Sendable (_ stay: Duration?) -> Void
 
   @State private var isAboutPresented = false
   @State private var isRaised = false
+  /// The map loads from the network, so it waits until the sheet is pulled up.
+  @State private var hasBeenPulled = false
   @State private var lowHeight: CGFloat = 76
   @State private var fullHeight: CGFloat = 372
 
@@ -47,10 +51,13 @@ struct LightControls: View {
 
         TimerRow(timer: timer) { use() }
 
-        HStack {
-          Text(SkyMoment(sky: sky).summary(sky: sky))
-            .font(.subheadline)
-          Spacer(minLength: 12)
+        HStack(spacing: 12) {
+          PlaceRow(
+            summary: SkyMoment(sky: sky).summary(sky: sky),
+            coordinate: coordinate,
+            isEstimated: isLocationEstimated,
+            showsMap: hasBeenPulled
+          )
           Button("About Calm Light", systemImage: "info.circle") {
             use(isHeld: true)
             isAboutPresented = true
@@ -72,9 +79,15 @@ struct LightControls: View {
     }
     .scrollBounceBehavior(.basedOnSize)
     .scrollIndicators(.hidden)
-    .onGeometryChange(for: CGFloat.self, of: \.size.height) { _ in
+    // iPhone Duo reserves the edge beside its outer camera all the way down.
+    // The sheet lies below the camera, so its column stays centered.
+    .ignoresSafeArea(.container, edges: .horizontal)
+    .onGeometryChange(for: CGFloat.self, of: \.size.height) { height in
       // Reported all the way through a pull, so the sheet never leaves the hand.
       use()
+      if height > lowHeight + 40 {
+        hasBeenPulled = true
+      }
     }
     .onChange(of: isRaised) { use() }
     .onChange(of: form) { use() }
@@ -91,6 +104,7 @@ struct LightControls: View {
     // Otherwise a phone on its side turns the sheet into a cover over the light.
     .presentationCompactAdaptation(horizontal: .sheet, vertical: .sheet)
     .background(StraightSheetDismissal())
+    .statusBarHidden()
     .sheet(isPresented: $isAboutPresented, onDismiss: { use() }) {
       LightAboutView(isLocationDenied: isLocationDenied)
     }
@@ -281,10 +295,89 @@ private struct LookPicture: View {
       composition: SkyComposition(sky: sky, coordinate: coordinate, size: size),
       size: size,
       motionTime: 0,
-      exposure: .white
+      exposure: 1
     )
     .frame(width: display.size.width * scale, height: display.size.height * scale)
     .background(.black)
+  }
+}
+
+/// What the sky does, beside a small map of the place it is seen from.
+private struct PlaceRow: View {
+
+  let summary: LocalizedStringResource
+  let coordinate: GeographicCoordinate
+  let isEstimated: Bool
+  let showsMap: Bool
+
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+  var body: some View {
+    let layout = dynamicTypeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+      : AnyLayout(HStackLayout(spacing: 16))
+
+    layout {
+      ZStack {
+        Rectangle()
+          .fill(.quaternary)
+        if showsMap {
+          PlaceMap(coordinate: coordinate, isEstimated: isEstimated)
+            .transition(.opacity)
+        }
+      }
+      .frame(width: 128, height: 80)
+      .clipShape(.rect(cornerRadius: 14))
+      .animation(.smooth, value: showsMap)
+
+      VStack(alignment: .leading, spacing: 4) {
+        Text(summary)
+          .font(.subheadline)
+        Text(isEstimated ? "Place estimated from your time zone" : "Your approximate location")
+          .font(.footnote)
+          .foregroundStyle(.white.opacity(0.8))
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+  }
+}
+
+/// The place in use, drawn no more precisely than it is known.
+private struct PlaceMap: View {
+
+  /// Covers the rounding to a tenth of a degree and the reduced accuracy.
+  private static let uncertainty: CLLocationDistance = 8_000
+
+  let coordinate: GeographicCoordinate
+  let isEstimated: Bool
+
+  var body: some View {
+    let center = CLLocationCoordinate2D(
+      latitude: coordinate.latitude,
+      longitude: coordinate.longitude
+    )
+    // An estimate only tells the part of the world, so it gets no mark.
+    let span = isEstimated ? 40 : 0.25
+
+    Map(
+      position: .constant(
+        .region(
+          MKCoordinateRegion(
+            center: center,
+            span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span)
+          )
+        )
+      ),
+      interactionModes: []
+    ) {
+      if !isEstimated {
+        MapCircle(center: center, radius: Self.uncertainty)
+          .foregroundStyle(.white.opacity(0.25))
+          .stroke(.white, lineWidth: 1.5)
+      }
+    }
+    .mapStyle(.standard(emphasis: .muted, pointsOfInterest: .excludingAll))
+    .accessibilityLabel("Map")
   }
 }
 

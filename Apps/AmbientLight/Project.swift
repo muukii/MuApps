@@ -9,7 +9,7 @@ let ambientLightInfoPlist: InfoPlist = .extendingDefault(with: [
   "LSApplicationCategoryType": "public.app-category.lifestyle",
   "NSLocationDefaultAccuracyReduced": true,
   "NSLocationWhenInUseUsageDescription":
-    "Calm Light follows the light of the sky above you. Your location stays on this device.",
+    "Calm Light follows the light of the sky above you, and shows the area on a small map.",
   "UIApplicationSupportsIndirectInputEvents": true,
   "UILaunchScreen": .dictionary([:]),
   "UIStatusBarHidden": true,

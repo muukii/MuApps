@@ -613,9 +613,10 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
   the safe area. It stands upright, and lies down where the display is at least
   one and a half times as wide as it is tall.
 - Uses SwiftUI stitchable Metal shaders for GPU-rendered effects.
-- The light stays in standard dynamic range. The extended dynamic range (EDR)
-  path remains in the code with its boost set to 1; at a higher boost it would
-  brighten daylight only and leave the night as dim as it is now.
+- On an HDR display the brightest parts of daylight rise above standard white, up
+  to four times it and never above what the display can show at that moment. The
+  shadows stay as they are. The boost fades out during twilight, so the night
+  stays as dim as on a standard display.
 - Hides the status bar and forces dark appearance for an uninterrupted light surface.
 - Disables the device idle timer while the app is active so the light remains on; idle timer behavior is restored when the app becomes inactive or enters the background.
 
@@ -652,14 +653,17 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
   - **Low**: the part of the day (**Daylight**, **Sunrise**, **Sunset**,
     **Dawn**, **Dusk**, **Moonlight** or **Night**) and the **Screen Brightness**
     slider.
-  - **Raised**: also the four looks of the light, the timer, the sun's height or
-    the moon's lit share, and the **About Calm Light** button.
+  - **Raised**: also the four looks of the light, the timer, a small map of
+    the place in use beside the sun's height or the moon's lit share, and the
+    **About Calm Light** button.
 - Both heights follow the content, including at larger text sizes. When the
   raised content does not fit the display, it scrolls. At accessibility text sizes the
   title sits above the slider, the looks form two rows, and the timer choices
   stack.
 - On an iPhone in landscape the sheet keeps both heights and does not cover the
   whole light.
+- On iPhone Duo the light and the controls follow the display as it folds and
+  unfolds. Half open, the system places the sheet on one side of the fold.
 
 ### Choosing the Light
 - The raised controls show the four combinations of **Border / Sides** and
@@ -676,6 +680,12 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
 - Without location, the longitude is estimated from the time zone and the
   latitude is set to 35° north, so times and hemisphere may be wrong. About Calm
   Light says so and offers **Allow Location in Settings**.
+- The raised controls show the place in use on a small map that cannot be moved.
+  A known place is a circle over the surrounding area, never a pin, labeled
+  **Your approximate location**. An estimated place shows only that part of the
+  world, without a mark, labeled **Place estimated from your time zone**.
+- Apple Maps provides the map, which loads when the controls are first pulled up.
+  Until it loads, or without a connection, an empty map takes its place.
 
 ### Screen Brightness
 - Whenever the controls are visible, a **Screen Brightness** slider shows the

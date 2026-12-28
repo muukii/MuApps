@@ -11,6 +11,8 @@ import Observation
 final class ObserverLocation: NSObject {
 
   private(set) var coordinate: GeographicCoordinate
+  /// Whether `coordinate` stands in for a place that is not known.
+  private(set) var isEstimated: Bool
   private(set) var authorizationStatus: CLAuthorizationStatus
 
   @ObservationIgnored
@@ -31,7 +33,9 @@ final class ObserverLocation: NSObject {
     #else
     let debugCoordinate: GeographicCoordinate? = nil
     #endif
-    coordinate = debugCoordinate ?? Self.storedCoordinate(in: defaults) ?? Self.estimatedCoordinate(for: .current)
+    let knownCoordinate = debugCoordinate ?? Self.storedCoordinate(in: defaults)
+    coordinate = knownCoordinate ?? Self.estimatedCoordinate(for: .current)
+    isEstimated = knownCoordinate == nil
     super.init()
     manager.desiredAccuracy = kCLLocationAccuracyReduced
     manager.delegate = self
@@ -94,6 +98,7 @@ final class ObserverLocation: NSObject {
       guard SkyClock.debugCoordinate == nil else { return }
       #endif
       coordinate = Self.estimatedCoordinate(for: .current)
+      isEstimated = true
     } else if authorizationStatus != .notDetermined {
       update()
     }
@@ -107,6 +112,7 @@ final class ObserverLocation: NSObject {
     defaults.set(rounded.latitude, forKey: Self.latitudeKey)
     defaults.set(rounded.longitude, forKey: Self.longitudeKey)
     coordinate = rounded
+    isEstimated = false
   }
 }
 

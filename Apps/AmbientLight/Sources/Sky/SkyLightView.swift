@@ -35,7 +35,7 @@ struct SkyLightView: View {
           composition: SkyComposition(sky: sky, coordinate: coordinate, size: size),
           size: size,
           motionTime: reducesMotion ? 0 : clock.motionTime(at: context.date),
-          exposure: LightExposure.color(
+          exposure: LightExposure.exposure(
             availableHeadroom: deviceHeadroom,
             daylight: SkyPalette.daylight(sunAltitude: sky.sun.altitude)
           )
@@ -73,7 +73,7 @@ struct SkyLightSurface: View {
   let composition: SkyComposition
   let size: CGSize
   let motionTime: TimeInterval
-  let exposure: Color
+  let exposure: Float
 
   @Environment(\.displayScale) private var displayScale
 
@@ -124,7 +124,8 @@ struct SkyLightSurface: View {
         .float(composition.moonPresence),
         .float(capsuleFlag),
         .floatArray(composition.palette.stops.flatMap { [Float($0.x), Float($0.y), Float($0.z)] }),
-        .color(exposure),
+        .float(exposure),
+        .color(LightExposure.tag),
       ]
     )
   }
@@ -150,7 +151,7 @@ struct SkyLightSurface: View {
       ),
       size: size,
       motionTime: 0,
-      exposure: .white
+      exposure: 1
     )
     .frame(maxWidth: .infinity, maxHeight: .infinity)
   }

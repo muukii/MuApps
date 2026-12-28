@@ -302,6 +302,12 @@ struct LightExposureTests {
   @Test func hdrNeverBrightensTheNight() {
     #expect(LightExposure.exposure(availableHeadroom: 8, daylight: 0) == 1)
   }
+
+  @Test func daylightUsesOnlyTheHeadroomTheDisplayHas() {
+    #expect(LightExposure.exposure(availableHeadroom: 8, daylight: 1) > 1)
+    #expect(LightExposure.exposure(availableHeadroom: 1.5, daylight: 1) == 1.5)
+    #expect(LightExposure.exposure(availableHeadroom: 1, daylight: 1) == 1)
+  }
 }
 
 @MainActor struct SkyClockTests {
@@ -325,5 +331,17 @@ struct ObserverLocationTests {
     let newYork = try #require(TimeZone(identifier: "America/New_York"))
     let july = try Date("2026-07-01T00:00:00Z", strategy: .iso8601)
     #expect(ObserverLocation.estimatedCoordinate(for: newYork, at: july).longitude == -75)
+  }
+
+  @Test @MainActor func onlyAStoredPlaceCountsAsKnown() throws {
+    let name = "ObserverLocationTests"
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+
+    #expect(ObserverLocation(defaults: defaults).isEstimated)
+
+    defaults.set(35.7, forKey: "observerLatitude")
+    defaults.set(139.8, forKey: "observerLongitude")
+    #expect(!ObserverLocation(defaults: defaults).isEstimated)
   }
 }

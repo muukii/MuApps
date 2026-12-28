@@ -83,6 +83,7 @@ struct ContentView: View {
         timer: lightTimer,
         screenBrightness: appContainer.screenBrightness,
         isLocationDenied: observerLocation.isDenied,
+        isLocationEstimated: observerLocation.isEstimated,
         onUse: scheduleInterfaceHide(after:)
       )
     }

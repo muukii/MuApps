@@ -255,8 +255,7 @@ static inline float3 skyDither(float3 color, float2 pixel) {
 /// `isCapsule` is 1 when it is a capsule. `stops` holds five Oklab colors,
 /// darkest first.
 ///
-/// `exposure` is a headroom-tagged linear gray. Its value multiplies the light,
-/// and its tag makes SwiftUI render in EDR when it is above 1.
+/// `exposure` multiplies the brightest light.
 template <typename Form>
 static half4 skyScene(
   float2 position,
@@ -268,7 +267,7 @@ static half4 skyScene(
   float moonPresence,
   float isCapsule,
   device const float *stops,
-  half4 exposure
+  float exposure
 ) {
   float shorterSide = min(size.x, size.y);
   float2 p = float2(position.x - 0.5f * size.x, 0.5f * size.y - position.y) / shorterSide;
@@ -301,10 +300,15 @@ static half4 skyScene(
   t += 1.3f * t * t * (1.0f - t) * (1.0f - t) * skyWave(p * 1.2f, 25.0f, time);
 
   float3 color = skyLinearSRGB(skyRamp(stops, t + 0.05f * skyDrift(p, 9.0f, time)));
-  color = skyRollOff(color) * float(exposure.r);
+  color = skyRollOff(color);
+  // The boost grows with the light, so the shadow keeps its depth beside it.
+  float glow = smoothstep(0.25f, 1.0f, max3(color.r, color.g, color.b));
+  color *= mix(1.0f, exposure, glow);
   color = skyDither(color, position * displayScale);
   return half4(half3(color), 1.0h);
 }
+
+// `headroomTag` is never read. SwiftUI renders in EDR because it receives it.
 
 [[ stitchable ]] half4 skyLightEdge(
   float2 position,
@@ -318,7 +322,8 @@ static half4 skyScene(
   float isCapsule,
   device const float *stops,
   int stopValueCount,
-  half4 exposure
+  float exposure,
+  half4 headroomTag
 ) {
   return skyScene<SkyEdge>(
     position, size, displayScale, time, sun, moon, moonPresence, isCapsule, stops, exposure);
@@ -336,7 +341,8 @@ static half4 skyScene(
   float isCapsule,
   device const float *stops,
   int stopValueCount,
-  half4 exposure
+  float exposure,
+  half4 headroomTag
 ) {
   return skyScene<SkySides>(
     position, size, displayScale, time, sun, moon, moonPresence, isCapsule, stops, exposure);
