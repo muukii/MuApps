@@ -619,11 +619,11 @@ VoiceRecorder is a simple SwiftUI utility app for continuously streaming the sel
 
 ---
 
-# AmbientLight (Calm Light) - Product Specification
+# AmbientLight (Dusklit) - Product Specification
 
 ## Overview
 
-AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light, that turns the device screen into the light of the sky above the observer right now. It shows no picture of the sun, the moon or a landscape, only the direction, amount and color of their light.
+AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, that turns the device screen into the light of the sky above the observer right now. It shows no picture of the sun, the moon or a landscape, only the direction, amount and color of their light.
 
 ## Core Features
 
@@ -680,14 +680,15 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
   show through it. The light behind is never dimmed and can still be tapped.
 - The sheet has two heights and is resized by dragging. It opens low.
   - **Low**: only the **Screen Brightness** slider.
-  - **Raised**: also the four looks of the light and the timer.
-- A navigation toolbar comes and goes with the sheet. It holds one gear button,
-  **Settings**, at the top trailing corner, and does not move or resize the light.
+  - **Raised**: also the choices of light and frame, and the timer.
+- One gear button, **Settings**, sits in the navigation bar at the top trailing
+  corner. It forms and dissolves in place as the sheet comes and goes, and does not
+  move or resize the light. While it is away, the light can be tapped up to the top.
 - While the sheet is resized, each row fades in as it is uncovered and fades out
   as it is covered. The pictures of the light stay complete until they are gone.
 - Both heights follow the content, including at larger text sizes. When the
   raised content does not fit the display, it scrolls. At accessibility
-  text sizes the looks form two rows, and the timer choices stack.
+  text sizes **Light** and **Frame** stack, and so do the timer choices.
 - On an iPhone in landscape the sheet keeps both heights and does not cover the
   whole light.
 - On iPhone Duo the light and the controls follow the display as it folds and
@@ -695,12 +696,14 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
 
 ### Time of the Sky
 - A vertical ruler of the hours in Liquid Glass stands at the trailing edge, as
-  wide as the **Settings** button above it. It comes and goes with the controls and moves the light to another time.
+  wide as the **Settings** button above it. It comes and goes with the controls
+  and moves the light to another time.
 - Dragging moves the hours under a fixed white line, which points at the time the
   light shows. Later is lower. The light trails softly behind and settles
   within a second after the ruler, so a quick move never makes it flash past. A
   quick swipe coasts. It moves by how much the light changes rather than by the
-  clock, so a sunset passed quickly keeps its colors for longer than a night. Each quarter of an hour gives a light tap.
+  clock, so a sunset passed quickly keeps its colors for longer than a night.
+  Each quarter of an hour gives a light tap.
 - The time stands beside the line, with **Yesterday** or **Tomorrow** when it is
   not today. The ruler reaches 24 hours to either side of the present.
 - While the light shows another time, a **Now** button below the time glides back
@@ -715,14 +718,17 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
   it.
 
 ### Choosing the Light
-- The raised controls show the four combinations of **Border / Sides** and
-  **Full Screen / Capsule** as small pictures of the display with the light it
-  would show at the time of the sky. The current one is outlined in white.
-- Tapping a picture cross-fades to that light. The choice is remembered on the
-  device for later launches.
+- The raised controls hold two separate choices side by side: **Light**
+  (**Border / Sides**) and **Frame** (**Full Screen / Capsule**). Changing one
+  keeps the other. The current option of each is outlined in white.
+- Each option is a small picture of the display with the light a tap on it leads
+  to at the time of the sky: that option together with the current choice on the other side.
+  Changing one side therefore cross-fades the pictures of the other.
+- Tapping a picture cross-fades to that light. Both choices are remembered on
+  the device for later launches.
 
 ### Location
-- Calm Light asks for location while in use, with reduced accuracy, after the
+- Dusklit asks for location while in use, with reduced accuracy, after the
   introduction is completed. It refreshes the place each time it becomes active.
 - The place is rounded to 0.1° and stored only on the device, so the next launch
   shows the right sky at once. It is erased when location access is turned off.
@@ -743,14 +749,14 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
   by the distance of the drag, so touching it does not make the level jump.
   It stays exactly where it is released, although iOS reports the brightness only
   in steps of 5%.
-- Calm Light does not change the screen brightness until the slider is used.
+- Dusklit does not change the screen brightness until the slider is used.
   From then on it remembers the chosen level and applies it whenever the light
   is showing in the foreground, including on later launches.
-- When Calm Light moves to the background or the light timer turns the light
-  off, the device returns to the brightness it had before Calm Light changed
+- When Dusklit moves to the background or the light timer turns the light
+  off, the device returns to the brightness it had before Dusklit changed
   it. Opening Control Center or another overlay does not restore it.
 - A brightness change made outside the app while the light is showing, such as
-  in Control Center, becomes Calm Light's remembered level.
+  in Control Center, becomes Dusklit's remembered level.
 - Using the slider keeps the controls visible; they hide again after the usual
   delay once the slider is released.
 
@@ -758,7 +764,7 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
 - The light fills the window, while labels and controls respect its safe area in
   portrait and landscape, including the camera cutout and home indicator.
 - A fresh installation opens with a single introduction over the live light. It
-  explains that the light follows the sky above and that Calm Light uses the
+  explains that the light follows the sky above and that Dusklit uses the
   approximate location to follow it.
 - The introduction scrolls when its content does not fit the available height,
   keeping **Begin** reachable at larger text sizes and in shorter windows.
@@ -772,7 +778,7 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
 - The raised controls offer 15-minute, 30-minute, and one-hour sessions.
 - While a timer runs, the remaining time and **Stop Timer** take their place.
 - When the timer reaches zero, the light is covered by a black resting
-  screen, any open sheet closes, and Calm Light releases its idle-timer override so the device can sleep.
+  screen, any open sheet closes, and Dusklit releases its idle-timer override so the device can sleep.
   Tapping **Light off** wakes the light and restores normal keep-awake behavior.
 
 ### Settings
@@ -791,4 +797,4 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
 - Target platforms: iPhone and iPad, with native full-screen layouts on both.
 - Minimum deployment target follows the MuApps shared iOS app target.
 - Bundle identifier: `app.muukii.ambientlight`.
-- User-facing display name: Calm Light.
+- User-facing display name: Dusklit.

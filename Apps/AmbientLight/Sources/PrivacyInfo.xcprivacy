@@ -16,7 +16,7 @@
 			<key>NSPrivacyAccessedAPITypeReasons</key>
 			<array>
 				<!-- Preferences and the last approximate location are kept
-				     on the device, accessible only to Calm Light itself. -->
+				     on the device, accessible only to Dusklit itself. -->
 				<string>CA92.1</string>
 			</array>
 		</dict>

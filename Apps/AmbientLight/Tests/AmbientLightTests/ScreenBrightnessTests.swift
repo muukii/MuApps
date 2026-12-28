@@ -15,7 +15,7 @@ struct ScreenBrightnessTests {
     #expect(ScreenBrightness.level(reading: 0.60, applied: 0.5647) == 0.60)
   }
 
-  @Test func readingIsShownBeforeCalmLightAppliesALevel() {
+  @Test func readingIsShownBeforeTheAppAppliesALevel() {
     #expect(ScreenBrightness.level(reading: 0.45, applied: nil) == 0.45)
   }
 }
