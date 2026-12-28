@@ -4,6 +4,14 @@ import Foundation
 nonisolated struct GeographicCoordinate: Equatable, Sendable {
   var latitude: Double
   var longitude: Double
+
+  /// A place with roughly the right clock: solar noon near midday, at a
+  /// middle northern latitude because a time zone does not reveal one.
+  static func estimated(for timeZone: TimeZone, at date: Date = .now) -> GeographicCoordinate {
+    let standardOffset = Double(timeZone.secondsFromGMT(for: date))
+      - timeZone.daylightSavingTimeOffset(for: date)
+    return GeographicCoordinate(latitude: 35, longitude: standardOffset / 240)
+  }
 }
 
 /// Where the sun and the moon stand for an observer at one moment.

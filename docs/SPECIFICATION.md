@@ -637,6 +637,8 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
   the safe area. It stands upright, and lies down where the display is at least
   one and a half times as wide as it is tall.
 - Uses SwiftUI stitchable Metal shaders for GPU-rendered effects.
+- The colors are Display P3, in the app and in its widget. Where a display only
+  covers sRGB, they appear as deep as it allows.
 - On an HDR display the brightest parts of daylight rise above standard white, up
   to four times it and never above what the display can show at that moment. The
   shadows stay as they are. The boost fades out during twilight, so the night
@@ -780,6 +782,24 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
 - When the timer reaches zero, the light is covered by a black resting
   screen, any open sheet closes, and Dusklit releases its idle-timer override so the device can sleep.
   Tapping **Light off** wakes the light and restores normal keep-awake behavior.
+
+### Widget
+- **Sky Light** shows the light of the sky right now on the Home Screen, in the
+  small, medium and large sizes. It fills the widget to its edges and carries no
+  text. Tapping it opens Dusklit.
+- The light has the same direction, amount and color as in the app. It follows the
+  form chosen there, **Border** or **Sides**, and changes as soon as another is
+  chosen. The frame does not apply, because a widget has its own.
+- It uses the place Dusklit last knew. Without one, the sky is estimated from
+  the time zone, as in the app. The widget itself never asks for location.
+- A new light appears every ten minutes, also while Dusklit is not open. iOS may
+  delay it to save power.
+- The picture is still and stays within standard dynamic range: widgets can
+  neither run the light's motion nor its shader.
+- On a tinted or clear Home Screen it loses its own colors. The light becomes a
+  pale glow, and its dark parts turn into clear glass, so a dim night light is
+  barely visible there.
+- VoiceOver reads the sun's height or the moon's lit share.
 
 ### Settings
 - The gear button opens the **Settings** sheet over the controls. It shows the

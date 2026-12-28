@@ -34,7 +34,7 @@ final class ObserverLocation: NSObject {
     let debugCoordinate: GeographicCoordinate? = nil
     #endif
     let knownCoordinate = debugCoordinate ?? Self.storedCoordinate(in: defaults)
-    coordinate = knownCoordinate ?? Self.estimatedCoordinate(for: .current)
+    coordinate = knownCoordinate ?? .estimated(for: .current)
     isEstimated = knownCoordinate == nil
     super.init()
     manager.desiredAccuracy = kCLLocationAccuracyReduced
@@ -70,17 +70,6 @@ final class ObserverLocation: NSObject {
     }
   }
 
-  /// A place with roughly the right clock: solar noon near midday, at a
-  /// middle northern latitude because a time zone does not reveal one.
-  nonisolated static func estimatedCoordinate(
-    for timeZone: TimeZone,
-    at date: Date = .now
-  ) -> GeographicCoordinate {
-    let standardOffset = Double(timeZone.secondsFromGMT(for: date))
-      - timeZone.daylightSavingTimeOffset(for: date)
-    return GeographicCoordinate(latitude: 35, longitude: standardOffset / 240)
-  }
-
   private static func storedCoordinate(in defaults: UserDefaults) -> GeographicCoordinate? {
     guard let latitude = defaults.object(forKey: latitudeKey) as? Double,
       let longitude = defaults.object(forKey: longitudeKey) as? Double
@@ -97,7 +86,7 @@ final class ObserverLocation: NSObject {
       #if DEBUG
       guard SkyClock.debugCoordinate == nil else { return }
       #endif
-      coordinate = Self.estimatedCoordinate(for: .current)
+      coordinate = .estimated(for: .current)
       isEstimated = true
     } else if authorizationStatus != .notDetermined {
       update()

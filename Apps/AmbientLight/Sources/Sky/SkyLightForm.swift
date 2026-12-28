@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The two ways the light can lie on the display.
-enum SkyLightForm: String, CaseIterable, Identifiable {
+nonisolated enum SkyLightForm: String, CaseIterable, Identifiable {
   /// One soft border between light and shadow crosses the display.
   case edge
   /// Light enters from the sides of the display that face it.

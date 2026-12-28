@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 struct ContentView: View {
 
@@ -19,6 +20,14 @@ struct ContentView: View {
   @State private var clock = SkyClock()
 
   private var observerLocation: ObserverLocation { appContainer.observerLocation }
+
+  /// The part of the light that the widget shows too.
+  private var sharedSky: SharedSky {
+    SharedSky(
+      form: lightForm,
+      coordinate: observerLocation.isEstimated ? nil : observerLocation.coordinate
+    )
+  }
 
   var body: some View {
     // Read outside the stack, so the toolbar does not count as part of the display.
@@ -129,6 +138,13 @@ struct ContentView: View {
       if hasSeenLightIntroduction {
         observerLocation.update()
       }
+    }
+    .onChange(of: sharedSky, initial: true) { _, sky in
+      guard let defaults = UserDefaults(suiteName: SharedSky.appGroup),
+        SharedSky(from: defaults) != sky
+      else { return }
+      sky.write(to: defaults)
+      WidgetCenter.shared.reloadTimelines(ofKind: SharedSky.widgetKind)
     }
     .onAppear {
       appContainer.setScenePhase(scenePhase)

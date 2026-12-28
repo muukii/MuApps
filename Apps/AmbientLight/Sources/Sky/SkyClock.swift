@@ -25,7 +25,7 @@ final class SkyClock {
 
   /// Where the changes of the light are measured for the next move.
   @ObservationIgnored
-  var coordinate = ObserverLocation.estimatedCoordinate(for: .current)
+  var coordinate = GeographicCoordinate.estimated(for: .current)
 
   /// The way the light takes, and how far along it the light has come, trailing
   /// softly behind the hand. Neither exists before the first move.
