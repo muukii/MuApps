@@ -197,7 +197,10 @@ extension View {
   }
 }
 
-/// Chooses how the light lies and the outline that holds it, by its picture.
+/// Chooses how the light lies and, separately, the outline that holds it.
+///
+/// Each picture shows what a tap on it leads to: its own option together with
+/// the current choice on the other side.
 private struct LookPicker: View {
 
   @Binding var form: SkyLightForm
@@ -210,27 +213,54 @@ private struct LookPicker: View {
 
   var body: some View {
     let layout = dynamicTypeSize.isAccessibilitySize
-      ? AnyLayout(VStackLayout(spacing: 12))
-      : AnyLayout(HStackLayout(spacing: 0))
+      ? AnyLayout(VStackLayout(spacing: 20))
+      : AnyLayout(HStackLayout(alignment: .top, spacing: 24))
 
     layout {
-      ForEach(SkyLightFrame.allCases) { lightFrame in
-        HStack(spacing: 0) {
-          ForEach(SkyLightForm.allCases) { form in
-            let isChosen = form == self.form && lightFrame == self.lightFrame
+      LookOptions(title: "Light", selection: $form, optionTitle: \.title) {
+        picture(form: $0, lightFrame: lightFrame)
+      }
+      LookOptions(title: "Frame", selection: $lightFrame, optionTitle: \.title) {
+        picture(form: form, lightFrame: $0)
+      }
+    }
+  }
 
-            Button {
-              self.form = form
-              self.lightFrame = lightFrame
-            } label: {
-              VStack(spacing: 4) {
-                LookPicture(
-                  form: form,
-                  lightFrame: lightFrame,
-                  sky: sky,
-                  coordinate: coordinate,
-                  display: display
-                )
+  private func picture(form: SkyLightForm, lightFrame: SkyLightFrame) -> LookPicture {
+    LookPicture(
+      form: form,
+      lightFrame: lightFrame,
+      sky: sky,
+      coordinate: coordinate,
+      display: display
+    )
+  }
+}
+
+/// One side of the look: its name over a picture of each option.
+private struct LookOptions<Option: CaseIterable & Identifiable & Equatable>: View
+where Option.AllCases: RandomAccessCollection {
+
+  let title: LocalizedStringResource
+  @Binding var selection: Option
+  let optionTitle: KeyPath<Option, LocalizedStringResource>
+  let picture: (Option) -> LookPicture
+
+  var body: some View {
+    VStack(spacing: 8) {
+      Text(title)
+        .font(.footnote.weight(.semibold))
+        .accessibilityHidden(true)
+
+      HStack(alignment: .top, spacing: 0) {
+        ForEach(Option.allCases) { option in
+          let isChosen = option == selection
+
+          Button {
+            selection = option
+          } label: {
+            VStack(spacing: 4) {
+              picture(option)
                 .clipShape(.rect(cornerRadius: 10))
                 .padding(4)
                 .overlay {
@@ -239,21 +269,20 @@ private struct LookPicker: View {
                     .opacity(isChosen ? 1 : 0)
                 }
 
-                Text(form.title)
-                  .font(.footnote.weight(.medium))
-              }
-              .frame(maxWidth: .infinity)
-              .contentShape(.rect)
+              Text(option[keyPath: optionTitle])
+                .font(.footnote.weight(.medium))
             }
-            .buttonStyle(LookButtonStyle())
-            .accessibilityLabel(Text("\(Text(form.title)), \(Text(lightFrame.title))"))
-            .accessibilityAddTraits(isChosen ? .isSelected : [])
+            .frame(maxWidth: .infinity)
+            .contentShape(.rect)
           }
+          .buttonStyle(LookButtonStyle())
+          .accessibilityAddTraits(isChosen ? .isSelected : [])
         }
       }
     }
-    .animation(.snappy, value: form)
-    .animation(.snappy, value: lightFrame)
+    .animation(.snappy, value: selection)
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel(Text(title))
   }
 }
 
@@ -279,6 +308,13 @@ private struct LookPicture: View {
   let coordinate: GeographicCoordinate
   let display: LightDisplay
 
+  /// Everything that changes the picture.
+  private struct Subject: Equatable {
+    let form: SkyLightForm
+    let lightFrame: SkyLightFrame
+    let composition: SkyComposition
+  }
+
   @Environment(\.displayScale) private var displayScale
   @State private var image: CGImage?
 
@@ -295,10 +331,16 @@ private struct LookPicture: View {
       Color.black
       if let image {
         Image(decorative: image, scale: displayScale)
+          .id(ObjectIdentifier(image))
+          .transition(.opacity)
       }
     }
     .frame(width: display.size.width * scale, height: display.size.height * scale)
-    .onChange(of: composition, initial: true) {
+    .animation(.smooth(duration: 0.3), value: image)
+    .onChange(
+      of: Subject(form: form, lightFrame: lightFrame, composition: composition),
+      initial: true
+    ) {
       guard size.width > 0, size.height > 0 else { return }
       let renderer = ImageRenderer(
         content: SkyLightSurface(
