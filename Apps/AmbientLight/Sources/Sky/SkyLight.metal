@@ -103,6 +103,22 @@ static inline float skyBreath(float time) {
   return -depth * cos(2.0f * M_PI_F * cycle);
 }
 
+/// The flow of a thick liquid, for light coming from the unit vector `u`.
+///
+/// Broad lobes swell out of the light and draw back over about seven seconds.
+/// What lies farther from the light follows later, so each lobe stretches
+/// before its tip moves. Every slope stays below 1, so nothing folds over.
+static inline float2 skyOoze(float2 p, float2 u, float time) {
+  float2 across = float2(-u.y, u.x);
+  float late = time - 2.5f * (0.5f - dot(p, u));
+  float2 q = float2(1.5f * dot(p, across), 0.5f * dot(p, u));
+  q.x += 0.5f * (skyNoise(float3(q * 0.8f + 97.0f, late * 0.09f)) - 0.5f);
+  float lobe = skyNoise(float3(q + 101.0f, late * 0.15f)) - 0.5f;
+  float bulge = skyNoise(float3(q * 1.8f + 113.0f, late * 0.22f)) - 0.5f;
+  float lean = skyNoise(float3(q + 127.0f, late * 0.12f)) - 0.5f;
+  return (0.26f * lobe + 0.07f * bulge + 0.018f * skyBreath(late)) * u + 0.16f * lean * across;
+}
+
 static inline float2 skyTurn(float2 u, float angle) {
   return float2(u.x * cos(angle) - u.y * sin(angle), u.x * sin(angle) + u.y * cos(angle));
 }
@@ -125,8 +141,9 @@ static inline float skySoftStep(float d, float sigma) {
 struct SkyPoint {
   float2 p;
   float2 bend;
-  /// The quicker, smaller part of the motion: the ripples and the breath.
+  /// The quicker, smaller part of the motion.
   float2 stir;
+  bool isViscous;
   float2 halfSize;
   bool isCapsule;
   float time;
@@ -178,9 +195,12 @@ struct SkySides {
     float2 halfSize = point.halfSize;
     // The lamps stay in place at the rim. The stir is small enough to set in
     // right beside it, where the narrow borders of this form are.
+    float depth = point.depth();
     float2 p = point.p
-      + 0.7f * point.bend * smoothstep(0.0f, 0.5f, point.depth())
-      + 0.6f * point.stir * smoothstep(0.0f, 0.16f, point.depth());
+      + 0.7f * point.bend * smoothstep(0.0f, 0.5f, depth)
+      + point.stir * (point.isViscous
+        ? 1.3f * smoothstep(0.0f, 0.34f, depth)
+        : 0.6f * smoothstep(0.0f, 0.16f, depth));
 
     float moonShare = 1.0f - point.sunShare;
     float high = point.sunShare * point.sunHeight;
@@ -214,13 +234,13 @@ struct SkySides {
       // Right, left, top, bottom.
       float4 distances = float4(halfSize.x - p.x, halfSize.x + p.x, halfSize.y - p.y, halfSize.y + p.y);
       float4 facing = float4(u.x, -u.x, u.y, -u.y);
-      float4 depth = float4(float2(halfSize.x), float2(mix(shorter, halfSize.y, 0.6f)));
+      float4 span = float4(float2(halfSize.x), float2(mix(shorter, halfSize.y, 0.6f)));
 
       for (int i = 0; i < 4; i++) {
         float lamp = skySoftStep(facing[i] - from, 0.42f) / brightest;
         float reach = ((0.14f + 0.42f * lamp) * mix(0.55f, 1.15f, fill) + 0.75f * full + 0.8f * high * lamp)
           * mix(0.75f, 1.5f, softness)
-          * depth[i]
+          * span[i]
           * (1.0f + 0.25f * skyDrift(p, float(i) * 7.0f, point.time))
           * exp(0.30f * skyAir(p * 0.6f, float(i) + 9.0f, point.time));
         shadow *= 1.0f - 0.95f * lamp * lengthwise
@@ -287,7 +307,8 @@ static inline float3 skyDither(float3 color, float2 pixel) {
 /// `isCapsule` is 1 when it is a capsule. `stops` holds five Oklab colors,
 /// darkest first.
 ///
-/// `exposure` multiplies the brightest light.
+/// `exposure` multiplies the brightest light. `motion` is 1 for the flow of a
+/// thick liquid and 0 for the ripples and the breath.
 template <typename Form>
 static half4 skyScene(
   float2 position,
@@ -299,7 +320,8 @@ static half4 skyScene(
   float moonPresence,
   float isCapsule,
   device const float *stops,
-  float exposure
+  float exposure,
+  float motion
 ) {
   float shorterSide = min(size.x, size.y);
   float2 p = float2(position.x - 0.5f * size.x, 0.5f * size.y - position.y) / shorterSide;
@@ -317,13 +339,14 @@ static half4 skyScene(
   float sway = 0.08f * skyAir(float2(0.37f, 0.71f), 1.0f, time);
 
   // Looking a little closer to the light lets the light come a little closer.
-  float breath = 0.022f * skyBreath(time);
-  float2 ripple = skyRipple(p, time);
+  point.isViscous = motion > 0.5f;
+  float breath = point.isViscous ? 0.0f : 0.022f * skyBreath(time);
+  float2 ripple = point.isViscous ? float2(0.0f) : skyRipple(p, time);
 
   float t = 0.0f;
   if (moonPresence < 1.0f) {
     float2 u = skyTurn(sun.xy, sway);
-    point.stir = ripple + breath * u;
+    point.stir = point.isViscous ? skyOoze(p, u, time) : ripple + breath * u;
     t += (1.0f - moonPresence) * Form::field(point, u, sun.z);
   }
   if (moonPresence > 0.0f) {
@@ -331,7 +354,7 @@ static half4 skyScene(
     // sway is left.
     float whole = 0.97f + 0.05f * skyAir(p * 0.7f, 4.0f, time) + 0.04f * p.y;
     float2 u = skyTurn(moon.xy, sway);
-    point.stir = ripple + breath * u;
+    point.stir = point.isViscous ? skyOoze(p, u, time) : ripple + breath * u;
     t += moonPresence * mix(Form::field(point, u, moon.z), whole, moon.w);
   }
 
@@ -363,10 +386,11 @@ static half4 skyScene(
   device const float *stops,
   int stopValueCount,
   float exposure,
-  half4 headroomTag
+  half4 headroomTag,
+  float motion
 ) {
   return skyScene<SkyEdge>(
-    position, size, displayScale, time, sun, moon, moonPresence, isCapsule, stops, exposure);
+    position, size, displayScale, time, sun, moon, moonPresence, isCapsule, stops, exposure, motion);
 }
 
 [[ stitchable ]] half4 skyLightSides(
@@ -382,8 +406,9 @@ static half4 skyScene(
   device const float *stops,
   int stopValueCount,
   float exposure,
-  half4 headroomTag
+  half4 headroomTag,
+  float motion
 ) {
   return skyScene<SkySides>(
-    position, size, displayScale, time, sun, moon, moonPresence, isCapsule, stops, exposure);
+    position, size, displayScale, time, sun, moon, moonPresence, isCapsule, stops, exposure, motion);
 }
