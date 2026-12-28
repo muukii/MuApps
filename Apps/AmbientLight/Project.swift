@@ -27,6 +27,20 @@ let ambientLightInfoPlist: InfoPlist = .extendingDefault(with: [
   "UIUserInterfaceStyle": "Dark",
 ])
 
+/// Shared by the app and its widget. The name also stands in `SharedSky`.
+let ambientLightEntitlements: Entitlements = .dictionary([
+  "com.apple.security.application-groups": ["group.app.muukii.ambientlight"]
+])
+
+/// `SkyLightRenderer.cpp` draws the widget's pictures on the CPU.
+let skyLightRendererSettings: SettingsDictionary = [
+  "SWIFT_OBJC_BRIDGING_HEADER": "$(SRCROOT)/Sources/Sky/SkyLightRenderer.h"
+]
+/// Without optimization one picture takes seconds. No other C++ is in these targets.
+let skyLightRendererDebugSettings: SettingsDictionary = [
+  "GCC_OPTIMIZATION_LEVEL": "2"
+]
+
 let project = Project(
   name: "AmbientLight",
   organizationName: AppConstants.organizationName,
@@ -49,21 +63,61 @@ let project = Project(
       deploymentTargets: .app,
       infoPlist: ambientLightInfoPlist,
       buildableFolders: ["Sources"],
+      entitlements: ambientLightEntitlements,
       dependencies: [
         .project(target: "MuAppRuntime", path: "../../Shared"),
+        .target(name: "CalmLightWidget"),
       ],
       settings: .settings(
         base: .appTarget.merging([
           "ASSETCATALOG_COMPILER_APPICON_NAME": "AmbientLight",
           "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": "AccentColor",
           "MTL_FAST_MATH": "YES",
-        ]),
+        ]).merging(skyLightRendererSettings),
         configurations: [
-          .debug(name: "Debug"),
+          .debug(name: "Debug", settings: skyLightRendererDebugSettings),
           .release(name: "Release"),
         ]
       )
     ).withLookInside(),
+    .target(
+      name: "CalmLightWidget",
+      destinations: .app,
+      product: .appExtension,
+      bundleId: "app.muukii.ambientlight.widget",
+      deploymentTargets: .app,
+      infoPlist: .extendingDefault(with: [
+        "CFBundleDisplayName": "Dusklit",
+        "CFBundleShortVersionString": "$(MARKETING_VERSION)",
+        "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)",
+        "NSExtension": .dictionary([
+          "NSExtensionPointIdentifier": "com.apple.widgetkit-extension"
+        ]),
+      ]),
+      // The light itself is the app's own source, so the two cannot drift apart.
+      sources: [
+        "Sources/Sky/SharedSky.swift",
+        "Sources/Sky/SkyComposition.swift",
+        "Sources/Sky/SkyEphemeris.swift",
+        "Sources/Sky/SkyLightForm.swift",
+        "Sources/Sky/SkyLightPicture.swift",
+        "Sources/Sky/SkyLightRenderer.cpp",
+        "Sources/Sky/SkyMoment.swift",
+        "Sources/Sky/SkyPalette.swift",
+      ],
+      buildableFolders: ["Widget"],
+      entitlements: ambientLightEntitlements,
+      settings: .settings(
+        base: .base.merging([
+          "APPLICATION_EXTENSION_API_ONLY": "YES",
+          "SWIFT_DEFAULT_ACTOR_ISOLATION": "MainActor",
+        ]).merging(skyLightRendererSettings),
+        configurations: [
+          .debug(name: "Debug", settings: skyLightRendererDebugSettings),
+          .release(name: "Release"),
+        ]
+      )
+    ),
     .target(
       name: "AmbientLightTests",
       destinations: .app,

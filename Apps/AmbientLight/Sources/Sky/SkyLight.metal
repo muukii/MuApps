@@ -1,5 +1,8 @@
+// `SkyLightRenderer.cpp` includes this file too, and runs the scene on the CPU.
+#ifdef __METAL_VERSION__
 #include <metal_stdlib>
 using namespace metal;
+#endif
 
 // Light without a body, drawn in linear light.
 //
@@ -236,7 +239,8 @@ struct SkySides {
 
 // MARK: - Color
 
-static inline float3 skyLinearSRGB(float3 oklab) {
+/// The palette's color as linear red, green and blue.
+static inline float3 skyLinearRGB(float3 oklab) {
   float3 lms = float3(
     oklab.x + 0.3963377774f * oklab.y + 0.2158037573f * oklab.z,
     oklab.x - 0.1055613458f * oklab.y - 0.0638541728f * oklab.z,
@@ -246,6 +250,15 @@ static inline float3 skyLinearSRGB(float3 oklab) {
     4.0767416621f * lms.x - 3.3077115913f * lms.y + 0.2309699292f * lms.z,
     -1.2684380046f * lms.x + 2.6097574011f * lms.y - 0.3413193965f * lms.z,
     -0.0041960863f * lms.x - 0.7034186147f * lms.y + 1.7076147010f * lms.z), 0.0f);
+}
+
+/// Takes linear Display P3 to linear sRGB, which the surface is drawn in. Colors
+/// beyond sRGB come out with a component below zero, and must not be clamped.
+static inline float3 skyLinearSRGB(float3 displayP3) {
+  return float3(
+    1.2249401763f * displayP3.r - 0.2249401763f * displayP3.g,
+    -0.0420569547f * displayP3.r + 1.0420569547f * displayP3.g,
+    -0.0196375546f * displayP3.r - 0.0786360456f * displayP3.g + 1.0982736001f * displayP3.b);
 }
 
 /// The sky's color at `t`, where neighboring stops overlap as wide Gaussians.
@@ -271,9 +284,10 @@ static inline float3 skyRollOff(float3 color) {
   return mix(color * limited / peak, float3(limited), 0.35f * smoothstep(1.0f, 2.5f, peak));
 }
 
-/// Noise worth one step of 8-bit sRGB, which breaks up banding.
+/// Noise worth one step of 8-bit Display P3, which breaks up banding.
 ///
-/// The step is converted to linear light through the slope of the sRGB curve.
+/// The step is converted to linear light through the slope of the curve that
+/// Display P3 shares with sRGB.
 /// The same noise added in linear light would be up to 13 steps tall near
 /// black, and would make the dark side glow.
 static inline float3 skyDither(float3 color, float2 pixel) {
@@ -290,9 +304,9 @@ static inline float3 skyDither(float3 color, float2 pixel) {
 /// `isCapsule` is 1 when it is a capsule. `stops` holds five Oklab colors,
 /// darkest first.
 ///
-/// `exposure` multiplies the brightest light.
+/// `exposure` multiplies the brightest light. The color is linear Display P3.
 template <typename Form>
-static half4 skyScene(
+static float3 skyScene(
   float2 position,
   float2 size,
   float displayScale,
@@ -338,14 +352,17 @@ static half4 skyScene(
   // apart and close up.
   t += 1.3f * t * t * (1.0f - t) * (1.0f - t) * skyWave(p * 1.2f, 25.0f, time);
 
-  float3 color = skyLinearSRGB(skyRamp(stops, t + 0.05f * skyDrift(p, 9.0f, time)));
+  float3 color = skyLinearRGB(skyRamp(stops, t + 0.05f * skyDrift(p, 9.0f, time)));
   color = skyRollOff(color);
   // The boost grows with the light, so the shadow keeps its depth beside it.
   float glow = smoothstep(0.25f, 1.0f, max3(color.r, color.g, color.b));
   color *= mix(1.0f, exposure, glow);
-  color = skyDither(color, position * displayScale);
-  return half4(half3(color), 1.0h);
+  // The palette was picked as sRGB numbers. Read as Display P3 they keep their
+  // grays and their steps, and every hue gains the depth that sRGB cannot hold.
+  return skyDither(color, position * displayScale);
 }
+
+#ifdef __METAL_VERSION__
 
 // `headroomTag` is never read. SwiftUI renders in EDR because it receives it.
 
@@ -364,8 +381,9 @@ static half4 skyScene(
   float exposure,
   half4 headroomTag
 ) {
-  return skyScene<SkyEdge>(
+  float3 color = skyScene<SkyEdge>(
     position, size, displayScale, time, sun, moon, moonPresence, isCapsule, stops, exposure);
+  return half4(half3(skyLinearSRGB(color)), 1.0h);
 }
 
 [[ stitchable ]] half4 skyLightSides(
@@ -383,6 +401,9 @@ static half4 skyScene(
   float exposure,
   half4 headroomTag
 ) {
-  return skyScene<SkySides>(
+  float3 color = skyScene<SkySides>(
     position, size, displayScale, time, sun, moon, moonPresence, isCapsule, stops, exposure);
+  return half4(half3(skyLinearSRGB(color)), 1.0h);
 }
+
+#endif
