@@ -338,7 +338,7 @@ struct SpringFollowerTests {
 
   /// The ruler gives a new target in every frame while it moves.
   @Test func followsAMovingTargetWithoutStallingOrJumping() {
-    var follower = SpringFollower()
+    var follower = SpringFollower(value: 0)
     let start = Date.now
     let speed = 10_000.0
     var previous = 0.0
@@ -362,11 +362,50 @@ struct SpringFollowerTests {
   }
 
   @Test func restsAtTheTargetForLong() {
-    var follower = SpringFollower()
+    var follower = SpringFollower(value: 0)
     let start = Date.now
     #expect(follower.value(at: start) == 0)
     follower.follow(3_600, at: start)
     #expect(abs(follower.value(at: start.addingTimeInterval(86_400)) - 3_600) < 0.01)
+  }
+}
+
+struct SkyPathTests {
+
+  private let tokyo = GeographicCoordinate(latitude: 35.7, longitude: 139.8)
+
+  @Test func everyDistanceStandsForOneTime() throws {
+    let path = SkyPath(
+      present: try Date("2026-12-28T05:20:00Z", strategy: .iso8601), coordinate: tokyo)
+    var previous = -1.0
+    for shift in stride(from: -SkyClock.reach, through: SkyClock.reach, by: 420) {
+      let distance = path.distance(at: shift)
+      #expect(distance > previous)
+      #expect(abs(path.shift(at: distance) - shift) < 0.01)
+      previous = distance
+    }
+  }
+
+  @Test func sunsetTakesMoreOfTheWayThanTheNight() throws {
+    // 14:20 in Tokyo, where the sun sets at about 16:33.
+    let path = SkyPath(
+      present: try Date("2026-12-28T05:20:00Z", strategy: .iso8601), coordinate: tokyo)
+    let hour = 3_600.0
+    let sunset = path.distance(at: 3 * hour) - path.distance(at: 2 * hour)
+    let night = path.distance(at: 12 * hour) - path.distance(at: 11 * hour)
+    #expect(sunset > 5 * night)
+  }
+}
+
+@MainActor struct LightFollowingTests {
+
+  @Test func lightTrailsAndThenShowsTheChosenTime() {
+    let clock = SkyClock()
+    clock.shift = 5 * 3_600
+    let now = Date.now
+    #expect(clock.lightDate(at: now) < clock.skyDate(at: now).addingTimeInterval(-600))
+    let later = now.addingTimeInterval(10)
+    #expect(abs(clock.lightDate(at: later).timeIntervalSince(clock.skyDate(at: later))) < 1)
   }
 }
 

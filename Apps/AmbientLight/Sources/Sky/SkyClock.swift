@@ -20,12 +20,21 @@ final class SkyClock {
 
   /// How far the sky is from the present, in seconds. Later is positive.
   var shift: TimeInterval = 0 {
-    didSet { lightShift.follow(shift, at: .now) }
+    didSet { moveLight(from: oldValue) }
   }
 
-  /// `shift` as the light shows it, trailing softly behind the hand.
+  /// Where the changes of the light are measured for the next move.
   @ObservationIgnored
-  private var lightShift = SpringFollower()
+  var coordinate = ObserverLocation.estimatedCoordinate(for: .current)
+
+  /// The way the light takes, and how far along it the light has come, trailing
+  /// softly behind the hand. Neither exists before the first move.
+  @ObservationIgnored
+  private var path: SkyPath?
+  @ObservationIgnored
+  private var lightDistance = SpringFollower(value: 0)
+  @ObservationIgnored
+  private var lastMoveDate = Date.distantPast
 
   /// `shift` as it was when the sky last came to rest, for what is too costly
   /// to follow it all the way.
@@ -59,7 +68,24 @@ final class SkyClock {
 
   /// The time the light shows at `date`, on its way to `skyDate(at:)`.
   func lightDate(at date: Date) -> Date {
-    present(at: date).addingTimeInterval(lightShift.value(at: date))
+    let lightShift = path?.shift(at: lightDistance.value(at: date)) ?? 0
+    return present(at: date).addingTimeInterval(lightShift)
+  }
+
+  private func moveLight(from oldShift: TimeInterval) {
+    let now = Date.now
+    // The path is only replaced once the light has long come to rest, since
+    // distances on two paths do not compare.
+    let path: SkyPath
+    if let currentPath = self.path, now.timeIntervalSince(lastMoveDate) < 5 {
+      path = currentPath
+    } else {
+      path = SkyPath(present: present(at: now), coordinate: coordinate)
+      self.path = path
+      lightDistance = SpringFollower(value: path.distance(at: oldShift))
+    }
+    lastMoveDate = now
+    lightDistance.follow(path.distance(at: shift), at: now)
   }
 
   /// The time the sky last came to rest on, carried on to now.
@@ -104,11 +130,17 @@ final class SkyClock {
 /// every frame, and jumped once it stopped.
 nonisolated struct SpringFollower {
 
-  private let spring = Spring(duration: 1, bounce: 0)
-  private var target = 0.0
-  private var startValue = 0.0
+  /// Sets off at once and eases out slowly, without passing the target.
+  private let spring = Spring(duration: 0.6, bounce: -0.4)
+  private var target: Double
+  private var startValue: Double
   private var startVelocity = 0.0
   private var startDate = Date.distantPast
+
+  init(value: Double) {
+    target = value
+    startValue = value
+  }
 
   func value(at date: Date) -> Double {
     startValue

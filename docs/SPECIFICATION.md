@@ -699,7 +699,8 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
 - Dragging moves the hours under a fixed white line, which points at the time the
   light shows. Later is lower. The light trails softly behind and settles
   within a second after the ruler, so a quick move never makes it flash past. A
-  quick swipe coasts. Each quarter of an hour gives a light tap.
+  quick swipe coasts. It moves by how much the light changes rather than by the
+  clock, so a sunset passed quickly keeps its colors for longer than a night. Each quarter of an hour gives a light tap.
 - The time stands beside the line, with **Yesterday** or **Tomorrow** when it is
   not today. The ruler reaches 24 hours to either side of the present.
 - While the light shows another time, a **Now** button below the time glides back

@@ -114,6 +114,9 @@ struct ContentView: View {
         hideInterface()
       }
     }
+    .onChange(of: observerLocation.coordinate, initial: true) { _, coordinate in
+      clock.coordinate = coordinate
+    }
     .onChange(of: scenePhase, initial: true) { _, newPhase in
       guard newPhase == .active else { return }
       lightTimer.reconcile()
