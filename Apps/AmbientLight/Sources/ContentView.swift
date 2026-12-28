@@ -28,6 +28,17 @@ struct ContentView: View {
         ZStack {
           Color.black
             .ignoresSafeArea()
+            // Reaches under the navigation bar, where the light itself has no frame.
+            .gesture(
+              TapGesture().onEnded {
+                if isInterfaceVisible {
+                  hideInterface()
+                } else {
+                  revealInterface()
+                }
+              },
+              isEnabled: hasSeenLightIntroduction && !lightTimer.isExpired
+            )
 
           SkyLightView(
             form: lightForm,
@@ -37,21 +48,11 @@ struct ContentView: View {
             isActive: !lightTimer.isExpired && scenePhase == .active
           )
           .opacity(isLightRisen ? 1 : 0)
-          .contentShape(Rectangle())
-          .gesture(
-            TapGesture().onEnded {
-              if isInterfaceVisible {
-                hideInterface()
-              } else {
-                revealInterface()
-              }
-            },
-            isEnabled: hasSeenLightIntroduction && !lightTimer.isExpired
-          )
-          .allowsHitTesting(!lightTimer.isExpired)
+          .allowsHitTesting(false)
 
           if lightTimer.isExpired {
             LightRestView(onWake: lightTimer.wake)
+              .ignoresSafeArea()
               .transition(.opacity)
           } else if !hasSeenLightIntroduction {
             LightIntroductionView {
@@ -62,15 +63,19 @@ struct ContentView: View {
             .transition(.opacity.combined(with: .blurReplace))
           }
         }
+        .background {
+          // The empty bar would take the taps meant for the light behind it.
+          NavigationBarInteraction(isEnabled: isInterfaceVisible)
+        }
         .toolbar {
           ToolbarItem(placement: .topBarTrailing) {
-            Button("Settings", systemImage: "gearshape") {
+            LightSettingsButton(isVisible: isInterfaceVisible) {
               isSettingsPresented = true
             }
-            .accessibilityIdentifier("light.settings")
           }
+          // The button brings its own glass, which leaves together with it.
+          .sharedBackgroundVisibility(.hidden)
         }
-        .toolbarVisibility(isInterfaceVisible ? .visible : .hidden, for: .navigationBar)
       }
       .sheet(isPresented: $isInterfaceVisible, onDismiss: { interfaceHideTask?.cancel() }) {
         LightControls(
@@ -144,6 +149,72 @@ struct ContentView: View {
       } catch {
         // Cancellation is expected whenever the interface is used again.
       }
+    }
+  }
+}
+
+/// The gear in the navigation bar, whose glass forms and dissolves in place.
+///
+/// UIKit moves a navigation bar with an animation of its own that SwiftUI cannot
+/// replace. The bar therefore stays, empty, and only the button in it comes and goes.
+private struct LightSettingsButton: View {
+
+  let isVisible: Bool
+  let onOpen: @MainActor @Sendable () -> Void
+
+  var body: some View {
+    GlassEffectContainer {
+      ZStack {
+        if isVisible {
+          Button(action: onOpen) {
+            Label("Settings", systemImage: "gearshape")
+              .labelStyle(.iconOnly)
+              .font(.title3)
+              .frame(width: 44, height: 44)
+              .contentShape(Circle())
+          }
+          .buttonStyle(.plain)
+          .glassEffect(.regular.interactive(), in: .circle)
+          .glassEffectTransition(.materialize)
+          .accessibilityIdentifier("light.settings")
+        }
+      }
+      // Keeps the size of the bar item while the button is away.
+      .frame(width: 44, height: 44)
+    }
+    .animation(.bouncy, value: isVisible)
+  }
+}
+
+/// Lets touches through the navigation bar around it while `isEnabled` is false.
+///
+/// SwiftUI has no way to do this for a bar that stays visible.
+private struct NavigationBarInteraction: UIViewControllerRepresentable {
+
+  let isEnabled: Bool
+
+  func makeUIViewController(context: Context) -> Controller {
+    Controller()
+  }
+
+  func updateUIViewController(_ controller: Controller, context: Context) {
+    controller.isBarInteractionEnabled = isEnabled
+  }
+
+  final class Controller: UIViewController {
+
+    var isBarInteractionEnabled = true {
+      didSet { apply() }
+    }
+
+    // The first update arrives before the controller joins the navigation stack.
+    override func viewIsAppearing(_ animated: Bool) {
+      super.viewIsAppearing(animated)
+      apply()
+    }
+
+    private func apply() {
+      navigationController?.navigationBar.isUserInteractionEnabled = isBarInteractionEnabled
     }
   }
 }

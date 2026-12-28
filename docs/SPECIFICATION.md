@@ -681,8 +681,9 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
 - The sheet has two heights and is resized by dragging. It opens low.
   - **Low**: only the **Screen Brightness** slider.
   - **Raised**: also the choices of light and frame, and the timer.
-- A navigation toolbar comes and goes with the sheet. It holds one gear button,
-  **Settings**, at the top trailing corner, and does not move or resize the light.
+- One gear button, **Settings**, sits in the navigation bar at the top trailing
+  corner. It forms and dissolves in place as the sheet comes and goes, and does not
+  move or resize the light. While it is away, the light can be tapped up to the top.
 - While the sheet is resized, each row fades in as it is uncovered and fades out
   as it is covered. The pictures of the light stay complete until they are gone.
 - Both heights follow the content, including at larger text sizes. When the
