@@ -76,6 +76,11 @@ tuist install
 tuist generate
 ```
 
+All app targets include LookInsideServer by default in Debug and DebugProduction.
+Use `TUIST_INCLUDE_LOOKINSIDE=false tuist generate` to opt out. Release builds
+exclude the server, and distribution tasks disable it at generation time.
+Keep `.withLookInside()` on the app target when copying HelloWorld.
+
 ### Building an app
 Use `mise build <scheme>` to install dependencies, generate the workspace, and
 build for a generic iOS Simulator. Pass extra xcodebuild arguments after `--`.

@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+#MISE description="Generate and open the AudioTimeline playground in Xcode"
+
+set -euo pipefail
+
+repository_root="$(git rev-parse --show-toplevel)"
+cd "$repository_root"
+
+tuist install
+tuist generate --no-open
+open "$repository_root/MuApps.xcworkspace"
+
+printf 'Select the AudioTimelinePlayground scheme and run on an iPhone or iPad.\n'

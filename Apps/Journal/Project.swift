@@ -324,7 +324,7 @@ let project = Project(
         ]),
         configurations: journalBundleConfigurations
       )
-    ),
+    ).withLookInside(),
 
     /// Development-only component catalog built through a normal iOS app
     /// executable instead of Xcode Preview's JIT runtime.
@@ -364,7 +364,7 @@ let project = Project(
         ]),
         configurations: journalConfigurations
       )
-    ),
+    ).withLookInside(),
 
     // MARK: - Vault data layer (target architecture)
 

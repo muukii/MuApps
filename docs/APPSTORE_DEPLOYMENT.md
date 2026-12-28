@@ -97,8 +97,11 @@ Deployment and verification select Xcode 27.2 explicitly on GitHub's
 [`xcode-27` runner](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md).
 Tuist requires the same version for local workspace generation. Tuist, xcbeautify and
 [ASC CLI](https://github.com/rorkai/App-Store-Connect-CLI) are pinned in `mise.toml`.
-Submodules are checked out recursively. The task disables Tinycurve's Reveal SDK
-for distribution, builds Release archives, preserves target entitlements, and keeps
+Submodules are checked out recursively. Local Debug and DebugProduction builds
+include LookInsideServer by default. Release excludes the framework. Distribution
+uses `TUIST_INCLUDE_LOOKINSIDE=false tuist generate --no-open` to omit the dependency
+entirely and also disables Tinycurve's Reveal SDK. The task builds Release
+archives, preserves target entitlements, and keeps
 the resolved version/build unchanged during Xcode export. Archives are not
 published as artifacts.
 The `.p8` file is created with owner-only permissions outside the checkout and

@@ -6,11 +6,6 @@ struct ContentView: View {
     false
   @AppStorage(SkyLightForm.storageKey) private var lightForm = SkyLightForm.edge
   @AppStorage(SkyLightFrame.storageKey) private var lightFrame = SkyLightFrame.fullScreen
-  #if DEBUG
-  @AppStorage(SkyLightMotion.storageKey) private var lightMotion = SkyLightMotion.ripples
-  #else
-  private let lightMotion = SkyLightMotion.ripples
-  #endif
 
   @Environment(AppContainer.self) private var appContainer
   @Environment(\.scenePhase) private var scenePhase
@@ -37,7 +32,6 @@ struct ContentView: View {
           SkyLightView(
             form: lightForm,
             lightFrame: lightFrame,
-            motion: lightMotion,
             coordinate: observerLocation.coordinate,
             display: display,
             isActive: !lightTimer.isExpired && scenePhase == .active

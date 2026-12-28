@@ -63,7 +63,7 @@ let project = Project(
           .release(name: "Release"),
         ]
       )
-    ),
+    ).withLookInside(),
     .target(
       name: "AmbientLightTests",
       destinations: .app,

@@ -58,11 +58,6 @@ struct LightControls: View {
           .contentShape(.rect)
         }
         .fadesAtSheetEdge()
-
-        #if DEBUG
-        MotionCandidatePicker()
-          .fadesAtSheetEdge()
-        #endif
       }
       .padding(.horizontal, 24)
       .padding(.top, 20)
@@ -386,26 +381,6 @@ private struct PlaceMap: View {
     .accessibilityLabel("Map")
   }
 }
-
-#if DEBUG
-/// Compares the candidates for the motion of the light.
-private struct MotionCandidatePicker: View {
-
-  @AppStorage(SkyLightMotion.storageKey) private var motion = SkyLightMotion.ripples
-
-  var body: some View {
-    Picker("Motion", selection: $motion) {
-      ForEach(SkyLightMotion.allCases) { motion in
-        switch motion {
-        case .ripples: Text(verbatim: "A Ripples").tag(motion)
-        case .viscous: Text(verbatim: "B Viscous").tag(motion)
-        }
-      }
-    }
-    .pickerStyle(.segmented)
-  }
-}
-#endif
 
 /// Starts the light timer, or counts it down.
 private struct TimerRow: View {

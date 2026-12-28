@@ -47,6 +47,6 @@ let project = Project(
           .release(name: "Release"),
         ]
       )
-    )
+    ).withLookInside()
   ]
 )
