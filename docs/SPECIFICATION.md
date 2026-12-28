@@ -775,6 +775,7 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
 - During normal viewing, the controls disappear completely, along with the
   system's Home indicator. Tapping the display brings them up from the bottom, and
   they leave straight down.
+- The ruler of the hours and the **Screen Brightness** slider blur in and out in place.
 - They hide when the display is tapped, when the sheet is dragged down, or
   without use after 6 seconds when low and 15 seconds when raised.
 

@@ -65,23 +65,27 @@ struct ContentView: View {
             .transition(.opacity.combined(with: .blurReplace))
           }
 
-          if isInterfaceVisible {
-            HStack(spacing: 0) {
-              BrightnessSlider(screenBrightness: appContainer.screenBrightness) { isHeld in
-                scheduleInterfaceHide(after: isHeld ? nil : .seconds(6))
+          ZStack {
+            if isInterfaceVisible {
+              HStack(spacing: 0) {
+                BrightnessSlider(screenBrightness: appContainer.screenBrightness) { isMoving in
+                  scheduleInterfaceHide(after: isMoving ? nil : .seconds(6))
+                }
+                Spacer(minLength: 0)
+                TimeRuler(clock: clock) { isMoving in
+                  scheduleInterfaceHide(after: isMoving ? nil : .seconds(6))
+                }
               }
-              Spacer(minLength: 0)
-              TimeRuler(clock: clock) { isMoving in
-                scheduleInterfaceHide(after: isMoving ? nil : .seconds(6))
-              }
+              .padding(.horizontal, 16)
+              .padding(.top, 8)
+              // Clears the raised sheet, or the low one where there is no more room.
+              .padding(.bottom, display.size.height > display.size.width ? 320 : 100)
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
+              .transition(BlurFade())
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            // Clears the raised sheet, or the low one where there is no more room.
-            .padding(.bottom, display.size.height > display.size.width ? 320 : 100)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .transition(.opacity)
           }
+          // An animation from outside the navigation stack does not reach in here.
+          .animation(.smooth, value: isInterfaceVisible)
         }
         .background {
           // The empty bar would take the taps meant for the light behind it.
@@ -173,6 +177,17 @@ struct ContentView: View {
         // Cancellation is expected whenever the interface is used again.
       }
     }
+  }
+}
+
+/// Blurs in and out in place. `blurReplace` also scales, which would move the
+/// columns at the two edges toward each other.
+private struct BlurFade: Transition {
+
+  func body(content: Content, phase: TransitionPhase) -> some View {
+    content
+      .blur(radius: phase.isIdentity ? 0 : 12)
+      .opacity(phase.isIdentity ? 1 : 0)
   }
 }
 
