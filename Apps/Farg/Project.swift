@@ -200,7 +200,7 @@ let project = Project(
           .release(name: "Release", xcconfig: "xcconfig/Version.xcconfig"),
         ]
       )
-    ),
+    ).withLookInside(),
     .target(
       name: "FargTests",
       destinations: [.iPhone],

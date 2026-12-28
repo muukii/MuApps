@@ -28,7 +28,7 @@ let project = Project(
         "ASSETCATALOG_COMPILER_APPICON_NAME": "",
         "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": "",
       ]))
-    ),
+    ).withLookInside(),
     .target(
       name: "AudioTimelinePlaygroundTests",
       destinations: .app,
