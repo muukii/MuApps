@@ -76,10 +76,11 @@ struct TimeRuler: View {
       Capsule()
         .fill(.white)
         .frame(height: 3)
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 6)
         .allowsHitTesting(false)
     }
-    .frame(width: 60)
+    // As wide as the toolbar button above it.
+    .frame(width: 44)
     .frame(maxHeight: 380)
     .clipShape(.capsule)
     .glassEffect(.regular.interactive(), in: .capsule)
@@ -179,7 +180,7 @@ private struct RulerMarks: View {
             at: CGPoint(x: size.width / 2, y: y)
           )
         } else {
-          let width: CGFloat = isHour ? 20 : 10
+          let width: CGFloat = isHour ? 16 : 8
           context.fill(
             Path(
               roundedRect: CGRect(x: (size.width - width) / 2, y: y - 0.75, width: width, height: 1.5),

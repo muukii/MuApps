@@ -694,8 +694,8 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
   unfolds. Half open, the system places the sheet on one side of the fold.
 
 ### Time of the Sky
-- A vertical ruler of the hours in Liquid Glass stands at the trailing edge. It
-  comes and goes with the controls and moves the light to another time.
+- A vertical ruler of the hours in Liquid Glass stands at the trailing edge, as
+  wide as the **Settings** button above it. It comes and goes with the controls and moves the light to another time.
 - Dragging moves the hours under a fixed white line, which points at the time the
   light shows. Later is lower. The light follows continuously, and a quick swipe
   coasts. Each quarter of an hour gives a light tap.
