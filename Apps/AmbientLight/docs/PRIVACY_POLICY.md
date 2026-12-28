@@ -1,4 +1,4 @@
-# Calm Light privacy policy — replacement draft
+# Dusklit privacy policy — replacement draft
 
 ## Publication status
 
@@ -10,8 +10,11 @@ currently linked from App Store Connect and the app is:
 The public page lists `muukii.app@gmail.com` as the support contact. This draft
 corrects its description of saved effect parameters and its claim that users
 can delete app data from within the app. Only the selected scene and
-introduction-completion flag are persisted by the inspected implementation;
+introduction-completion flag were persisted at that time;
 there is no in-app delete/reset action.
+
+Updated on 2026-12-27 for the light of the sky, which uses location. The
+published policy must be replaced before a build that asks for location ships.
 
 Review the text below before replacing the public page. In particular, confirm
 that the support-email handling described below matches the owner's practice.
@@ -20,40 +23,53 @@ Do not publish this preparation section.
 
 ---
 
-# Privacy Policy — Calm Light
+# Privacy Policy — Dusklit
 
 ## App data
 
-Calm Light displays animated light on your iPhone or iPad. It does not require
-an account. The app does not collect personal information or send your scene
-choices, adjustments, or app usage to the developer. It contains no advertising,
-tracking, or developer-operated analytics. Its light scenes work without an
-internet connection.
+Dusklit displays the light of the sky on your iPhone or iPad. It does
+not require an account. The app does not send your location, settings, or app
+usage to the developer. It contains no advertising, tracking, or
+developer-operated analytics.
+
+## Location
+
+With your permission, Dusklit uses your approximate location while the app is
+in use, to calculate where the sun and moon stand above you. The calculation
+happens on your device. The app rounds the location to a tenth of a degree and
+keeps the last one on your device, so it can show the right sky the next time.
+It is not sent to the developer.
+
+When you open the settings, a map shows the area in use. Apple Maps
+provides it, so Apple receives a request for the map of that area and handles it
+under [Apple's privacy policy](https://www.apple.com/legal/privacy/).
+
+You can turn location off at any time in the Settings app. Dusklit then
+erases the saved location the next time it runs, and estimates the sky from your
+device's time zone instead.
+
+If you add the Dusklit widget, the app shares the saved approximate location and
+the form of the light with it on your device. The widget does not request your
+location itself, and sends nothing to the developer.
 
 ## Settings on your device
 
-Calm Light stores two preferences locally:
+Dusklit also stores these preferences locally:
 
-- The last selected light scene, so it can open that scene the next time.
-- Whether you have completed the introduction, so the introduction is not
-  shown again on every launch.
+- Whether you have completed the introduction.
+- The form and frame of the light you chose.
+- The screen brightness you chose in the app, if any.
 
-Scene adjustments, such as color, motion, flicker, and brightness, are held
-temporarily while the app is running. Timer state is also temporary. These
-values are not saved as persistent preferences by Calm Light and may reset
-when the app is closed by the system or relaunched.
-
-The two saved preferences remain on your device until the app changes them or
-you delete the app. Calm Light does not provide an in-app data deletion or
-reset button. Deleting the app removes its local settings. Apple's device
-backup and restoration features may include or restore app settings according
-to your system settings; Calm Light does not operate its own backup service.
+Timer state is temporary. Deleting the app removes its saved location and
+preferences. Apple's device backup and restoration features may include or
+restore app settings according to your system settings; Dusklit does not
+operate its own backup service.
 
 ## Privacy links and support
 
 Opening the privacy policy opens a web page in your browser. That website and
 browser may process information according to their own privacy practices.
-Calm Light does not attach your saved preferences or scene settings to the
+Dusklit does not attach your location or saved preferences to the
 link.
 
 If you choose Contact Support, your email app opens. You decide whether to send

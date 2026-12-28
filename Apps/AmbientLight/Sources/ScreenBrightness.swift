@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Calm Light's own screen brightness, kept only while the light is showing.
+/// Dusklit's own screen brightness, kept only while the light is showing.
 ///
-/// Calm Light leaves the device brightness alone until the person adjusts it
+/// Dusklit leaves the device brightness alone until the person adjusts it
 /// in the app. From then on, it applies the remembered level whenever the
 /// light comes to the foreground, and returns the brightness the device had
 /// before whenever the app moves to the background or the timer turns the
@@ -20,11 +20,12 @@ final class ScreenBrightness {
     set { defaults.set(newValue, forKey: Self.preferredLevelKey) }
   }
 
-  /// The device's brightness before Calm Light changed it, while overriding.
+  /// The device's brightness before Dusklit changed it, while overriding.
   @ObservationIgnored
   private var deviceLevel: Double?
 
-  /// The value Calm Light last applied, to tell its own changes from others.
+  /// The value Dusklit last applied. It stays when someone else changes the
+  /// brightness, so a late notification about an older value corrects itself.
   @ObservationIgnored
   private var appliedLevel: Double?
 
@@ -66,22 +67,25 @@ final class ScreenBrightness {
     if engaged {
       if let preferredLevel {
         apply(preferredLevel)
+      } else {
+        refreshLevel()
       }
-    } else if let deviceLevel {
-      self.deviceLevel = nil
+    } else {
       appliedLevel = nil
-      screen?.brightness = deviceLevel
+      if let deviceLevel {
+        self.deviceLevel = nil
+        screen?.brightness = deviceLevel
+      }
+      refreshLevel()
     }
-    refreshLevel()
   }
 
-  /// Sets and remembers Calm Light's brightness.
+  /// Sets and remembers Dusklit's brightness.
   func setLevel(_ value: Double) {
     let value = min(max(value, 0), 1)
     preferredLevel = value
     guard isEngaged else { return }
     apply(value)
-    level = value
   }
 
   private func apply(_ value: Double) {
@@ -91,25 +95,36 @@ final class ScreenBrightness {
     }
     appliedLevel = value
     screen.brightness = value
+    level = value
   }
 
   private func screenBrightnessDidChange() {
     refreshLevel()
-    guard isEngaged, let appliedLevel, abs(level - appliedLevel) > 0.01 else {
-      return
+    if isEngaged, appliedLevel != nil {
+      // Someone else may have changed the brightness while the light was showing.
+      preferredLevel = level
     }
-    // Someone else changed the brightness while the light was showing.
-    self.appliedLevel = level
-    preferredLevel = level
   }
 
   private func refreshLevel() {
     if let screen {
-      level = screen.brightness
+      level = Self.level(reading: screen.brightness, applied: appliedLevel)
     }
   }
 
-  /// Calm Light presents a single window scene.
+  /// The level to show when the screen reports `reading`.
+  ///
+  /// iOS rounds the brightness it reports to steps of 0.05. A reading that is
+  /// only the rounded form of the applied level means nothing has changed, and
+  /// showing it would pull the slider away from where the person left it.
+  nonisolated static func level(reading: Double, applied: Double?) -> Double {
+    guard let applied, abs(reading - applied) < 0.03 else {
+      return reading
+    }
+    return applied
+  }
+
+  /// Dusklit presents a single window scene.
   private var screen: UIScreen? {
     let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
     return (scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)?.screen

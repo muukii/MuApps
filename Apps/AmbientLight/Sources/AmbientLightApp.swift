@@ -20,11 +20,11 @@ struct AmbientLightApp: App {
       runtime.root { services in
         let container = services.container
         DeviceHeadroomReader {
-          ContentView(defaults: container.defaults)
+          ContentView()
             .background(.black)
         }
         .environment(container)
-        .tint(Color(red: 0.98, green: 0.69, blue: 0.36))
+        .tint(.white)
         .statusBarHidden()
         .onChange(of: scenePhase, initial: true) { _, phase in
           container.setScenePhase(phase)

@@ -4,11 +4,15 @@
     "" : {
 
     },
-    "%@ K" : {
-
-    },
-    "%@%%" : {
-
+    "%@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$@"
+          }
+        }
+      }
     },
     "1" : {
 
@@ -22,61 +26,19 @@
     "8" : {
 
     },
-    "Angle: %.0f°" : {
-
-    },
-    "Animation: %.2f" : {
-
-    },
     "Begin" : {
 
     },
-    "CALM LIGHT" : {
+    "DUSKLIT" : {
 
     },
-    "Choose a scene, shape its light, and let a timer end the glow quietly." : {
-
-    },
-    "Color 1" : {
-
-    },
-    "Color 2" : {
-
-    },
-    "Color 3" : {
-
-    },
-    "Color 4" : {
-
-    },
-    "Color Speed: %.2f" : {
-
-    },
-    "Complexity: %.1f" : {
-
-    },
-    "Density: %.2f" : {
-
-    },
-    "Drift: %.2f" : {
+    "Dusklit uses your approximate location to follow the sky above you. The calculation happens on this device. The map is loaded from Apple." : {
 
     },
     "Exposure Adjust" : {
 
     },
-    "Flow Direction: %@" : {
-
-    },
-    "Frequency: %.1f" : {
-
-    },
-    "Glow: %.2f" : {
-
-    },
     "HDR" : {
-
-    },
-    "HDR Headroom: %.1fx" : {
 
     },
     "Headroom Values" : {
@@ -85,25 +47,13 @@
     "Left: SDR / Right: HDR (headroom: 4)" : {
 
     },
-    "Let the light end on its own" : {
-
-    },
     "Light off" : {
 
     },
-    "Linear" : {
+    "Location" : {
 
     },
-    "OKLAB" : {
-
-    },
-    "OKLCH" : {
-
-    },
-    "Peak Brightness: %.1fx" : {
-
-    },
-    "Radial" : {
+    "Location is off, so the sky is estimated from your time zone. Sunrise, sunset and the moon may be off." : {
 
     },
     "Red" : {
@@ -112,10 +62,7 @@
     "Same HDR color with different headroom values" : {
 
     },
-    "Saturation: %.2f" : {
-
-    },
-    "Scale: %.1f" : {
+    "Screen Brightness" : {
 
     },
     "SDR" : {
@@ -127,22 +74,13 @@
     "Set down your screen.\nLet it glow." : {
 
     },
-    "Speed: %.2f" : {
-
-    },
-    "sRGB" : {
-
-    },
     "System colors with exposure adjustment (-2 to +4)" : {
 
     },
     "Tap to wake" : {
 
     },
-    "Wave Height: %.2f" : {
-
-    },
-    "When time ends, the light turns off and the screen can sleep." : {
+    "The light of the sky above you now, changing with the sun and the moon. Dusklit uses your approximate location to follow it." : {
 
     },
     "White" : {

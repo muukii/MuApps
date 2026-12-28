@@ -619,147 +619,207 @@ VoiceRecorder is a simple SwiftUI utility app for continuously streaming the sel
 
 ---
 
-# AmbientLight (Calm Light) - Product Specification
+# AmbientLight (Dusklit) - Product Specification
 
 ## Overview
 
-AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light, that turns the device screen into a full-screen HDR ambient light with animated organic color patterns.
+AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, that turns the device screen into the light of the sky above the observer right now. It shows no picture of the sun, the moon or a landscape, only the direction, amount and color of their light.
 
 ## Core Features
 
 ### Ambient Display
-- Shows each ambient scene edge-to-edge.
+- Shows one abstract light in one of two forms, **Border** or **Sides**, held by
+  one of two frames, **Full Screen** or **Capsule**. There are no other scenes
+  and no tuning controls.
+- **Full Screen** (the default) fills the whole display to its very edges, in
+  every orientation.
+- **Capsule** holds the light in one large, centered capsule on black, clear of
+  the safe area. It stands upright, and lies down where the display is at least
+  one and a half times as wide as it is tall.
 - Uses SwiftUI stitchable Metal shaders for GPU-rendered effects.
-- Renders every scene in extended dynamic range (EDR) where the display
-  supports it. Each scene passes a headroom-tagged color to its shader, which
-  lets SwiftUI raise the display's headroom; shader output alone would stay
-  clipped at SDR white.
-- Each scene requests a fixed 4× boost over SDR white and never exceeds the
-  headroom the display currently provides. Because the display offers more
-  headroom as the screen brightness falls, a fixed request keeps the light
-  proportional to the screen brightness; at maximum brightness the light
-  reaches the display's own HDR limit (measured at 3.2× on iPad Pro 11-inch M4).
+- The colors are Display P3, in the app and in its widget. Where a display only
+  covers sRGB, they appear as deep as it allows.
+- On an HDR display the brightest parts of daylight rise above standard white, up
+  to four times it and never above what the display can show at that moment. The
+  shadows stay as they are. The boost fades out during twilight, so the night
+  stays as dim as on a standard display.
 - Hides the status bar and forces dark appearance for an uninterrupted light surface.
 - Disables the device idle timer while the app is active so the light remains on; idle timer behavior is restored when the app becomes inactive or enters the background.
 
-### Scenes
-- Includes four selectable ambient scenes, in this order:
-  - Amber Fog
-  - Candle
-  - Aurora
-  - Color Tide
-- New installations open on Amber Fog by default. A saved selection of a removed or unavailable scene, including Firelight or Moon Smoke, also resets to Amber Fog.
-- The last selected scene is stored locally and restored on next launch, including its matching artwork and adjustment controls.
+### Light of the Sky
+- The light follows the real sky for the observer's latitude, longitude and the
+  current time, or the time chosen on the ruler, and keeps changing while it is shown.
+- **Border** (the default): one wide, soft border between light and shadow
+  crosses the frame.
+- **Sides**: light enters from the sides of the frame that face the sun or the
+  moon, and shadow lies away from them. In a capsule, the whole rounded rim gives
+  light, each stretch by the way it faces.
+- **Direction**: the light comes from where the sun stands: from one side in the
+  morning, from above at midday and from the other side in the evening. In the
+  northern hemisphere it moves left to right; in the southern hemisphere, right
+  to left. After sunset it lingers low, and moonlight comes from the side the
+  moon itself is lit on.
+- **Amount**: the higher the sun, the more of the frame is lit. At night the
+  moon's lit share sets the amount. A full moon leaves no shadow, and a night
+  without a moon is almost dark.
+- **Color**: five blended colors follow the height of the sun: cream at midday,
+  orange and red at the horizon, violet and blue in twilight. Mornings are
+  cooler than evenings. At night they turn to blue moonlight.
+- **Night**: the light dims after sunset so that it stays gentle in a dark room.
+- **Motion**: the edge of the shadow bends and sways slowly in place, and its
+  softness varies. It never travels across the frame.
+- Over that slow motion, the borders between colors flow like a thick liquid:
+  broad lobes swell out of the light and draw back over about seven seconds, and
+  what lies farther from the light follows later. The flow is irregular and does
+  not visibly repeat. Only the borders move; the even parts of the light and its
+  brightness stay still.
+- With **Reduce Motion** on, the sway, bending and flow stop; only the real change of
+  the sky remains.
+- Sun positions are accurate to about 0.05° and moon positions to about 0.5°.
 
-### Amber Fog Candlelight
-- Amber Fog casts a continuous, soft pool of warm light with irregular candlelike
-  fluctuations in brightness, warmth and spread.
-- **Fine Tune** provides **Color Temperature** from 1600 K to 2800 K in 25 K
-  steps (default 1900 K), **Flicker** from 0% to 100% (default 50%), and
-  **Brightness** from 0% to 100% (default 75%). These are scene-local controls.
-- The adjustment gesture changes flicker horizontally and brightness vertically.
-- Color temperature follows Planckian chromaticity calculated with the CIE 1931
-  standard observer. Brightness scales the light uniformly to preserve its color.
-- Slow, smooth variation combines with smaller, quicker flutter and occasional
-  gentle dips. The same source drives the whole light surface and small changes
-  in warmth; it does not cycle through separate colored bands.
-- At zero flicker, the light is steady. At zero brightness, the surface is black.
-  Animation pauses in either state and while the scene is inactive.
-- Temperature describes the rendered light model; screen brightness is relative
-  and does not represent calibrated room illumination or display luminance.
+### Controls
+- The controls are one system sheet in Liquid Glass, so the colors of the light
+  show through it. The light behind is never dimmed and can still be tapped.
+- The sheet has two heights and is resized by dragging. It opens low.
+  - **Low**: only the light timer.
+  - **Raised**: also the choices of light and frame.
+- One gear button, **Settings**, sits in the navigation bar at the top trailing
+  corner. It forms and dissolves in place as the sheet comes and goes, and does not
+  move or resize the light. While it is away, the light can be tapped up to the top.
+- While the sheet is resized, each row fades in as it is uncovered and fades out
+  as it is covered. The pictures of the light stay complete until they are gone.
+- Both heights follow the content, including at larger text sizes. When the
+  raised content does not fit the display, it scrolls. At accessibility
+  text sizes **Light** and **Frame** stack, and so do the timer choices.
+- On an iPhone in landscape the sheet keeps both heights and does not cover the
+  whole light.
+- On iPhone Duo the light and the controls follow the display as it folds and
+  unfolds. Half open, the system places the sheet on one side of the fold.
 
-### Candle
-- Candle reproduces how a single candle flame's light behaves over time. In
-  still air the flame burns almost steadily, wandering by about 2% over tens
-  of seconds. Air movement causes the visible flicker:
-  - Draft episodes of roughly 1.5–6.5 seconds, during which the light
-    oscillates near the flame's natural flicker frequency of about 10 Hz and
-    loses a few percent of its output.
-  - Gusts that pull the light down by roughly 10–30% within tens of milliseconds, then
-    let it recover over a fraction of a second with a small overshoot.
-  The light therefore spends most of its time near full output and departs
-  from it in dips, rather than swelling evenly above and below an average.
-- Dimmer moments are slightly warmer (up to 70 K lower), and the pool of light
-  leans slightly while the air moves.
-- **Fine Tune** provides **Color Temperature** from 1600 K to 2800 K in 25 K
-  steps (default 1850 K), **Draft** from 0% to 100% (default 50%), and **Glow
-  Size** from 60% to 140% (default 100%). These are scene-local controls.
-- The adjustment gesture changes draft horizontally and glow size vertically.
-- Color uses the same Planckian table as Amber Fog. At zero draft, the light
-  keeps only its slow wander.
-- Flicker stays within three 10% flashes in any second at every draft
-  setting. When Dim Flashing Lights is on, Candle removes the 10 Hz
-  oscillation and recovery overshoot and makes gusts shallower and slower.
-- Brightness follows the screen brightness; Candle has no separate light level.
+### Time of the Sky
+- A vertical ruler of the hours in Liquid Glass stands at the trailing edge, as
+  wide as the **Settings** button above it. It comes and goes with the controls
+  and moves the light to another time.
+- Dragging moves the hours under a fixed white line, which points at the time the
+  light shows. Later is lower. The light trails softly behind and settles
+  within a second after the ruler, so a quick move never makes it flash past. A
+  quick swipe coasts. It moves by how much the light changes rather than by the
+  clock, so a sunset passed quickly keeps its colors for longer than a night.
+  Each quarter of an hour gives a light tap.
+- The time stands beside the line, with **Yesterday** or **Tomorrow** when it is
+  not today. The ruler reaches 24 hours to either side of the present.
+- While the light shows another time, a **Now** button below the time glides back
+  to the present. The ruler also comes to rest on the present when it stops close
+  to it.
+- A moved sky keeps running at the pace of the clock, and stays after the
+  controls disappear. It is not stored: a new launch shows the present.
+- The pictures of the light and the sky described in the settings follow the
+  chosen time once the ruler rests.
+- With VoiceOver the ruler is adjustable in steps of 30 minutes.
+- In landscape the ruler is shorter, and the raised sheet covers the time beside
+  it.
+
+### Choosing the Light
+- The raised controls hold two separate choices side by side: **Light**
+  (**Border / Sides**) and **Frame** (**Full Screen / Capsule**). Changing one
+  keeps the other. The current option of each is outlined in white.
+- Each option is a small picture of the display with the light a tap on it leads
+  to at the time of the sky: that option together with the current choice on the other side.
+  Changing one side therefore cross-fades the pictures of the other.
+- Tapping a picture cross-fades to that light. Both choices are remembered on
+  the device for later launches.
+
+### Location
+- Dusklit asks for location while in use, with reduced accuracy, after the
+  introduction is completed. It refreshes the place each time it becomes active.
+- The place is rounded to 0.1° and stored only on the device, so the next launch
+  shows the right sky at once. It is erased when location access is turned off.
+- Without location, the longitude is estimated from the time zone and the
+  latitude is set to 35° north, so times and hemisphere may be wrong. The
+  settings say so and offer **Allow Location in Settings**.
+- The settings show the place in use on a map that cannot be moved.
+  A known place is a circle over the surrounding area, never a pin, labeled
+  **Your approximate location**. An estimated place shows only that part of the
+  world, without a mark, labeled **Place estimated from your time zone**.
+- Apple Maps provides the map, which loads when the settings are opened.
+  Until it loads, or without a connection, an empty map takes its place.
 
 ### Screen Brightness
-- Whenever the scene interface is visible, a **Screen Brightness** slider sits
-  above the Light Dock. It shows the device's current screen brightness and
-  changes it directly.
-- Calm Light does not change the screen brightness until the slider is used.
+- A vertical **Screen Brightness** slider in Liquid Glass stands at the leading
+  edge, in the same size and at the same height as the ruler of the hours opposite.
+  It comes and goes with the controls, shows the device's current screen
+  brightness as a white fill that rises from the bottom, and changes it directly.
+- The slider has no thumb. Dragging anywhere on it, up for brighter, changes the
+  level by the distance of the drag, so touching it does not make the level jump.
+  It moves like any system slider: flicked, it coasts to rest, and it can be caught
+  on the way. Pulled past either end, the column stretches a little and springs back.
+  It stays exactly where it is released, although iOS reports the brightness only
+  in steps of 5%.
+- Dusklit does not change the screen brightness until the slider is used.
   From then on it remembers the chosen level and applies it whenever the light
   is showing in the foreground, including on later launches.
-- When Calm Light moves to the background or the light timer turns the light
-  off, the device returns to the brightness it had before Calm Light changed
+- When Dusklit moves to the background or the light timer turns the light
+  off, the device returns to the brightness it had before Dusklit changed
   it. Opening Control Center or another overlay does not restore it.
 - A brightness change made outside the app while the light is showing, such as
-  in Control Center, becomes Calm Light's remembered level.
-- Using the slider keeps the interface visible; it hides again after the usual
-  delay once the slider is released.
+  in Control Center, becomes Dusklit's remembered level.
+- Using the slider keeps the controls visible; they hide again after the usual
+  delay once the slider has come to rest.
 
 ### Interaction
-- Light artwork extends to the screen edges, while scene labels, controls and
-  adjustment actions respect the current window's safe area in portrait and
-  landscape, including the camera cutout and home indicator.
-- A fresh installation opens with a single live-scene introduction explaining
-  that people can choose a scene, shape its light, and set a timer. Completing
-  the introduction reveals the production controls over the same scene rather
-  than navigating through a separate tutorial carousel.
+- The light fills the window, while labels and controls respect its safe area in
+  portrait and landscape, including the camera cutout and home indicator.
+- A fresh installation opens with a single introduction over the live light. It
+  explains that the light follows the sky above and that Dusklit uses the
+  approximate location to follow it.
 - The introduction scrolls when its content does not fit the available height,
   keeping **Begin** reachable at larger text sizes and in shorter windows.
-- During normal viewing, the interface disappears completely. Tapping the
-  display reveals the current scene's ordered position, user-facing name and
-  description, plus the **Screen Brightness** slider and a bottom
-  **Scenes / Adjust / Timer** Light Dock. They hide again after a short
-  inactive period or when the display is tapped.
-- The Light Dock keeps its three icon-above-label actions in one horizontal row
-  at every text size.
-- **Scenes** enters the full-size scene switcher. Long-pressing anywhere remains
-  a shortcut to the same mode instead of being its only discoverable entrance.
-- In switcher mode, horizontal scrolling is enabled and each pattern is shown with side margins for browsing. The centered scene is the active selection, and one gesture advances at most one scene even on iPad. Opening or closing the switcher transforms the same live scene without changing its scroll position.
-- Select **Done** to return from switcher mode to the full-screen selected scene.
-- The switcher's gesture hint wraps at larger text sizes.
-- **Adjust** reveals a temporary matrix control overlay for pattern-specific
-  two-axis adjustment. The overlay states what each scene's gesture changes and
-  exposes **Fine Tune** and **Done** actions.
-- The adjustment hint, matrix and **Fine Tune / Done** actions occupy separate
-  layout regions so the matrix fits between the surrounding controls.
-- The matrix control hides automatically after a short delay, remains visible
-  while the user is dragging it, and can open a native sheet containing the
-  scene's complete slider and color controls.
+- During normal viewing, the controls disappear completely, along with the
+  system's Home indicator. Tapping the display brings them up from the bottom, and
+  they leave straight down.
+- The ruler of the hours and the **Screen Brightness** slider blur in and out in place.
+- They hide when the display is tapped, when the sheet is dragged down, or
+  without use after 6 seconds when low and 15 seconds when raised.
 
 ### Light Timer
-- **Timer** presents 15-minute, 30-minute, and one-hour session choices.
-- Timer content scrolls when needed; duration choices remain in one horizontal
-  row at every text size.
-- A running timer can be replaced or stopped from the same sheet.
-- When the timer reaches zero, the rendered scene is covered by a black resting
-  screen and Calm Light releases its idle-timer override so the device can sleep.
-  Tapping **Light off** wakes the scene and restores normal keep-awake behavior.
+- The raised controls offer 15-minute, 30-minute, and one-hour sessions.
+- While a timer runs, the remaining time and **Stop Timer** take their place.
+- When the timer reaches zero, the light is covered by a black resting
+  screen, any open sheet closes, and Dusklit releases its idle-timer override so the device can sleep.
+  Tapping **Light off** wakes the light and restores normal keep-awake behavior.
 
-### About and Privacy
-- The visible scene interface includes an **About Calm Light** information button
-  beside the scene title. It opens a sheet with **Privacy Policy**, **Contact
-  Support**, and the bundled candle-color data attribution.
+### Widget
+- **Sky Light** shows the light of the sky right now on the Home Screen, in the
+  small, medium and large sizes. It fills the widget to its edges and carries no
+  text. Tapping it opens Dusklit.
+- The light has the same direction, amount and color as in the app. It follows the
+  form chosen there, **Border** or **Sides**, and changes as soon as another is
+  chosen. The frame does not apply, because a widget has its own.
+- It uses the place Dusklit last knew. Without one, the sky is estimated from
+  the time zone, as in the app. The widget itself never asks for location.
+- A new light appears every ten minutes, also while Dusklit is not open. iOS may
+  delay it to save power.
+- The picture is still and stays within standard dynamic range: widgets can
+  neither run the light's motion nor its shader.
+- On a tinted or clear Home Screen it loses its own colors. The light becomes a
+  pale glow, and its dark parts turn into clear glass, so a dim night light is
+  barely visible there.
+- VoiceOver reads the sun's height or the moon's lit share.
+
+### Settings
+- The gear button opens the **Settings** sheet over the controls. It shows the
+  map of the place in use, the sun's height or the moon's lit share, how location
+  is used, **Privacy Policy** and **Contact Support**.
+- The controls stay while the settings are open.
 - The privacy link opens the app's published policy; the support action opens
   an email addressed to the public support contact. No message is sent automatically.
-- Opening About preserves the selected scene and running timer. **Done** or
+- Opening the settings preserves the running timer. **Done** or
   dismissing the sheet returns to the light controls.
-- Preferences are stored on the device using UserDefaults. The app bundles a
+- Preferences, including the chosen light, and the approximate place are stored on the device using UserDefaults. The app bundles a
   privacy manifest declaring this use, no tracking, and no collected data.
 
 ## Platform and Integrations
 - Target platforms: iPhone and iPad, with native full-screen layouts on both.
 - Minimum deployment target follows the MuApps shared iOS app target.
 - Bundle identifier: `app.muukii.ambientlight`.
-- User-facing display name: Calm Light.
+- User-facing display name: Dusklit.

@@ -15,9 +15,12 @@
 			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
 			<key>NSPrivacyAccessedAPITypeReasons</key>
 			<array>
-				<!-- AppStorage retains currentPage and hasSeenLightIntroduction
-				     as preferences accessible only to Calm Light itself. -->
+				<!-- Preferences and the last approximate location are kept
+				     on the device, accessible only to Dusklit itself. -->
 				<string>CA92.1</string>
+				<!-- The light and the place are also copied to the App
+				     Group, where only Dusklit's own widget reads them. -->
+				<string>1C8F.1</string>
 			</array>
 		</dict>
 	</array>
