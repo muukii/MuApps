@@ -77,6 +77,32 @@ static inline float2 skyBend(float2 p, float time) {
   return q - p;
 }
 
+/// Ripples over the sway, each lasting two to four seconds.
+///
+/// They move the plane and not the color, so they show only where the color
+/// changes, and the even parts of the light stay still.
+static inline float2 skyRipple(float2 p, float time) {
+  float2 wide = float2(
+    skyNoise(float3(p * 1.9f + 41.0f, time * 0.27f)),
+    skyNoise(float3(p * 1.9f + 57.0f, time * 0.27f)));
+  float2 fine = float2(
+    skyNoise(float3(p * 3.1f + 73.0f, time * 0.48f)),
+    skyNoise(float3(p * 3.1f + 89.0f, time * 0.48f)));
+  return 0.090f * (wide - 0.5f) + 0.030f * (fine - 0.5f);
+}
+
+/// The tide of the light, from -1 to 1: in for four seconds, out for six, like
+/// a calm breath. No two breaths are equally deep.
+///
+/// Ten seconds divide the four hours after which `SkyClock` turns back, so the
+/// turn falls between two breaths.
+static inline float skyBreath(float time) {
+  float phase = fract(time / 10.0f);
+  float cycle = phase < 0.4f ? phase / 0.8f : 0.5f + (phase - 0.4f) / 1.2f;
+  float depth = mix(0.55f, 1.0f, skyNoise(float3(5.0f, 11.0f, time * 0.06f)));
+  return -depth * cos(2.0f * M_PI_F * cycle);
+}
+
 static inline float2 skyTurn(float2 u, float angle) {
   return float2(u.x * cos(angle) - u.y * sin(angle), u.x * sin(angle) + u.y * cos(angle));
 }
@@ -99,6 +125,8 @@ static inline float skySoftStep(float d, float sigma) {
 struct SkyPoint {
   float2 p;
   float2 bend;
+  /// The quicker, smaller part of the motion: the ripples and the breath.
+  float2 stir;
   float2 halfSize;
   bool isCapsule;
   float time;
@@ -132,7 +160,7 @@ struct SkyPoint {
 struct SkyEdge {
   static float field(SkyPoint point, float2 u, float fill) {
     constexpr float softness = 0.20f;
-    float2 p = point.p + point.bend;
+    float2 p = point.p + point.bend + point.stir;
     float s = point.along(p, u);
     float border = (1.0f - 2.0f * fill) * 0.8f
       + 0.07f * skyDrift(p, 0.0f, point.time)
@@ -148,7 +176,11 @@ struct SkySides {
   static float field(SkyPoint point, float2 u, float fill) {
     constexpr float softness = 0.30f;
     float2 halfSize = point.halfSize;
-    float2 p = point.p + 0.7f * point.bend * smoothstep(0.0f, 0.5f, point.depth());
+    // The lamps stay in place at the rim. The stir is small enough to set in
+    // right beside it, where the narrow borders of this form are.
+    float2 p = point.p
+      + 0.7f * point.bend * smoothstep(0.0f, 0.5f, point.depth())
+      + 0.6f * point.stir * smoothstep(0.0f, 0.16f, point.depth());
 
     float moonShare = 1.0f - point.sunShare;
     float high = point.sunShare * point.sunHeight;
@@ -284,15 +316,23 @@ static half4 skyScene(
   // The light's direction itself sways a little.
   float sway = 0.08f * skyAir(float2(0.37f, 0.71f), 1.0f, time);
 
+  // Looking a little closer to the light lets the light come a little closer.
+  float breath = 0.022f * skyBreath(time);
+  float2 ripple = skyRipple(p, time);
+
   float t = 0.0f;
   if (moonPresence < 1.0f) {
-    t += (1.0f - moonPresence) * Form::field(point, skyTurn(sun.xy, sway), sun.z);
+    float2 u = skyTurn(sun.xy, sway);
+    point.stir = ripple + breath * u;
+    t += (1.0f - moonPresence) * Form::field(point, u, sun.z);
   }
   if (moonPresence > 0.0f) {
     // A full moon has no dark side: light fills the display and only a faint
     // sway is left.
     float whole = 0.97f + 0.05f * skyAir(p * 0.7f, 4.0f, time) + 0.04f * p.y;
-    t += moonPresence * mix(Form::field(point, skyTurn(moon.xy, sway), moon.z), whole, moon.w);
+    float2 u = skyTurn(moon.xy, sway);
+    point.stir = ripple + breath * u;
+    t += moonPresence * mix(Form::field(point, u, moon.z), whole, moon.w);
   }
 
   // Each border between two colors bends by its own amount, so the bands pull

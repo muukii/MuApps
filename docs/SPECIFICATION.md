@@ -642,7 +642,12 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
 - **Night**: the light dims after sunset so that it stays gentle in a dark room.
 - **Motion**: the edge of the shadow bends and sways slowly in place, and its
   softness varies. It never travels across the frame.
-- With **Reduce Motion** on, the sway and bending stop; only the real change of
+- Over that slow motion, the borders between colors carry a quicker and much
+  smaller one: irregular ripples of two to four seconds, and a tide that brings
+  the light slightly in for four seconds and out for six, like a calm breath.
+  Only the borders move; the even parts of the light and its brightness stay
+  still.
+- With **Reduce Motion** on, the sway, bending, ripples and tide stop; only the real change of
   the sky remains.
 - Sun positions are accurate to about 0.05° and moon positions to about 0.5°.
 
