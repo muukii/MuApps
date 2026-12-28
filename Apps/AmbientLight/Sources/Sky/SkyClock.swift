@@ -104,7 +104,7 @@ final class SkyClock {
 /// every frame, and jumped once it stopped.
 nonisolated struct SpringFollower {
 
-  private let spring = Spring(duration: 1.5, bounce: 0)
+  private let spring = Spring(duration: 1, bounce: 0)
   private var target = 0.0
   private var startValue = 0.0
   private var startVelocity = 0.0
