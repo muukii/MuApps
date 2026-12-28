@@ -823,3 +823,6 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
 - Minimum deployment target follows the MuApps shared iOS app target.
 - Bundle identifier: `app.muukii.ambientlight`.
 - User-facing display name: Dusklit.
+- The app icon is the app's own light: a sunset with the light at the lower
+  right, filling the whole icon. The tinted and clear appearances use a gray
+  version with a wider range, so the edge of the light stays visible.
