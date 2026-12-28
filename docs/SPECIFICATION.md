@@ -680,25 +680,28 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
   show through it. The light behind is never dimmed and can still be tapped.
 - The sheet has two heights and is resized by dragging. It opens low.
   - **Low**: only the **Screen Brightness** slider.
-  - **Raised**: also the four looks of the light and the timer.
+  - **Raised**: also the choices of light and frame, and the timer.
 - A navigation toolbar comes and goes with the sheet. It holds one gear button,
   **Settings**, at the top trailing corner, and does not move or resize the light.
 - While the sheet is resized, each row fades in as it is uncovered and fades out
   as it is covered. The pictures of the light stay complete until they are gone.
 - Both heights follow the content, including at larger text sizes. When the
   raised content does not fit the display, it scrolls. At accessibility
-  text sizes the looks form two rows, and the timer choices stack.
+  text sizes **Light** and **Frame** stack, and so do the timer choices.
 - On an iPhone in landscape the sheet keeps both heights and does not cover the
   whole light.
 - On iPhone Duo the light and the controls follow the display as it folds and
   unfolds. Half open, the system places the sheet on one side of the fold.
 
 ### Choosing the Light
-- The raised controls show the four combinations of **Border / Sides** and
-  **Full Screen / Capsule** as small pictures of the display with the light it
-  would show right now. The current one is outlined in white.
-- Tapping a picture cross-fades to that light. The choice is remembered on the
-  device for later launches.
+- The raised controls hold two separate choices side by side: **Light**
+  (**Border / Sides**) and **Frame** (**Full Screen / Capsule**). Changing one
+  keeps the other. The current option of each is outlined in white.
+- Each option is a small picture of the display with the light a tap on it leads
+  to right now: that option together with the current choice on the other side.
+  Changing one side therefore cross-fades the pictures of the other.
+- Tapping a picture cross-fades to that light. Both choices are remembered on
+  the device for later launches.
 
 ### Location
 - Calm Light asks for location while in use, with reduced accuracy, after the
