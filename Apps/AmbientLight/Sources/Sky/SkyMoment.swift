@@ -24,18 +24,6 @@ nonisolated enum SkyMoment: Equatable, Sendable {
     }
   }
 
-  var title: LocalizedStringResource {
-    switch self {
-    case .daylight: "Daylight"
-    case .sunrise: "Sunrise"
-    case .sunset: "Sunset"
-    case .dawn: "Dawn"
-    case .dusk: "Dusk"
-    case .moonlight: "Moonlight"
-    case .night: "Night"
-    }
-  }
-
   func summary(sky: SkyEphemeris) -> LocalizedStringResource {
     switch self {
     case .daylight, .sunrise, .sunset:

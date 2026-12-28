@@ -3,9 +3,9 @@ import SwiftUI
 
 /// The controls of the light, in a sheet that rests low and can be pulled up.
 ///
-/// At its low height it says what the sky does and adjusts the screen
-/// brightness, so almost all of the light stays in view. Pulling it up
-/// continues the same column with the looks of the light, the timer and About.
+/// At its low height it only adjusts the screen brightness, so almost all of the
+/// light stays in view. Pulling it up continues the same column with the looks
+/// of the light, the timer, what the sky does and About.
 struct LightControls: View {
 
   @Binding var form: SkyLightForm
@@ -33,7 +33,6 @@ struct LightControls: View {
     ScrollView {
       VStack(spacing: 20) {
         BrightnessRow(
-          title: SkyMoment(sky: sky).title,
           screenBrightness: screenBrightness,
           onEditingChanged: use(isHeld:)
         )
@@ -48,8 +47,10 @@ struct LightControls: View {
           coordinate: coordinate,
           display: display
         )
+        .fadesAtSheetEdge()
 
         TimerRow(timer: timer) { use() }
+          .fadesAtSheetEdge()
 
         HStack(spacing: 12) {
           PlaceRow(
@@ -67,6 +68,7 @@ struct LightControls: View {
           .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
           .contentShape(.rect)
         }
+        .fadesAtSheetEdge()
       }
       .padding(.horizontal, 24)
       .padding(.top, 20)
@@ -164,43 +166,58 @@ nonisolated struct LightDisplay: Equatable {
   var safeAreaInsets = EdgeInsets()
 }
 
-/// The part of the day on display, beside the device's screen brightness.
+/// Adjusts the device's screen brightness.
 private struct BrightnessRow: View {
 
-  let title: LocalizedStringResource
   let screenBrightness: ScreenBrightness
   let onEditingChanged: @MainActor @Sendable (_ isEditing: Bool) -> Void
 
-  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
   var body: some View {
-    let layout = dynamicTypeSize.isAccessibilitySize
-      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-      : AnyLayout(HStackLayout(spacing: 16))
-
-    layout {
-      Text(title)
-        .font(.headline)
-
-      Slider(
-        value: Binding(
-          get: { screenBrightness.level },
-          set: { screenBrightness.setLevel($0) }
-        ),
-        in: 0...1
-      ) {
-        Text("Screen Brightness")
-      } minimumValueLabel: {
-        Image(systemName: "sun.min")
-      } maximumValueLabel: {
-        Image(systemName: "sun.max")
-      } onEditingChanged: {
-        onEditingChanged($0)
-      }
-      .sliderThumbVisibility(.hidden)
-      .accessibilityIdentifier("light.screenBrightness")
+    Slider(
+      value: Binding(
+        get: { screenBrightness.level },
+        set: { screenBrightness.setLevel($0) }
+      ),
+      in: 0...1
+    ) {
+      Text("Screen Brightness")
+    } minimumValueLabel: {
+      Image(systemName: "sun.min")
+    } maximumValueLabel: {
+      Image(systemName: "sun.max")
+    } onEditingChanged: {
+      onEditingChanged($0)
     }
+    .sliderThumbVisibility(.hidden)
+    .accessibilityIdentifier("light.screenBrightness")
     .frame(minHeight: 44)
+  }
+}
+
+/// Fades a row in as the sheet uncovers it, and out as the sheet covers it.
+private struct SheetEdgeFade: ViewModifier {
+
+  @State private var opacity = 0.0
+
+  func body(content: Content) -> some View {
+    content
+      .opacity(opacity)
+      .onGeometryChange(for: Double.self) { row in
+        let uncovered = row.bounds(of: .scrollView)?.maxY ?? 0
+        // A row taller than this must not wait for its end to be seen.
+        let distance = min(max(row.size.height, 1), 80)
+        return min(max(uncovered / distance, 0), 1)
+      } action: {
+        opacity = $0
+      }
+      // The sheet settles its layout at once, so the row follows on its own.
+      .animation(.smooth(duration: 0.3), value: opacity)
+  }
+}
+
+extension View {
+  fileprivate func fadesAtSheetEdge() -> some View {
+    modifier(SheetEdgeFade())
   }
 }
 
@@ -274,6 +291,10 @@ private struct LookButtonStyle: ButtonStyle {
 }
 
 /// The display in small, with the light it would show right now.
+///
+/// The light is kept as an image. Drawn live, its content is discarded as soon
+/// as the sheet settles on a height that leaves it out, which turns the picture
+/// black while it is still moving out of view.
 private struct LookPicture: View {
 
   let form: SkyLightForm
@@ -282,6 +303,9 @@ private struct LookPicture: View {
   let coordinate: GeographicCoordinate
   let display: LightDisplay
 
+  @Environment(\.displayScale) private var displayScale
+  @State private var image: CGImage?
+
   /// Pictures of a wide display would not fit four in a row at this length.
   private var longerSide: CGFloat { display.size.width > display.size.height ? 80 : 112 }
 
@@ -289,17 +313,33 @@ private struct LookPicture: View {
     let scale = longerSide / max(display.size.width, display.size.height, 1)
     let light = lightFrame.lightSize(in: display.size, safeAreaInsets: display.safeAreaInsets)
     let size = CGSize(width: light.width * scale, height: light.height * scale)
+    let composition = SkyComposition(sky: sky, coordinate: coordinate, size: size)
 
-    SkyLightSurface(
-      form: form,
-      lightFrame: lightFrame,
-      composition: SkyComposition(sky: sky, coordinate: coordinate, size: size),
-      size: size,
-      motionTime: 0,
-      exposure: 1
-    )
+    ZStack {
+      Color.black
+      if let image {
+        Image(decorative: image, scale: displayScale)
+      }
+    }
     .frame(width: display.size.width * scale, height: display.size.height * scale)
-    .background(.black)
+    .onChange(of: composition, initial: true) {
+      guard size.width > 0, size.height > 0 else { return }
+      let renderer = ImageRenderer(
+        content: SkyLightSurface(
+          form: form,
+          lightFrame: lightFrame,
+          composition: composition,
+          size: size,
+          motionTime: 0,
+          exposure: 1
+        )
+        .environment(\.displayScale, displayScale)
+      )
+      renderer.scale = displayScale
+      // The shader answers in linear light, like the color mode it is drawn with.
+      renderer.colorMode = .extendedLinear
+      image = renderer.cgImage
+    }
   }
 }
 

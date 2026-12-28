@@ -650,16 +650,15 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
 - The controls are one system sheet in Liquid Glass, so the colors of the light
   show through it. The light behind is never dimmed and can still be tapped.
 - The sheet has two heights and is resized by dragging. It opens low.
-  - **Low**: the part of the day (**Daylight**, **Sunrise**, **Sunset**,
-    **Dawn**, **Dusk**, **Moonlight** or **Night**) and the **Screen Brightness**
-    slider.
+  - **Low**: only the **Screen Brightness** slider.
   - **Raised**: also the four looks of the light, the timer, a small map of
     the place in use beside the sun's height or the moon's lit share, and the
     **About Calm Light** button.
+- While the sheet is resized, each row fades in as it is uncovered and fades out
+  as it is covered. The pictures of the light stay complete until they are gone.
 - Both heights follow the content, including at larger text sizes. When the
-  raised content does not fit the display, it scrolls. At accessibility text sizes the
-  title sits above the slider, the looks form two rows, and the timer choices
-  stack.
+  raised content does not fit the display, it scrolls. At accessibility
+  text sizes the looks form two rows, and the timer choices stack.
 - On an iPhone in landscape the sheet keeps both heights and does not cover the
   whole light.
 - On iPhone Duo the light and the controls follow the display as it folds and
