@@ -48,7 +48,7 @@ struct LightSettingsView: View {
           if isLocationDenied {
             Text("Location is off, so the sky is estimated from your time zone. Sunrise, sunset and the moon may be off.")
           } else {
-            Text("Calm Light uses your approximate location to follow the sky above you. The calculation happens on this device. The map is loaded from Apple.")
+            Text("Dusklit uses your approximate location to follow the sky above you. The calculation happens on this device. The map is loaded from Apple.")
           }
         }
 

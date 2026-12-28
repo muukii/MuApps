@@ -619,11 +619,11 @@ VoiceRecorder is a simple SwiftUI utility app for continuously streaming the sel
 
 ---
 
-# AmbientLight (Calm Light) - Product Specification
+# AmbientLight (Dusklit) - Product Specification
 
 ## Overview
 
-AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light, that turns the device screen into the light of the sky above the observer right now. It shows no picture of the sun, the moon or a landscape, only the direction, amount and color of their light.
+AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, that turns the device screen into the light of the sky above the observer right now. It shows no picture of the sun, the moon or a landscape, only the direction, amount and color of their light.
 
 ## Core Features
 
@@ -702,7 +702,7 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
   device for later launches.
 
 ### Location
-- Calm Light asks for location while in use, with reduced accuracy, after the
+- Dusklit asks for location while in use, with reduced accuracy, after the
   introduction is completed. It refreshes the place each time it becomes active.
 - The place is rounded to 0.1° and stored only on the device, so the next launch
   shows the right sky at once. It is erased when location access is turned off.
@@ -723,14 +723,14 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
   by the distance of the drag, so touching it does not make the level jump.
   It stays exactly where it is released, although iOS reports the brightness only
   in steps of 5%.
-- Calm Light does not change the screen brightness until the slider is used.
+- Dusklit does not change the screen brightness until the slider is used.
   From then on it remembers the chosen level and applies it whenever the light
   is showing in the foreground, including on later launches.
-- When Calm Light moves to the background or the light timer turns the light
-  off, the device returns to the brightness it had before Calm Light changed
+- When Dusklit moves to the background or the light timer turns the light
+  off, the device returns to the brightness it had before Dusklit changed
   it. Opening Control Center or another overlay does not restore it.
 - A brightness change made outside the app while the light is showing, such as
-  in Control Center, becomes Calm Light's remembered level.
+  in Control Center, becomes Dusklit's remembered level.
 - Using the slider keeps the controls visible; they hide again after the usual
   delay once the slider is released.
 
@@ -738,7 +738,7 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
 - The light fills the window, while labels and controls respect its safe area in
   portrait and landscape, including the camera cutout and home indicator.
 - A fresh installation opens with a single introduction over the live light. It
-  explains that the light follows the sky above and that Calm Light uses the
+  explains that the light follows the sky above and that Dusklit uses the
   approximate location to follow it.
 - The introduction scrolls when its content does not fit the available height,
   keeping **Begin** reachable at larger text sizes and in shorter windows.
@@ -752,7 +752,7 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
 - The raised controls offer 15-minute, 30-minute, and one-hour sessions.
 - While a timer runs, the remaining time and **Stop Timer** take their place.
 - When the timer reaches zero, the light is covered by a black resting
-  screen, any open sheet closes, and Calm Light releases its idle-timer override so the device can sleep.
+  screen, any open sheet closes, and Dusklit releases its idle-timer override so the device can sleep.
   Tapping **Light off** wakes the light and restores normal keep-awake behavior.
 
 ### Settings
@@ -771,4 +771,4 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
 - Target platforms: iPhone and iPad, with native full-screen layouts on both.
 - Minimum deployment target follows the MuApps shared iOS app target.
 - Bundle identifier: `app.muukii.ambientlight`.
-- User-facing display name: Calm Light.
+- User-facing display name: Dusklit.

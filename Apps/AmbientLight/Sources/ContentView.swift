@@ -257,7 +257,7 @@ private struct LightIntroductionContent: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 24) {
       VStack(alignment: .leading, spacing: 10) {
-        Text("CALM LIGHT")
+        Text("DUSKLIT")
           .font(.caption.weight(.semibold))
           .tracking(2.4)
           .foregroundStyle(.white.opacity(0.68))
@@ -268,7 +268,7 @@ private struct LightIntroductionContent: View {
           .fixedSize(horizontal: false, vertical: true)
 
         Text(
-          "The light of the sky above you now, changing with the sun and the moon. Calm Light uses your approximate location to follow it."
+          "The light of the sky above you now, changing with the sun and the moon. Dusklit uses your approximate location to follow it."
         )
         .font(.body)
         .foregroundStyle(.white.opacity(0.72))
