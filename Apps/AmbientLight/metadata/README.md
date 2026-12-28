@@ -19,8 +19,9 @@ Japanese app localization. Both descriptions disclose the interface language.
 > `PREPARE_FOR_SUBMISSION`. The rejection, version and build notes below were
 > written on 2026-09-27 and are out of date. The store text in `en/` and `ja/`
 > was rewritten for 1.1 under the name Dusklit and saved to that version on
-> 2026-12-28. The App Review Notes and screenshots have not been uploaded, and
-> nothing has been submitted for review.
+> 2026-12-28. The [1.1 screenshots](screenshots/1.1/README.md) were uploaded the
+> same day. The App Review Notes have not been uploaded, and nothing has been
+> submitted for review.
 
 ## Existing App Store Connect record
 
