@@ -110,7 +110,7 @@ let project = Project(
           .release(name: "Release", settings: ["VERSE_CLOUDKIT_ENVIRONMENT": "Production", "VERSE_APS_ENVIRONMENT": "production"], xcconfig: "xcconfig/Version.xcconfig"),
         ]
       )
-    ),
+    ).withLookInside(),
 
     .target(
       name: "VerseLibrary",

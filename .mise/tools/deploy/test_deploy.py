@@ -103,6 +103,7 @@ elif name == "tuist":
   assert stat.S_IMODE(keys[0].parent.stat().st_mode) == 0o700
   (root / "key-path").write_text(str(keys[0]))
   if args == ["generate", "--no-open"]:
+    assert os.environ["TUIST_INCLUDE_LOOKINSIDE"] == "false"
     assert os.environ["TUIST_TINYCURVE_INCLUDE_REVEAL"] == "false"
   if os.environ.get("FIXTURE_FAIL") == "tuist": sys.exit(1)
 elif name == "xcodebuild":

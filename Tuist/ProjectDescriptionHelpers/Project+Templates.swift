@@ -21,6 +21,34 @@ public extension Destinations {
   static let app: Destinations = [.iPhone, .iPad]
 }
 
+// MARK: - Development inspection
+
+public extension Target {
+  /// LookInside starts when its framework loads. Distribution generation
+  /// omits the dependency entirely, even from Debug configurations.
+  func withLookInside() -> Target {
+    guard product == .app, Environment.includeLookinside.getBoolean(default: true) else {
+      return self
+    }
+
+    var target = self
+    target.dependencies.append(.external(name: "LookInsideServer"))
+    var settings = target.settings ?? .settings()
+    for index in settings.configurations.indices {
+      switch settings.configurations[index].variant {
+      case .debug:
+        if destinations.contains(.mac) {
+          settings.configurations[index].settings["ENABLE_INCOMING_NETWORK_CONNECTIONS[sdk=macosx*]"] = "YES"
+        }
+      case .release:
+        settings.configurations[index].settings["EXCLUDED_SOURCE_FILE_NAMES"] = "$(inherited) LookInsideServer*"
+      }
+    }
+    target.settings = settings
+    return target
+  }
+}
+
 // MARK: - Base Settings
 
 public extension SettingsDictionary {

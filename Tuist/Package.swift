@@ -72,6 +72,10 @@ let package = Package(
 
     // Development inspection
     .package(
+      url: "https://github.com/LookInsideApp/LookInside-Release",
+      exact: "1.2.0"
+    ),
+    .package(
       url: "https://github.com/muukii/reveal-sdk-spm",
       exact: "59.0.0"
     ),
