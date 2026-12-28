@@ -599,79 +599,87 @@ VoiceRecorder is a simple SwiftUI utility app for continuously streaming the sel
 
 ## Overview
 
-AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light, that turns the device screen into a full-screen HDR ambient light with animated organic color patterns.
+AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light, that turns the device screen into the light of the sky above the observer right now. It shows no picture of the sun, the moon or a landscape, only the direction, amount and color of their light.
 
 ## Core Features
 
 ### Ambient Display
-- Shows each ambient scene edge-to-edge.
+- Shows one abstract light in one of two forms, **Border** or **Sides**, held by
+  one of two frames, **Full Screen** or **Capsule**. There are no other scenes
+  and no tuning controls.
+- **Full Screen** (the default) fills the whole display to its very edges, in
+  every orientation.
+- **Capsule** holds the light in one large, centered capsule on black, clear of
+  the safe area. It stands upright, and lies down where the display is at least
+  one and a half times as wide as it is tall.
 - Uses SwiftUI stitchable Metal shaders for GPU-rendered effects.
-- Renders every scene in extended dynamic range (EDR) where the display
-  supports it. Each scene passes a headroom-tagged color to its shader, which
-  lets SwiftUI raise the display's headroom; shader output alone would stay
-  clipped at SDR white.
-- Each scene requests a fixed 4× boost over SDR white and never exceeds the
-  headroom the display currently provides. Because the display offers more
-  headroom as the screen brightness falls, a fixed request keeps the light
-  proportional to the screen brightness; at maximum brightness the light
-  reaches the display's own HDR limit (measured at 3.2× on iPad Pro 11-inch M4).
+- The light stays in standard dynamic range. The extended dynamic range (EDR)
+  path remains in the code with its boost set to 1; at a higher boost it would
+  brighten daylight only and leave the night as dim as it is now.
 - Hides the status bar and forces dark appearance for an uninterrupted light surface.
 - Disables the device idle timer while the app is active so the light remains on; idle timer behavior is restored when the app becomes inactive or enters the background.
 
-### Scenes
-- Includes four selectable ambient scenes, in this order:
-  - Amber Fog
-  - Candle
-  - Aurora
-  - Color Tide
-- New installations open on Amber Fog by default. A saved selection of a removed or unavailable scene, including Firelight or Moon Smoke, also resets to Amber Fog.
-- The last selected scene is stored locally and restored on next launch, including its matching artwork and adjustment controls.
+### Light of the Sky
+- The light follows the real sky for the observer's latitude, longitude and the
+  current time, and keeps changing while it is shown.
+- **Border** (the default): one wide, soft border between light and shadow
+  crosses the frame.
+- **Sides**: light enters from the sides of the frame that face the sun or the
+  moon, and shadow lies away from them. In a capsule, the whole rounded rim gives
+  light, each stretch by the way it faces.
+- **Direction**: the light comes from where the sun stands: from one side in the
+  morning, from above at midday and from the other side in the evening. In the
+  northern hemisphere it moves left to right; in the southern hemisphere, right
+  to left. After sunset it lingers low, and moonlight comes from the side the
+  moon itself is lit on.
+- **Amount**: the higher the sun, the more of the frame is lit. At night the
+  moon's lit share sets the amount. A full moon leaves no shadow, and a night
+  without a moon is almost dark.
+- **Color**: five blended colors follow the height of the sun: cream at midday,
+  orange and red at the horizon, violet and blue in twilight. Mornings are
+  cooler than evenings. At night they turn to blue moonlight.
+- **Night**: the light dims after sunset so that it stays gentle in a dark room.
+- **Motion**: the edge of the shadow bends and sways slowly in place, and its
+  softness varies. It never travels across the frame.
+- With **Reduce Motion** on, the sway and bending stop; only the real change of
+  the sky remains.
+- Sun positions are accurate to about 0.05° and moon positions to about 0.5°.
 
-### Amber Fog Candlelight
-- Amber Fog casts a continuous, soft pool of warm light with irregular candlelike
-  fluctuations in brightness, warmth and spread.
-- **Fine Tune** provides **Color Temperature** from 1600 K to 2800 K in 25 K
-  steps (default 1900 K), **Flicker** from 0% to 100% (default 50%), and
-  **Brightness** from 0% to 100% (default 75%). These are scene-local controls.
-- The adjustment gesture changes flicker horizontally and brightness vertically.
-- Color temperature follows Planckian chromaticity calculated with the CIE 1931
-  standard observer. Brightness scales the light uniformly to preserve its color.
-- Slow, smooth variation combines with smaller, quicker flutter and occasional
-  gentle dips. The same source drives the whole light surface and small changes
-  in warmth; it does not cycle through separate colored bands.
-- At zero flicker, the light is steady. At zero brightness, the surface is black.
-  Animation pauses in either state and while the scene is inactive.
-- Temperature describes the rendered light model; screen brightness is relative
-  and does not represent calibrated room illumination or display luminance.
+### Controls
+- The controls are one system sheet in Liquid Glass, so the colors of the light
+  show through it. The light behind is never dimmed and can still be tapped.
+- The sheet has two heights and is resized by dragging. It opens low.
+  - **Low**: the part of the day (**Daylight**, **Sunrise**, **Sunset**,
+    **Dawn**, **Dusk**, **Moonlight** or **Night**) and the **Screen Brightness**
+    slider.
+  - **Raised**: also the four looks of the light, the timer, the sun's height or
+    the moon's lit share, and the **About Calm Light** button.
+- Both heights follow the content, including at larger text sizes. When the
+  raised content does not fit the display, it scrolls. At accessibility text sizes the
+  title sits above the slider, the looks form two rows, and the timer choices
+  stack.
+- On an iPhone in landscape the sheet keeps both heights and does not cover the
+  whole light.
 
-### Candle
-- Candle reproduces how a single candle flame's light behaves over time. In
-  still air the flame burns almost steadily, wandering by about 2% over tens
-  of seconds. Air movement causes the visible flicker:
-  - Draft episodes of roughly 1.5–6.5 seconds, during which the light
-    oscillates near the flame's natural flicker frequency of about 10 Hz and
-    loses a few percent of its output.
-  - Gusts that pull the light down by roughly 10–30% within tens of milliseconds, then
-    let it recover over a fraction of a second with a small overshoot.
-  The light therefore spends most of its time near full output and departs
-  from it in dips, rather than swelling evenly above and below an average.
-- Dimmer moments are slightly warmer (up to 70 K lower), and the pool of light
-  leans slightly while the air moves.
-- **Fine Tune** provides **Color Temperature** from 1600 K to 2800 K in 25 K
-  steps (default 1850 K), **Draft** from 0% to 100% (default 50%), and **Glow
-  Size** from 60% to 140% (default 100%). These are scene-local controls.
-- The adjustment gesture changes draft horizontally and glow size vertically.
-- Color uses the same Planckian table as Amber Fog. At zero draft, the light
-  keeps only its slow wander.
-- Flicker stays within three 10% flashes in any second at every draft
-  setting. When Dim Flashing Lights is on, Candle removes the 10 Hz
-  oscillation and recovery overshoot and makes gusts shallower and slower.
-- Brightness follows the screen brightness; Candle has no separate light level.
+### Choosing the Light
+- The raised controls show the four combinations of **Border / Sides** and
+  **Full Screen / Capsule** as small pictures of the display with the light it
+  would show right now. The current one is outlined in white.
+- Tapping a picture cross-fades to that light. The choice is remembered on the
+  device for later launches.
+
+### Location
+- Calm Light asks for location while in use, with reduced accuracy, after the
+  introduction is completed. It refreshes the place each time it becomes active.
+- The place is rounded to 0.1° and stored only on the device, so the next launch
+  shows the right sky at once. It is erased when location access is turned off.
+- Without location, the longitude is estimated from the time zone and the
+  latitude is set to 35° north, so times and hemisphere may be wrong. About Calm
+  Light says so and offers **Allow Location in Settings**.
 
 ### Screen Brightness
-- Whenever the scene interface is visible, a **Screen Brightness** slider sits
-  above the Light Dock. It shows the device's current screen brightness and
-  changes it directly.
+- Whenever the controls are visible, a **Screen Brightness** slider shows the
+  device's current screen brightness and changes it directly.
 - Calm Light does not change the screen brightness until the slider is used.
   From then on it remembers the chosen level and applies it whenever the light
   is showing in the foreground, including on later launches.
@@ -680,58 +688,39 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
   it. Opening Control Center or another overlay does not restore it.
 - A brightness change made outside the app while the light is showing, such as
   in Control Center, becomes Calm Light's remembered level.
-- Using the slider keeps the interface visible; it hides again after the usual
+- Using the slider keeps the controls visible; they hide again after the usual
   delay once the slider is released.
 
 ### Interaction
-- Light artwork extends to the screen edges, while scene labels, controls and
-  adjustment actions respect the current window's safe area in portrait and
-  landscape, including the camera cutout and home indicator.
-- A fresh installation opens with a single live-scene introduction explaining
-  that people can choose a scene, shape its light, and set a timer. Completing
-  the introduction reveals the production controls over the same scene rather
-  than navigating through a separate tutorial carousel.
+- The light fills the window, while labels and controls respect its safe area in
+  portrait and landscape, including the camera cutout and home indicator.
+- A fresh installation opens with a single introduction over the live light. It
+  explains that the light follows the sky above and that Calm Light uses the
+  approximate location to follow it.
 - The introduction scrolls when its content does not fit the available height,
   keeping **Begin** reachable at larger text sizes and in shorter windows.
-- During normal viewing, the interface disappears completely. Tapping the
-  display reveals the current scene's ordered position, user-facing name and
-  description, plus the **Screen Brightness** slider and a bottom
-  **Scenes / Adjust / Timer** Light Dock. They hide again after a short
-  inactive period or when the display is tapped.
-- The Light Dock keeps its three icon-above-label actions in one horizontal row
-  at every text size.
-- **Scenes** enters the full-size scene switcher. Long-pressing anywhere remains
-  a shortcut to the same mode instead of being its only discoverable entrance.
-- In switcher mode, horizontal scrolling is enabled and each pattern is shown with side margins for browsing. The centered scene is the active selection, and one gesture advances at most one scene even on iPad. Opening or closing the switcher transforms the same live scene without changing its scroll position.
-- Select **Done** to return from switcher mode to the full-screen selected scene.
-- The switcher's gesture hint wraps at larger text sizes.
-- **Adjust** reveals a temporary matrix control overlay for pattern-specific
-  two-axis adjustment. The overlay states what each scene's gesture changes and
-  exposes **Fine Tune** and **Done** actions.
-- The adjustment hint, matrix and **Fine Tune / Done** actions occupy separate
-  layout regions so the matrix fits between the surrounding controls.
-- The matrix control hides automatically after a short delay, remains visible
-  while the user is dragging it, and can open a native sheet containing the
-  scene's complete slider and color controls.
+- During normal viewing, the controls disappear completely, along with the
+  system's Home indicator. Tapping the display brings them up from the bottom, and
+  they leave straight down.
+- They hide when the display is tapped, when the sheet is dragged down, or
+  without use after 6 seconds when low and 15 seconds when raised.
 
 ### Light Timer
-- **Timer** presents 15-minute, 30-minute, and one-hour session choices.
-- Timer content scrolls when needed; duration choices remain in one horizontal
-  row at every text size.
-- A running timer can be replaced or stopped from the same sheet.
-- When the timer reaches zero, the rendered scene is covered by a black resting
-  screen and Calm Light releases its idle-timer override so the device can sleep.
-  Tapping **Light off** wakes the scene and restores normal keep-awake behavior.
+- The raised controls offer 15-minute, 30-minute, and one-hour sessions.
+- While a timer runs, the remaining time and **Stop Timer** take their place.
+- When the timer reaches zero, the light is covered by a black resting
+  screen, any open sheet closes, and Calm Light releases its idle-timer override so the device can sleep.
+  Tapping **Light off** wakes the light and restores normal keep-awake behavior.
 
 ### About and Privacy
-- The visible scene interface includes an **About Calm Light** information button
-  beside the scene title. It opens a sheet with **Privacy Policy**, **Contact
-  Support**, and the bundled candle-color data attribution.
+- The raised controls include an **About Calm Light** information button. It
+  opens a sheet with how location is used, **Privacy
+  Policy** and **Contact Support**.
 - The privacy link opens the app's published policy; the support action opens
   an email addressed to the public support contact. No message is sent automatically.
-- Opening About preserves the selected scene and running timer. **Done** or
+- Opening About preserves the running timer. **Done** or
   dismissing the sheet returns to the light controls.
-- Preferences are stored on the device using UserDefaults. The app bundles a
+- Preferences, including the chosen light, and the approximate place are stored on the device using UserDefaults. The app bundles a
   privacy manifest declaring this use, no tracking, and no collected data.
 
 ## Platform and Integrations

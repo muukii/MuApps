@@ -12,10 +12,12 @@ final class AppContainer {
 
   let defaults: UserDefaults
   let screenBrightness: ScreenBrightness
+  let observerLocation: ObserverLocation
 
   init(defaults: UserDefaults = .standard) {
     self.defaults = defaults
     screenBrightness = ScreenBrightness(defaults: defaults)
+    observerLocation = ObserverLocation(defaults: defaults)
   }
 
   private var isAppActive = false
