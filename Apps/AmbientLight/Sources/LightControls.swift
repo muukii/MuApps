@@ -1,10 +1,10 @@
-import MapKit
 import SwiftUI
 
-/// The settings of the light, in a sheet that can be pulled down low.
+/// The controls of the light, in a sheet that rests low and can be pulled up.
 ///
-/// It opens at the height of all its rows. At its low height only the screen
-/// brightness is left, so almost all of the light is in view while adjusting it.
+/// At its low height it only adjusts the screen brightness, so almost all of the
+/// light stays in view. Pulling it up continues the same column with the looks
+/// of the light and the timer.
 struct LightControls: View {
 
   @Binding var form: SkyLightForm
@@ -15,21 +15,28 @@ struct LightControls: View {
   let screenBrightness: ScreenBrightness
   let isLocationDenied: Bool
   let isLocationEstimated: Bool
+  /// Opened from the toolbar, but presented here: the controls are on top.
+  @Binding var isSettingsPresented: Bool
+  /// Called on each use with how long the controls should stay, or `nil` to
+  /// keep them until the next call.
+  let onUse: @MainActor @Sendable (_ stay: Duration?) -> Void
 
-  @State private var isAboutPresented = false
-  @State private var isRaised = true
+  @State private var isRaised = false
   @State private var lowHeight: CGFloat = 76
-  @State private var fullHeight: CGFloat = 372
+  @State private var fullHeight: CGFloat = 272
 
   var body: some View {
     let sky = SkyEphemeris(date: SkyClock().skyDate(), coordinate: coordinate)
 
     ScrollView {
       VStack(spacing: 20) {
-        BrightnessRow(screenBrightness: screenBrightness)
-          .onGeometryChange(for: CGFloat.self, of: \.size.height) {
-            lowHeight = $0 + 32
-          }
+        BrightnessRow(
+          screenBrightness: screenBrightness,
+          onEditingChanged: use(isHeld:)
+        )
+        .onGeometryChange(for: CGFloat.self, of: \.size.height) {
+          lowHeight = $0 + 32
+        }
 
         LookPicker(
           form: $form,
@@ -40,24 +47,8 @@ struct LightControls: View {
         )
         .fadesAtSheetEdge()
 
-        TimerRow(timer: timer)
+        TimerRow(timer: timer) { use() }
           .fadesAtSheetEdge()
-
-        HStack(spacing: 12) {
-          PlaceRow(
-            summary: SkyMoment(sky: sky).summary(sky: sky),
-            coordinate: coordinate,
-            isEstimated: isLocationEstimated
-          )
-          Button("About Calm Light", systemImage: "info.circle") {
-            isAboutPresented = true
-          }
-          .labelStyle(.iconOnly)
-          .font(.title3)
-          .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
-          .contentShape(.rect)
-        }
-        .fadesAtSheetEdge()
       }
       .padding(.horizontal, 24)
       .padding(.top, 20)
@@ -73,6 +64,13 @@ struct LightControls: View {
     // iPhone Duo reserves the edge beside its outer camera all the way down.
     // The sheet lies below the camera, so its column stays centered.
     .ignoresSafeArea(.container, edges: .horizontal)
+    .onGeometryChange(for: CGFloat.self, of: \.size.height) { _ in
+      // Reported all the way through a pull, so the sheet never leaves the hand.
+      use()
+    }
+    .onChange(of: isRaised) { use() }
+    .onChange(of: form) { use() }
+    .onChange(of: lightFrame) { use() }
     .presentationDetents(
       [.height(lowHeight), .height(fullHeight)],
       selection: Binding(
@@ -86,9 +84,19 @@ struct LightControls: View {
     .presentationCompactAdaptation(horizontal: .sheet, vertical: .sheet)
     .background(StraightSheetDismissal())
     .statusBarHidden()
-    .sheet(isPresented: $isAboutPresented) {
-      LightAboutView(isLocationDenied: isLocationDenied)
+    .onChange(of: isSettingsPresented) { use() }
+    .sheet(isPresented: $isSettingsPresented) {
+      LightSettingsView(
+        coordinate: coordinate,
+        isLocationDenied: isLocationDenied,
+        isLocationEstimated: isLocationEstimated
+      )
     }
+  }
+
+  private func use(isHeld: Bool = false) {
+    // Raised, the controls are being read and chosen from, which takes longer.
+    onUse(isHeld || isSettingsPresented ? nil : .seconds(isRaised ? 15 : 6))
   }
 }
 
@@ -138,6 +146,7 @@ private struct StraightSheetDismissal: UIViewControllerRepresentable {
 private struct BrightnessRow: View {
 
   let screenBrightness: ScreenBrightness
+  let onEditingChanged: @MainActor @Sendable (_ isEditing: Bool) -> Void
 
   var body: some View {
     Slider(
@@ -152,6 +161,8 @@ private struct BrightnessRow: View {
       Image(systemName: "sun.min")
     } maximumValueLabel: {
       Image(systemName: "sun.max")
+    } onEditingChanged: {
+      onEditingChanged($0)
     }
     .sliderThumbVisibility(.hidden)
     .accessibilityIdentifier("light.screenBrightness")
@@ -308,84 +319,11 @@ private struct LookPicture: View {
   }
 }
 
-/// What the sky does, beside a small map of the place it is seen from.
-private struct PlaceRow: View {
-
-  let summary: LocalizedStringResource
-  let coordinate: GeographicCoordinate
-  let isEstimated: Bool
-
-  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-  var body: some View {
-    let layout = dynamicTypeSize.isAccessibilitySize
-      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-      : AnyLayout(HStackLayout(spacing: 16))
-
-    layout {
-      ZStack {
-        Rectangle()
-          .fill(.quaternary)
-        PlaceMap(coordinate: coordinate, isEstimated: isEstimated)
-      }
-      .frame(width: 128, height: 80)
-      .clipShape(.rect(cornerRadius: 14))
-
-      VStack(alignment: .leading, spacing: 4) {
-        Text(summary)
-          .font(.subheadline)
-        Text(isEstimated ? "Place estimated from your time zone" : "Your approximate location")
-          .font(.footnote)
-          .foregroundStyle(.white.opacity(0.8))
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-    }
-  }
-}
-
-/// The place in use, drawn no more precisely than it is known.
-private struct PlaceMap: View {
-
-  /// Covers the rounding to a tenth of a degree and the reduced accuracy.
-  private static let uncertainty: CLLocationDistance = 8_000
-
-  let coordinate: GeographicCoordinate
-  let isEstimated: Bool
-
-  var body: some View {
-    let center = CLLocationCoordinate2D(
-      latitude: coordinate.latitude,
-      longitude: coordinate.longitude
-    )
-    // An estimate only tells the part of the world, so it gets no mark.
-    let span = isEstimated ? 40 : 0.25
-
-    Map(
-      position: .constant(
-        .region(
-          MKCoordinateRegion(
-            center: center,
-            span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span)
-          )
-        )
-      ),
-      interactionModes: []
-    ) {
-      if !isEstimated {
-        MapCircle(center: center, radius: Self.uncertainty)
-          .foregroundStyle(.white.opacity(0.25))
-          .stroke(.white, lineWidth: 1.5)
-      }
-    }
-    .mapStyle(.standard(emphasis: .muted, pointsOfInterest: .excludingAll))
-    .accessibilityLabel("Map")
-  }
-}
-
 /// Starts the light timer, or counts it down.
 private struct TimerRow: View {
 
   let timer: LightTimer
+  let onUse: @MainActor @Sendable () -> Void
 
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -408,11 +346,13 @@ private struct TimerRow: View {
 
         Button("Stop Timer") {
           timer.cancel()
+          onUse()
         }
       } else {
         ForEach(LightTimer.Preset.allCases) { preset in
           Button {
             timer.start(preset)
+            onUse()
           } label: {
             Text(preset.title)
               .frame(maxWidth: .infinity)

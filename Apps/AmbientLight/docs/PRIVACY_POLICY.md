@@ -40,7 +40,7 @@ happens on your device. The app rounds the location to a tenth of a degree and
 keeps the last one on your device, so it can show the right sky the next time.
 It is not sent to the developer.
 
-When you pull up the controls, a small map shows the area in use. Apple Maps
+When you open the settings, a map shows the area in use. Apple Maps
 provides it, so Apple receives a request for the map of that area and handles it
 under [Apple's privacy policy](https://www.apple.com/legal/privacy/).
 

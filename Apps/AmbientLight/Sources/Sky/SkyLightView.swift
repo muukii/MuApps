@@ -16,40 +16,44 @@ struct SkyLightView: View {
   var body: some View {
     let size = lightFrame.lightSize(in: display.size, safeAreaInsets: display.safeAreaInsets)
 
-    TimelineView(
-      // The sky alone changes too slowly to need more than a frame a second.
-      .animation(minimumInterval: reducesMotion ? 1 : 1.0 / 30, paused: !isActive)
-    ) { context in
-      let sky = SkyEphemeris(date: clock.skyDate(at: context.date), coordinate: coordinate)
+    // The light is as large as the display. Laid out by itself, it would overflow
+    // the safe area and be centered in that instead of on the display.
+    Color.clear
+      .overlay {
+        TimelineView(
+          // The sky alone changes too slowly to need more than a frame a second.
+          .animation(minimumInterval: reducesMotion ? 1 : 1.0 / 30, paused: !isActive)
+        ) { context in
+          let sky = SkyEphemeris(date: clock.skyDate(at: context.date), coordinate: coordinate)
 
-      SkyLightSurface(
-        form: form,
-        lightFrame: lightFrame,
-        composition: SkyComposition(sky: sky, coordinate: coordinate, size: size),
-        size: size,
-        motionTime: reducesMotion ? 0 : clock.motionTime(at: context.date),
-        exposure: LightExposure.exposure(
-          availableHeadroom: deviceHeadroom,
-          daylight: SkyPalette.daylight(sunAltitude: sky.sun.altitude)
-        )
-      )
-      .id([form.rawValue, lightFrame.rawValue])
-      .transition(.opacity)
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-    .animation(.smooth(duration: 0.8), value: form)
-    .animation(.smooth(duration: 0.8), value: lightFrame)
-    .ignoresSafeArea()
-    #if DEBUG
-    .overlay(alignment: .top) {
-      if HDRReferencePatch.isEnabled {
-        HDRReferencePatch()
-          .padding(.top, 160)
+          SkyLightSurface(
+            form: form,
+            lightFrame: lightFrame,
+            composition: SkyComposition(sky: sky, coordinate: coordinate, size: size),
+            size: size,
+            motionTime: reducesMotion ? 0 : clock.motionTime(at: context.date),
+            exposure: LightExposure.exposure(
+              availableHeadroom: deviceHeadroom,
+              daylight: SkyPalette.daylight(sunAltitude: sky.sun.altitude)
+            )
+          )
+          .id([form.rawValue, lightFrame.rawValue])
+          .transition(.opacity)
+        }
       }
-    }
-    #endif
-    .allowedDynamicRange(.high)
-    .accessibilityHidden(true)
+      .animation(.smooth(duration: 0.8), value: form)
+      .animation(.smooth(duration: 0.8), value: lightFrame)
+      .ignoresSafeArea()
+      #if DEBUG
+      .overlay(alignment: .top) {
+        if HDRReferencePatch.isEnabled {
+          HDRReferencePatch()
+            .padding(.top, 160)
+        }
+      }
+      #endif
+      .allowedDynamicRange(.high)
+      .accessibilityHidden(true)
   }
 }
 

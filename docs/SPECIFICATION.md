@@ -675,16 +675,14 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
   the sky remains.
 - Sun positions are accurate to about 0.05° and moon positions to about 0.5°.
 
-### Settings
-- Tapping the light shows a navigation toolbar with one button, **Settings**, at
-  the top trailing corner. The toolbar does not move or resize the light.
-- **Settings** opens one system sheet in Liquid Glass, so the colors of the light
+### Controls
+- The controls are one system sheet in Liquid Glass, so the colors of the light
   show through it. The light behind is never dimmed and can still be tapped.
-- The sheet has two heights and is resized by dragging. It opens raised.
+- The sheet has two heights and is resized by dragging. It opens low.
   - **Low**: only the **Screen Brightness** slider.
-  - **Raised**: also the four looks of the light, the timer, a small map of
-    the place in use beside the sun's height or the moon's lit share, and the
-    **About Calm Light** button.
+  - **Raised**: also the four looks of the light and the timer.
+- A navigation toolbar comes and goes with the sheet. It holds one gear button,
+  **Settings**, at the top trailing corner, and does not move or resize the light.
 - While the sheet is resized, each row fades in as it is uncovered and fades out
   as it is covered. The pictures of the light stay complete until they are gone.
 - Both heights follow the content, including at larger text sizes. When the
@@ -692,11 +690,11 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
   text sizes the looks form two rows, and the timer choices stack.
 - On an iPhone in landscape the sheet keeps both heights and does not cover the
   whole light.
-- On iPhone Duo the light and the settings follow the display as it folds and
+- On iPhone Duo the light and the controls follow the display as it folds and
   unfolds. Half open, the system places the sheet on one side of the fold.
 
 ### Choosing the Light
-- The raised settings show the four combinations of **Border / Sides** and
+- The raised controls show the four combinations of **Border / Sides** and
   **Full Screen / Capsule** as small pictures of the display with the light it
   would show right now. The current one is outlined in white.
 - Tapping a picture cross-fades to that light. The choice is remembered on the
@@ -708,9 +706,9 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
 - The place is rounded to 0.1° and stored only on the device, so the next launch
   shows the right sky at once. It is erased when location access is turned off.
 - Without location, the longitude is estimated from the time zone and the
-  latitude is set to 35° north, so times and hemisphere may be wrong. About Calm
-  Light says so and offers **Allow Location in Settings**.
-- The raised settings show the place in use on a small map that cannot be moved.
+  latitude is set to 35° north, so times and hemisphere may be wrong. The
+  settings say so and offer **Allow Location in Settings**.
+- The settings show the place in use on a map that cannot be moved.
   A known place is a circle over the surrounding area, never a pin, labeled
   **Your approximate location**. An estimated place shows only that part of the
   world, without a mark, labeled **Place estimated from your time zone**.
@@ -718,7 +716,7 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
   Until it loads, or without a connection, an empty map takes its place.
 
 ### Screen Brightness
-- Whenever the settings are open, a **Screen Brightness** slider shows the
+- Whenever the controls are visible, a **Screen Brightness** slider shows the
   device's current screen brightness and changes it directly.
 - The slider is a bar without a thumb. Dragging anywhere on it changes the level
   by the distance of the drag, so touching it does not make the level jump.
@@ -732,6 +730,8 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
   it. Opening Control Center or another overlay does not restore it.
 - A brightness change made outside the app while the light is showing, such as
   in Control Center, becomes Calm Light's remembered level.
+- Using the slider keeps the controls visible; they hide again after the usual
+  delay once the slider is released.
 
 ### Interaction
 - The light fills the window, while labels and controls respect its safe area in
@@ -741,27 +741,28 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Calm Light,
   approximate location to follow it.
 - The introduction scrolls when its content does not fit the available height,
   keeping **Begin** reachable at larger text sizes and in shorter windows.
-- During normal viewing, the toolbar is hidden, along with the system's Home
-  indicator. It shows at launch, after the introduction and when the light is
-  tapped, and hides after 6 seconds or when the light is tapped again.
-- The settings stay open until the light is tapped or the sheet is dragged down.
-  The sheet leaves straight down, and the toolbar stays hidden after it.
+- During normal viewing, the controls disappear completely, along with the
+  system's Home indicator. Tapping the display brings them up from the bottom, and
+  they leave straight down.
+- They hide when the display is tapped, when the sheet is dragged down, or
+  without use after 6 seconds when low and 15 seconds when raised.
 
 ### Light Timer
-- The raised settings offer 15-minute, 30-minute, and one-hour sessions.
+- The raised controls offer 15-minute, 30-minute, and one-hour sessions.
 - While a timer runs, the remaining time and **Stop Timer** take their place.
 - When the timer reaches zero, the light is covered by a black resting
   screen, any open sheet closes, and Calm Light releases its idle-timer override so the device can sleep.
   Tapping **Light off** wakes the light and restores normal keep-awake behavior.
 
-### About and Privacy
-- The raised settings include an **About Calm Light** information button. It
-  opens a sheet with how location is used, **Privacy
-  Policy** and **Contact Support**.
+### Settings
+- The gear button opens the **Settings** sheet over the controls. It shows the
+  map of the place in use, the sun's height or the moon's lit share, how location
+  is used, **Privacy Policy** and **Contact Support**.
+- The controls stay while the settings are open.
 - The privacy link opens the app's published policy; the support action opens
   an email addressed to the public support contact. No message is sent automatically.
-- Opening About preserves the running timer. **Done** or
-  dismissing the sheet returns to the settings.
+- Opening the settings preserves the running timer. **Done** or
+  dismissing the sheet returns to the light controls.
 - Preferences, including the chosen light, and the approximate place are stored on the device using UserDefaults. The app bundles a
   privacy manifest declaring this use, no tracking, and no collected data.
 
