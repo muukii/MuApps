@@ -679,8 +679,8 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
 - The controls are one system sheet in Liquid Glass, so the colors of the light
   show through it. The light behind is never dimmed and can still be tapped.
 - The sheet has two heights and is resized by dragging. It opens low.
-  - **Low**: only the **Screen Brightness** slider.
-  - **Raised**: also the choices of light and frame, and the timer.
+  - **Low**: only the light timer.
+  - **Raised**: also the choices of light and frame.
 - One gear button, **Settings**, sits in the navigation bar at the top trailing
   corner. It forms and dissolves in place as the sheet comes and goes, and does not
   move or resize the light. While it is away, the light can be tapped up to the top.
@@ -743,10 +743,13 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
   Until it loads, or without a connection, an empty map takes its place.
 
 ### Screen Brightness
-- Whenever the controls are visible, a **Screen Brightness** slider shows the
-  device's current screen brightness and changes it directly.
-- The slider is a bar without a thumb. Dragging anywhere on it changes the level
-  by the distance of the drag, so touching it does not make the level jump.
+- A vertical **Screen Brightness** slider in Liquid Glass stands at the leading
+  edge, in the same size and at the same height as the ruler of the hours opposite.
+  It comes and goes with the controls, shows the device's current screen
+  brightness as a white fill that rises from the bottom, and changes it directly.
+- The slider has no thumb. Dragging anywhere on it, up for brighter, changes the
+  level by the distance of the drag, so touching it does not make the level jump.
+  Reaching either end gives a light tap.
   It stays exactly where it is released, although iOS reports the brightness only
   in steps of 5%.
 - Dusklit does not change the screen brightness until the slider is used.

@@ -66,14 +66,20 @@ struct ContentView: View {
           }
 
           if isInterfaceVisible {
-            TimeRuler(clock: clock) { isMoving in
-              scheduleInterfaceHide(after: isMoving ? nil : .seconds(6))
+            HStack(spacing: 0) {
+              BrightnessSlider(screenBrightness: appContainer.screenBrightness) { isHeld in
+                scheduleInterfaceHide(after: isHeld ? nil : .seconds(6))
+              }
+              Spacer(minLength: 0)
+              TimeRuler(clock: clock) { isMoving in
+                scheduleInterfaceHide(after: isMoving ? nil : .seconds(6))
+              }
             }
-            .padding(.trailing, 16)
+            .padding(.horizontal, 16)
             .padding(.top, 8)
             // Clears the raised sheet, or the low one where there is no more room.
             .padding(.bottom, display.size.height > display.size.width ? 320 : 100)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .transition(.opacity)
           }
         }
@@ -99,7 +105,6 @@ struct ContentView: View {
           coordinate: observerLocation.coordinate,
           display: display,
           timer: lightTimer,
-          screenBrightness: appContainer.screenBrightness,
           isLocationDenied: observerLocation.isDenied,
           isLocationEstimated: observerLocation.isEstimated,
           isSettingsPresented: $isSettingsPresented,

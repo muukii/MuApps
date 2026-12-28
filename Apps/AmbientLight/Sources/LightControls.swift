@@ -2,9 +2,8 @@ import SwiftUI
 
 /// The controls of the light, in a sheet that rests low and can be pulled up.
 ///
-/// At its low height it only adjusts the screen brightness, so almost all of the
-/// light stays in view. Pulling it up continues the same column with the looks
-/// of the light and the timer.
+/// At its low height it only offers the timer, so almost all of the light stays
+/// in view. Pulling it up continues the same column with the looks of the light.
 struct LightControls: View {
 
   @Binding var form: SkyLightForm
@@ -13,7 +12,6 @@ struct LightControls: View {
   let coordinate: GeographicCoordinate
   let display: LightDisplay
   let timer: LightTimer
-  let screenBrightness: ScreenBrightness
   let isLocationDenied: Bool
   let isLocationEstimated: Bool
   /// Opened from the toolbar, but presented here: the controls are on top.
@@ -31,13 +29,11 @@ struct LightControls: View {
 
     ScrollView {
       VStack(spacing: 20) {
-        BrightnessRow(
-          screenBrightness: screenBrightness,
-          onEditingChanged: use(isHeld:)
-        )
-        .onGeometryChange(for: CGFloat.self, of: \.size.height) {
-          lowHeight = $0 + 32
-        }
+        TimerRow(timer: timer, onUse: use)
+          .frame(minHeight: 44)
+          .onGeometryChange(for: CGFloat.self, of: \.size.height) {
+            lowHeight = $0 + 32
+          }
 
         LookPicker(
           form: $form,
@@ -47,9 +43,6 @@ struct LightControls: View {
           display: display
         )
         .fadesAtSheetEdge()
-
-        TimerRow(timer: timer) { use() }
-          .fadesAtSheetEdge()
       }
       .padding(.horizontal, 24)
       .padding(.top, 20)
@@ -96,9 +89,9 @@ struct LightControls: View {
     }
   }
 
-  private func use(isHeld: Bool = false) {
+  private func use() {
     // Raised, the controls are being read and chosen from, which takes longer.
-    onUse(isHeld || isSettingsPresented ? nil : .seconds(isRaised ? 15 : 6))
+    onUse(isSettingsPresented ? nil : .seconds(isRaised ? 15 : 6))
   }
 }
 
@@ -141,34 +134,6 @@ private struct StraightSheetDismissal: UIViewControllerRepresentable {
         if context.isCancelled { container.transform = .identity }
       }
     }
-  }
-}
-
-/// Adjusts the device's screen brightness.
-private struct BrightnessRow: View {
-
-  let screenBrightness: ScreenBrightness
-  let onEditingChanged: @MainActor @Sendable (_ isEditing: Bool) -> Void
-
-  var body: some View {
-    Slider(
-      value: Binding(
-        get: { screenBrightness.level },
-        set: { screenBrightness.setLevel($0) }
-      ),
-      in: 0...1
-    ) {
-      Text("Screen Brightness")
-    } minimumValueLabel: {
-      Image(systemName: "sun.min")
-    } maximumValueLabel: {
-      Image(systemName: "sun.max")
-    } onEditingChanged: {
-      onEditingChanged($0)
-    }
-    .sliderThumbVisibility(.hidden)
-    .accessibilityIdentifier("light.screenBrightness")
-    .frame(minHeight: 44)
   }
 }
 
