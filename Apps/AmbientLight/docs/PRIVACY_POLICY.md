@@ -1,29 +1,21 @@
-# Dusklit privacy policy — replacement draft
+# Dusklit privacy policy
 
 ## Publication status
 
-Prepared on 2026-09-27 for review. **This draft is not published.** The policy
-currently linked from App Store Connect and the app is:
+Published on 2026-12-29 at the page linked from App Store Connect and the app:
 
 <https://muukii.craft.me/QsAqRHnuZRwvOW>
 
-The public page lists `muukii.app@gmail.com` as the support contact. This draft
-corrects its description of saved effect parameters and its claim that users
-can delete app data from within the app. Only the selected scene and
-introduction-completion flag were persisted at that time;
-there is no in-app delete/reset action.
-
-Updated on 2026-12-27 for the light of the sky, which uses location. The
-published policy must be replaced before a build that asks for location ships.
-
-Review the text below before replacing the public page. In particular, confirm
-that the support-email handling described below matches the owner's practice.
-Set the effective date when the replacement policy is actually published.
-Do not publish this preparation section.
+The text below the line is the published text. When the app's handling of data
+changes, update this file and the page together, with a new date.
 
 ---
 
-# Privacy Policy — Dusklit
+# Privacy Policy - Dusklit
+
+Last updated: December 29, 2026
+
+Dusklit was called Calm Light before version 2.0. This policy covers both.
 
 ## App data
 
@@ -52,6 +44,8 @@ If you add the Dusklit widget, the app shares the saved approximate location and
 the form of the light with it on your device. The widget does not request your
 location itself, and sends nothing to the developer.
 
+Calm Light does not use your location.
+
 ## Settings on your device
 
 Dusklit also stores these preferences locally:
@@ -59,6 +53,9 @@ Dusklit also stores these preferences locally:
 - Whether you have completed the introduction.
 - The form and frame of the light you chose.
 - The screen brightness you chose in the app, if any.
+
+Calm Light stores the scene you chose and whether you have completed the
+introduction.
 
 Timer state is temporary. Deleting the app removes its saved location and
 preferences. Apple's device backup and restoration features may include or
@@ -78,6 +75,10 @@ and the information you provide, and use them to respond to your request.
 Support correspondence is separate from data collected by the app. You can
 request deletion of support correspondence by contacting us at the address
 below.
+
+## Children's privacy
+
+This app does not knowingly collect any information from children under 13.
 
 ## Changes to this policy
 

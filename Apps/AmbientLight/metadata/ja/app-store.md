@@ -102,8 +102,8 @@ https://muukii.craft.me/QsAqRHnuZRwvOW
 
 ## Privacy Policy URL
 
-既存のApp Store Connect設定値です。公開中の文章には
-[準備メモ](../README.md)に記載した修正が必要です。
+既存のApp Store Connect設定値です。公開ページは2026-12-29に
+[Dusklit用の文章](../../docs/PRIVACY_POLICY.md)へ差し替え済みです。
 
 ```text
 https://muukii.craft.me/QsAqRHnuZRwvOW

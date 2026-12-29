@@ -4,11 +4,11 @@
 
 Prepared on 2026-09-27; the store text was rewritten and saved to version 1.1 on
 2026-12-28. Nothing has been submitted to App Review or published.
-The privacy policy draft has not replaced the public policy.
+The public privacy policy was replaced on 2026-12-29.
 
 - [English metadata and review notes](en/app-store.md)
 - [Japanese metadata and review notes](ja/app-store.md)
-- [Replacement privacy policy draft](../docs/PRIVACY_POLICY.md)
+- [Published privacy policy](../docs/PRIVACY_POLICY.md)
 - [Guideline 4.2 evidence and response draft](review-response.md)
 
 The current app interface is English-only. Japanese metadata does not add a
@@ -47,11 +47,9 @@ Verified in App Store Connect on 2026-09-27.
 | Support URL | <https://muukii.craft.me/QsAqRHnuZRwvOW> |
 | Public support email | `muukii.app@gmail.com` |
 
-The existing URL opens a public page titled **Privacy Policy - CalmLight** and
-includes the support email. The public page describes saved effect parameters
-and says users can delete data within the app. The inspected implementation
-persists only the selected scene and introduction completion; it has no in-app
-reset/delete control. The replacement policy draft corrects those statements.
+The URL opens the public page **Privacy Policy - Dusklit**, which includes the
+support email. Its text was replaced on 2026-12-29 and also covers version 1.0,
+which is still named Calm Light.
 
 ## Remaining submission work
 
@@ -245,8 +243,8 @@ Confirm `PrivacyInfo.xcprivacy` is bundled in the release archive.
 `ITSAppUsesNonExemptEncryption = false` is already specified in the project.
 It matches the inspected app source; verify the key in the archived plist.
 
-The public policy needs its own update after the replacement text is reviewed.
-Its existing URL is already used in App Store Connect and by the About sheet.
+The public policy is up to date as of 2026-12-29. Its URL is used in App Store
+Connect and by the app's Settings.
 
 ## Field limits
 
