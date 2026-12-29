@@ -824,7 +824,8 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
 - It uses the place Dusklit last knew. Without one, the sky is estimated from
   the time zone, as in the app. The widget itself never asks for location.
 - A new light appears every ten minutes, also while Dusklit is not open. iOS may
-  delay it to save power.
+  delay it to save power. Opening or leaving Dusklit brings the widget up to the
+  present light.
 - The picture is still and stays within standard dynamic range: widgets can
   neither run the light's motion nor its shader.
 - On a tinted or clear Home Screen it loses its own colors. The light becomes a

@@ -166,6 +166,18 @@ struct ContentView: View {
         observerLocation.update()
       }
     }
+    // Opening and leaving the app are when the widget is most likely seen next,
+    // and iOS may have delayed the light it made by itself.
+    .onChange(of: scenePhase, initial: true) { _, newPhase in
+      switch newPhase {
+      case .active, .background:
+        WidgetCenter.shared.reloadTimelines(ofKind: SharedSky.widgetKind)
+      case .inactive:
+        break
+      @unknown default:
+        break
+      }
+    }
     .onChange(of: sharedSky, initial: true) { _, sky in
       guard let defaults = UserDefaults(suiteName: SharedSky.appGroup),
         SharedSky(from: defaults) != sky
