@@ -16,6 +16,17 @@ import Translation
 import YouTubeKit
 
 struct PlayerView: View {
+  let videoItem: VideoItem
+  @Environment(VideoItemService.self) private var historyService
+
+  var body: some View {
+    let identity = historyService.content.playbackIdentity(for: videoItem)
+    PlayerSession(videoItem: videoItem, identity: identity)
+      .id(identity)
+  }
+}
+
+private struct PlayerSession: View {
   private var featureFlags = FeatureFlags()
   @AppStorage(ExplanationLanguage.storageKey) private var explanationLanguage: ExplanationLanguage = .system
   private enum PendingTranscriptionRequest {
@@ -30,8 +41,9 @@ struct PlayerView: View {
   }
 
   let videoItem: VideoItem
+  let identity: VerseContentStore.PlaybackIdentity
 
-  @Environment(\.modelContext) private var modelContext
+  @Environment(VerseLibraryRuntime.self) private var library
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -91,6 +103,10 @@ struct PlayerView: View {
 
   // Computed property to access videoID from the entity
   private var videoID: YouTubeContentID { videoItem.videoID }
+
+  private var isCurrentPlayback: Bool {
+    historyService.content.playbackIdentity(for: videoItem) == identity
+  }
 
   /// IDs of cues in the current transcript that have a bookmark, used to mark
   /// subtitle rows as bookmarked. Matching is time-based (see
@@ -164,9 +180,7 @@ struct PlayerView: View {
       return vmPhase
     case .idle, .completed:
       // Only show completed if subtitles have word timing (from on-device transcription)
-      if let subtitles = currentSubtitles,
-        !needsOnDeviceTranscription(subtitles)
-      {
+      if transcriptionSource.hasWordTimings {
         return .completed
       }
       return .idle
@@ -174,19 +188,22 @@ struct PlayerView: View {
   }
 
   var body: some View {
-    playerContent
-      .onChange(of: videoItem.transcriptData) { _, _ in
-        currentSubtitles = videoItem.cachedSubtitles
-        model.cues = currentSubtitles?.cues ?? []
-        isLoadingSubtitles = false
-        subtitleError = nil
-      }
-      .onChange(of: videoItem.downloadedFileName) { _, file in
-        if !videoItem.isYouTubeSource, file != nil, model.controller == nil {
-          model.loadVideo(videoItem: videoItem)
-          loadSubtitles(videoID: videoID)
-        }
-      }
+    ZStack {
+      playerContent
+    }
+    .onChange(of: videoItem.transcriptData) { _, _ in
+      currentSubtitles = videoItem.cachedSubtitles
+      model.cues = currentSubtitles?.cues ?? []
+      isLoadingSubtitles = false
+      subtitleError = nil
+    }
+    .task {
+      guard videoItem.isYouTubeSource || videoItem.downloadedFileURL != nil,
+        model.controller == nil, isCurrentPlayback
+      else { return }
+      model.loadVideo(videoItem: videoItem)
+      await loadSubtitles()
+    }
   }
 
   @ViewBuilder
@@ -423,10 +440,6 @@ struct PlayerView: View {
       )
     } else {
       ProgressView()
-        .onAppear {
-          model.loadVideo(videoItem: videoItem)
-          loadSubtitles(videoID: videoID)
-        }
     }
   }
 
@@ -637,7 +650,7 @@ struct PlayerView: View {
   private func applySubtitleEdit(
     _ edit: (Subtitle) throws -> Subtitle
   ) {
-    guard let currentSubtitles else { return }
+    guard isCurrentPlayback, let currentSubtitles else { return }
 
     do {
       let editedSubtitles = try edit(currentSubtitles)
@@ -672,58 +685,43 @@ struct PlayerView: View {
     }
   }
 
-  private func loadSubtitles(videoID: YouTubeContentID) {
-    isLoadingSubtitles = true
+  private func loadSubtitles() async {
+    currentSubtitles = videoItem.cachedSubtitles
+    model.cues = currentSubtitles?.cues ?? []
     subtitleError = nil
-    currentSubtitles = nil
 
-    Task {
-      // Check cache first
-      let videoIDRaw = videoID.rawValue
-      let descriptor = FetchDescriptor<VideoItem>(
-        predicate: #Predicate { $0._videoID == videoIDRaw }
-      )
-
-      if let historyItem = try? modelContext.fetch(descriptor).first,
-        let cached = historyItem.cachedSubtitles,
-        !cached.cues.isEmpty
-      {
-        await MainActor.run {
-          currentSubtitles = cached
-          isLoadingSubtitles = false
-
-          // Auto-start on-device transcription if needed to add word timings.
-          if autoTranscribeEnabled,
-            cached.manuallyEditedAt == nil,
-            needsOnDeviceTranscription(cached)
-          {
-            startBackgroundTranscription(showLoadingState: false)
-          }
-        }
-        return
-      }
-
-      await MainActor.run {
-        if videoItem.transcript != nil {
-          isLoadingSubtitles = false
-          subtitleError = "Subtitles are downloading from iCloud."
-          return
-        }
-        guard autoTranscribeEnabled else {
-          isLoadingSubtitles = false
-          return
-        }
-
-        startBackgroundTranscription(showLoadingState: true)
-      }
+    // Originals and transcripts arrive as separate records. Let an incoming
+    // edit win before trying to fill missing timings from the local file.
+    if !videoItem.isYouTubeSource, shouldTranscribeAutomatically {
+      isLoadingSubtitles = currentSubtitles == nil
+      await library.refresh()
+      guard !Task.isCancelled, isCurrentPlayback else { return }
+      currentSubtitles = videoItem.cachedSubtitles
+      model.cues = currentSubtitles?.cues ?? []
     }
+
+    isLoadingSubtitles = false
+    if transcriptionSource.isWaitingForDocument {
+      subtitleError = "Subtitles are downloading from iCloud."
+    } else if shouldTranscribeAutomatically {
+      startBackgroundTranscription(showLoadingState: currentSubtitles?.cues.isEmpty ?? true)
+    }
+  }
+
+  private var transcriptionSource: PlayerTranscriptionSource {
+    PlayerTranscriptionSource(
+      playback: identity, revision: videoItem.transcript?.revision, subtitles: currentSubtitles
+    )
+  }
+
+  private var shouldTranscribeAutomatically: Bool {
+    autoTranscribeEnabled && transcriptionSource.needsAutomaticTranscription
   }
 
   private func transcribeVideo() {
     guard let fileURL = model.localFileURL else { return }
 
-    let subtitleRevision = Subtitle.RevisionSnapshot(currentSubtitles)
-    let cloudRevision = videoItem.transcript?.revision
+    let source = transcriptionSource
     isTranscribing = true
     transcriptionState = .idle
 
@@ -738,9 +736,9 @@ struct PlayerView: View {
 
         // Update UI with transcribed subtitles and persist to SwiftData
         try await MainActor.run {
-          guard subtitleRevision.matches(currentSubtitles),
-            subtitleRevision.matches(videoItem.cachedSubtitles),
-            cloudRevision == videoItem.transcript?.revision else {
+          guard source.canSave(
+            for: videoItem, in: historyService.content, visibleSubtitles: currentSubtitles
+          ) else {
             isTranscribing = false
             transcriptionState = .idle
             return
@@ -766,8 +764,7 @@ struct PlayerView: View {
     guard !onDeviceTranscribeViewModel.phase.isProcessing, !isTranscribing
     else { return }
 
-    let subtitleRevision = Subtitle.RevisionSnapshot(currentSubtitles)
-    let cloudRevision = videoItem.transcript?.revision
+    let source = transcriptionSource
 
     if showLoadingState {
       isLoadingSubtitles = true
@@ -778,8 +775,7 @@ struct PlayerView: View {
       startBackgroundLocalTranscription(
         fileURL: fileURL,
         showLoadingState: showLoadingState,
-        subtitleRevision: subtitleRevision,
-        cloudRevision: cloudRevision
+        source: source
       )
       return
     }
@@ -794,9 +790,9 @@ struct PlayerView: View {
           )
 
         try await MainActor.run {
-          guard subtitleRevision.matches(currentSubtitles),
-            subtitleRevision.matches(videoItem.cachedSubtitles),
-            cloudRevision == videoItem.transcript?.revision else {
+          guard source.canSave(
+            for: videoItem, in: historyService.content, visibleSubtitles: currentSubtitles
+          ) else {
             isLoadingSubtitles = false
             return
           }
@@ -820,8 +816,7 @@ struct PlayerView: View {
   private func startBackgroundLocalTranscription(
     fileURL: URL,
     showLoadingState: Bool,
-    subtitleRevision: Subtitle.RevisionSnapshot,
-    cloudRevision: String?
+    source: PlayerTranscriptionSource
   ) {
     isTranscribing = true
     transcriptionState = .idle
@@ -836,9 +831,9 @@ struct PlayerView: View {
         }
 
         try await MainActor.run {
-          guard subtitleRevision.matches(currentSubtitles),
-            subtitleRevision.matches(videoItem.cachedSubtitles),
-            cloudRevision == videoItem.transcript?.revision else {
+          guard source.canSave(
+            for: videoItem, in: historyService.content, visibleSubtitles: currentSubtitles
+          ) else {
             isLoadingSubtitles = false
             isTranscribing = false
             transcriptionState = .idle
@@ -865,14 +860,6 @@ struct PlayerView: View {
     }
   }
 
-  /// Determines if on-device transcription is needed for the given subtitles.
-  /// Returns true if subtitles are empty or don't have word-level timing (from on-device transcription).
-  private func needsOnDeviceTranscription(_ subtitles: Subtitle?) -> Bool {
-    guard let subtitles, !subtitles.cues.isEmpty else { return true }
-    // If any cue has wordTimings, it's from on-device transcription
-    return !subtitles.cues.contains { $0.hasWordTimings }
-  }
-
   // MARK: - Playback Position
 
   /// Save current playback position to SwiftData for resume functionality
@@ -880,7 +867,7 @@ struct PlayerView: View {
     let position = model.currentTime.value
     let duration = model.duration
     // Only save if position is meaningful (more than 5 seconds)
-    guard position > 5 else { return }
+    guard position > 5, isCurrentPlayback else { return }
     try? historyService.content.updatePlaybackPosition(
       videoID: videoID,
       position: position,
@@ -961,7 +948,7 @@ struct PlayerView: View {
 
 // MARK: - Nested Components
 
-extension PlayerView {
+extension PlayerSession {
 
   // MARK: - VideoPlayerSection
 
@@ -1348,4 +1335,5 @@ enum PlaybackSource {
   .environment(downloadManager)
   .environment(TranscriptionService())
   .environment(historyService)
+  .environment(library)
 }
