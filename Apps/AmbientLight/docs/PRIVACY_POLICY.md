@@ -9,6 +9,23 @@ Published on 2026-12-29 at the page linked from App Store Connect and the app:
 The text below the line is the published text. When the app's handling of data
 changes, update this file and the page together, with a new date.
 
+## Not published yet: the web version
+
+The page does not cover the web version. Add this section after the one about
+location, here and on the page together, and set a new date.
+
+> ## Dusklit in a web browser
+>
+> The web version works the same way. With your permission, the browser gives the page
+> your location. The page rounds it to a tenth of a degree, calculates the sky in your
+> browser, and keeps the rounded location and your chosen light there. It sends neither
+> to the developer, and it shows no map. You can remove both by clearing the data of the
+> site in your browser.
+>
+> Cloudflare delivers the page. Like any web host, it receives your IP address and
+> technical details of your browser when the page loads, and handles them under
+> [its privacy policy](https://www.cloudflare.com/privacypolicy/).
+
 ---
 
 # Privacy Policy - Dusklit

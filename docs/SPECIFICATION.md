@@ -851,8 +851,39 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
 - Preferences, including the chosen light, and the approximate place are stored on the device using UserDefaults. The app bundles a
   privacy manifest declaring this use, no tracking, and no collected data.
 
+### Web App
+- The same light also runs in a web browser, as a page without an account or an
+  installation, at <https://dusklit.mu-2bd.workers.dev>. Cloudflare Workers serves it. It
+  is deployed by hand.
+- The light is the app's: the sky, the colors of mornings and evenings, the pattern
+  of the day, the motion, **Border** and **Sides**, **Full Screen** and **Capsule**.
+  It stays within standard dynamic range. Where a browser cannot show Display P3,
+  the colors appear in sRGB.
+- The controls use the web components and values of mu-ui, Mu's design system, in its
+  dark appearance. They lie on opaque dark surfaces with continuous corners, not on
+  glass like in the app, and the only accent is white.
+- The controls come and go together. A click or tap on the light, or any key, shows
+  them. Another click, Escape, or 6 seconds without use (15 when raised) hides them.
+  The pointer stays visible. The controls stay while the settings are open or while a
+  control has the keyboard focus.
+- The panel at the bottom holds the light timer. A click on its handle, or a pull,
+  raises the pictures of the lights and frames. The choice is remembered.
+- The ruler of the hours works as in the app, by scrolling, dragging, or with the
+  arrow and Page keys. **Now** returns to the present. The moved time is not stored.
+- There is no brightness slider, because a page cannot change the brightness of the
+  display. A **Full screen** button takes its place in browsers that allow it.
+- While the light is on, the page keeps the display awake where the browser allows it.
+  At the end of the timer a black **Light off** screen releases it.
+- The browser asks for location after **Begin**. The place is rounded to a tenth of a
+  degree, kept only in that browser, and never sent. Without it the sky is estimated
+  from the time zone. The settings name the place instead of showing a map, so that
+  no map service learns it.
+- With reduced motion the light rests and only follows the sky.
+- A browser without WebGL 2 shows a message instead of the light.
+
 ## Platform and Integrations
-- Target platforms: iPhone and iPad, with native full-screen layouts on both.
+- Target platforms: iPhone and iPad, with native full-screen layouts on both, and web
+  browsers with WebGL 2.
 - Minimum deployment target follows the MuApps shared iOS app target.
 - Bundle identifier: `app.muukii.ambientlight`.
 - User-facing display name: Dusklit.

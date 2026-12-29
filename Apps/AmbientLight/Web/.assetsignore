@@ -1,0 +1,7 @@
+# Not part of the site.
+.assetsignore
+.wrangler
+.DS_Store
+README.md
+tests
+wrangler.jsonc
