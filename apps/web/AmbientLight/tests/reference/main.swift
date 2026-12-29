@@ -54,7 +54,7 @@ func picture(
     SIMD4(pattern.bends, pattern.strength),
     SIMD4(lowHalf: light.sunDirection, highHalf: SIMD2(light.sunFill, light.sunHeight)),
     SIMD4(lowHalf: light.moonDirection, highHalf: SIMD2(light.moonFill, light.moonFullness)),
-    light.moonPresence,
+    light.moonPresence, light.borderSpread,
     light.palette.stops.flatMap { [Float($0.x), Float($0.y), Float($0.z)] })
   return [
     "moment": moment.name,
@@ -91,6 +91,7 @@ let skies: [[String: Any]] = try moments.map { moment in
       light.moonDirection.x, light.moonDirection.y, light.moonFill, light.moonFullness,
     ],
     "moonPresence": light.moonPresence,
+    "borderSpread": light.borderSpread,
     "palette": light.palette.stops.map(list),
     "pattern": [
       "day": pattern.day, "strength": pattern.strength, "bends": list(pattern.bends),

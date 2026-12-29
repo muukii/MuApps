@@ -77,11 +77,11 @@ struct SkyReference: CustomTestStringConvertible, Sendable {
       moon: .init(altitude: 35.107537, azimuth: 265.808034),
       illuminatedFraction: 0.885704, moonPresence: 0.077659,
       stops: [
-        SIMD3(0.247802, -0.00814, -0.089213),
-        SIMD3(0.359702, -0.022358, -0.116542),
-        SIMD3(0.490558, -0.033399, -0.118839),
-        SIMD3(0.621174, -0.020481, -0.095681),
-        SIMD3(0.707423, 0.000573, -0.078102),
+        SIMD3(0.246994, -0.008113, -0.088922),
+        SIMD3(0.358001, -0.022253, -0.115991),
+        SIMD3(0.486731, -0.033138, -0.117912),
+        SIMD3(0.614989, -0.020314, -0.094858),
+        SIMD3(0.70038, 0.000509, -0.077534),
       ]
     ),
     SkyReference(
@@ -91,11 +91,11 @@ struct SkyReference: CustomTestStringConvertible, Sendable {
       moon: .init(altitude: -24.486233, azimuth: 312.86504),
       illuminatedFraction: 0.868135, moonPresence: 0,
       stops: [
-        SIMD3(0.613273, -0.023012, -0.07461),
-        SIMD3(0.795248, -0.018179, -0.059852),
-        SIMD3(0.894422, 0.002944, -0.023217),
-        SIMD3(0.950517, 0.003157, 0.028912),
-        SIMD3(0.985203, -0.000901, 0.020864),
+        SIMD3(0.620062, -0.024739, -0.074126),
+        SIMD3(0.794765, -0.025763, -0.057687),
+        SIMD3(0.902238, -0.012577, -0.018493),
+        SIMD3(0.950614, 0.000565, 0.028878),
+        SIMD3(0.982232, -0.000583, 0.021849),
       ]
     ),
     SkyReference(
@@ -105,11 +105,11 @@ struct SkyReference: CustomTestStringConvertible, Sendable {
       moon: .init(altitude: -34.741573, azimuth: 30.816977),
       illuminatedFraction: 0.851483, moonPresence: 0,
       stops: [
-        SIMD3(0.297345, -0.005805, -0.096738),
-        SIMD3(0.469332, 0.10066, -0.073555),
-        SIMD3(0.636058, 0.160177, 0.063497),
-        SIMD3(0.716386, 0.123149, 0.107391),
-        SIMD3(0.793674, 0.087859, 0.089885),
+        SIMD3(0.177621, -0.012117, -0.075261),
+        SIMD3(0.41172, -0.038219, -0.113882),
+        SIMD3(0.660893, -0.062288, -0.097291),
+        SIMD3(0.841776, 0.037698, 0.124433),
+        SIMD3(0.702166, 0.139067, 0.140981),
       ]
     ),
     SkyReference(
@@ -119,11 +119,11 @@ struct SkyReference: CustomTestStringConvertible, Sendable {
       moon: .init(altitude: -31.079977, azimuth: 39.104658),
       illuminatedFraction: 0.849496, moonPresence: 0,
       stops: [
-        SIMD3(0.188371, 0.01112, -0.082827),
-        SIMD3(0.296213, 0.058195, -0.110888),
-        SIMD3(0.385361, 0.083098, -0.098249),
-        SIMD3(0.467801, 0.084979, -0.068722),
-        SIMD3(0.535441, 0.076397, -0.052335),
+        SIMD3(0.154188, -0.007158, -0.075771),
+        SIMD3(0.255962, -0.017585, -0.104602),
+        SIMD3(0.373867, -0.027635, -0.121804),
+        SIMD3(0.465998, -0.029788, -0.103103),
+        SIMD3(0.541642, -0.027765, -0.076776),
       ]
     ),
     SkyReference(
@@ -133,11 +133,11 @@ struct SkyReference: CustomTestStringConvertible, Sendable {
       moon: .init(altitude: 41.435192, azimuth: 148.635208),
       illuminatedFraction: 0.501731, moonPresence: 1,
       stops: [
-        SIMD3(0.122254, -0.000435, -0.034479),
-        SIMD3(0.174712, -0.003696, -0.06028),
-        SIMD3(0.22423, -0.007882, -0.068353),
-        SIMD3(0.395878, -0.014288, -0.087828),
-        SIMD3(0.646551, -0.008797, -0.075188),
+        SIMD3(0.120745, -0.00043, -0.034054),
+        SIMD3(0.171448, -0.003627, -0.059154),
+        SIMD3(0.216625, -0.007615, -0.066035),
+        SIMD3(0.377438, -0.014272, -0.089364),
+        SIMD3(0.616434, -0.009435, -0.080776),
       ]
     ),
     SkyReference(
@@ -147,11 +147,11 @@ struct SkyReference: CustomTestStringConvertible, Sendable {
       moon: .init(altitude: 60.218556, azimuth: 112.064176),
       illuminatedFraction: 0.999792, moonPresence: 1,
       stops: [
-        SIMD3(0.142067, -0.000435, -0.034479),
-        SIMD3(0.203027, -0.003696, -0.06028),
-        SIMD3(0.26057, -0.007882, -0.068353),
-        SIMD3(0.460037, -0.014288, -0.087828),
-        SIMD3(0.646551, -0.008797, -0.075188),
+        SIMD3(0.140314, -0.00043, -0.034054),
+        SIMD3(0.199235, -0.003627, -0.059154),
+        SIMD3(0.251733, -0.007615, -0.066035),
+        SIMD3(0.438609, -0.014272, -0.089364),
+        SIMD3(0.616434, -0.009435, -0.080776),
       ]
     ),
     SkyReference(
@@ -161,11 +161,11 @@ struct SkyReference: CustomTestStringConvertible, Sendable {
       moon: .init(altitude: -15.001796, azimuth: 60.769),
       illuminatedFraction: 0.843003, moonPresence: 0,
       stops: [
-        SIMD3(0.124948, 0.000557, -0.031549),
-        SIMD3(0.158943, 0.000972, -0.053448),
-        SIMD3(0.180498, -0.000522, -0.068468),
-        SIMD3(0.203449, -0.002671, -0.08042),
-        SIMD3(0.257854, -0.00587, -0.097347),
+        SIMD3(0.123406, 0.00055, -0.03116),
+        SIMD3(0.155974, 0.000954, -0.052449),
+        SIMD3(0.174377, -0.000504, -0.066146),
+        SIMD3(0.193972, -0.002547, -0.076674),
+        SIMD3(0.245843, -0.005596, -0.092812),
       ]
     ),
     SkyReference(
@@ -175,11 +175,11 @@ struct SkyReference: CustomTestStringConvertible, Sendable {
       moon: .init(altitude: -41.262234, azimuth: 100.28603),
       illuminatedFraction: 0.848323, moonPresence: 0,
       stops: [
-        SIMD3(0.370238, -0.015694, -0.095043),
-        SIMD3(0.569664, 0.096974, -0.06202),
-        SIMD3(0.717697, 0.129918, 0.088912),
-        SIMD3(0.808254, 0.071519, 0.105664),
-        SIMD3(0.877204, 0.026564, 0.101003),
+        SIMD3(0.270044, -0.019675, -0.094529),
+        SIMD3(0.509199, -0.044472, -0.121157),
+        SIMD3(0.744947, -0.055778, -0.080038),
+        SIMD3(0.882589, 0.017162, 0.112302),
+        SIMD3(0.81063, 0.063634, 0.120223),
       ]
     ),
     SkyReference(
@@ -189,11 +189,11 @@ struct SkyReference: CustomTestStringConvertible, Sendable {
       moon: .init(altitude: 6.838462, azimuth: 68.523248),
       illuminatedFraction: 0.999359, moonPresence: 0.404307,
       stops: [
-        SIMD3(0.197247, 0.015052, -0.069146),
-        SIMD3(0.315532, 0.057416, -0.083053),
-        SIMD3(0.432925, 0.095446, -0.051802),
-        SIMD3(0.620203, 0.095796, 0.00255),
-        SIMD3(0.765693, 0.069241, 0.026804),
+        SIMD3(0.159422, 0.006171, -0.061537),
+        SIMD3(0.274265, 0.016616, -0.096577),
+        SIMD3(0.419044, 0.056114, -0.091862),
+        SIMD3(0.614725, 0.109204, -0.010337),
+        SIMD3(0.707841, 0.113623, 0.043305),
       ]
     ),
   ]
@@ -222,15 +222,20 @@ struct SkyReferenceTests {
 struct SkyPaletteTests {
 
   /// A color darker than the one before it would draw a band across the light.
+  /// Only the source may be darker: under a low sun, an evening glows in front of it.
   @Test(arguments: [tokyo, sydney, helsinki], ["2026-12-21", "2027-03-21", "2027-06-21"])
-  func everyColorIsLighterThanTheOneBefore(place: GeographicCoordinate, day: String) throws {
+  func colorsGrowLighterTowardTheSource(place: GeographicCoordinate, day: String) throws {
     let start = try Date(day + "T00:00:00Z", strategy: .iso8601)
     for minute in stride(from: 0, to: 1_440, by: 5) {
       let sky = SkyEphemeris(
         date: start.addingTimeInterval(Double(minute) * 60), coordinate: place
       )
       let lightness = SkyPalette(sky: sky, moonPresence: 0).stops.map(\.x)
-      #expect(zip(lightness, lightness.dropFirst()).allSatisfy { $1 - $0 > 0.01 })
+      let steps = zip(lightness, lightness.dropFirst()).map { $1 - $0 }
+      #expect(steps.dropLast().allSatisfy { $0 > 0.01 })
+      let isLowEvening = (-7...12).contains(sky.sun.altitude)
+        && SkyPalette.morning(sunAzimuth: sky.sun.azimuth) < 1
+      #expect(isLowEvening || steps[3] > 0.01)
     }
   }
 
@@ -287,6 +292,17 @@ struct SkyCompositionTests {
     let portrait = try composition(evening)
     let landscape = try composition(evening, size: CGSize(width: 852, height: 393))
     #expect(landscape.sunDirection.x > portrait.sunDirection.x)
+  }
+
+  /// The border opens for the layered colors of an evening, and only for them.
+  @Test func borderSpreadsOnlyInTheEvening() throws {
+    #expect(try composition("2026-12-27T07:20:00Z").borderSpread == 1)
+    // The sun stands as high in the morning as at that moment.
+    #expect(try composition("2026-12-26T22:05:00Z").borderSpread == 0)
+    #expect(try composition("2026-12-27T03:00:00Z").borderSpread == 0)
+    // A night without a moon, and one with it.
+    #expect(try composition("2026-12-27T10:00:00Z").borderSpread == 0)
+    #expect(try composition("2026-12-26T14:00:00Z").borderSpread == 0)
   }
 
   @Test func moonShinesOnlyInADarkSkyAboveTheHorizon() throws {

@@ -44,9 +44,9 @@ struct SkyLightPictureTests {
         deepestRed = max(deepestRed, 1.2249401763 * linear[0] - 0.2249401763 * linear[1])
       }
     }
-    // At sunset the palette's green runs from 0x0c to 0xa0. Without the
-    // conversion the brightest would stay below 0x60.
-    #expect(brightest > 0x70)
+    // At sunset the light's green reaches 0xb0. Without the conversion it would
+    // stop at 0x70.
+    #expect(brightest > 0xa0)
     #expect(darkest < 0x40)
     #expect(picture.colorSpace?.name == CGColorSpace.displayP3)
     #expect(deepestRed > 1.03)

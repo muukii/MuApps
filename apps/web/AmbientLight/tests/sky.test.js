@@ -43,7 +43,8 @@ for (const expected of reference.skies) {
     const light = skyComposition(sky, expected.place, { width: 400, height: 860 });
     assertClose([...light.sunDirection, light.sunFill, light.sunHeight], expected.sunLight, 1e-6);
     assertClose([...light.moonDirection, light.moonFill, light.moonFullness], expected.moonLight, 1e-6);
-    assertClose([light.moonPresence], [expected.moonPresence], 1e-6);
+    assertClose([light.moonPresence, light.borderSpread],
+      [expected.moonPresence, expected.borderSpread], 1e-6);
     assertClose(light.palette.flat(), expected.palette.flat(), 1e-9);
 
     const pattern = skyPattern(expected.time);

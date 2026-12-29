@@ -25,6 +25,7 @@ uniform vec4 pattern;
 uniform vec4 sun;
 uniform vec4 moon;
 uniform float moonPresence;
+uniform float borderSpread;
 uniform float isCapsule;
 uniform vec3 stops[5];
 
@@ -168,9 +169,14 @@ float skyEdgeField(SkyPoint point, vec2 u, float fill) {
   float s = skyAlong(point, p, u);
   float border = (1.0 - 2.0 * fill) * 0.8
     + 0.07 * skyDrift(p, 0.0, point.motion)
-    + 0.16 * skyAir(p * 0.7, 3.0, point.motion);
-  float blur = mix(0.16, 0.62, softness) * exp(0.40 * skyAir(p * 0.7, 4.0, point.motion));
-  return mix(0.10, 0.93, skySoftStep(s - border, blur)) + 0.07 * s;
+    + 0.16 * skyAir(p * 0.7, 3.0, point.motion)
+    - 0.10 * borderSpread;
+  float blur = mix(0.16, 0.62, softness)
+    * exp(0.40 * skyAir(p * 0.7, 4.0, point.motion))
+    * (1.0 + 0.60 * borderSpread);
+  float lit = 0.93 - 0.10 * borderSpread;
+  float slope = 0.07 + 0.10 * borderSpread;
+  return mix(0.10, lit, skySoftStep(s - border, blur)) + slope * s;
 }
 
 float skySidesField(SkyPoint point, vec2 u, float fill) {
@@ -241,18 +247,6 @@ vec3 skyLinearRGB(vec3 oklab) {
     -0.0041960863 * lms.x - 0.7034186147 * lms.y + 1.7076147010 * lms.z), 0.0);
 }
 
-vec3 skyRamp(float t) {
-  vec3 sum = vec3(0.0);
-  float total = 0.0;
-  for (int i = 0; i < 5; i++) {
-    float d = saturate(t) * 4.0 - float(i);
-    float weight = exp(-d * d * 1.1);
-    sum += weight * stops[i];
-    total += weight;
-  }
-  return sum / total;
-}
-
 vec3 skyRollOff(vec3 color) {
   float peak = max(color.r, max(color.g, color.b));
   if (peak <= 0.8) {
@@ -260,6 +254,18 @@ vec3 skyRollOff(vec3 color) {
   }
   float limited = 0.8 + 0.2 * (1.0 - exp(-(peak - 0.8) / 0.2));
   return mix(color * limited / peak, vec3(limited), 0.35 * smoothstep(1.0, 2.5, peak));
+}
+
+vec3 skyRamp(float t) {
+  vec3 sum = vec3(0.0);
+  float total = 0.0;
+  for (int i = 0; i < 5; i++) {
+    float d = saturate(t) * 4.0 - float(i);
+    float weight = exp(-d * d * 1.1);
+    sum += weight * skyRollOff(skyLinearRGB(stops[i]));
+    total += weight;
+  }
+  return sum / total;
 }
 
 /// A canvas takes values on the curve that Display P3 shares with sRGB, so the noise
@@ -312,6 +318,6 @@ void main() {
 
   t += 1.3 * t * t * (1.0 - t) * (1.0 - t) * skyWave(p * 1.2, 25.0, motion);
 
-  vec3 color = skyRollOff(skyLinearRGB(skyRamp(t + 0.05 * skyDrift(p, 9.0, motion))));
+  vec3 color = skyRamp(t + 0.05 * skyDrift(p, 9.0, motion));
   fragmentColor = vec4(skyEncoded(color, position * displayScale), 1.0);
 }`;

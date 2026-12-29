@@ -4,7 +4,7 @@
 import { mix, smoothstep } from "./math.js";
 
 /** The share of its linear light that the brightest color keeps at night. */
-const nightBrightness = 0.30;
+const nightBrightness = 0.26;
 const dimmingWeights = [0.35, 0.5, 0.8, 1, 1];
 const moonHueWeights = [0, 0, 0, 1.3, 2.1];
 
@@ -14,14 +14,15 @@ const nightfall = key(-18, 0x050818, 0x0a1030, 0x101a4c, 0x16266a, 0x203a90);
 const day = key(50, 0x5a80a4, 0x93bcd8, 0xc6dce2, 0xf2f0e0, 0xfffcf2);
 const evenings = [
   nightfall,
-  key(-9.2, 0x0b0c38, 0x261565, 0x3d2e91, 0x5450af, 0x6165bd),
-  key(-6.6, 0x100c3d, 0x421a6f, 0x74348c, 0xa0569c, 0xba73aa),
-  key(-3.8, 0x1b1350, 0x602c7d, 0xb43d80, 0xe06e86, 0xf5958b),
-  key(-0.5, 0x162a5e, 0x7e4082, 0xe45856, 0xf87c44, 0xffa273),
-  key(5, 0x1e3c70, 0x985a97, 0xf5775a, 0xffa768, 0xffcb82),
-  key(12, 0x385588, 0xba81bc, 0xfca086, 0xfec790, 0xfee4b8),
-  key(22, 0x5a78a8, 0xc0a8d0, 0xf6c8bc, 0xfddebe, 0xfff6de),
-  key(32, 0x5d7dac, 0xa3bbe7, 0xdcd5ed, 0xfaedd5, 0xfffaea),
+  key(-9.6, 0x02092e, 0x001a57, 0x00357f, 0x1356a5, 0x3073bc),
+  key(-7.4, 0x010830, 0x002360, 0x094d9d, 0x3576be, 0x5d94ca),
+  key(-5.3, 0x050531, 0x201e6f, 0x6d43a6, 0xc8569d, 0xe04667),
+  key(-3.2, 0x00082f, 0x003a72, 0x3986c3, 0xf8a052, 0xf44216),
+  key(-0.5, 0x000e32, 0x024e8c, 0x429fd2, 0xffc166, 0xff7102),
+  key(5, 0x012151, 0x1666aa, 0x67b5e1, 0xffd07b, 0xffa755),
+  key(12, 0x164279, 0x4485c2, 0x92c5e5, 0xf9da9d, 0xffe0ae),
+  key(22, 0x4971a2, 0x82b0db, 0xc6dfef, 0xf9eac6, 0xfdf1d0),
+  key(32, 0x5f82b0, 0x9bbee4, 0xd1e1eb, 0xf7eed5, 0xfef8e7),
   day,
 ];
 const mornings = [
@@ -43,7 +44,7 @@ const moonlights = [
 
 /**
  * @param {number} moonPresence How far moonlight has replaced the sun's colors, from 0 to 1.
- * @returns {number[][]} Five colors as Oklab lightness, a and b, darkest first.
+ * @returns {number[][]} Five colors as Oklab lightness, a and b, from the shadow to the source.
  */
 export function skyPalette(sky, moonPresence) {
   const sunAltitude = sky.sun.altitude;

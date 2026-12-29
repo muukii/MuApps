@@ -15,7 +15,8 @@ export function skyComposition(sky, place, size) {
   const sunAltitude = sky.sun.altitude;
   // A low moon shines amber, which would turn the blue of a dawn gray. So the moon
   // leaves a morning with the sun 3° lower than when it enters an evening.
-  const darkness = 1 - smoothstep(-9, -2, sunAltitude + 3 * morning(sky.sun.azimuth));
+  const morningShare = morning(sky.sun.azimuth);
+  const darkness = 1 - smoothstep(-9, -2, sunAltitude + 3 * morningShare);
   const moonPresence = smoothstep(-2, 1, sky.moon.altitude) * darkness;
 
   const shorterSide = Math.min(size.width, size.height);
@@ -43,6 +44,8 @@ export function skyComposition(sky, place, size) {
     sunDirection: direction(clamp(across / 0.35, -1, 1), clamp(up / 0.42, -1, 1) * 0.8 + 0.35),
     sunFill: 0.34 + 0.36 * smoothstep(-8, 45, sunAltitude),
     sunHeight: smoothstep(0, 60, sunAltitude),
+    borderSpread: (1 - morningShare) * (1 - moonPresence)
+      * smoothstep(-18, -9, sunAltitude) * (1 - smoothstep(4, 13, sunAltitude)),
     moonDirection: direction(-Math.sin(limb) * phase, Math.cos(limb) * phase),
     moonFill: clamp(moon.illuminatedFraction, 0.08, 0.94),
     moonFullness: smoothstep(0.93, 0.985, moon.illuminatedFraction),

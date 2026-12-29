@@ -17,6 +17,9 @@ nonisolated struct SkyComposition: Equatable, Sendable {
   let sunFill: Float
   /// The sun's climb toward the zenith, from 0 to 1.
   let sunHeight: Float
+  /// How far the border opens so that the layered colors of an evening have room,
+  /// from 0 to 1.
+  let borderSpread: Float
 
   /// Unit vector toward the lit edge of the moon: right, up.
   let moonDirection: SIMD2<Float>
@@ -66,6 +69,10 @@ nonisolated struct SkyComposition: Equatable, Sendable {
     }
     sunFill = Float(0.34 + 0.36 * smoothstep(-8, 45, sunAltitude))
     sunHeight = Float(smoothstep(0, 60, sunAltitude))
+    borderSpread = Float(
+      (1 - morning) * (1 - moonPresence)
+        * smoothstep(-18, -9, sunAltitude) * (1 - smoothstep(4, 13, sunAltitude))
+    )
 
     let moon = sky.moonAppearance
     let limb = moon.brightLimbAngle * .pi / 180
