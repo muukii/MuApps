@@ -21,8 +21,15 @@ struct LightControls: View {
   let onUse: @MainActor @Sendable (_ stay: Duration?) -> Void
 
   @State private var isRaised = false
-  @State private var lowHeight: CGFloat = 76
+  @State private var timerHeight: CGFloat = 44
   @State private var fullHeight: CGFloat = 272
+  /// What the system keeps clear below the column. The sheet that floats on
+  /// iPad has nothing there, so the column brings the whole margin itself.
+  @State private var bottomSafeArea: CGFloat = 0
+
+  private var lowHeight: CGFloat {
+    20 + timerHeight + max(12, 20 - bottomSafeArea)
+  }
 
   var body: some View {
     let sky = SkyEphemeris(date: clock.settledSkyDate(), coordinate: coordinate)
@@ -32,7 +39,7 @@ struct LightControls: View {
         TimerRow(timer: timer, onUse: use)
           .frame(minHeight: 44)
           .onGeometryChange(for: CGFloat.self, of: \.size.height) {
-            lowHeight = $0 + 32
+            timerHeight = $0
           }
 
         LookPicker(
@@ -47,12 +54,15 @@ struct LightControls: View {
       }
       .padding(.horizontal, 24)
       .padding(.top, 20)
-      .padding(.bottom, 8)
+      .padding(.bottom, max(8, 20 - bottomSafeArea))
       .onGeometryChange(for: CGFloat.self, of: \.size.height) {
         fullHeight = $0
       }
       .frame(maxWidth: 480)
       .frame(maxWidth: .infinity)
+    }
+    .onGeometryChange(for: CGFloat.self, of: \.safeAreaInsets.bottom) {
+      bottomSafeArea = $0
     }
     .scrollBounceBehavior(.basedOnSize)
     .scrollIndicators(.hidden)

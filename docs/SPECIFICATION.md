@@ -708,6 +708,8 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
 - Both heights follow the content, including at larger text sizes. When the
   raised content does not fit the display, it scrolls. At accessibility
   text sizes **Light** and **Frame** stack, and so do the timer choices.
+- On iPad, where the sheet floats clear of the Home indicator, the margin below
+  its last row equals the one above its first.
 - On an iPhone in landscape the sheet keeps both heights and does not cover the
   whole light.
 - On iPhone Duo the light and the controls follow the display as it folds and
