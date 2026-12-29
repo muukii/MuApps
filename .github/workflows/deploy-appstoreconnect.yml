@@ -115,3 +115,14 @@ jobs:
             args+=(--dry-run)
           fi
           mise deploy "${args[@]}"
+
+      - name: Report upload
+        if: steps.latest.outputs.skip != 'true' && !inputs.dry-run
+        env:
+          APP: ${{ inputs.app }}
+          PLATFORM: ${{ inputs.platform }}
+        run: echo "Uploaded $APP ($PLATFORM) to App Store Connect." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Report superseded revision
+        if: steps.latest.outputs.skip == 'true'
+        run: echo "Skipped App Store Connect because this revision was superseded or removed from the catalog." >> "$GITHUB_STEP_SUMMARY"

@@ -13,7 +13,7 @@ The root Tuist configuration is shared build input: changing it on `main` select
 
 ## Publish and install
 
-On a push to `main`, [Deploy changed apps](https://github.com/muukii/MuApps/actions/workflows/deploy-changed-apps.yml) selects affected schemes from Verse, Tinycurve (Journal), AmbientLight, Färg, and VoiceRecorder. Each selected scheme has its own job that archives, exports and shares the IPA directly from the runner's temporary directory to Tuist's `adhoc` track. The signed IPA stays out of public Actions artifacts. A failure affects only that scheme.
+On a push to `main`, the per-app workflows call [deploy-app.yml](../.github/workflows/deploy-app.yml) to check for changes affecting Verse, Tinycurve (Journal), AmbientLight, Färg, and VoiceRecorder. Each selected scheme has its own job that archives, exports and shares the IPA directly from the runner's temporary directory to Tuist's `adhoc` track. The signed IPA stays out of public Actions artifacts. A failure affects only that scheme.
 
 Open the app's **Install** link in the Actions run summary on a registered iPhone or iPad, sign in to Tuist, and confirm installation. Testers can also find builds by app and track in Tuist. On first publication verify that a signed-out browser has no access and a project member with a registered device can install and launch the expected build.
 

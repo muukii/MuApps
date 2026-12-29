@@ -14,6 +14,13 @@ SCHEMES_PATH = ".mise/tools/adhoc/schemes.json"
 ADHOC_SCHEMES = list(json.loads((ROOT / SCHEMES_PATH).read_text()))
 
 
+def workflow_jobs(name):
+  path = ROOT / ".github/workflows" / name
+  return json.loads(subprocess.check_output([
+    "ruby", "-ryaml", "-rjson", "-e", 'puts YAML.load_file(ARGV[0])["jobs"].to_json', str(path),
+  ]))
+
+
 class SelectionTests(unittest.TestCase):
   def test_adhoc_selection_uses_scheme_names_and_includes_ota_only_dependencies(self):
     for path, expected in (
@@ -52,21 +59,27 @@ class WorkflowTests(PushDiffFixture):
       self.assertEqual(output, f'schemes=["{scheme}"]\nbuild=1.1.1\n' if scheme else "")
 
   @unittest.skipUnless(shutil.which("ruby"), "Workflow structure check uses Ruby's YAML parser")
-  def test_selected_schemes_export_and_share_on_the_same_runner_without_public_artifacts(self):
-    def jobs(name):
-      path = ROOT / ".github/workflows" / name
-      return json.loads(subprocess.check_output([
-        "ruby", "-ryaml", "-rjson", "-e", 'puts YAML.load_file(ARGV[0])["jobs"].to_json', str(path),
-      ]))
+  def test_one_reusable_workflow_entry_per_catalog_scheme(self):
+    catalog = json.loads((ROOT / ".mise/appstore-apps.json").read_text())
+    expected = {scheme: None for scheme in ADHOC_SCHEMES}
+    expected.update({app["scheme"]: app["name"] for app in catalog["apps"]})
+    entries = []
+    for workflow in (ROOT / ".github/workflows").glob("deploy-*.yml"):
+      job = workflow_jobs(workflow.name).get("deploy", {})
+      if job.get("uses") == "./.github/workflows/deploy-app.yml":
+        entries.append((job["with"]["scheme"], job["with"].get("app")))
+    self.assertCountEqual(entries, expected.items())
 
-    caller = jobs("deploy-changed-apps.yml")
-    self.assertEqual(caller["verify"]["with"]["distribution"], "appstore")
-    self.assertEqual(caller["verify-adhoc"]["with"]["distribution"], "adhoc")
-    self.assertEqual(caller["deploy"]["needs"], ["select", "verify"])
-    self.assertEqual(caller["adhoc"]["needs"], ["select-adhoc", "verify-adhoc"])
-    self.assertEqual(caller["adhoc"]["with"]["schemes"], "${{ needs.select-adhoc.outputs.schemes }}")
-    self.assertEqual(caller["adhoc"]["if"], "needs.select-adhoc.outputs.schemes != '[]'")
-    preview = jobs("deploy-adhoc-ota.yml")
+    caller = workflow_jobs("deploy-app.yml")
+    self.assertEqual(set(caller), {"select", "deploy", "adhoc"})
+    for channel in ("deploy", "adhoc"):
+      self.assertEqual(caller[channel]["needs"], "select")
+    self.assertIn("inputs.scheme", caller["adhoc"]["with"]["schemes"])
+    self.assertIn("inputs.scheme", caller["adhoc"]["if"])
+    self.assertIn("inputs.app", caller["deploy"]["if"])
+
+  def test_selected_schemes_export_and_share_on_the_same_runner_without_public_artifacts(self):
+    preview = workflow_jobs("deploy-adhoc-ota.yml")
     self.assertNotIn("-artifact@", json.dumps(preview))
     publish = preview["publish"]
     self.assertEqual(publish["strategy"]["matrix"]["scheme"], "${{ fromJSON(needs.prepare.outputs.schemes) }}")
@@ -78,7 +91,9 @@ class WorkflowTests(PushDiffFixture):
     task = steps[names.index("Publish preview to Tuist")]
     self.assertEqual(task["run"], 'mise publish "$SCHEME" --only tuist --yes')
     self.assertEqual(task["env"]["MUAPPS_ADHOC_BUILD"], "${{ needs.prepare.outputs.build }}")
-    for step in steps[names.index("Skip superseded previews") + 1:]:
+    self.assertEqual(names[-1], "Report superseded revision")
+    self.assertEqual(steps[-1]["if"], "steps.latest.outputs.skip == 'true'")
+    for step in steps[names.index("Skip superseded previews") + 1:-1]:
       self.assertEqual(step["if"], "steps.latest.outputs.skip == 'false'")
       self.assertNotIn("continue-on-error", step)
 
@@ -113,7 +128,7 @@ class WorkflowTests(PushDiffFixture):
       ("Select affected Ad Hoc schemes", 'schemes=["VoiceRecorder"]'),
       ("Select affected release apps", "apps=[]"),
     ):
-      result, output = self.run_workflow_step("deploy-changed-apps.yml", step,
+      result, output = self.run_workflow_step("deploy-app.yml", step,
                                                BEFORE_SHA=self.before, AFTER_SHA=after)
       self.assertEqual(result.returncode, 0, result.stderr)
       self.assertEqual(output.strip(), expected)
@@ -122,7 +137,7 @@ class WorkflowTests(PushDiffFixture):
     (self.root / "README.md").touch()
     after = self.commit()
     result, output = self.run_workflow_step(
-      "deploy-changed-apps.yml", "Select affected Ad Hoc schemes", BEFORE_SHA=self.before, AFTER_SHA=after,
+      "deploy-app.yml", "Select affected Ad Hoc schemes", BEFORE_SHA=self.before, AFTER_SHA=after,
     )
     self.assertEqual(result.returncode, 0, result.stderr)
     self.assertEqual(output, "schemes=[]\n")

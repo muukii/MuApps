@@ -1,0 +1,20 @@
+name: Deploy · VoiceRecorder
+run-name: Deploy · VoiceRecorder — ${{ github.sha }}
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    uses: ./.github/workflows/deploy-app.yml
+    with:
+      scheme: VoiceRecorder
+    secrets:
+      ASC_TEAM_KEY_ID: ${{ secrets.ASC_TEAM_KEY_ID }}
+      ASC_TEAM_ISSUER_ID: ${{ secrets.ASC_TEAM_ISSUER_ID }}
+      ASC_TEAM_KEY_CONTENT: ${{ secrets.ASC_TEAM_KEY_CONTENT }}
