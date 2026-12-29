@@ -52,6 +52,7 @@ nonisolated enum SkyLightPicture {
       SIMD4(lowHalf: composition.sunDirection, highHalf: SIMD2(composition.sunFill, composition.sunHeight)),
       SIMD4(lowHalf: composition.moonDirection, highHalf: SIMD2(composition.moonFill, composition.moonFullness)),
       composition.moonPresence,
+      composition.borderSpread,
       composition.palette.stops.flatMap { [Float($0.x), Float($0.y), Float($0.z)] }
     )
     return context.makeImage()

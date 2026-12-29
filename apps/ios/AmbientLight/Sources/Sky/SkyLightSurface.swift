@@ -61,6 +61,7 @@ struct SkyLightSurface: View {
           composition.moonFullness
         ),
         .float(composition.moonPresence),
+        .float(composition.borderSpread),
         .float(capsuleFlag),
         .floatArray(composition.palette.stops.flatMap { [Float($0.x), Float($0.y), Float($0.z)] }),
         .float(exposure),

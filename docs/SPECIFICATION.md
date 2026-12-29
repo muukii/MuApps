@@ -658,7 +658,8 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
 - The light follows the real sky for the observer's latitude, longitude and the
   current time, or the time chosen on the ruler, and keeps changing while it is shown.
 - **Border** (the default): one wide, soft border between light and shadow
-  crosses the frame.
+  crosses the frame. In an evening with a low sun it opens wider, so that several
+  colors lie over each other in it.
 - **Sides**: light enters from the sides of the frame that face the sun or the
   moon, and shadow lies away from them. In a capsule, the whole rounded rim gives
   light, each stretch by the way it faces.
@@ -672,11 +673,16 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
   without a moon is almost dark.
 - **Color**: five blended colors follow the height of the sun, and mornings have
   colors of their own. A morning goes from navy through clear blue and sky blue to
-  rose and cream, its shadow blue all the way. An evening goes from gold through
-  orange and coral into violet and indigo. The two meet in the cream and pale blue
+  rose and cream, its shadow blue all the way. An evening lays gold over blue, with
+  a pale glow between them. As the sun sets, the light sinks from gold through
+  orange to red, and the gold in front of it stays the brightest. Rose and violet
+  pass briefly just before the blue hour. The two meet in the cream and pale blue
   of midday, and in the night, which turns to blue moonlight. A low moon is amber,
   so it gives way to the blue of a morning earlier than it takes over from an
   evening.
+- The colors mix as lights do: where two of them overlap, their light adds up. On an
+  HDR display each one is as bright there as on its own, so blue and gold meet in a
+  whitish glow and not in gray.
 - **Night**: the light dims after sunset so that it stays gentle in a dark room.
 - **Motion**: the edge of the shadow bends and sways slowly in place, and its
   softness varies. It never travels across the frame.

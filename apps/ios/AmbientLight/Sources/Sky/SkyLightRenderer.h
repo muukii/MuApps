@@ -15,7 +15,7 @@ extern "C" {
 /// The arguments are the shader's own. The light fills a rectangle.
 ///
 /// @param pixels Receives 8-bit Display P3 as red, green, blue and an unused byte.
-/// @param stops Fifteen values: five Oklab colors, darkest first.
+/// @param stops Fifteen values: five Oklab colors, from the shadow to the source.
 void SkyLightRender(
   uint8_t *_Nonnull pixels,
   size_t width,
@@ -29,6 +29,7 @@ void SkyLightRender(
   simd_float4 sun,
   simd_float4 moon,
   float moonPresence,
+  float borderSpread,
   const float *_Nonnull stops
 );
 
