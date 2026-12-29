@@ -1,4 +1,3 @@
-#if DEBUG
 import SwiftUI
 
 struct VerseChatGPTSettings: View {
@@ -12,4 +11,3 @@ struct VerseChatGPTSettings: View {
   }
 
 }
-#endif
