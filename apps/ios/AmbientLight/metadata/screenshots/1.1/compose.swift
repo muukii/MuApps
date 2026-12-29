@@ -3,7 +3,7 @@ import AppKit
 
 struct Slide { let shot: String; let accent: UInt32; let background: UInt32; let en: [String]; let ja: [String] }  // [title, body]
 let slides = [
-  Slide(shot: "01-sunset1", accent: 0xF5A05A, background: 0x1D0E12,
+  Slide(shot: "01-sunset1", accent: 0xF5A05A, background: 0x130F22,
     en: ["The sky’s light,\nin your room.", "It follows the real sun and moon,\nthrough the day and night."],
     ja: ["いまの空の光を、\n部屋に。", "実際の太陽と月に合わせて、\n昼も夜も光が移り変わります。"]),
   Slide(shot: "02-noon", accent: 0x9CC4DE, background: 0x101A21,
@@ -12,12 +12,12 @@ let slides = [
   Slide(shot: "03-night", accent: 0x8FA9DC, background: 0x0B0F1C,
     en: ["Moonlight,\nafter dark.", "It follows the moon’s phase\nand its place in the sky."],
     ja: ["夜は、\n静かな月明かり。", "月の満ち欠けと、\n空での位置に合わせて変わります。"]),
-  Slide(shot: "04-sides", accent: 0xF2804A, background: 0x1A0D16,
+  Slide(shot: "04-sides", accent: 0xF2804A, background: 0x140D1F,
     en: ["Choose how\nthe light falls.", "Border or Sides.\nFull screen or a capsule."],
     ja: ["光のかたちを、\n選べる。", "光はBorderとSidesの2種類。\n全画面にも、カプセルにも。"]),
   Slide(shot: "05-panel", accent: 0xE58BB5, background: 0x170D22,
-    en: ["Brightness and timer,\nin one place.", "15 min, 30 min or 1 hour.\nThen the light turns off."],
-    ja: ["明るさもタイマーも、\nひとつに。", "15分、30分、1時間から選択。\n時間になると光が消えます。"]),
+    en: ["Brightness and time,\nat your fingertips.", "Slide to any hour of the sky.\nTimer: 15 min, 30 min or 1 hour."],
+    ja: ["明るさも時刻も、\n指でなぞって。", "左で明るさ、右で空の時刻を変えられます。\nタイマーは15分、30分、1時間。"]),
 ]
 
 struct Device { let raw: String; let folder: String; let canvas: CGSize; let margin, title, body, label: CGFloat
