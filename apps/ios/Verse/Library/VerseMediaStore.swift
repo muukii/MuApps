@@ -1,13 +1,19 @@
 import CloudKitData
 import CloudKitDataStack
 import Foundation
+import Observation
 import SwiftData
 
 @MainActor
+@Observable
 final class VerseMediaStore {
 
   let rootURL: URL
-  private weak var store: CloudDataStore?
+  @ObservationIgnored private weak var store: CloudDataStore?
+
+  // The CloudKit slot uses a stable URL. An open AVPlayer can still hold the
+  // previous file after an atomic replacement at that same URL.
+  private(set) var originalRevisions: [UUID: UUID] = [:]
 
   init(rootURL: URL) {
     self.rootURL = rootURL
@@ -101,16 +107,25 @@ final class VerseMediaStore {
       let destination = try fileURL(for: reference.localIdentifier)
       switch action {
       case .replace(let source):
-        guard item?.source == .importedFile else {
+        guard item?.source == .importedFile else { return }
+        let changed = try await Task.detached {
+          // A metadata-only change may redeliver the original.
+          if FileManager.default.contentsEqual(atPath: source.path, andPath: destination.path) {
+            return false
+          }
+          try Self.copyAtomically(from: source, to: destination)
+          return true
+        }.value
+        if changed {
+          originalRevisions[id] = UUID()
+        } else if item?.downloadedFileURL?.path == destination.path {
           return
         }
-        try await Task.detached {
-          try Self.copyAtomically(from: source, to: destination)
-        }.value
       case .remove:
         if FileManager.default.fileExists(atPath: destination.path) {
           try FileManager.default.removeItem(at: destination)
         }
+        originalRevisions[id] = nil
       }
       try store.transaction { transaction in
         let descriptor = FetchDescriptor<VideoItem>(predicate: #Predicate { $0.id == id })
@@ -118,7 +133,10 @@ final class VerseMediaStore {
           item.source == .importedFile
         else { return }
         switch action {
-        case .replace: item.downloadedFileURL = destination
+        case .replace:
+          if item.downloadedFileURL?.path != destination.path {
+            item.downloadedFileURL = destination
+          }
         case .remove: item.downloadedFileName = nil
         }
       }

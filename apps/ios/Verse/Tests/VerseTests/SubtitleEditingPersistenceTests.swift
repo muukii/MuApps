@@ -9,6 +9,38 @@ import Testing
 @MainActor
 struct SubtitleEditingPersistenceTests {
   @Test
+  func localTranscriptionRespectsPendingAssetsAndNewEdits() throws {
+    let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let library = try VerseLibraryRuntime(rootURL: root, inMemory: true, syncEnabled: false)
+    let content = library.content
+    let item = VideoItem(videoID: "clip", url: "", source: .importedFile)
+    item.downloadedFileName = "original.m4a"
+    let identity = content.playbackIdentity(for: item)
+    func source(_ subtitle: Subtitle?) -> PlayerTranscriptionSource {
+      .init(playback: identity, revision: "incoming", subtitles: subtitle)
+    }
+    let empty = PlayerTranscriptionSource(playback: identity, revision: nil, subtitles: nil)
+    #expect(empty.needsAutomaticTranscription)
+    #expect(empty.canSave(for: item, in: content, visibleSubtitles: nil))
+    #expect(source(nil).isWaitingForDocument)
+    #expect(!source(nil).needsAutomaticTranscription)
+
+    let cue = Subtitle.Cue(id: 1, startTime: 0, endTime: 1, text: "Hello")
+    let plain = Subtitle([cue])
+    #expect(source(plain).needsAutomaticTranscription)
+    #expect(!source(Subtitle([cue], manuallyEditedAt: .now)).needsAutomaticTranscription)
+    let timed = Subtitle.Cue(
+      id: 1, startTime: 0, endTime: 1, text: "Hello",
+      wordTimings: [.init(text: "Hello", startTime: 0, endTime: 1)]
+    )
+    #expect(!source(Subtitle([timed])).needsAutomaticTranscription)
+    #expect(!empty.canSave(for: item, in: content, visibleSubtitles: plain))
+    item.downloadedFileName = "original.mp4"
+    #expect(!empty.canSave(for: item, in: content, visibleSubtitles: nil))
+  }
+
+  @Test
   func editedTranscriptPersistsAndMergedBookmarksAreDeduplicated() throws {
     let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }

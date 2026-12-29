@@ -1,7 +1,9 @@
 import CloudKitData
 import CloudKitDataStack
 import Foundation
+import Observation
 import SwiftData
+import Synchronization
 import Testing
 
 @testable import VerseLibrary
@@ -165,6 +167,27 @@ struct VerseLibraryTests {
   }
 
   @Test
+  func playbackCanStillFillMissingDurationsAndUpdateYouTubeDurations() throws {
+    let fixture = try Fixture()
+    defer { fixture.removeFiles() }
+    let content = fixture.library.content
+    let video = try fixture.video()
+    let item = VideoItem(videoID: "import", url: "", source: .importedFile)
+    try content.store.transaction { $0.modelContext.insert(item) }
+    for entry in [item, video] {
+      try content.updatePlaybackPosition(videoID: entry.videoID, position: 6, duration: .nan)
+      #expect(entry.duration == nil)
+      try content.updatePlaybackPosition(videoID: entry.videoID, position: 6, duration: 12)
+      #expect(entry.duration == 12)
+    }
+    let identity = content.playbackIdentity(for: video)
+    try content.store.transaction { _ in video.downloadedFileName = "download.mp4" }
+    #expect(content.playbackIdentity(for: video) == identity)
+    try content.updatePlaybackPosition(videoID: video.videoID, position: 6, duration: 13)
+    #expect(video.duration == 13)
+  }
+
+  @Test
   func localDownloadChangesNeverEnterOutbox() throws {
     let fixture = try Fixture()
     defer { fixture.removeFiles() }
@@ -184,6 +207,25 @@ struct VerseLibraryTests {
     #expect(try content.store.pendingMutationCount() == pending)
     #expect(video.downloadedFileName == nil)
     #expect(video.downloadState != nil)
+  }
+
+  @Test
+  func playingAnImportDoesNotWriteStaleMetadataToTheOutbox() throws {
+    let fixture = try Fixture()
+    defer { fixture.removeFiles() }
+    let content = fixture.library.content
+    let item = VideoItem(videoID: "import", url: "", title: "Older title", source: .importedFile)
+    item.duration = 22.067
+    try content.store.transaction { $0.modelContext.insert(item) }
+
+    // A rounded value from another device and a genuinely different cut both
+    // belong to the file that *that* player opened, not the server's record.
+    for duration in [22.066666667, 26.28] {
+      try content.updatePlaybackPosition(videoID: item.videoID, position: 9, duration: duration)
+      #expect(item.duration == 22.067)
+      #expect(item.lastPlaybackPosition == 9)
+      #expect(try content.store.pendingMutations().map(\.recordType) == ["VersePlaybackProgress"])
+    }
   }
 
   @Test
@@ -304,9 +346,30 @@ struct VerseLibraryTests {
       fieldKey: "original",
       localIdentifier: remote.originalAsset.localIdentifier
     )
+    let content = second.library.content
+    let waiting = content.playbackIdentity(for: remote)
     try await second.library.media.install(reference, action: .replace(packageFileURL: source))
+    let changed = Mutex(false)
+    let active = withObservationTracking {
+      content.playbackIdentity(for: remote)
+    } onChange: {
+      changed.withLock { $0 = true }
+    }
+    let originalURL = try #require(remote.downloadedFileURL)
+    #expect(active != waiting)
     try await second.library.media.install(reference, action: .replace(packageFileURL: source))
-    #expect(try Data(contentsOf: #require(remote.downloadedFileURL)) == bytes)
+    #expect(try Data(contentsOf: originalURL) == bytes)
+    #expect(content.playbackIdentity(for: remote) == active)
+    #expect(!changed.withLock { $0 })
+
+    // Keep the path, record ID and byte count unchanged.
+    let replacement = Data(bytes.reversed())
+    try replacement.write(to: source)
+    try await second.library.media.install(reference, action: .replace(packageFileURL: source))
+    #expect(remote.downloadedFileURL == originalURL)
+    #expect(try Data(contentsOf: originalURL) == replacement)
+    #expect(content.playbackIdentity(for: remote) != active)
+    #expect(changed.withLock { $0 })
     #expect(try second.library.content.store.pendingMutationCount() == 0)
     try second.library.content.deleteLocalVideo(for: remote)
     #expect(remote.downloadedFileURL != nil)

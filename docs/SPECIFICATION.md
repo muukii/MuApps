@@ -194,6 +194,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
   - Importing a single file opens it in the local player; importing multiple files stays on the Home list
   - Files that fail validation or copying are skipped; one alert lists each failed file name with its reason while the remaining files still import
   - Show dedicated waveform artwork for audio-only files
+  - When iCloud replaces an open import, stop the old session and open the updated file, even at the same path. The old A–B points are cleared. Receiving the same bytes again keeps the current session.
 - Local playback when a video has been downloaded (feature-flagged)
 - Background audio for local media (downloaded videos and imported audio/video files) on iPhone and iPad:
   - Audio continues when the app moves to the background or the screen is locked
@@ -225,6 +226,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
   - Auto-saves position every 30 seconds during playback
   - Saves when app goes to background
   - Saves when leaving the player screen
+  - Saving the position of an import preserves its recorded duration. The player can supply a duration if the import has none.
 
 ### 2. Subtitles
 
@@ -235,6 +237,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - While a known transcript or imported original is awaiting its iCloud asset, the player shows a waiting state instead of generating replacement content
 - Auto-generate subtitles on load with on-device transcription when enabled and no suitable cached subtitles exist; a transcript that has been manually chunk-edited is never replaced automatically
 - On-device transcription (SpeechAnalyzer) can enhance cached/imported subtitles with word timing data
+- Before automatically transcribing an import, Verse checks for incoming iCloud changes and reads the transcript again. A result for an older media file or transcript is discarded if either changes during transcription.
 - Manual subtitle import from files (SRT and WebVTT)
 
 #### 2.2 Display

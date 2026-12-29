@@ -723,6 +723,7 @@ extension PlayerControls {
     .modelContainer(container)
     .environment(downloadManager)
     .environment(historyService)
+    .environment(library)
   }
 
 #endif

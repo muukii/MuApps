@@ -231,6 +231,22 @@ public final class VerseContentStore {
     try store.transaction { try $0.deleteFromLibrary(bookmark) }
   }
 
+  /// An imported file can change in place while its history item stays the same.
+  /// YouTube cache changes are handled by the player's source switcher.
+  public nonisolated struct PlaybackIdentity: Hashable, Sendable {
+    let itemID: UUID
+    let fileName: String?
+    let originalRevision: UUID?
+  }
+
+  public func playbackIdentity(for item: VideoItem) -> PlaybackIdentity {
+    PlaybackIdentity(
+      itemID: item.id,
+      fileName: item.isYouTubeSource ? nil : item.downloadedFileName,
+      originalRevision: item.isYouTubeSource ? nil : media.originalRevisions[item.id]
+    )
+  }
+
   public func updatePlaybackPosition(
     videoID: YouTubeContentID,
     position: Double?,
@@ -249,7 +265,11 @@ public final class VerseContentStore {
       } else {
         try transaction.synchronize(progress)
       }
-      if let duration, item.duration != duration {
+      // Sending the parent record on resume can revert another device's title,
+      // thumbnail and duration. Imports already carry their own media metadata.
+      if let duration, duration.isFinite, duration > 0,
+        item.duration != duration, item.isYouTubeSource || item.duration == nil
+      {
         item.duration = duration
         try transaction.synchronize(item)
       }

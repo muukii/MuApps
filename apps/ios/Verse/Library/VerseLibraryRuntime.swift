@@ -87,7 +87,11 @@ public final class VerseLibraryRuntime {
   }
 
   public func refresh() async {
-    guard !isClosed, refreshTask == nil else { return }
+    guard !isClosed else { return }
+    if let refreshTask {
+      await refreshTask.value
+      return
+    }
     let task = Task { await self.refreshStack() }
     refreshTask = task
     await task.value
