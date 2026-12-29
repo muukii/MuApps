@@ -101,8 +101,8 @@ https://muukii.craft.me/QsAqRHnuZRwvOW
 
 ## Privacy Policy URL
 
-Existing App Store Connect value. The public policy still needs the corrections
-described in [the preparation notes](../README.md).
+Existing App Store Connect value. The public page was replaced on 2026-12-29 with
+[the policy for Dusklit](../../docs/PRIVACY_POLICY.md).
 
 ```text
 https://muukii.craft.me/QsAqRHnuZRwvOW
