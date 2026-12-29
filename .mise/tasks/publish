@@ -48,7 +48,7 @@ $dry_run && exit 0
 
 dirty="$(bash .mise/tools/deploy/worktree-status.sh)"
 [[ -z "$dirty" ]] || fail 'Publish requires a clean worktree (including submodules).'
-xcodebuild -version | grep -Fx 'Xcode 27.2' || fail 'Select Xcode 27.2 with DEVELOPER_DIR.'
+xcodebuild -version | grep -Ex 'Xcode 27\.[23]' || fail 'Select Xcode 27.2 or 27.3 with DEVELOPER_DIR.'
 if ! $yes; then
   [[ -t 0 ]] || fail 'Use an interactive terminal or pass --yes.'
   printf 'Publish the targets above from %s? [y/N] ' "$(git rev-parse --short HEAD)"

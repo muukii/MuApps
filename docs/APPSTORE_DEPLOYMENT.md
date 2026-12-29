@@ -99,7 +99,7 @@ upload permissions.
 
 Deployment selects Xcode 27.2 explicitly on GitHub's
 [`xcode-27` runner](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md).
-Tuist requires the same version for local workspace generation. Tuist, xcbeautify and
+Local workspace generation and `mise publish` also accept Xcode 27.3. Tuist, xcbeautify and
 [ASC CLI](https://github.com/rorkai/App-Store-Connect-CLI) are pinned in `mise.toml`.
 Submodules are checked out recursively. Local Debug and DebugProduction builds
 include LookInsideServer by default. Release excludes the framework. Distribution
