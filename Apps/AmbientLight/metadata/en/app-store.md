@@ -3,7 +3,8 @@
 Locale: `en-US`. Rewritten 2026-12-28 for the light of the sky and saved that day, except
 the App Review Notes. Updated 2026-12-29 for the ruler of the hours, the widget, the
 colors of the morning, the pattern of the day and the brightness slider,
-and saved to version 2.0 (formerly numbered 1.1) that day, again except the review notes.
+and saved to version 2.0 (formerly numbered 1.1) that day. The App Review Notes were saved
+to the same version on 2026-12-29, after the introduction changed.
 Not submitted for review. The app interface is currently English-only. Field values are
 inside code blocks; headings and notes are not part of the values.
 
@@ -124,7 +125,7 @@ Limit: 4,000 bytes. Use after verifying the release build includes Settings and 
 ```text
 Dusklit is an ambient display app for iPhone and iPad. It shows the light of the sky above the user at this moment, calculated on the device from the position of the sun and the moon. It requires no account, login, in-app purchase, or external hardware.
 
-1. On first launch, tap Begin. The app then asks for location while in use, with reduced accuracy. It is used only to calculate the sky and to show the area on a map. If you decline, the app estimates the place from the time zone.
+1. On first launch, the last 24 hours of the sky play in 14 seconds. Tap anywhere to skip. At "Your Sky", tap the round arrow button. The app then asks for location while in use, with reduced accuracy. It is used only to calculate the sky and to show the area on a map. If you decline, the app estimates the place from the time zone.
 2. Tap the display to show the controls: the Screen Brightness slider on the left, a ruler of hours on the right, and a low sheet with the light timer.
 3. Drag the ruler to see the light at another time, up to 24 hours back or ahead. Tap Now to return to the present.
 4. Drag the sheet up for the choices of light. Under Light choose Border or Sides. Under Frame choose Full Screen or Capsule.
@@ -139,7 +140,5 @@ The app keeps the display awake while the light is in the foreground and restore
 
 ## Review Contact
 
-Not entered by this preparation. App Store Connect still requires the contact's
-first name, last name, email, and phone number in international format. The
-public support address is `muukii.app@gmail.com`; do not assume it is the chosen
-private review contact without confirmation.
+Version 2.0 already has the contact's first name, last name, email, and phone number
+(checked on 2026-12-29). Their values are not recorded here.

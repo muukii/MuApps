@@ -25,7 +25,8 @@ Japanese app localization. Both descriptions disclose the interface language.
 >
 > **Renamed on 2026-12-29:** the preparing version `1.1` is now `2.0`, with the
 > same store text and screenshots. Where the files here say 1.1, they mean this
-> version. Build 19 is the first one uploaded as 2.0.
+> version. Build 19 is the first one uploaded as 2.0. The App Review Notes were
+> saved to 2.0 the same day, and its review contact is filled in.
 
 ## Existing App Store Connect record
 
