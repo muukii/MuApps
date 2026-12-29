@@ -167,6 +167,12 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - On iPad, the app supports all four orientations and Split View, Slide Over, and Stage Manager window sizes.
 - On Mac, Verse is a native macOS app (not Mac Catalyst or "Designed for iPad") with resizable windows (minimum 480 × 600 pt), menu bar commands, and a Settings window.
 
+### macOS command line
+
+- The optional [verse client](../Apps/Verse/CLI/AGENTS.md) creates a private folder with `verse init`. Settings → Command Line → Connect CLI Folder… grants local writers access to read and modify the active library, including cross-device deletion. Verse remembers this folder per library and environment until Disconnect. No network listener or separate iCloud login is required.
+- The app serializes requests. Unclaimed requests expire after 30 seconds. The client returns JSON for listing, title and subtitle search, playlist creation and membership, item renaming, Study imports, batch changes and iCloud status. A single-item deletion requires explicit confirmation and is excluded from batch operations.
+- Study imports pair M4A with SRT and group by level and optionally speaker. Repeated clip IDs reuse items, preserving edited subtitles. Dry runs validate without library writes. A runtime failure can leave completed changes in place. Sync with --wait reports success only when the transport is available and both queues are empty.
+
 ### Target Users
 - Language learners (English, Japanese, and other subtitle languages)
 - Students watching educational content

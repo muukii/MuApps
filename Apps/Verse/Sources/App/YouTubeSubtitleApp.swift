@@ -27,6 +27,7 @@ struct YouTubeSubtitleApp: App {
       runtime.root { services in
         ContentView()
           #if os(macOS)
+            .environment(services.commands)
             .frame(minWidth: 480, minHeight: 600)
           #endif
           .modelContainer(services.library.modelContainer)
@@ -58,6 +59,7 @@ struct YouTubeSubtitleApp: App {
       SwiftUI.Settings {
         runtime.root { services in
           SettingsView()
+            .environment(services.commands)
             .frame(width: 520, height: 560)
             .modelContainer(services.library.modelContainer)
             .environment(services.downloads)
@@ -89,6 +91,9 @@ final class VerseAppServices: AppInstance {
   let transcription = TranscriptionService()
   let history: VideoItemService
   let chatGPT = VerseChatGPTSession()
+  #if os(macOS)
+  let commands: VerseCommandInbox
+  #endif
   private var startup: Task<Void, Never>?
 
   init(context: AppContext) throws {
@@ -100,6 +105,9 @@ final class VerseAppServices: AppInstance {
     let root = context.directory
       .appendingPathComponent(testing ? "Tests" : environment, isDirectory: true)
     library = try VerseLibraryRuntime(rootURL: root, inMemory: testing, syncEnabled: !testing)
+    #if os(macOS)
+    commands = VerseCommandInbox(library: library, directory: root)
+    #endif
     downloads = DownloadManager(
       modelContainer: library.modelContainer,
       directory: root.appending(path: "Downloads")
@@ -108,15 +116,21 @@ final class VerseAppServices: AppInstance {
   }
 
   func start() async {
-    startup = Task { [downloads, library] in
+    startup = Task { [weak self, downloads, library] in
       await downloads.restorePendingDownloads()
       guard !Task.isCancelled else { return }
       await library.refresh()
+      #if os(macOS)
+      if !Task.isCancelled { self?.commands.restore() }
+      #endif
     }
   }
 
   func shutdown() async {
     startup?.cancel()
+    #if os(macOS)
+    await commands.shutdown()
+    #endif
     await transcription.shutdown()
     await downloads.shutdown()
     await library.shutdown()

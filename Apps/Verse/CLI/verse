@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""Local Verse client. Only the signed app opens SwiftData or CloudKit."""
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import stat
+import subprocess
+import sys
+import time
+import uuid
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.exit(2, json.dumps({"error": message}) + "\n")
+
+
+def arguments():
+    parser = Parser(description="Control Verse on this Mac. Output is always JSON.",
+                                     epilog="Start with verse init, then enable Command Line in Verse Settings.")
+    parser.add_argument("--json", action="store_true", help="JSON is the default for every command")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    def command(parent, name, description, writable=False):
+        sub = parent.add_parser(name, help=description, description=description)
+        if writable:
+            sub.add_argument("--dry-run", action="store_true", help="Validate without writing the library")
+        return sub
+
+    command(commands, "init", "Create the private command directory")
+    library = commands.add_parser("library", help="List or search titles and subtitles").add_subparsers(dest="action", required=True)
+    command(library, "list", "List items and playlists")
+    command(library, "search", "Search titles and English subtitles").add_argument("query")
+    playlist = commands.add_parser("playlist", help="Create playlists or change membership").add_subparsers(dest="action", required=True)
+    for action in ("create", "add", "remove"):
+        sub = command(playlist, action, action + " playlist or membership", True)
+        sub.add_argument("name")
+        if action != "create":
+            sub.add_argument("--ids", nargs="+", required=True, type=lambda v: str(uuid.UUID(v)))
+    item = commands.add_parser("item", help="Rename or delete one item").add_subparsers(dest="action", required=True)
+    rename = command(item, "rename", "Rename by item UUID", True)
+    rename.add_argument("id", type=lambda v: str(uuid.UUID(v)))
+    rename.add_argument("title")
+    delete = command(item, "delete", "Remove item and subtitles on all synced devices", True)
+    delete.add_argument("id", type=lambda v: str(uuid.UUID(v)))
+    delete.add_argument("--confirm", action="store_true")
+    batch = command(commands, "apply", 'JSON array of create/add/remove/rename operations', True)
+    batch.epilog = 'Example: [{"op":"create","name":"B2"},{"op":"add","name":"B2","ids":["UUID"]}]'
+    batch.add_argument("file", type=Path)
+    study = command(commands, "import", "Import Study clips.json, M4A and SRT pairs", True)
+    study.add_argument("folder", type=Path)
+    study.add_argument("--manifest", default="clips.json")
+    study.add_argument("--speaker", action="append", default=[], help="Also group by this speaker")
+    sync = command(commands, "sync", "Request iCloud sync, or read status")
+    sync.add_argument("action", choices=["status"], nargs="?")
+    sync.add_argument("--wait", action="store_true", help="Wait up to 120 seconds for an empty queue")
+    args = parser.parse_args([v for v in sys.argv[1:] if v != "--json"])
+    if args.command == "sync" and args.action and args.wait:
+        parser.error("use sync --wait or sync status")
+    if args.command == "item" and args.action == "delete" and not (args.dry_run or args.confirm):
+        parser.error("deletion requires --confirm or --dry-run")
+    return args
+
+
+def stage(args, job):
+    operations = []
+    if args.command == "import":
+        root = args.folder.resolve(strict=True)
+        manifest = (root / args.manifest).resolve(strict=True)
+        manifest.relative_to(root)
+        data = json.loads(manifest.read_text())
+        if data["schemaVersion"] != 2:
+            raise ValueError("Expected Study schemaVersion 2")
+        ids = set()
+        for i, clip in enumerate(data["clips"]):
+            key = clip["id"]
+            if not isinstance(key, str) or not key.strip() or key in ids:
+                raise ValueError("Empty or duplicate clip id")
+            ids.add(key)
+            audio = root / clip["file"]
+            if audio.suffix.lower() != ".m4a":
+                raise ValueError("Expected .m4a")
+            for file in (audio, audio.with_suffix(".srt")):
+                source = file.resolve(strict=True)
+                source.relative_to(root)
+                if not source.is_file():
+                    raise ValueError("Expected a regular file")
+                shutil.copyfile(source, job / (str(i) + file.suffix.lower()))
+            for field in ("number", "speaker", "title", "level"):
+                if not isinstance(clip[field], str) or not clip[field].strip():
+                    raise ValueError("Invalid " + field)
+            title = "{number} {speaker} · {title}".format(**clip)
+            groups = ["Shadowing · " + clip["level"]]
+            if clip["speaker"] in args.speaker:
+                groups.append(clip["speaker"])
+            operations.append(dict(op="import", key=key, title=title, groups=groups))
+        if not operations:
+            raise ValueError("Empty Study")
+    elif args.command == "apply":
+        operations = json.loads(args.file.read_text())
+        if not isinstance(operations, list) or not operations:
+            raise ValueError("Expected a non-empty operation array")
+    elif args.command in ("playlist", "item"):
+        operations = [dict(op=args.action, **{k: v for k, v in vars(args).items()
+                                              if k in ("name", "ids", "id", "title")})]
+    return dict(command=args.command, action=getattr(args, "action", None),
+                dryRun=getattr(args, "dry_run", False), query=getattr(args, "query", None),
+                wait=getattr(args, "wait", False), confirm=getattr(args, "confirm", False),
+                operations=operations)
+
+
+def run(args):
+    os.umask(0o077)
+    root = Path(os.environ.get("VERSE_INBOX", Path.home() / "VerseCLI")).absolute()
+    if args.command == "init":
+        root.mkdir(mode=0o700, exist_ok=True)
+    info = root.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise ValueError("Use a private directory owned by you (mode 700)")
+    marker = root / ".verse-cli"
+    if args.command == "init":
+        if not any(root.iterdir()):
+            marker.write_text("1")
+        if not marker.is_file():
+            raise ValueError("Choose an empty directory")
+        return {"selectInVerseSettings": str(root)}
+    if not marker.is_file():
+        raise ValueError("Run verse init first")
+    key = str(uuid.uuid4())
+    job = root / key
+    job.mkdir()
+    ready = root / (key + ".ready")
+    reply = job / "reply.json"
+    try:
+        payload = stage(args, job)
+        payload["expires"] = time.time() + 30
+        (job / "request.json").write_text(json.dumps(payload))
+        sibling = Path(__file__).resolve().with_name("Verse.app")
+        app = os.getenv("VERSE_APP", str(sibling) if sibling.is_dir() else "/Applications/Verse.app")
+        subprocess.run(["/usr/bin/open", "-g", app],
+                       check=True, stdout=subprocess.DEVNULL)
+        ready.touch()
+        start = time.monotonic()
+        deadline = start + (900 if args.command == "import" else 150)
+        while not reply.exists():
+            if time.monotonic() >= deadline:
+                raise TimeoutError("Result unknown. Check " + str(job) + " before retrying")
+            if time.monotonic() > start + 30 and ready.exists():
+                try:
+                    ready.unlink()
+                except FileNotFoundError:
+                    continue
+                raise ConnectionError("Enable Command Line in the matching Verse build and choose " + str(root))
+            time.sleep(0.15)
+        return json.loads(reply.read_text())
+    finally:
+        ready.unlink(missing_ok=True)
+        if reply.exists() or not (job / "running").exists():
+            shutil.rmtree(job)
+
+
+if __name__ == "__main__":
+    try:
+        result = run(arguments())
+        print(json.dumps(result, ensure_ascii=False))
+        sys.exit(1 if "error" in result else 0)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, subprocess.SubprocessError) as error:
+        print(json.dumps({"error": str(error)}), file=sys.stderr)
+        sys.exit(3)

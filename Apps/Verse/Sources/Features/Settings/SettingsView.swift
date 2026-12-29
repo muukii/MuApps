@@ -19,6 +19,9 @@ enum Settings {
       NavigationStack {
         Form {
           LibrarySyncSection()
+          #if os(macOS)
+          VerseCommandSettings()
+          #endif
           languageSection
           Section {
             VerseChatGPTSettings()
