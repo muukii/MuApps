@@ -49,10 +49,11 @@ public final class VerseContentStore {
     from source: URL,
     title: String,
     kind: ImportedMediaKind,
-    duration: Double?
+    duration: Double?,
+    importKey: String? = nil
   ) async throws -> VideoItem {
     let item = VideoItem(
-      videoID: .init("local-\(UUID().uuidString)"),
+      videoID: .init(importKey.map { "local-study-\($0)" } ?? "local-\(UUID().uuidString)"),
       url: "",
       title: title,
       source: .importedFile,
@@ -84,6 +85,13 @@ public final class VerseContentStore {
     } catch {
       try? FileManager.default.removeItem(at: file)
       throw error
+    }
+  }
+
+  public func rename(_ item: VideoItem, to title: String) throws {
+    try store.transaction { transaction in
+      item.title = title
+      try transaction.synchronize(item)
     }
   }
 
