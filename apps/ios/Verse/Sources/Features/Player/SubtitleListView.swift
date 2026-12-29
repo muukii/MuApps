@@ -55,8 +55,12 @@ struct SubtitleListView: View {
   @Binding var isTrackingEnabled: Bool
   let onAction: (SubtitleAction) -> Void
 
+  #if os(iOS)
+  @State private var wordPress: TranscriptSelection.Start?
+  #else
   @State private var selectionAnchor: Subtitle.Cue.ID?
   @State private var returnAnchor: Subtitle.Cue.ID?
+  #endif
 
   var body: some View {
     Group {
@@ -67,29 +71,53 @@ struct SubtitleListView: View {
         errorView(error: error)
       } else if cues.isEmpty {
         emptyView
-      } else if let selectionAnchor {
-        selectionContent(startID: selectionAnchor)
       } else {
+        #if os(iOS)
         subtitleList
+          .accessibilityHidden(wordPress != nil)
           .overlay(alignment: .bottomTrailing) {
-            trackingButton
+            if let wordPress {
+              TranscriptSelection(start: wordPress)
+                .background(.background)
+                .overlay(alignment: .bottomTrailing) {
+                  Button("Done") { self.wordPress = nil }
+                    .buttonStyle(.glassProminent)
+                    .padding(12)
+                }
+            } else {
+              trackingButton
+            }
           }
+        #else
+        if let selectionAnchor {
+          selectionContent(startID: selectionAnchor)
+        } else {
+          subtitleList
+            .overlay(alignment: .bottomTrailing) {
+              trackingButton
+            }
+        }
+        #endif
       }
     }
     .onChange(of: isTrackingEnabled) { _, enabled in
-      if enabled {
-        selectionAnchor = nil
-        returnAnchor = nil
-      }
+      if enabled { endSelection() }
     }
     .onChange(of: isLoading) { _, loading in
-      if loading {
-        selectionAnchor = nil
-        returnAnchor = nil
-      }
+      if loading { endSelection() }
     }
   }
 
+  private func endSelection() {
+    #if os(iOS)
+    wordPress = nil
+    #else
+    selectionAnchor = nil
+    returnAnchor = nil
+    #endif
+  }
+
+  #if os(macOS)
   // Keep the entire document laid out only while selecting. Lazy row changes
   // reset TextSelectionGroup's selection as the user scrolls.
   private func selectionContent(startID: Subtitle.Cue.ID) -> some View {
@@ -122,6 +150,8 @@ struct SubtitleListView: View {
       }
     }
   }
+
+  #endif
 
   private var trackingButton: some View {
     Button {
@@ -168,6 +198,18 @@ struct SubtitleListView: View {
 
   // MARK: - Subtitle List
 
+  #if os(iOS)
+  private func beginSelection(_ start: TranscriptSelection.Start) {
+    isTrackingEnabled = false
+    wordPress = start
+  }
+  #else
+  private func beginSelection(_ id: Subtitle.Cue.ID) {
+    isTrackingEnabled = false
+    selectionAnchor = id
+  }
+  #endif
+
   private var subtitleList: some View {
     ScrollViewReader { proxy in
       SubtitleScrollContent(
@@ -176,22 +218,21 @@ struct SubtitleListView: View {
         currentCueID: currentCueID,
         bookmarkedCueIDs: bookmarkedCueIDs,
         onAction: onAction,
-        onSelectAcrossSubtitles: { id in
-          isTrackingEnabled = false
-          selectionAnchor = id
-        },
+        onSelectAcrossSubtitles: beginSelection,
         onSelectionChanged: { hasSelection in
           if hasSelection {
             isTrackingEnabled = false
           }
         }
       )
+      #if os(macOS)
       .onAppear {
         if let returnAnchor {
           proxy.scrollTo(returnAnchor, anchor: .center)
           self.returnAnchor = nil
         }
       }
+      #endif
       .onScrollPhaseChange { _, newPhase in
         if newPhase == .interacting {
           isTrackingEnabled = false
@@ -244,7 +285,11 @@ private struct SubtitleScrollContent: View {
   let currentCueID: Subtitle.Cue.ID?
   let bookmarkedCueIDs: Set<Subtitle.Cue.ID>
   let onAction: (SubtitleAction) -> Void
+  #if os(iOS)
+  let onSelectAcrossSubtitles: (TranscriptSelection.Start) -> Void
+  #else
   let onSelectAcrossSubtitles: (Subtitle.Cue.ID) -> Void
+  #endif
   var onSelectionChanged: ((Bool) -> Void)?
 
   var body: some View {
@@ -259,8 +304,13 @@ private struct SubtitleScrollContent: View {
           canMergeWithNext: index < cues.count - 1,
           onAction: { action in
             switch action {
+            #if os(iOS)
+            case .pressWord(let range, let origin, let gesture):
+              onSelectAcrossSubtitles(.init(cues: cues, index: index, range: range, origin: origin, gesture: gesture))
+            #else
             case .selectAcrossSubtitles:
               onSelectAcrossSubtitles(cue.id)
+            #endif
             case .tap:
               onAction(.tap(time: cue.startTime))
             case .setRepeatA:

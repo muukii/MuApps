@@ -21,7 +21,11 @@ struct SubtitleRowView: View {
 
   enum Action {
     case tap
+    #if os(iOS)
+    case pressWord(NSRange, CGPoint, UILongPressGestureRecognizer)
+    #else
     case selectAcrossSubtitles
+    #endif
     case setRepeatA
     case setRepeatB
     case setRepeatRange
@@ -73,29 +77,9 @@ struct SubtitleRowView: View {
         .buttonStyle(.plain)
 
         // Text content with selection and word tap support
-        SelectableSubtitleTextView(
-          content: .init(
-            text: cue.decodedText,
-            wordTimings: cue.wordTimings,
-            startTime: cue.startTime,
-            endTime: cue.endTime
-          ),
-          highlightTime: highlightTime,
-          font: .systemFont(ofSize: 18, weight: .bold, width: .standard),
-          textColor: .appAccent,
-          playedTextColor: .appAccent,
-          unplayedTextColor: .appAccent.withAlphaComponent(0.4),
-          lineSpacing: 10,
-          playbackTime: currentTime.value,
-          onAskChatGPT: { selectedText in
-            onAction(.askChatGPTSelection(selectedText))
-          },
-          onSplit: { selection in
-            onAction(.split(selection))
-          }
-        )
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        subtitleText
+          .fixedSize(horizontal: false, vertical: true)
+          .frame(maxWidth: .infinity, alignment: .leading)
 
         menu
       }
@@ -105,6 +89,36 @@ struct SubtitleRowView: View {
     .id(cue.id)
     .animation(.snappy, value: isCurrent)
     .foregroundStyle(.tint)
+  }
+
+  private var subtitleText: SelectableSubtitleTextView {
+    var text = SelectableSubtitleTextView(
+      content: .init(
+        text: cue.decodedText,
+        wordTimings: cue.wordTimings,
+        startTime: cue.startTime,
+        endTime: cue.endTime
+      ),
+      highlightTime: highlightTime,
+      font: .systemFont(ofSize: 18, weight: .bold, width: .standard),
+      textColor: .appAccent,
+      playedTextColor: .appAccent,
+      unplayedTextColor: .appAccent.withAlphaComponent(0.4),
+      lineSpacing: 10,
+      playbackTime: currentTime.value,
+      onAskChatGPT: { selectedText in
+        onAction(.askChatGPTSelection(selectedText))
+      },
+      onSplit: { selection in
+        onAction(.split(selection))
+      }
+    )
+    #if os(iOS)
+    text.onWordPress = { range, origin, gesture in
+      onAction(.pressWord(range, origin, gesture))
+    }
+    #endif
+    return text
   }
 
   private var menu: some View {
@@ -130,11 +144,13 @@ struct SubtitleRowView: View {
         Label("Copy", systemImage: "doc.on.doc")
       }
 
+      #if os(macOS)
       Button {
         onAction(.selectAcrossSubtitles)
       } label: {
         Label("Select Across Subtitles", systemImage: "text.cursor")
       }
+      #endif
 
       Button {
         onAction(.askChatGPT)
