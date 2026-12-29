@@ -11,6 +11,27 @@ import Testing
 struct VerseLibraryTests {
 
   @Test
+  func batchFailureDetailsGroupMatchingErrorsWithoutRecordIdentifiers() {
+    func change(_ name: String, _ type: String, error: String?) -> CloudDataPendingMutationSnapshot {
+      .init(
+        recordName: name, recordType: type, kind: .save, enqueuedAt: .now, stagedAt: nil,
+        latestErrorCategory: error == nil ? nil : .schema, latestErrorMessage: error,
+        latestErrorAt: nil
+      )
+    }
+    let details = VerseLibraryRuntime.failureDetails(for: [
+      change("a", "Video", error: "Missing field"),
+      change("b", "Video", error: "Missing field"),
+      change("c", "Transcript", error: "Missing field"),
+      change("d", "Playlist", error: nil),
+    ])
+    #expect(details == [
+      "Transcript · save · schema — Missing field",
+      "Video · save · schema — Missing field",
+    ])
+  }
+
+  @Test
   func schemaSeparatesContentFromDeviceState() throws {
     let schema = try VerseDataSchema.make()
     #expect(schema.registrations.count == 8)

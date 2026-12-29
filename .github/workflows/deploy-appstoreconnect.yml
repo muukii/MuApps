@@ -32,7 +32,7 @@ on:
           - AmbientLight
           - Färg
       platform:
-        description: Configured platforms to upload (macOS is Journal only)
+        description: Configured platforms to upload (macOS is available for Verse and Journal)
         required: true
         default: all
         type: choice

@@ -19,8 +19,6 @@ struct LibrarySyncSection: View {
           value: "\(library.observation.pendingAssetTransferCount)"
         )
       }
-      Button("Sync Now") { Task { await library.refresh() } }
-        .disabled(library.observation.isSynchronizing)
       if case .accountChangeRequiresResolution(let change) = library.observation
         .transportAvailability
       {
@@ -30,11 +28,29 @@ struct LibrarySyncSection: View {
         case .signIn, .switchAccounts:
           Button("Keep Library and Use This Account…") { confirmsAccountChange = true }
         }
+      } else {
+        Button("Sync Now") {
+          resumeError = nil
+          Task { await library.refresh() }
+        }
+        .disabled(library.observation.isSynchronizing)
       }
       if let error = resumeError ?? library.lastRefreshError
         ?? library.observation.latestError?.message
       {
-        Text(error).font(.caption).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 8) {
+          Label(error, systemImage: "exclamationmark.triangle")
+            .font(.subheadline)
+          if library.observation.pendingMutationCount > 0,
+            let details = try? library.pendingFailureDetails(), !details.isEmpty
+          {
+            ForEach(details, id: \.self) { detail in
+              Text(detail).font(.footnote)
+            }
+          }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .textSelection(.enabled)
       }
     }
     .confirmationDialog(

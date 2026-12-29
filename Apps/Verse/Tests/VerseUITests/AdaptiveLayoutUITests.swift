@@ -17,6 +17,23 @@ final class AdaptiveLayoutUITests: XCTestCase {
   }
 
   @MainActor
+  func testSettingsShowsSyncAndTranscriptionOnIPad() throws {
+    try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+    let app = XCUIApplication()
+    app.launch()
+    let settings = app.buttons["Settings"]
+    XCTAssertTrue(settings.waitForExistence(timeout: 10))
+    settings.tap()
+    let done = app.buttons["Done"]
+    XCTAssertTrue(done.waitForExistence(timeout: 5))
+    captureOrientations(named: "Settings")
+    XCTAssertTrue(app.staticTexts["iCloud Library"].isHittable)
+    XCTAssertTrue(app.switches["Auto-Transcribe"].isHittable)
+    done.tap()
+    XCTAssertTrue(settings.waitForExistence(timeout: 5))
+  }
+
+  @MainActor
   func testHomeAndPlayerAcrossOrientations() throws {
     let app = XCUIApplication()
     app.launch()

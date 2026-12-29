@@ -38,6 +38,8 @@ enum Settings {
         .navigationTitle("Settings")
         #if os(iOS)
           .navigationBarTitleDisplayMode(.inline)
+          .contentMargins(.vertical, 20, for: .scrollContent)
+          .scrollIndicators(.visible)
           // macOS shows Settings in its own window, closed like any other.
           .toolbar {
             ToolbarItem(placement: .confirmationAction) {
