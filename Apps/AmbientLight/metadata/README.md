@@ -22,6 +22,10 @@ Japanese app localization. Both descriptions disclose the interface language.
 > 2026-12-28. The [1.1 screenshots](screenshots/1.1/README.md) were uploaded the
 > same day. The App Review Notes have not been uploaded, and nothing has been
 > submitted for review.
+>
+> **Renamed on 2026-12-29:** the preparing version `1.1` is now `2.0`, with the
+> same store text and screenshots. Where the files here say 1.1, they mean this
+> version. Build 19 is the first one uploaded as 2.0.
 
 ## Existing App Store Connect record
 
