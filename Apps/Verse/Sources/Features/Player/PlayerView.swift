@@ -50,10 +50,8 @@ struct PlayerView: View {
   @State private var showDownloadView: Bool = false
   @State private var showBookmarkList: Bool = false
   @State private var showSubtitleSearch: Bool = false
-  #if DEBUG
-    @AppStorage(VerseChatGPTSettings.enabledKey) private var inAppChatGPTEnabled = false
-    @State private var explanation: ChatGPTExplanationSheet.Request?
-  #endif
+  @AppStorage(VerseChatGPTSettings.enabledKey) private var inAppChatGPTEnabled = false
+  @State private var explanation: ChatGPTExplanationSheet.Request?
 
   /// Retained across search sheet presentations so results are preserved
   @State private var subtitleSearchQuery: String = ""
@@ -296,11 +294,9 @@ struct PlayerView: View {
       .navigationTitle(videoItem.title ?? "Verse")
       #endif
       .focusedSceneValue(\.playerCommandTarget, commandTarget(model: model))
-      #if DEBUG
-        .sheet(item: $explanation) { request in
-          ChatGPTExplanationSheet(request: request)
-        }
-      #endif
+      .sheet(item: $explanation) { request in
+        ChatGPTExplanationSheet(request: request)
+      }
       // `.form` sizing gives list sheets a usable size on macOS, where a
       // sheet otherwise shrinks to its content; it is iPad's default anyway.
       .sheet(isPresented: $showDownloadView) {
@@ -922,12 +918,10 @@ struct PlayerView: View {
   // MARK: - Ask ChatGPT
 
   private func askChatGPT(text: String, context: String) {
-    #if DEBUG
-      if inAppChatGPTEnabled {
-        explanation = .init(text: text, context: context)
-        return
-      }
-    #endif
+    if inAppChatGPTEnabled {
+      explanation = .init(text: text, context: context)
+      return
+    }
     guard let url = ChatGPTURLBuilder.buildURL(text: text, context: context, language: explanationLanguage)
     else { return }
     openURL(url)

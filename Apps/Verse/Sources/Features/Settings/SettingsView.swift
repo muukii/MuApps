@@ -20,15 +20,13 @@ enum Settings {
         Form {
           LibrarySyncSection()
           languageSection
-          #if DEBUG
-            Section {
-              VerseChatGPTSettings()
-            } header: {
-              Text("ChatGPT")
-            } footer: {
-              Text("Use your ChatGPT plan to explain player subtitles in Verse.")
-            }
-          #endif
+          Section {
+            VerseChatGPTSettings()
+          } header: {
+            Text("ChatGPT")
+          } footer: {
+            Text("Use your ChatGPT plan to explain player subtitles in Verse.")
+          }
           transcriptionSection
           dataManagementSection
           debugSection

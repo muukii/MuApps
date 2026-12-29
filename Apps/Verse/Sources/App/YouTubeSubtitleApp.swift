@@ -1,12 +1,10 @@
+import ChatGPTPlan
 import Containerization
 import MuAppRuntime
 import SwiftData
 import SwiftUI
 import TipKit
 import VerseLibrary
-#if DEBUG
-import ChatGPTPlan
-#endif
 
 @main
 struct YouTubeSubtitleApp: App {
@@ -37,9 +35,7 @@ struct YouTubeSubtitleApp: App {
           .environment(services.history)
           .environment(services.library)
           .environment(services.library.sessions)
-          #if DEBUG
-            .environment(\.verseChatGPT, services.chatGPT)
-          #endif
+          .environment(\.verseChatGPT, services.chatGPT)
           .task {
             appDelegate.library = services.library
             appDelegate.registerForRemoteNotifications()
@@ -92,9 +88,7 @@ final class VerseAppServices: AppInstance {
   let downloads: DownloadManager
   let transcription = TranscriptionService()
   let history: VideoItemService
-  #if DEBUG
   let chatGPT = VerseChatGPTSession()
-  #endif
   private var startup: Task<Void, Never>?
 
   init(context: AppContext) throws {
@@ -131,7 +125,6 @@ final class VerseAppServices: AppInstance {
   }
 }
 
-#if DEBUG
 extension EnvironmentValues {
   @Entry var verseChatGPT: VerseChatGPTSession?
 }
@@ -151,4 +144,3 @@ final class VerseChatGPTSession {
   }
 
 }
-#endif

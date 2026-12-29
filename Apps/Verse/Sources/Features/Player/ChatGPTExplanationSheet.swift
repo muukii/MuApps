@@ -1,4 +1,3 @@
-#if DEBUG
 #if os(macOS)
 import AppKit
 #else
@@ -380,5 +379,4 @@ private final class SignInBrowser: NSObject, SFSafariViewControllerDelegate {
     presentation.onDismiss()
   }
 }
-#endif
 #endif

@@ -250,7 +250,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - Swipe actions:
   - Translate, Bookmark (leading)
   - Ask ChatGPT (trailing) — by default, opens the default browser with the explanation prompt pre-filled in a temporary chat (surrounding cues included as context)
-- In iOS and macOS Debug, enable **Settings → ChatGPT → Explain Subtitles in Verse** to open the explanation sheet from the player's Ask ChatGPT actions. The sheet previews the target and context, connects a ChatGPT account, and offers the account's available models. **Explain** sends the subtitle and context to OpenAI and streams the answer in the sheet using the selected account's ChatGPT plan. **Cancel** stops an active request. **Open in ChatGPT** opens the existing temporary chat. **Sign Out** clears the selected account's local authorization and attempts to revoke it with OpenAI.
+- On iOS and macOS, including Release builds, enable **Settings → ChatGPT → Explain Subtitles in Verse** to open the explanation sheet from the player's Ask ChatGPT actions. The sheet previews the target and context, connects a ChatGPT account, and offers the account's available models. **Explain** sends the subtitle and context to OpenAI and streams the answer in the sheet using the selected account's ChatGPT plan. **Cancel** stops an active request. **Open in ChatGPT** opens the existing temporary chat. **Sign Out** clears the selected account's local authorization and attempts to revoke it with OpenAI.
   - On iOS, sign-in opens a Safari view over the explanation sheet. Safari's **Done** cancels sign-in. Verse dismisses the Safari view when the sign-in attempt finishes.
   - ChatGPT account selection and sign-in status update in every open explanation sheet. Switching accounts or losing plan access clears the previous answer and model list.
   - If a refreshed ID token is rejected, the account offers **Sign In Again**. If the signing key is unavailable, Verse retries verification on the next request.
@@ -328,7 +328,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
   - The `verse.explanation.v1` prompt preserves the selected Target, uses surrounding Context only to resolve its intended meaning, and adapts the explanation to a word, multiword expression, clause, sentence, or subtitle fragment
   - The prompt requests exactly the Markdown sections `Input`, `Translation`, and `Explanation`; Translation prefers one natural contextual rendering and may include an alternative only for material ambiguity or nuance
   - By default, opens in the default browser with `temporary-chat=true`. The ChatGPT app takes over when it is installed and handles the link as a temporary chat
-  - The iOS and macOS Debug [subtitle explanation sheet](#24-subtitle-actions) can stream explanations using the selected account's ChatGPT plan
+  - The iOS and macOS [subtitle explanation sheet](#24-subtitle-actions) can stream explanations using the selected account's ChatGPT plan
 - AI Response Language (Settings > Language): System / English / Japanese
   - The language the ChatGPT prompt asks for answers in
   - System (default) follows the device language
@@ -391,7 +391,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 
 ### 7. External Integrations
 - In-app YouTube browser (with iOS sign-in flow; the Mac browser has back, forward, and reload only)
-- Ask ChatGPT opens a temporary chat in the default browser (or the ChatGPT app via universal link)
+- By default, Ask ChatGPT opens a temporary chat in the default browser (or the ChatGPT app via universal link)
 
 ### 8. Live Transcription (Experimental)
 - Real-time microphone transcription (iOS 26+ physical device, or Mac)
@@ -490,7 +490,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - No subtitle language selector yet
 - Download UI disabled in Release builds
 - On-device and live transcription require iOS 26+ physical device, or a Mac
-- Explanations require leaving the app for ChatGPT (browser or ChatGPT app); there is no offline or in-app explanation
+- Explanations require an internet connection. In-app explanations require a connected ChatGPT account with plan access.
 
 ## Future Enhancements
 - Subtitle language selection and multi-language support
