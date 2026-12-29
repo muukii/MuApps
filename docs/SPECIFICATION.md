@@ -258,11 +258,12 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - Context menu per cue:
   - Bookmark / Remove Bookmark
   - Copy
+  - **Select Across Subtitles** opens the **Select Subtitles** sheet at the chosen cue. Long-press and move the handles on iPhone or iPad, or drag on Mac, to select text across cues. Copy preserves a line break between cues. **Done** closes the sheet.
   - Ask ChatGPT
   - Translate
   - Set as A (start) / B (end)
   - Merge with Previous / Merge with Next under Edit Chunk; the unavailable direction is disabled on the first or last cue
-- Text selection shows custom items in the system edit menu:
+- In the playback list, text selection shows custom items in the system edit menu:
   - "Split Here" splits at the start of an internal selection, with the selected word beginning the new lower cue
   - "Ask ChatGPT" sends the selected text with the cue as context
   - On iPhone and iPad, a tap selects a word and selections snap to whole words as they change

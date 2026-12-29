@@ -10,6 +10,7 @@ import CoreMedia
 import ScrollEdgeEffect
 import Speech
 import SwiftUI
+import TextSelectionGroup
 import Translation
 
 // MARK: - Subtitle List View Container
@@ -185,6 +186,7 @@ private struct SubtitleScrollContent: View {
   let bookmarkedCueIDs: Set<Subtitle.Cue.ID>
   let onAction: (SubtitleAction) -> Void
   var onSelectionChanged: ((Bool) -> Void)?
+  @State private var selectionStart: Subtitle.Cue?
 
   var body: some View {
     List {
@@ -198,6 +200,8 @@ private struct SubtitleScrollContent: View {
           canMergeWithNext: index < cues.count - 1,
           onAction: { action in
             switch action {
+            case .selectSubtitles:
+              selectionStart = cue
             case .tap:
               onAction(.tap(time: cue.startTime))
             case .setRepeatA:
@@ -260,6 +264,9 @@ private struct SubtitleScrollContent: View {
       }
     }
     .listStyle(.plain)
+    .sheet(item: $selectionStart) { cue in
+      SubtitleSelectionSheet(cues: cues, startID: cue.id)
+    }
     .scrollContentBackground(.hidden)
     .scrollEdgeEffect(
       edges: SubtitleScrollEdgeMask.edges,
@@ -270,6 +277,48 @@ private struct SubtitleScrollContent: View {
   }
 }
 
+
+// TextSelectionGroup needs every row laid out. Keep the playback list lazy
+// and build the full transcript only while the selection sheet is open.
+private struct SubtitleSelectionSheet: View {
+  let cues: [Subtitle.Cue]
+  let startID: Subtitle.Cue.ID
+  @Environment(\.dismiss) private var dismiss
+
+  var body: some View {
+    NavigationStack {
+      ScrollViewReader { proxy in
+        ScrollView {
+          TextSelectionGroup {
+            VStack(alignment: .leading, spacing: 16) {
+              ForEach(cues) { cue in
+                SelectableText(cue.decodedText)
+                  .font(.body.bold())
+                  .lineSpacing(6)
+                  .fixedSize(horizontal: false, vertical: true)
+                  .frame(maxWidth: .infinity, alignment: .leading)
+                  .id(cue.id)
+              }
+            }
+          }
+          .padding()
+        }
+        .onAppear {
+          proxy.scrollTo(startID, anchor: .center)
+        }
+      }
+      .navigationTitle("Select Subtitles")
+      .toolbar {
+        ToolbarItem(placement: .confirmationAction) {
+          Button("Done") { dismiss() }
+        }
+      }
+    }
+    #if os(macOS)
+    .frame(minWidth: 440, minHeight: 480)
+    #endif
+  }
+}
 
 // MARK: - Array Safe Subscript
 

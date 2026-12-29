@@ -21,6 +21,7 @@ struct SubtitleRowView: View {
 
   enum Action {
     case tap
+    case selectSubtitles
     case setRepeatA
     case setRepeatB
     case setRepeatRange
@@ -127,6 +128,12 @@ struct SubtitleRowView: View {
         #endif
       } label: {
         Label("Copy", systemImage: "doc.on.doc")
+      }
+
+      Button {
+        onAction(.selectSubtitles)
+      } label: {
+        Label("Select Across Subtitles", systemImage: "text.cursor")
       }
 
       Button {

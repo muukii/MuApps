@@ -82,6 +82,7 @@ let project = Project(
 
         // External SPM dependencies
         .external(name: "YouTubeKit"),
+        .external(name: "TextSelectionGroup"),
         .external(name: "ObjectEdge"),
         .external(name: "ScrollEdgeEffect"),
         // Touch-only control backed by UIScrollView; macOS uses buttons.
