@@ -1,0 +1,101 @@
+import Foundation
+import Testing
+@testable import TextSelectionGroup
+
+#if os(macOS)
+@Test func selectsWrappedTextAndAdjacentCards() throws {
+  let document = "あいうえ\nかき\nさし"
+  func row(_ start: Int, x: Int, y: Int) throws -> Row {
+    try #require(
+      Row(
+        (0..<2).map { i in
+          Glyph(index: start + i, end: start + i + 1, rect: CGRect(x: x + i * 20, y: y, width: 20, height: 20))
+        }
+      )
+    )
+  }
+  let source = try SelectionSource(
+    document: document,
+    rows: [
+      row(0, x: 0, y: 0), row(2, x: 0, y: 22),
+      row(5, x: 0, y: 60), row(8, x: 100, y: 60),
+    ]
+  )
+  let a = CGPoint(x: 20, y: 10)
+  let b = CGPoint(x: 120, y: 70)
+  #expect(source.select(a, b) == 1..<9)
+  #expect(source.select(b, a) == 1..<9)
+  #expect(source.select(a, CGPoint(x: 20, y: 32)) == 1..<3)
+  #expect(source.select(CGPoint(x: 20, y: 70), b) == 6..<9)
+  #expect(source.select(CGPoint(x: 60, y: 50), b) == nil)
+}
+
+@Test func preservesComposedCharacterAtEndOfLine() throws {
+  let text = "A👋🏽"
+  let row = try #require(Row([
+    Glyph(index: 0, end: 1, rect: CGRect(x: 0, y: 0, width: 10, height: 20)),
+    Glyph(index: 1, end: text.utf16.count, rect: CGRect(x: 10, y: 0, width: 20, height: 20))
+  ]))
+  let source = SelectionSource(document: text, rows: [row])
+  #expect(source.select(CGPoint(x: 10, y: 10), CGPoint(x: 29, y: 10)) == 1..<text.utf16.count)
+}
+#endif
+
+private func sampleDocument() throws -> SelectionDocument {
+  let first = CGRect(x: 0, y: 0, width: 20, height: 20)
+  let second = first.offsetBy(dx: 10, dy: 50)
+  return SelectionDocument([
+    Fragment(id: UUID(), string: "🌱", rows: [try #require(Row([Glyph(index: 0, end: 2, rect: first)]))]),
+    Fragment(id: UUID(), string: "森", rows: [try #require(Row([Glyph(index: 0, end: 1, rect: second)]))])
+  ])
+}
+
+@Test func joinsFragmentsUsingUTF16Offsets() throws {
+  let document = try sampleDocument()
+  #expect(document.string == "🌱\n森")
+  #expect(document.rows.map(\.range) == [0..<2, 3..<4])
+}
+
+#if os(iOS)
+import UIKit
+
+@MainActor @Test func selectsAcrossViewsAndClearsAfterReplacement() throws {
+  let input = SelectionInput(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+  input.update(try sampleDocument())
+  let start = try #require(input.closestPosition(to: CGPoint(x: 1, y: 10)))
+  let end = try #require(input.closestPosition(to: CGPoint(x: 29, y: 60)))
+  let range = try #require(input.textRange(from: end, to: start))
+  input.selectedTextRange = range
+  #expect(input.text(in: range) == "🌱\n森")
+  let rects = input.selectionRects(for: range)
+  #expect(rects.count == 2)
+  #expect(rects.first?.containsStart == true)
+  #expect(rects.last?.containsEnd == true)
+
+  input.update(SelectionDocument([]))
+  #expect(input.selectedTextRange == nil)
+}
+
+@MainActor @Test func hitTestingPrefersGlyphUnderTouchOverNearestCenter() throws {
+  let input = SelectionInput(frame: CGRect(x: 0, y: 0, width: 60, height: 24))
+  let row = try #require(Row([
+    Glyph(index: 0, end: 2, rect: CGRect(x: 0, y: 0, width: 20, height: 24)),
+    Glyph(index: 2, end: 3, rect: CGRect(x: 20, y: 0, width: 4, height: 24)),
+    Glyph(index: 3, end: 4, rect: CGRect(x: 28, y: 0, width: 20, height: 24))
+  ]))
+  input.update(SelectionDocument([Fragment(id: nil, string: "🌱i森", rows: [row])]))
+
+  func character(_ x: CGFloat) throws -> String? {
+    let range = try #require(input.characterRange(at: CGPoint(x: x, y: 12)))
+    return input.text(in: range)
+  }
+
+  #expect(try character(18) == "🌱")
+  #expect(try character(20) == "i")
+  #expect(try character(25) == "i")
+  #expect(try character(27) == "森")
+  #expect(try character(29) == "森")
+  let caret = try #require(input.closestPosition(to: CGPoint(x: 29, y: 12)))
+  #expect(input.offset(from: input.beginningOfDocument, to: caret) == 3)
+}
+#endif

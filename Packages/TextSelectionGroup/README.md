@@ -1,0 +1,39 @@
+# TextSelectionGroup
+
+iOS 26・macOS 26 以降の SwiftUI で複数のテキストをまとめて選択できる。iOS では長押ししてハンドルを動かし、メニューからコピーする。macOS ではドラッグで選択し、⌘C でコピーする。
+
+```swift
+import SwiftUI
+import TextSelectionGroup
+
+TextSelectionGroup {
+  VStack(alignment: .leading) {
+    Text(title).font(.title)
+    Label("参考リンク", systemImage: "link")
+      .textSelectionDisabled(true)
+    Text(summary)
+  }
+}
+```
+
+グループ内の `Text` を宣言順に改行でつなぎ、プレーンテキストとしてコピーする。スクロールする場合はグループを `ScrollView` の内側に置く。
+
+選択から外したいビューに `.textSelectionDisabled(true)` を付ける。上の例ではタイトルから本文まで選択しても「参考リンク」はコピーされず、タイトルと本文の間には改行が1つだけ入る。
+
+`HStack` などに付けると、配下の `Text` と `SelectableText` をまとめて除外できる。`false` は何も変更しないため、親や子の除外指定はそのまま効く。SwiftUI 標準の `.textSelection(.disabled)` とは独立している。
+
+## 文字列の取得と互換性
+
+親が `Text.LayoutKey` から行とグリフの位置を取得する。通常の `Text` は `Mirror` で各行の `_line.nsLine.0` にある `NSTextLineFragment` を読み、行の範囲に対応する文字列を復元する。SwiftUI の非公開の内部構造に依存しているため、OS 更新で取得できなくなる可能性がある。1行でも取得できない場合はその `Text` 全体を除外する。末尾などが省略された `Text` も非表示の文字までコピーしないように除外する。
+
+文字列を明示する場合は、同じグループ内で `SelectableText(title)` や `SelectableText(attributedString)` を併用できる。`TextAttribute` で元の文字列を渡すため、復元に `Mirror` を使わない。こちらは省略表示時も元の全文を保持する。
+
+## 選択操作
+
+iOS ではグループに透明な UIView を重ね、UITextInput で文字位置と選択矩形を返す。ハンドルとメニューは UITextInteraction が管理する。選択対象の文字に重なるリンクやタップ操作との併用は想定していない。
+
+macOS では親がドラッグ開始時に TextKit の選択用データソースを組み立て、NSTextSelectionNavigation で文書内の範囲を求める。通常の `Text` の選択色はグループ上で描く。入れ子の横スクロール内でハイライトのクリッピングが必要な場合は、子ビュー内で描画する `SelectableText` を使う。
+
+左から右への横書きで、全項目をレイアウトする構成を想定している。LazyStack の未生成項目、双方向テキスト、選択中の自動スクロールには対応していない。
+
+このディレクトリで `swift test` を実行する。
