@@ -13,7 +13,7 @@ specifications and how to record verification before closing an issue.
 ## Project Overview
 
 `MuApps` is a Tuist-managed monorepo. Release-targeted applications live under
-`Apps/`, executable proofs of concept and archived experiments live under
+`apps/`, grouped by platform (`apps/ios`, `apps/android`, `apps/web`). Executable proofs of concept and archived experiments live under
 `Experiments/`, and cross-app modules live under `Shared/`. See
 `docs/REPOSITORY_STRUCTURE.md` for the classification and migration contract.
 
@@ -25,13 +25,17 @@ Tuist.swift                  # Tuist config
 Tuist/
   Package.swift              # Shared external SPM dependencies (all apps)
   ProjectDescriptionHelpers/ # Shared Project.swift helpers (AppConstants, settings)
-Apps/                        # Release-targeted applications
-  Verse/                     # Main app
-    Project.swift
-    Sources/                 # Swift sources (incl. YouTubeSubtitle.entitlements)
-    Components/              # App-local Components framework target
-    Info.plist
-    xcconfig/Version.xcconfig
+apps/                        # Release-targeted applications, by platform
+  ios/                       # Apple platform apps (iOS and macOS), built with Tuist
+    Verse/                   # Main app
+      Project.swift
+      Sources/               # Swift sources (incl. YouTubeSubtitle.entitlements)
+      Components/            # App-local Components framework target
+      Info.plist
+      xcconfig/Version.xcconfig
+  android/                   # Android apps (created with the first one)
+  web/                       # Web apps
+    AmbientLight/            # Dusklit for the web
 Experiments/                 # Active PoCs, labs, scaffolds, and archives
   HelloWorld/                # Scaffold app — copy this to bootstrap a new app
     Project.swift
@@ -50,7 +54,7 @@ When a module needs to be shared between apps:
 1. Create `Shared/<ModuleName>/` and put Swift sources there
 2. Add a `.target(...)` entry in `Shared/Project.swift` (see the template comment at the top)
 3. Register `Shared` in `Workspace.swift`'s `projects` array (first time only)
-4. In the consuming app's `Project.swift`, add `.project(target: "<ModuleName>", path: "../../Shared")` to `dependencies`
+4. In the consuming app's `Project.swift`, add `.project(target: "<ModuleName>", path: "../../../Shared")` to `dependencies` (`"../../Shared"` from `Experiments/`)
 5. Run `tuist generate`
 
 ## Build Commands
@@ -103,7 +107,8 @@ open MuApps.xcworkspace
 
 ## Adding a New App
 
-1. Copy `Experiments/HelloWorld/` to `Apps/<NewApp>/` and rename sources.
+1. Copy `Experiments/HelloWorld/` to `apps/ios/<NewApp>/`, rename sources, and change
+   `../../Shared` to `../../../Shared` in its `Project.swift`.
 2. Update `bundleId` and `name` in its `Project.swift`.
 3. Add the new directory to `Workspace.swift`'s `projects` array.
 4. Run `tuist generate`.
@@ -162,7 +167,7 @@ value/function libraries can stay static.
 - Uses SwiftUI as the UI framework
 - Target platforms: iOS (see `DeploymentTargets.app` in helpers)
 - Dependencies are managed via Swift Package Manager through Tuist
-- Each project owns its feature sources under `Apps/<App>/` or
+- Each project owns its feature sources under `apps/ios/<App>/` or
   `Experiments/<Experiment>/`; reusable interaction components live in
   `Shared/MuComponents`, while shared visual tokens live in
   `Shared/MuDesignSystem`

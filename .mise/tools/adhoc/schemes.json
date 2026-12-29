@@ -4,7 +4,7 @@
   "AmbientLight": {},
   "Farg": {},
   "VoiceRecorder": {
-    "project_path": "Apps/VoiceRecorder/Project.swift",
+    "project_path": "apps/ios/VoiceRecorder/Project.swift",
     "dependency_paths": ["Shared/MuAppRuntime", "Shared/MuDesignSystem"]
   }
 }

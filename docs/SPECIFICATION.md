@@ -2,7 +2,7 @@
 
 ## Application startup
 
-- Each app under `Apps/` creates its own default container on first launch and restores it on subsequent launches. Windows and native Settings scenes share the same services. Documents and camera galleries remain local to their windows.
+- Each app under `apps/ios/` creates its own default container on first launch and restores it on subsequent launches. Windows and native Settings scenes share the same services. Documents and camera galleries remain local to their windows.
 - If the container record cannot be read or services fail to open, the app shows the error and offers **Retry**. Retrying reopens the same storage for all windows.
 - Each container starts with fresh preferences and local storage. Earlier local settings, bookmarks, LUTs, downloads and databases are left in their original locations. Tinycurve and Verse continue to sync with the same CloudKit databases, so cloud records may reappear.
 - Färg Shortcuts use the editor’s LUT library. Tinycurve publishes its default container in the App Group for widgets, App Intents and the Share extension.
@@ -17,12 +17,12 @@
 - **Publish Ad Hoc previews to Tuist** supports manual dispatch on `main` with an optional app name or scheme. Leaving it blank publishes all five previews. Each job runs `mise publish <scheme> --only tuist --yes`. CI uses the Tuist project configured at the repository root and authenticates with GitHub OIDC. See [Ad Hoc distribution](ADHOC_DISTRIBUTION.md) for setup and real-device verification.
 
 ## Tinycurve Home Sync Status
-- Home reveals sync status in `FluidGroup/swiftui-list-support`'s `PullingControl` area when pulled down. It shows process-wide iCloud activity separately from selected-Vault upload waiting state, without asserting cross-device convergence. The detailed interaction and refresh boundary are recorded in `Apps/Journal/docs/SPECIFICATION.md`.
+- Home reveals sync status in `FluidGroup/swiftui-list-support`'s `PullingControl` area when pulled down. It shows process-wide iCloud activity separately from selected-Vault upload waiting state, without asserting cross-device convergence. The detailed interaction and refresh boundary are recorded in `apps/ios/Journal/docs/SPECIFICATION.md`.
 
 ## Tinycurve Capture Availability
 
-- Journaling Suggestions capture is removed from the composer, onboarding, Quick Capture modes, and app dependencies/entitlements. Existing saved Suggestion entries and drafts retain their payload, media, display, and sync compatibility. See `Apps/Journal/docs/SPECIFICATION.md` for the current capture contract.
-- Share review and posting keep one copy of equivalent HTTP(S) URLs, comparing scheme/host case, default ports, and empty root paths while retaining the first original URL. Paths, queries, and fragments that identify different destinations remain separate. See `Apps/Journal/docs/SPECIFICATION.md` for the comparison boundary.
+- Journaling Suggestions capture is removed from the composer, onboarding, Quick Capture modes, and app dependencies/entitlements. Existing saved Suggestion entries and drafts retain their payload, media, display, and sync compatibility. See `apps/ios/Journal/docs/SPECIFICATION.md` for the current capture contract.
+- Share review and posting keep one copy of equivalent HTTP(S) URLs, comparing scheme/host case, default ports, and empty root paths while retaining the first original URL. Paths, queries, and fragments that identify different destinations remain separate. See `apps/ios/Journal/docs/SPECIFICATION.md` for the comparison boundary.
 
 ## App Store Connect Deployment
 - On a Mac, `mise publish [app-or-scheme]` accepts one catalog name or scheme, including Färg/Farg and Journal/Tinycurve. A selected app publishes to its supported destinations. Unknown or ambiguous names and unsupported explicit destinations fail before signing. Actions uses `mise publish <app> --only asc --yes` for full-platform uploads. With no app specified, `mise publish` confirms once before publishing all Ad Hoc previews to Tuist and uploading all catalog apps to App Store Connect. `--only tuist|asc` limits the destination; `--dry-run` lists the targets offline. All Ad Hoc exports must succeed before a combined run uploads anything. Failures during upload are reported without skipping later apps.
@@ -169,7 +169,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 
 ### macOS command line
 
-- The optional [verse client](../Apps/Verse/CLI/AGENTS.md) creates a private folder with `verse init`. Settings → Command Line → Connect CLI Folder… grants local writers access to read and modify the active library, including cross-device deletion. Verse remembers this folder per library and environment until Disconnect. No network listener or separate iCloud login is required.
+- The optional [verse client](../apps/ios/Verse/CLI/AGENTS.md) creates a private folder with `verse init`. Settings → Command Line → Connect CLI Folder… grants local writers access to read and modify the active library, including cross-device deletion. Verse remembers this folder per library and environment until Disconnect. No network listener or separate iCloud login is required.
 - The app serializes requests. Unclaimed requests expire after 30 seconds. The client returns JSON for listing, title and subtitle search, playlist creation and membership, item renaming, Study imports, batch changes and iCloud status. A single-item deletion requires explicit confirmation and is excluded from batch operations.
 - Study imports pair M4A with SRT and group by level and optionally speaker. Repeated clip IDs reuse items, preserving edited subtitles. Dry runs validate without library writes. A runtime failure can leave completed changes in place. Sync with --wait reports success only when the transport is available and both queues are empty.
 

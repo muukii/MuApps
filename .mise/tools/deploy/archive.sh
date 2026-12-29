@@ -39,8 +39,8 @@ find_entitlements() {
     return
   fi
 
-  if [[ "$target_name" == "Verse" && -f "Apps/Verse/Sources/YouTubeSubtitle.entitlements" ]]; then
-    printf '%s\n' "Apps/Verse/Sources/YouTubeSubtitle.entitlements"
+  if [[ "$target_name" == "Verse" && -f "apps/ios/Verse/Sources/YouTubeSubtitle.entitlements" ]]; then
+    printf '%s\n' "apps/ios/Verse/Sources/YouTubeSubtitle.entitlements"
     return
   fi
 

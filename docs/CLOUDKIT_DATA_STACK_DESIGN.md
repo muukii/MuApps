@@ -9,7 +9,7 @@
 アプリ向けの再利用可能なdata stackを定義する。
 
 Tinycurve固有の現在／目標architectureは
-[`Apps/Journal/docs/VAULT_SYNC_DESIGN.md`](../Apps/Journal/docs/VAULT_SYNC_DESIGN.md)
+[`apps/ios/Journal/docs/VAULT_SYNC_DESIGN.md`](../apps/ios/Journal/docs/VAULT_SYNC_DESIGN.md)
 がsource of truthである。この文書は、その中から他アプリでも同じ意味を持つ
 model mapping、schema、transactional outbox、CKSyncEngine lifecycle、observationを
 独立libraryへ抽出するためのcontractを扱う。
@@ -205,7 +205,7 @@ Phase 1ではpackageをTuist workspaceやTinycurve targetのdependencyへ追加�
 SwiftPM packageとしてmacro expansion、SwiftData runtime、macOS／generic iOS Simulator buildを
 先に成立させ、app integrationは別taskで行う。
 
-旧`Apps/Journal/Packages/CloudKitSupport`のdescriptor、required／optional validation、record
+旧`apps/ios/Journal/Packages/CloudKitSupport`のdescriptor、required／optional validation、record
 metadata preservationの考え方は`CloudKitData`へ移した。任意型を受けるfield codec、wrapper
 ownershipを前提とする`CloudKitRecordTransport`、`@CloudKitRecord`、`@CKField`は残していない。
 

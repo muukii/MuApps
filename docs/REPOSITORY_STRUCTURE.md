@@ -1,21 +1,27 @@
 # MuApps Repository Structure
 
-MuApps separates projects by release intent. Directory placement is part of
+MuApps separates projects by release intent, and release-targeted apps by platform. Directory placement is part of
 the repository contract; it is not only a visual grouping.
 
 ```text
-Apps/         Release-targeted applications
-Experiments/  Active PoCs, labs, scaffolds, and archived experiments
-Shared/       Cross-app framework modules
+apps/ios/      Release-targeted Apple platform applications (iOS and macOS)
+apps/android/  Release-targeted Android applications
+apps/web/      Release-targeted web applications
+Experiments/   Active PoCs, labs, scaffolds, and archived experiments
+Shared/        Cross-app Swift framework modules
 ```
 
 ## Apps
 
-`Apps/` contains applications intended to participate in release distribution.
+`apps/<platform>/` contains applications intended to participate in release distribution.
 An app is not automatically deployed merely because it lives here: App Store
 Connect membership remains explicit in `.mise/appstore-apps.json`.
 
-Current release-targeted projects:
+An app keeps the same directory name on every platform. `apps/android/` is created with
+the first Android app. The Tuist workspace, `Shared/`, and `Packages/` serve `apps/ios/`
+and `Experiments/`.
+
+Current release-targeted projects in `apps/ios/`:
 
 - `AmbientLight`
 - `BrightroomApp` (product name: Brightroom)
@@ -23,6 +29,10 @@ Current release-targeted projects:
 - `Journal` (product and scheme name: Tinycurve)
 - `Verse`
 - `VoiceRecorder`
+
+Current release-targeted projects in `apps/web/`:
+
+- `AmbientLight` (product name: Dusklit)
 
 ### App-local targets
 
@@ -33,8 +43,8 @@ sources live under `Sources/<TargetName>`, and test sources live under
 `Sources/ToneCurveUI`, and their tests in matching target-named folders under
 `Tests/`.
 
-A web version of an app lives in `Web/` at the project root. It belongs to no Swift
-target, and changes there do not start an iOS deployment.
+A web version of an app lives in `apps/web/<App>`. It belongs to no Swift target, and
+changes there do not start an iOS deployment.
 
 Project-level resources and configuration that are not owned by one Swift
 target—such as icons, metadata, tools, and xcconfig files—remain at the project
@@ -74,7 +84,8 @@ owning project.
 Promoting an experiment to a release-targeted app requires one atomic change:
 
 1. Confirm the lifecycle decision and record it on the Linear issue.
-2. Move `Experiments/<Project>` to `Apps/<Project>` with Git history preserved.
+2. Move `Experiments/<Project>` to `apps/ios/<Project>` with Git history preserved, and
+   change `../../Shared` to `../../../Shared` in its `Project.swift`.
 3. Move the project from the experiment section of `Workspace.swift` to the
    release section.
 4. Add only the distribution configuration that has actually been approved.

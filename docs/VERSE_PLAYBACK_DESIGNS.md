@@ -7,7 +7,7 @@
 小さな `Components/PlaybackControl.swift` ではない。
 
 **4案は未選択のプロトタイプ。本番の画面・起動経路・`PlayerModel` は変更しない。**
-実装は `Apps/Verse/Components/PlaybackControlDesigns.swift` の `#if DEBUG` 内に限定する。
+実装は `apps/ios/Verse/Components/PlaybackControlDesigns.swift` の `#if DEBUG` 内に限定する。
 外部依存、永続化、実メディア、通信、CloudKit、課金処理を起動しない。
 
 ## 比較条件
