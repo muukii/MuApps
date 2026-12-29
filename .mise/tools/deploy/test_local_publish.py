@@ -25,7 +25,7 @@ class LocalPublishTests(PushDiffFixture):
       path.write_text("#!/bin/bash\nset -eu\n" + body)
       path.chmod(0o755)
 
-    script(Path(scratch.name) / "xcodebuild", 'echo "Xcode 27.3"\n')
+    script(Path(scratch.name) / "xcodebuild", 'echo "Xcode ${XCODE:-27.2}"\n')
     script(Path(scratch.name) / "tuist", '''
 test -z "${MUAPPS_ASC_PRIVATE_KEY:-}"
 case "$1" in
@@ -86,6 +86,14 @@ test "$1" != "${FAIL_ASC:-}"
         result = self.publish(*args, "--yes")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.log.read_text().splitlines(), expected)
+
+  def test_only_supported_xcode_versions_publish(self):
+    for version, is_supported in [("27.2", True), ("27.3", True), ("27.1", False), ("27.2.1", False), ("27.4", False)]:
+      with self.subTest(version=version):
+        self.log.write_text("")
+        result = self.publish("Farg", "--only", "tuist", "--yes", XCODE=version)
+        self.assertEqual(result.returncode == 0, is_supported, result.stderr)
+        self.assertEqual(bool(self.log.read_text()), is_supported)
 
   def test_single_app_plan_and_invalid_targets_never_upload(self):
     result = self.publish("Farg", "--only", "tuist", "--dry-run", MUAPPS_ASC_PRIVATE_KEY="")

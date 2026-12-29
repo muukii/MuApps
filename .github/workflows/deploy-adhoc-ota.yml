@@ -70,7 +70,7 @@ jobs:
       matrix:
         scheme: ${{ fromJSON(needs.prepare.outputs.schemes) }}
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       SCHEME: ${{ matrix.scheme }}
     steps:
       - uses: actions/checkout@v4

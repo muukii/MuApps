@@ -108,7 +108,7 @@ elif name == "tuist":
   if os.environ.get("FIXTURE_FAIL") == "tuist": sys.exit(1)
 elif name == "xcodebuild":
   assert "MUAPPS_ASC_PRIVATE_KEY" not in os.environ
-  if args == ["-version"]: print("Xcode 27.3\nBuild version fixture")
+  if args == ["-version"]: print("Xcode 27.2\nBuild version fixture")
   elif "-showBuildSettings" in args:
     target = args[args.index("-scheme") + 1]
     print(json.dumps([{"target": target, "buildSettings": {"PROJECT_FILE_PATH": "Fixture.xcodeproj", "SDKROOT": "fixture"}}]))
