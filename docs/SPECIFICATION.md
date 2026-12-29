@@ -28,7 +28,7 @@
 - On a Mac, `mise publish [app-or-scheme]` accepts one catalog name or scheme, including Färg/Farg and Journal/Tinycurve. A selected app publishes to its supported destinations. Unknown or ambiguous names and unsupported explicit destinations fail before signing. Actions uses `mise publish <app> --only asc --yes` for full-platform uploads. With no app specified, `mise publish` confirms once before publishing all Ad Hoc previews to Tuist and uploading all catalog apps to App Store Connect. `--only tuist|asc` limits the destination; `--dry-run` lists the targets offline. All Ad Hoc exports must succeed before a combined run uploads anything. Failures during upload are reported without skipping later apps.
 - `mise deploy <app>` is the canonical archive and App Store Connect upload command. It requires one explicit app, validates the catalog and Git state before archiving, blocks dirty-worktree uploads by default, and supports `--dry-run` for a mutation-free, authenticated Apple API preflight (no archive/upload). It deploys every platform configured for that app; `--platform iOS|macOS` narrows an invocation to one configured platform for a partial retry.
 - Verse, Journal/Tinycurve, AmbientLight, and Färg are listed in `.mise/appstore-apps.json` with the Apple Developer Team ID, scheme, main app bundle ID, project path, and non-empty platform list. Verse and Tinycurve deploy iOS and native macOS builds; the other listed apps deploy iOS only.
-- Before any generation/archive, pinned ASC CLI 6.5.3 resolves the app by bundle ID and reuses the single `PREPARE_FOR_SUBMISSION` version per selected platform. When none exists, it selects the next numeric version (or `1.0.0` without history) and creates it only on real deployment, with manual release. Ambiguous versions or failed API responses stop the whole invocation. The preparing version becomes `MARKETING_VERSION`; ASC's next build number across that platform's processed builds and in-flight uploads becomes `CURRENT_PROJECT_VERSION`, starting at 1 only when no builds exist. Dry runs preview version creation without mutating App Store Connect.
+- Before any generation/archive, pinned ASC CLI 6.5.3 resolves the app by bundle ID and reuses the single `PREPARE_FOR_SUBMISSION` version per selected platform. When none exists, it selects the next numeric version (or `1.0.0` without history) and creates it only on real deployment, with manual release. An app can name its `next_version` in the catalog (Dusklit: `3.0`): it replaces the next number until the store reaches it, and while an earlier version is on its way to the store, its builds are uploaded for TestFlight without creating the version. Ambiguous versions or failed API responses stop the whole invocation. The preparing version becomes `MARKETING_VERSION`; ASC's next build number across that platform's processed builds and in-flight uploads becomes `CURRENT_PROJECT_VERSION`, starting at 1 only when no builds exist. Dry runs preview version creation without mutating App Store Connect.
 - These numbers override development defaults for the archive and embedded extensions without modifying source version files. The archived app's bundle ID and all app/extension version values must match the plan; Xcode export renumbering is disabled. After all archives complete, version/state/build selection is rechecked before any upload, and changes abort the invocation. This does not reserve a number against external concurrent uploads.
 - Local deploys resolve the App Store Connect Key ID, Issuer ID, and private key document from 1Password references in the gitignored `.mise.local.toml`. CI supplies `MUAPPS_ASC_KEY_ID`, `MUAPPS_ASC_ISSUER_ID`, and `MUAPPS_ASC_PRIVATE_KEY` (raw p8 PEM) together; partial environment credentials fail rather than falling back to 1Password. GitHub Actions always requires environment credentials. Credentials are validated before archiving, never printed, and the private key file is restricted to a temporary directory removed when the command exits.
 - The `Deploy to App Store Connect` GitHub Actions workflow calls the same `mise deploy` task. Manual dispatch requires one catalog app, supports all of that app's platforms or an explicit platform retry, and defaults to a non-uploading dry run. Per-app workflows call it on pushes to `main` after checking the complete before/after Git diff. Only catalog apps affected by app code/resources/settings, listed `dependency_paths`, or shared Tuist/toolchain configuration upload, using all configured platforms. App-local tests/docs, experiments, non-catalog apps, and deployment-only changes do not initiate uploads. Empty selection and selection failures never contact Apple.
@@ -659,7 +659,8 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
 - The light follows the real sky for the observer's latitude, longitude and the
   current time, or the time chosen on the ruler, and keeps changing while it is shown.
 - **Border** (the default): one wide, soft border between light and shadow
-  crosses the frame.
+  crosses the frame. In an evening with a low sun it opens wider, so that several
+  colors lie over each other in it.
 - **Sides**: light enters from the sides of the frame that face the sun or the
   moon, and shadow lies away from them. In a capsule, the whole rounded rim gives
   light, each stretch by the way it faces.
@@ -673,11 +674,16 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
   without a moon is almost dark.
 - **Color**: five blended colors follow the height of the sun, and mornings have
   colors of their own. A morning goes from navy through clear blue and sky blue to
-  rose and cream, its shadow blue all the way. An evening goes from gold through
-  orange and coral into violet and indigo. The two meet in the cream and pale blue
+  rose and cream, its shadow blue all the way. An evening lays gold over blue, with
+  a pale glow between them. As the sun sets, the light sinks from gold through
+  orange to red, and the gold in front of it stays the brightest. Rose and violet
+  pass briefly just before the blue hour. The two meet in the cream and pale blue
   of midday, and in the night, which turns to blue moonlight. A low moon is amber,
   so it gives way to the blue of a morning earlier than it takes over from an
   evening.
+- The colors mix as lights do: where two of them overlap, their light adds up. On an
+  HDR display each one is as bright there as on its own, so blue and gold meet in a
+  whitish glow and not in gray.
 - **Night**: the light dims after sunset so that it stays gentle in a dark room.
 - **Motion**: the edge of the shadow bends and sways slowly in place, and its
   softness varies. It never travels across the frame.

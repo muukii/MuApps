@@ -24,6 +24,7 @@
       "scheme": "AmbientLight",
       "bundle_id": "app.muukii.ambientlight",
       "project_path": "apps/ios/AmbientLight/Project.swift",
+      "next_version": "3.0",
       "platforms": ["iOS"],
       "testflight_external_groups": ["External"],
       "dependency_paths": ["Shared/MuAppRuntime"]

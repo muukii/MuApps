@@ -4,8 +4,8 @@ import { fragmentShader, vertexShader } from "./shader.js";
 export const initialMotionTime = 20;
 
 const uniformNames = [
-  "size", "displayScale", "time", "day", "pattern", "sun", "moon", "moonPresence", "isCapsule",
-  "stops",
+  "size", "displayScale", "time", "day", "pattern", "sun", "moon", "moonPresence", "borderSpread",
+  "isCapsule", "stops",
 ];
 
 /** Draws one composition of the light on a canvas, with WebGL 2. */
@@ -64,6 +64,7 @@ export class SkyLightRenderer {
     gl.uniform4f(uniforms.sun, ...composition.sunDirection, composition.sunFill, composition.sunHeight);
     gl.uniform4f(uniforms.moon, ...composition.moonDirection, composition.moonFill, composition.moonFullness);
     gl.uniform1f(uniforms.moonPresence, composition.moonPresence);
+    gl.uniform1f(uniforms.borderSpread, composition.borderSpread);
     gl.uniform1f(uniforms.isCapsule, frame === "capsule" ? 1 : 0);
     gl.uniform3fv(uniforms.stops, composition.palette.flat());
     gl.drawArrays(gl.TRIANGLES, 0, 3);

@@ -123,6 +123,7 @@ project_manifest="$(jq -r '.project_path' <<<"$app_config")"
 if ! bundle_id="$(jq -er '.bundle_id | select(type == "string" and test("^[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$"))' <<<"$app_config")"; then
   fail "${distribution_name} must configure its app bundle_id for App Store Connect lookup."
 fi
+next_version="$(jq -r '.next_version // empty' <<<"$app_config")"
 team_id="$(jq -r '.team_id' "$app_catalog")"
 configuration="${MUAPPS_DEPLOY_CONFIGURATION:-Release}"
 
@@ -201,6 +202,7 @@ resolve_version_plan() {
   for platform in "${deployment_platforms[@]}"; do
     platform_args+=(--platform "$platform")
   done
+  [[ -z "$next_version" ]] || platform_args+=(--next-version "$next_version")
   ASC_KEY_ID="$resolved_key_id" ASC_ISSUER_ID="$resolved_issuer_id" \
     ASC_PRIVATE_KEY_PATH="$authentication_key_path" \
     python3 .mise/tools/deploy/versioning.py plan --bundle-id "$bundle_id" "${platform_args[@]}"
@@ -209,7 +211,8 @@ resolve_version_plan() {
 version_plan="$(resolve_version_plan)"
 printf 'App Store Connect app: %s\n' "$(jq -r '.app_id' <<<"$version_plan")"
 jq -r '.platforms | to_entries[] | "\(.key): version \(.value.version), build \(.value.build)"' <<<"$version_plan"
-jq -r '.platforms | to_entries[] | select(.value.version_id == null) | "\(.key): will create App Store Connect version \(.value.version)"' <<<"$version_plan"
+jq -r '.platforms | to_entries[] | select(.value.version_id == null and (.value.is_upload_only | not)) | "\(.key): will create App Store Connect version \(.value.version)"' <<<"$version_plan"
+jq -r '.platforms | to_entries[] | select(.value.is_upload_only) | "\(.key): another version is on its way to the App Store; will upload \(.value.version) without creating its version"' <<<"$version_plan"
 
 if $is_dry_run; then
   printf 'Dry run passed, including read-only ASC version/build preflight. No version or archive was created and nothing was uploaded.\n'
@@ -223,7 +226,7 @@ if ! $is_confirmation_skipped; then
   [[ "$confirmation" == "y" || "$confirmation" == "Y" ]] || fail "Deployment cancelled."
 fi
 
-if jq -e '.platforms | any(.version_id == null)' <<<"$version_plan" >/dev/null; then
+if jq -e '.platforms | any(.version_id == null and (.is_upload_only | not))' <<<"$version_plan" >/dev/null; then
   printf '%s\n' "$version_plan" > "$private_key_directory/version-plan.json"
   version_plan="$(ASC_KEY_ID="$resolved_key_id" ASC_ISSUER_ID="$resolved_issuer_id" \
     ASC_PRIVATE_KEY_PATH="$authentication_key_path" \

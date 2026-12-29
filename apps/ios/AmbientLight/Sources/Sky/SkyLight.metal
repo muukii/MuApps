@@ -166,6 +166,8 @@ struct SkyPoint {
   /// 1 while only the sun shines, 0 while only the moon does.
   float sunShare;
   float sunHeight;
+  /// 1 while the border of an evening is widest.
+  float borderSpread;
 
   /// Position along the unit vector `u`, reaching 1 where the pane ends: at the
   /// corner of a rectangle, or at the round end of a capsule.
@@ -197,9 +199,16 @@ struct SkyEdge {
     float s = point.along(p, u);
     float border = (1.0f - 2.0f * fill) * 0.8f
       + 0.07f * skyDrift(p, 0.0f, point.motion)
-      + 0.16f * skyAir(p * 0.7f, 3.0f, point.motion);
-    float blur = mix(0.16f, 0.62f, softness) * exp(0.40f * skyAir(p * 0.7f, 4.0f, point.motion));
-    return mix(0.10f, 0.93f, skySoftStep(s - border, blur)) + 0.07f * s;
+      + 0.16f * skyAir(p * 0.7f, 3.0f, point.motion)
+      - 0.10f * point.borderSpread;
+    float blur = mix(0.16f, 0.62f, softness)
+      * exp(0.40f * skyAir(p * 0.7f, 4.0f, point.motion))
+      * (1.0f + 0.60f * point.borderSpread);
+    // A steady slope takes over part of the step, so no color fills the whole of
+    // either side.
+    float lit = 0.93f - 0.10f * point.borderSpread;
+    float slope = 0.07f + 0.10f * point.borderSpread;
+    return mix(0.10f, lit, skySoftStep(s - border, blur)) + slope * s;
   }
 };
 
@@ -289,19 +298,6 @@ static inline float3 skyLinearSRGB(float3 displayP3) {
     -0.0196375546f * displayP3.r - 0.0786360456f * displayP3.g + 1.0982736001f * displayP3.b);
 }
 
-/// The sky's color at `t`, where neighboring stops overlap as wide Gaussians.
-static inline float3 skyRamp(device const float *stops, float t) {
-  float3 sum = float3(0.0f);
-  float total = 0.0f;
-  for (int i = 0; i < 5; i++) {
-    float d = saturate(t) * 4.0f - float(i);
-    float weight = exp(-d * d * 1.1f);
-    sum += weight * float3(stops[i * 3], stops[i * 3 + 1], stops[i * 3 + 2]);
-    total += weight;
-  }
-  return sum / total;
-}
-
 /// Rounds off what exceeds the display's white instead of clipping it.
 static inline float3 skyRollOff(float3 color) {
   float peak = max3(color.r, color.g, color.b);
@@ -310,6 +306,26 @@ static inline float3 skyRollOff(float3 color) {
   }
   float limited = 0.8f + 0.2f * (1.0f - exp(-(peak - 0.8f) / 0.2f));
   return mix(color * limited / peak, float3(limited), 0.35f * smoothstep(1.0f, 2.5f, peak));
+}
+
+/// The sky's light at `t`, where neighboring stops overlap as wide Gaussians.
+///
+/// The stops are lights and add up like lights: in linear values, each at the
+/// brightness it has on the display. Blended as colors, blue and gold would meet
+/// in a dark gray. As lights they meet in a white between the two in brightness.
+static inline float3 skyRamp(device const float *stops, float t, float exposure) {
+  float3 sum = float3(0.0f);
+  float total = 0.0f;
+  for (int i = 0; i < 5; i++) {
+    float d = saturate(t) * 4.0f - float(i);
+    float weight = exp(-d * d * 1.1f);
+    float3 light = skyRollOff(skyLinearRGB(float3(stops[i * 3], stops[i * 3 + 1], stops[i * 3 + 2])));
+    // The boost grows with the light, so the shadow keeps its depth beside it.
+    float glow = smoothstep(0.25f, 1.0f, max3(light.r, light.g, light.b));
+    sum += weight * light * mix(1.0f, exposure, glow);
+    total += weight;
+  }
+  return sum / total;
 }
 
 /// Noise worth one step of 8-bit Display P3, which breaks up banding.
@@ -331,7 +347,7 @@ static inline float3 skyDither(float3 color, float2 pixel) {
 /// its strength. `sun` holds the direction (right, up), the fill and the height;
 /// `moon` holds the direction, the fill and the fullness. `size` is the size of
 /// the pane, and `isCapsule` is 1 when it is a capsule. `stops` holds five Oklab
-/// colors, darkest first.
+/// colors, from the shadow to the source.
 ///
 /// `exposure` multiplies the brightest light. The color is linear Display P3.
 template <typename Form>
@@ -345,6 +361,7 @@ static float3 skyScene(
   float4 sun,
   float4 moon,
   float moonPresence,
+  float borderSpread,
   float isCapsule,
   device const float *stops,
   float exposure
@@ -366,6 +383,7 @@ static float3 skyScene(
   point.motion = motion;
   point.sunShare = 1.0f - moonPresence;
   point.sunHeight = sun.w;
+  point.borderSpread = borderSpread;
 
   // The light's direction itself sways a little.
   float sway = 0.08f * skyAir(float2(0.37f, 0.71f), 1.0f, motion);
@@ -389,11 +407,7 @@ static float3 skyScene(
   // apart and close up.
   t += 1.3f * t * t * (1.0f - t) * (1.0f - t) * skyWave(p * 1.2f, 25.0f, motion);
 
-  float3 color = skyLinearRGB(skyRamp(stops, t + 0.05f * skyDrift(p, 9.0f, motion)));
-  color = skyRollOff(color);
-  // The boost grows with the light, so the shadow keeps its depth beside it.
-  float glow = smoothstep(0.25f, 1.0f, max3(color.r, color.g, color.b));
-  color *= mix(1.0f, exposure, glow);
+  float3 color = skyRamp(stops, t + 0.05f * skyDrift(p, 9.0f, motion), exposure);
   // The palette was picked as sRGB numbers. Read as Display P3 they keep their
   // grays and their steps, and every hue gains the depth that sRGB cannot hold.
   return skyDither(color, position * displayScale);
@@ -414,6 +428,7 @@ static float3 skyScene(
   float4 sun,
   float4 moon,
   float moonPresence,
+  float borderSpread,
   float isCapsule,
   device const float *stops,
   int stopValueCount,
@@ -421,8 +436,8 @@ static float3 skyScene(
   half4 headroomTag
 ) {
   float3 color = skyScene<SkyEdge>(
-    position, size, displayScale, time, day, pattern, sun, moon, moonPresence, isCapsule, stops,
-    exposure);
+    position, size, displayScale, time, day, pattern, sun, moon, moonPresence, borderSpread,
+    isCapsule, stops, exposure);
   return half4(half3(skyLinearSRGB(color)), 1.0h);
 }
 
@@ -437,6 +452,7 @@ static float3 skyScene(
   float4 sun,
   float4 moon,
   float moonPresence,
+  float borderSpread,
   float isCapsule,
   device const float *stops,
   int stopValueCount,
@@ -444,8 +460,8 @@ static float3 skyScene(
   half4 headroomTag
 ) {
   float3 color = skyScene<SkySides>(
-    position, size, displayScale, time, day, pattern, sun, moon, moonPresence, isCapsule, stops,
-    exposure);
+    position, size, displayScale, time, day, pattern, sun, moon, moonPresence, borderSpread,
+    isCapsule, stops, exposure);
   return half4(half3(skyLinearSRGB(color)), 1.0h);
 }
 

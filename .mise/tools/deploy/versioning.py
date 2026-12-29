@@ -12,6 +12,27 @@ import sys
 
 PLATFORMS = {"iOS": "IOS", "macOS": "MAC_OS"}
 VERSION = re.compile(r"[0-9]+(?:\.[0-9]+){0,2}")
+# While one version is on its way to the store, ASC refuses to create another.
+IN_FLIGHT_STATES = {
+  "ACCEPTED",
+  "IN_REVIEW",
+  "PENDING_APPLE_RELEASE",
+  "PENDING_DEVELOPER_RELEASE",
+  "PROCESSING_FOR_APP_STORE",
+  "PROCESSING_FOR_DISTRIBUTION",
+  "READY_FOR_REVIEW",
+  "WAITING_FOR_EXPORT_COMPLIANCE",
+  "WAITING_FOR_REVIEW",
+}
+
+
+def comparable(version):
+  parts = [int(part) for part in version.split(".")]
+  return tuple(parts + [0] * (3 - len(parts)))
+
+
+def state(item):
+  return item["attributes"].get("appVersionState") or item["attributes"].get("appStoreState")
 
 
 def asc_json(*args):
@@ -65,7 +86,9 @@ def resolve_app(bundle_id):
   return app_id
 
 
-def plan(bundle_id, platforms):
+def plan(bundle_id, platforms, next_version=None):
+  if next_version is not None and not (isinstance(next_version, str) and VERSION.fullmatch(next_version)):
+    raise ValueError("The catalog's next_version is invalid")
   app_id = resolve_app(bundle_id)
 
   selected = {}
@@ -80,13 +103,13 @@ def plan(bundle_id, platforms):
       item
       for item in versions
       if item.get("attributes", {}).get("platform") == asc_platform
-      and (item["attributes"].get("appVersionState") or item["attributes"].get("appStoreState"))
-      == "PREPARE_FOR_SUBMISSION"
+      and state(item) == "PREPARE_FOR_SUBMISSION"
     ]
     if len(matches) > 1:
       raise ValueError(
         f"{platform}: expected exactly one PREPARE_FOR_SUBMISSION version; found {len(matches)}"
       )
+    is_upload_only = False
     if matches:
       version = matches[0]["attributes"].get("versionString", "")
       version_id = matches[0].get("id")
@@ -111,6 +134,11 @@ def plan(bundle_id, platforms):
       else:
         version = "1.0.0"
       version_id = None
+      # A catalog's next_version counts until the store has reached it. Its builds
+      # can go to TestFlight before ASC accepts the version itself.
+      if next_version is not None and comparable(next_version) >= comparable(version):
+        version = next_version
+        is_upload_only = any(state(item) in IN_FLIGHT_STATES for item in versions)
     # Scan every version on this platform, including in-flight uploads.
     # In particular, macOS build numbers must not reset on a new version.
     next_build = asc_json(
@@ -126,16 +154,21 @@ def plan(bundle_id, platforms):
     build = next_build.get("nextBuildNumber", "")
     if not isinstance(build, str) or not VERSION.fullmatch(build) or int(build.split(".")[0]) < 1:
       raise ValueError(f"{platform}: invalid next build number")
-    selected[platform] = {"version_id": version_id, "version": version, "build": build}
-  return {"app_id": app_id, "bundle_id": bundle_id, "platforms": selected}
+    selected[platform] = {
+      "version_id": version_id,
+      "version": version,
+      "build": build,
+      "is_upload_only": is_upload_only,
+    }
+  return {"app_id": app_id, "bundle_id": bundle_id, "next_version": next_version, "platforms": selected}
 
 
 def create_missing(expected):
-  current = plan(expected["bundle_id"], expected["platforms"])
+  current = plan(expected["bundle_id"], expected["platforms"], expected["next_version"])
   if current != expected:
     raise ValueError("ASC version/build selection changed before version creation; rerun deployment")
   for platform, selection in expected["platforms"].items():
-    if selection["version_id"] is None:
+    if selection["version_id"] is None and not selection["is_upload_only"]:
       asc_json(
         "versions",
         "create",
@@ -148,15 +181,19 @@ def create_missing(expected):
         "--release-type",
         "MANUAL",
       )
-  created = plan(expected["bundle_id"], expected["platforms"])
+  created = plan(expected["bundle_id"], expected["platforms"], expected["next_version"])
   for platform, selection in created["platforms"].items():
     previous = expected["platforms"][platform]
-    if (
-      selection["version_id"] is None
-      or selection["version"] != previous["version"]
-      or selection["build"] != previous["build"]
-      or (previous["version_id"] is not None and selection != previous)
-    ):
+    if previous["is_upload_only"]:
+      is_changed = selection != previous
+    else:
+      is_changed = (
+        selection["version_id"] is None
+        or selection["version"] != previous["version"]
+        or selection["build"] != previous["build"]
+        or (previous["version_id"] is not None and selection != previous)
+      )
+    if is_changed:
       raise ValueError(f"{platform}: ASC version/build selection changed during version creation")
   if created["app_id"] != expected["app_id"]:
     raise ValueError("ASC app changed during version creation")
@@ -182,6 +219,7 @@ def main():
   planner = subparsers.add_parser("plan")
   planner.add_argument("--bundle-id", required=True)
   planner.add_argument("--platform", choices=PLATFORMS, action="append", required=True)
+  planner.add_argument("--next-version")
   creator = subparsers.add_parser("create-missing")
   creator.add_argument("--plan", type=Path, required=True)
   verifier = subparsers.add_parser("verify")
@@ -192,7 +230,7 @@ def main():
   args = parser.parse_args()
   try:
     if args.command == "plan":
-      print(json.dumps(plan(args.bundle_id, args.platform), sort_keys=True))
+      print(json.dumps(plan(args.bundle_id, args.platform, args.next_version), sort_keys=True))
     elif args.command == "create-missing":
       print(json.dumps(create_missing(json.loads(args.plan.read_text())), sort_keys=True))
     else:

@@ -297,7 +297,9 @@ class DeployTests(unittest.TestCase):
     self.assertLess(index, next(i for i, (name, _) in enumerate(self.calls()) if name == "tuist"))
     plan = json.loads(next((self.root / "build").rglob("version-plan.json")).read_text())
     self.assertEqual(
-      plan["platforms"]["iOS"], {"version_id": "created-IOS", "version": "7.8.10", "build": "42"}
+      plan["platforms"]["iOS"], {
+        "version_id": "created-IOS", "version": "7.8.10", "build": "42", "is_upload_only": False
+      }
     )
     self.assertEqual(plan["platforms"]["macOS"]["version"], "8.2.0")
 
@@ -311,6 +313,76 @@ class DeployTests(unittest.TestCase):
       {(args[args.index("--platform") + 1], args[args.index("--version") + 1]) for args in creates},
       {("IOS", "1.9.10"), ("MAC_OS", "2.11")},
     )
+
+  def set_next_version(self, name, version):
+    path = self.root / ".mise/appstore-apps.json"
+    catalog = json.loads(path.read_text())
+    for app in catalog["apps"]:
+      app.pop("next_version", None)
+      if app["name"] == name:
+        app["next_version"] = version
+    path.write_text(json.dumps(catalog))
+
+  def created_versions(self):
+    return [
+      args[args.index("--version") + 1]
+      for name, args in self.calls()
+      if name == "asc" and args[:2] == ["versions", "create"]
+    ]
+
+  def test_next_version_is_uploaded_without_creation_while_another_is_in_review(self):
+    self.set_next_version("AmbientLight", "3.0")
+    self.set_history("IOS", ["1.0", "2.0"])
+    self.responses["versions_IOS"]["data"][1]["attributes"]["appStoreState"] = "WAITING_FOR_REVIEW"
+    result = self.run_deploy("AmbientLight", "--yes")
+    self.assertEqual(result.returncode, 0, result.stderr)
+    self.assertIn("iOS: version 3.0, build 42", result.stdout)
+    self.assertIn("will upload 3.0 without creating its version", result.stdout)
+    self.assertNotIn("will create", result.stdout)
+    self.assertEqual(self.created_versions(), [])
+    self.assertTrue(any(name == "xcodebuild" and "-exportArchive" in args for name, args in self.calls()))
+
+  def test_next_version_may_directly_follow_the_one_in_review(self):
+    self.set_next_version("AmbientLight", "2.1")
+    self.set_history("IOS", ["2.0"])
+    self.responses["versions_IOS"]["data"][0]["attributes"]["appStoreState"] = "IN_REVIEW"
+    result = self.run_deploy("AmbientLight", "--dry-run")
+    self.assertEqual(result.returncode, 0, result.stderr)
+    self.assertIn("will upload 2.1 without creating its version", result.stdout)
+
+  def test_next_version_is_created_once_the_store_allows_it(self):
+    self.set_next_version("AmbientLight", "3.0")
+    self.set_history("IOS", ["1.0", "2.0"])
+    result = self.run_deploy("AmbientLight", "--yes")
+    self.assertEqual(result.returncode, 0, result.stderr)
+    self.assertEqual(self.created_versions(), ["3.0"])
+
+  def test_reached_next_version_and_preparing_version_leave_the_usual_choice(self):
+    self.set_next_version("AmbientLight", "3.0")
+    result = self.run_deploy("AmbientLight", "--dry-run")
+    self.assertIn("iOS: version 7.8.9, build 42", result.stdout)
+    for versions, expected in ((["3.0"], "3.1"), (["3.0.0"], "3.0.1"), (["3.2"], "3.3")):
+      with self.subTest(versions=versions):
+        self.set_history("IOS", versions)
+        result = self.run_deploy("AmbientLight", "--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"iOS: will create App Store Connect version {expected}", result.stdout)
+
+  def test_app_without_next_version_still_stops_when_creation_is_refused(self):
+    self.set_history("IOS", ["2.0"])
+    self.responses["versions_IOS"]["data"][0]["attributes"]["appStoreState"] = "WAITING_FOR_REVIEW"
+    self.env["FIXTURE_FAIL"] = "create"
+    result = self.run_deploy("Verse", "--yes")
+    self.assertNotEqual(result.returncode, 0)
+    self.assertIn("asc versions create failed", result.stderr)
+    self.assert_no_build()
+
+  def test_invalid_next_version_stops_before_build(self):
+    self.set_next_version("AmbientLight", "3.0-beta")
+    result = self.run_deploy("AmbientLight", "--yes")
+    self.assertNotEqual(result.returncode, 0)
+    self.assertIn("next_version is invalid", result.stderr)
+    self.assert_no_build()
 
   def test_version_creation_failure_stops_before_build_and_hides_diagnostics(self):
     self.set_history("IOS", ["1.0"])
