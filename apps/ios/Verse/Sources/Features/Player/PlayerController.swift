@@ -32,6 +32,18 @@ enum PlayerController {
     }
   }
 
+  /// End events are one-shot. A paused playhead at the duration is not an event.
+  func consumePlaybackEnd() -> Bool {
+    switch self {
+    case .youtube(let controller):
+      defer { controller.reachedEnd = false }
+      return controller.reachedEnd
+    case .local(let controller):
+      defer { controller.reachedEnd = false }
+      return controller.reachedEnd
+    }
+  }
+
   var currentTime: Double {
     get async {
       switch self {

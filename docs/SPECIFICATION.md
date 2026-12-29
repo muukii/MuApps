@@ -214,7 +214,8 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
   - Auto-pauses at each subtitle cue end
   - Outline play/pause icons in step mode, filled icons in normal mode
 - Loop control:
-  - Loop entire video, or A-B section if repeat points are set
+  - With looping on, play through the last sample before returning to the beginning at the selected speed. Pausing or seeking near the end does not start another pass.
+  - With both A and B set, return to A at B, including when B is the media end. Resume if looping is on, or stay paused at A if it is off. Local playback uses B as its playback end time.
 - A-B repeat:
   - Set A/B from subtitle menu or repeat setup UI
   - Ring slider controls for precise A/B times (0.25-second steps)

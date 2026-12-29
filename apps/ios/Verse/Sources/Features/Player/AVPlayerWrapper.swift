@@ -70,6 +70,8 @@ final class LocalVideoPlayerController: VideoPlayerController, Sendable {
   private var _playbackRate: Double = 1.0
   private var statusObservation: NSKeyValueObservation?
   private var errorObservation: NSKeyValueObservation?
+  @ObservationIgnored private var endObserver: (any NSObjectProtocol)?
+  @ObservationIgnored var reachedEnd = false
 
   private(set) var playerStatus: AVPlayerItem.Status = .unknown
   private(set) var playerError: (any Error)?
@@ -149,6 +151,12 @@ final class LocalVideoPlayerController: VideoPlayerController, Sendable {
       }
     }
 
+    endObserver = NotificationCenter.default.addObserver(
+      forName: AVPlayerItem.didPlayToEndTimeNotification, object: playerItem, queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated { self?.reachedEnd = true }
+    }
+
     // Observe player item status
     statusObservation = playerItem.observe(\.status, options: [.new]) { [weak self] item, _ in
       Task { @MainActor in
@@ -183,6 +191,7 @@ final class LocalVideoPlayerController: VideoPlayerController, Sendable {
   isolated deinit {
     statusObservation?.invalidate()
     errorObservation?.invalidate()
+    if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
   }
 
   // MARK: - VideoPlayerController
@@ -232,7 +241,14 @@ final class LocalVideoPlayerController: VideoPlayerController, Sendable {
     _playbackRate
   }
 
+  /// Let the audio renderer stop at B, even when a tracking tick falls after it.
+  func setRepeatEnd(_ seconds: Double?) {
+    let end = seconds.map { CMTime(seconds: $0, preferredTimescale: 60_000) }
+    player.currentItem?.forwardPlaybackEndTime = end ?? .invalid
+  }
+
   func play() async {
+    reachedEnd = false
     guard playerStatus == .readyToPlay else {
       print("[LocalVideoPlayerController] Cannot play - status: \(playerStatus.rawValue)")
       return
@@ -241,10 +257,12 @@ final class LocalVideoPlayerController: VideoPlayerController, Sendable {
   }
 
   func pause() async {
+    reachedEnd = false
     player.pause()
   }
 
   func seek(to time: Double) async {
+    reachedEnd = false
     let cmTime = CMTime(seconds: time, preferredTimescale: 600)
     await player.seek(to: cmTime, toleranceBefore: .zero, toleranceAfter: .zero)
   }
