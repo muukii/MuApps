@@ -26,10 +26,7 @@
     "8" : {
 
     },
-    "Begin" : {
-
-    },
-    "DUSKLIT" : {
+    "Continue" : {
 
     },
     "Dusklit uses your approximate location to follow the sky above you. The calculation happens on this device. The map is loaded from Apple." : {
@@ -45,6 +42,9 @@
 
     },
     "Left: SDR / Right: HDR (headroom: 4)" : {
+
+    },
+    "Light, changing with the sun and moon.\nSeen from where you are." : {
 
     },
     "Light off" : {
@@ -71,22 +71,25 @@
     "SDR vs HDR Comparison" : {
 
     },
-    "Set down your screen.\nLet it glow." : {
+    "Skip" : {
 
     },
     "System colors with exposure adjustment (-2 to +4)" : {
 
     },
-    "Tap to wake" : {
+    "Tap for brightness and timer" : {
 
     },
-    "The light of the sky above you now, changing with the sun and the moon. Dusklit uses your approximate location to follow it." : {
+    "Tap to wake" : {
 
     },
     "White" : {
 
     },
     "Yellow" : {
+
+    },
+    "Your Sky,\n%@" : {
 
     }
   },

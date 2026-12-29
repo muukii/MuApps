@@ -1,5 +1,5 @@
 {
-  "originHash" : "1f11c5ce82d17ffad9edd61a7345ace67b91f27d324eea7e042e17f53db9896d",
+  "originHash" : "6682fa2992d5b52e0aa9897fc7640085681a4a67a8efa34b371004c1eabb28e3",
   "pins" : [
     {
       "identity" : "alamofire",
@@ -202,6 +202,15 @@
       "state" : {
         "revision" : "6bec012bd54d0754e880c8d1ec2dd554cb174025",
         "version" : "1.2.0"
+      }
+    },
+    {
+      "identity" : "swiftui-backdrop-blur",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/FluidGroup/swiftui-backdrop-blur",
+      "state" : {
+        "revision" : "043c12d6dceaeeab556cf8f8dc1499b2759070b8",
+        "version" : "1.0.0"
       }
     },
     {

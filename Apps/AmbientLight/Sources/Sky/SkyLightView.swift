@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Renders the light of the sky as it stands right now for `coordinate`.
-struct SkyLightView: View {
+struct SkyLightView: View, Animatable {
 
   let form: SkyLightForm
   let lightFrame: SkyLightFrame
@@ -9,6 +9,16 @@ struct SkyLightView: View {
   let coordinate: GeographicCoordinate
   let display: LightDisplay
   let isActive: Bool
+  /// A day to play before the light follows `clock`.
+  var passage: DayPassage?
+  /// How much of the display's headroom daylight uses, from 0 to 1. Text over
+  /// the light is SDR white at most, so it is only readable at 0.
+  var headroomShare = 1.0
+
+  nonisolated var animatableData: Double {
+    get { headroomShare }
+    set { headroomShare = newValue }
+  }
 
   @Environment(\.deviceHeadroom) private var deviceHeadroom
   @Environment(\.accessibilityReduceMotion) private var reducesMotion
@@ -23,7 +33,10 @@ struct SkyLightView: View {
         TimelineView(
           .animation(minimumInterval: 1.0 / 30, paused: !isActive)
         ) { context in
-          let sky = SkyEphemeris(date: clock.lightDate(at: context.date), coordinate: coordinate)
+          let sky = SkyEphemeris(
+            date: passage?.playingDate(at: context.date) ?? clock.lightDate(at: context.date),
+            coordinate: coordinate
+          )
 
           SkyLightSurface(
             form: form,
@@ -34,16 +47,17 @@ struct SkyLightView: View {
             size: size,
             motionTime: reducesMotion ? 0 : clock.motionTime(at: context.date),
             exposure: LightExposure.exposure(
-              availableHeadroom: deviceHeadroom,
+              availableHeadroom: 1 + (deviceHeadroom - 1) * Float(headroomShare),
               daylight: SkyPalette.daylight(sunAltitude: sky.sun.altitude)
             )
           )
-          .id([form.rawValue, lightFrame.rawValue])
+          .id([form.rawValue, lightFrame.rawValue, "\(passage != nil)"])
           .transition(.opacity)
         }
       }
       .animation(.smooth(duration: 0.8), value: form)
       .animation(.smooth(duration: 0.8), value: lightFrame)
+      .animation(.smooth(duration: 0.8), value: passage)
       .ignoresSafeArea()
       #if DEBUG
       .overlay(alignment: .top) {
