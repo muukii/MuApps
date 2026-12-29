@@ -96,10 +96,6 @@ struct SelectableSubtitleTextView {
   /// Callback when the user chooses to split the cue at a text selection.
   var onSplit: ((Subtitle.TextSelection) -> Void)?
 
-  #if os(iOS)
-  var onWordPress: ((NSRange, CGPoint, UILongPressGestureRecognizer) -> Void)?
-  #endif
-
   // MARK: - Initializer
 
   /// Primary initializer using Content enum.
@@ -302,14 +298,6 @@ extension SelectableSubtitleTextView: UIViewRepresentable {
     textView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     textView.delegate = context.coordinator
 
-    if onWordPress != nil {
-      let press = UILongPressGestureRecognizer(
-        target: context.coordinator, action: #selector(Coordinator.pressWord(_:))
-      )
-      press.minimumPressDuration = 0.4
-      textView.addGestureRecognizer(press)
-    }
-
     // Single tap gesture for word detection
     let tapGesture = UITapGestureRecognizer(
       target: context.coordinator,
@@ -332,7 +320,6 @@ extension SelectableSubtitleTextView: UIViewRepresentable {
   func updateUIView(_ textView: UITextView, context: Context) {
     let coordinator = context.coordinator
 
-    coordinator.onWordPress = onWordPress
     coordinator.onSelectionChanged = self.onSelectionChanged
     coordinator.onAskChatGPT = self.onAskChatGPT
     coordinator.onSplit = self.onSplit
@@ -377,22 +364,6 @@ extension SelectableSubtitleTextView: UIViewRepresentable {
     ) {
       self.onAskChatGPT = onAskChatGPT
       self.onSplit = onSplit
-    }
-
-    var onWordPress: ((NSRange, CGPoint, UILongPressGestureRecognizer) -> Void)?
-
-    @objc func pressWord(_ gesture: UILongPressGestureRecognizer) {
-      guard gesture.state == .began, let view = gesture.view as? UITextView,
-        let position = view.closestPosition(to: gesture.location(in: view)),
-        let word = view.tokenizer.rangeEnclosingPosition(
-          position, with: .word, inDirection: UITextDirection.storage(.forward)
-        ) ?? view.characterRange(at: gesture.location(in: view)),
-        !word.isEmpty
-      else { return }
-      let start = view.offset(from: view.beginningOfDocument, to: word.start)
-      let length = view.offset(from: word.start, to: word.end)
-      let origin = view.convert(view.firstRect(for: word).origin, to: nil)
-      onWordPress?(NSRange(location: start, length: length), origin, gesture)
     }
 
     @objc func handleTap(_ gesture: UITapGestureRecognizer) {

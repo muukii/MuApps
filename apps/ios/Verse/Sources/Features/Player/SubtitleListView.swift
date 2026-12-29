@@ -55,13 +55,6 @@ struct SubtitleListView: View {
   @Binding var isTrackingEnabled: Bool
   let onAction: (SubtitleAction) -> Void
 
-  #if os(iOS)
-  @State private var wordPress: TranscriptSelection.Start?
-  #else
-  @State private var selectionAnchor: Subtitle.Cue.ID?
-  @State private var returnAnchor: Subtitle.Cue.ID?
-  #endif
-
   var body: some View {
     Group {
       if isLoading {
@@ -72,86 +65,14 @@ struct SubtitleListView: View {
       } else if cues.isEmpty {
         emptyView
       } else {
-        #if os(iOS)
         subtitleList
-          .accessibilityHidden(wordPress != nil)
           .overlay(alignment: .bottomTrailing) {
-            if let wordPress {
-              TranscriptSelection(start: wordPress)
-                .background(.background)
-                .overlay(alignment: .bottomTrailing) {
-                  Button("Done") { self.wordPress = nil }
-                    .buttonStyle(.glassProminent)
-                    .padding(12)
-                }
-            } else {
-              trackingButton
-            }
+            trackingButton
           }
-        #else
-        if let selectionAnchor {
-          selectionContent(startID: selectionAnchor)
-        } else {
-          subtitleList
-            .overlay(alignment: .bottomTrailing) {
-              trackingButton
-            }
-        }
-        #endif
       }
     }
-    .onChange(of: isTrackingEnabled) { _, enabled in
-      if enabled { endSelection() }
-    }
-    .onChange(of: isLoading) { _, loading in
-      if loading { endSelection() }
-    }
-  }
 
-  private func endSelection() {
-    #if os(iOS)
-    wordPress = nil
-    #else
-    selectionAnchor = nil
-    returnAnchor = nil
-    #endif
   }
-
-  #if os(macOS)
-  // Keep the entire document laid out only while selecting. Lazy row changes
-  // reset TextSelectionGroup's selection as the user scrolls.
-  private func selectionContent(startID: Subtitle.Cue.ID) -> some View {
-    ScrollViewReader { proxy in
-      ScrollView {
-        TextSelectionGroup {
-          VStack(alignment: .leading, spacing: 16) {
-            ForEach(cues) { cue in
-              SelectableText(cue.decodedText)
-                .font(.system(size: 18, weight: .bold))
-                .lineSpacing(10)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .foregroundStyle(.tint)
-                .id(cue.id)
-            }
-          }
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 8)
-      }
-      .onAppear { proxy.scrollTo(startID, anchor: .center) }
-      .safeAreaInset(edge: .bottom, alignment: .trailing) {
-        Button("Done") {
-          returnAnchor = startID
-          selectionAnchor = nil
-        }
-        .buttonStyle(.glassProminent)
-        .padding(12)
-      }
-    }
-  }
-
-  #endif
 
   private var trackingButton: some View {
     Button {
@@ -198,18 +119,6 @@ struct SubtitleListView: View {
 
   // MARK: - Subtitle List
 
-  #if os(iOS)
-  private func beginSelection(_ start: TranscriptSelection.Start) {
-    isTrackingEnabled = false
-    wordPress = start
-  }
-  #else
-  private func beginSelection(_ id: Subtitle.Cue.ID) {
-    isTrackingEnabled = false
-    selectionAnchor = id
-  }
-  #endif
-
   private var subtitleList: some View {
     ScrollViewReader { proxy in
       SubtitleScrollContent(
@@ -218,21 +127,12 @@ struct SubtitleListView: View {
         currentCueID: currentCueID,
         bookmarkedCueIDs: bookmarkedCueIDs,
         onAction: onAction,
-        onSelectAcrossSubtitles: beginSelection,
         onSelectionChanged: { hasSelection in
           if hasSelection {
             isTrackingEnabled = false
           }
         }
       )
-      #if os(macOS)
-      .onAppear {
-        if let returnAnchor {
-          proxy.scrollTo(returnAnchor, anchor: .center)
-          self.returnAnchor = nil
-        }
-      }
-      #endif
       .onScrollPhaseChange { _, newPhase in
         if newPhase == .interacting {
           isTrackingEnabled = false
@@ -285,95 +185,75 @@ private struct SubtitleScrollContent: View {
   let currentCueID: Subtitle.Cue.ID?
   let bookmarkedCueIDs: Set<Subtitle.Cue.ID>
   let onAction: (SubtitleAction) -> Void
-  #if os(iOS)
-  let onSelectAcrossSubtitles: (TranscriptSelection.Start) -> Void
-  #else
-  let onSelectAcrossSubtitles: (Subtitle.Cue.ID) -> Void
-  #endif
   var onSelectionChanged: ((Bool) -> Void)?
 
-  var body: some View {
-    List {
-      ForEach(cues.enumerated(), id: \.element.id) { index, cue in
-        SubtitleRowView(
-          cue: cue,
-          currentTime: currentTime,
-          isCurrent: cue.id == currentCueID,
-          isBookmarked: bookmarkedCueIDs.contains(cue.id),
-          canMergeWithPrevious: index > 0,
-          canMergeWithNext: index < cues.count - 1,
-          onAction: { action in
-            switch action {
-            #if os(iOS)
-            case .pressWord(let range, let origin, let gesture):
-              onSelectAcrossSubtitles(.init(cues: cues, index: index, range: range, origin: origin, gesture: gesture))
-            #else
-            case .selectAcrossSubtitles:
-              onSelectAcrossSubtitles(cue.id)
-            #endif
-            case .tap:
-              onAction(.tap(time: cue.startTime))
-            case .setRepeatA:
-              onAction(.setRepeatA(time: cue.startTime))
-            case .setRepeatB:
-              onAction(.setRepeatB(time: cue.endTime))
-            case .setRepeatRange:
-              // Use next cue's startTime as end to handle overlapping cues
-              let endTime = cues[safe: index + 1]?.startTime ?? cue.endTime
-              onAction(.setRepeatRange(startTime: cue.startTime, endTime: endTime))
-            case .askChatGPT:
-              onAction(.askChatGPT(cue: cue))
-            case .translate:
-              onAction(.translate(cue: cue))
-            case .askChatGPTSelection(let selectedText):
-              onSelectionChanged?(true)
-              onAction(.askChatGPTSelection(text: selectedText, context: cue.decodedText))
-            case .toggleBookmark:
-              onAction(.toggleBookmark(cue: cue))
-            case .mergeWithPrevious:
-              onAction(.merge(cueID: cue.id, direction: .previous))
-            case .mergeWithNext:
-              onAction(.merge(cueID: cue.id, direction: .next))
-            case .split(let selection):
-              onSelectionChanged?(true)
-              onAction(.split(cueID: cue.id, selection: selection))
-            }
-          }
-        )
-        .listRowInsets(EdgeInsets(top: 3, leading: 12, bottom: 3, trailing: 12))
-        .listRowSeparator(.hidden)
-        .listRowBackground(Color.clear)
-        .swipeActions(edge: .leading, allowsFullSwipe: true) {
-          Button {
-            onAction(.translate(cue: cue))
-          } label: {
-            Label("Translate", systemImage: "character.book.closed")
-          }
-          .tint(.blue)
+  private func actions(for id: Int, text: String, range: Range<Int>) -> [TextSelectionAction] {
+    guard let cue = cues.first(where: { $0.id == id }) else { return [] }
+    let snapped = WordBoundary.snapToWordBoundaries(in: text, range: NSRange(range))
+    guard let indices = Range(snapped, in: text) else { return [] }
+    var actions: [TextSelectionAction] = []
+    if SelectableSubtitleTextView.canSplit(text: text, at: snapped) {
+      actions.append(TextSelectionAction(SelectableSubtitleTextView.splitActionTitle, systemImage: "scissors") {
+        onAction(.split(cueID: id, selection: .init(utf16Range: snapped.location..<NSMaxRange(snapped))))
+      })
+    }
+    actions.append(TextSelectionAction("Ask ChatGPT", systemImage: "sparkle.magnifyingglass") {
+      onAction(.askChatGPTSelection(text: String(text[indices]), context: cue.decodedText))
+    })
+    return actions
+  }
 
-          Button {
-            onAction(.toggleBookmark(cue: cue))
-          } label: {
-            Label(
-              "Bookmark",
-              systemImage: bookmarkedCueIDs.contains(cue.id)
-                ? "bookmark.slash" : "bookmark"
+  var body: some View {
+    let currentIndex = cues.firstIndex { $0.id == currentCueID }
+      ?? cues.firstIndex { $0.startTime > currentTime.value } ?? cues.count
+    ScrollView {
+      TextSelectionGroup(
+        selectsWordOnTap: true,
+        onSelectionChanged: onSelectionChanged,
+        actions: actions
+      ) {
+        VStack(spacing: 0) {
+          ForEach(cues.enumerated(), id: \.element.id) { index, cue in
+            SubtitleRowView(
+              cue: cue,
+              currentTime: currentTime,
+              isCurrent: cue.id == currentCueID,
+              isBookmarked: bookmarkedCueIDs.contains(cue.id),
+              canMergeWithPrevious: index > 0,
+              canMergeWithNext: index < cues.count - 1,
+              onAction: { action in
+                switch action {
+                case .tap:
+                  onAction(.tap(time: cue.startTime))
+                case .setRepeatA:
+                  onAction(.setRepeatA(time: cue.startTime))
+                case .setRepeatB:
+                  onAction(.setRepeatB(time: cue.endTime))
+                case .setRepeatRange:
+                  // Use next cue's startTime as end to handle overlapping cues
+                  let endTime = cues[safe: index + 1]?.startTime ?? cue.endTime
+                  onAction(.setRepeatRange(startTime: cue.startTime, endTime: endTime))
+                case .askChatGPT:
+                  onAction(.askChatGPT(cue: cue))
+                case .translate:
+                  onAction(.translate(cue: cue))
+                case .toggleBookmark:
+                  onAction(.toggleBookmark(cue: cue))
+                case .mergeWithPrevious:
+                  onAction(.merge(cueID: cue.id, direction: .previous))
+                case .mergeWithNext:
+                  onAction(.merge(cueID: cue.id, direction: .next))
+                }
+              },
+              isPlayed: index < currentIndex
             )
+            .padding(.horizontal, 12)
+            .padding(.vertical, 3)
+            .id(cue.id)
           }
-          .tint(.orange)
-        }
-        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-          Button {
-            onAction(.askChatGPT(cue: cue))
-          } label: {
-            Label("Ask ChatGPT", systemImage: "sparkle.magnifyingglass")
-          }
-          .tint(.purple)
         }
       }
     }
-    .listStyle(.plain)
-    .scrollContentBackground(.hidden)
     .scrollEdgeEffect(
       edges: SubtitleScrollEdgeMask.edges,
       length: SubtitleScrollEdgeMask.length,

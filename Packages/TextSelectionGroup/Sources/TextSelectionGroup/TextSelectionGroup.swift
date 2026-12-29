@@ -25,6 +25,18 @@ private extension EnvironmentValues {
 }
 #endif
 
+public struct TextSelectionAction {
+  let title: String
+  let systemImage: String
+  let perform: @MainActor () -> Void
+
+  public init(_ title: String, systemImage: String, perform: @escaping @MainActor () -> Void) {
+    self.title = title
+    self.systemImage = systemImage
+    self.perform = perform
+  }
+}
+
 /// Groups Text and SelectableText descendants in view order, with a newline between each pair.
 /// Plain Text requires SwiftUI storage inspection. Truncated or unreadable Text is skipped.
 /// Use SelectableText to provide the string directly.
@@ -35,10 +47,30 @@ public struct TextSelectionGroup<Content: View>: View {
   @State private var source: SelectionSource?
   @State private var selection = 0..<0
   @FocusState private var focused: Bool
+  #else
+  @State private var selectionSession = UUID()
   #endif
 
-  public init(@ViewBuilder content: () -> Content) {
+  private let selectsWordOnTap: Bool
+  private let onSelectionChanged: ((Bool) -> Void)?
+  private let actions: ((Int, String, Range<Int>) -> [TextSelectionAction])?
+
+  /// Actions receive the tag, original string and local UTF-16 range of one SelectableText.
+  public init(
+    selectsWordOnTap: Bool = false,
+    onSelectionChanged: ((Bool) -> Void)? = nil,
+    actions: ((Int, String, Range<Int>) -> [TextSelectionAction])? = nil,
+    @ViewBuilder content: () -> Content
+  ) {
+    self.selectsWordOnTap = selectsWordOnTap
+    self.onSelectionChanged = onSelectionChanged
+    self.actions = actions
     self.content = content()
+  }
+
+  private func menuActions(_ range: Range<Int>) -> [TextSelectionAction] {
+    guard let actions, let item = fragments.localSelection(range) else { return [] }
+    return actions(item.tag, item.text, item.range)
   }
 
   #if os(macOS)
@@ -91,7 +123,21 @@ public struct TextSelectionGroup<Content: View>: View {
   public var body: some View {
     #if os(iOS)
     trackedContent.overlay {
-      TouchSelection(document: SelectionDocument(fragments))
+      TouchSelection(
+        document: SelectionDocument(fragments),
+        selectsWordOnTap: selectsWordOnTap,
+        onSelectionChanged: onSelectionChanged,
+        actions: menuActions
+      )
+      .id(selectionSession)
+    }
+    .background {
+      if selectsWordOnTap {
+        Color.clear.contentShape(Rectangle()).onTapGesture {
+          selectionSession = UUID()
+          onSelectionChanged?(false)
+        }
+      }
     }
     #else
     trackedContent
@@ -133,10 +179,40 @@ public struct TextSelectionGroup<Content: View>: View {
         }
       )
       .simultaneousGesture(
-        TapGesture().onEnded {
+        SpatialTapGesture(count: 2).exclusively(before: SpatialTapGesture()).onEnded { result in
           selection = 0..<0
+          guard selectsWordOnTap, case .first(let tap) = result else { return }
+          let document = SelectionDocument(fragments)
+          guard let glyph = document.rows.first(where: { $0.bounds.contains(tap.location) })?
+            .glyphs.first(where: { $0.rect.contains(tap.location) }) else { return }
+          let text = document.string as NSString
+          text.enumerateSubstrings(
+            in: text.paragraphRange(for: NSRange(location: glyph.index, length: 0)),
+            options: [.byWords, .substringNotRequired]
+          ) { _, range, _, stop in
+            if NSLocationInRange(glyph.index, range) {
+              focused = true
+              selection = range.location..<NSMaxRange(range)
+              stop.pointee = true
+            }
+          }
         }
       )
+      .onChange(of: selection.isEmpty) { _, empty in
+        onSelectionChanged?(!empty)
+      }
+      .contextMenu {
+        if !selection.isEmpty, actions != nil {
+          ForEach(menuActions(selection), id: \.title) { item in
+            Button(item.title, systemImage: item.systemImage) { item.perform() }
+          }
+          Button("Copy", systemImage: "doc.on.doc") {
+            let text = fragments.map(\.string).joined(separator: "\n") as NSString
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text.substring(with: NSRange(selection)), forType: .string)
+          }
+        }
+      }
       .onCopyCommand(
         perform: selection.isEmpty
           ? nil
@@ -158,23 +234,26 @@ public struct TextSelectionGroup<Content: View>: View {
 public struct SelectableText: View {
   private let text: Text
   private let string: String
+  private let tag: Int?
   @State private var id = UUID()
   #if os(macOS)
   @Environment(\.selectedRanges) private var ranges
   #endif
 
-  public init(_ value: String) {
+  public init(_ value: String, tag: Int? = nil) {
+    self.tag = tag
     text = Text(verbatim: value)
     string = value
   }
 
-  public init(_ value: AttributedString) {
+  public init(_ value: AttributedString, tag: Int? = nil) {
+    self.tag = tag
     text = Text(value)
     string = String(value.characters)
   }
 
   public var body: some View {
-    text.customAttribute(SelectionContent(id: id, string: string))
+    text.customAttribute(SelectionContent(id: id, string: string, tag: tag))
       #if os(macOS)
       // Draw inside the child so nested scroll views clip its highlight.
       .overlayPreferenceValue(Text.LayoutKey.self) { items in

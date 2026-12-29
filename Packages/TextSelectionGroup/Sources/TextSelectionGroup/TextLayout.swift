@@ -4,7 +4,10 @@ struct SelectionContent: TextAttribute {
   let id: UUID
   let string: String
 
-  init(id: UUID, string: String) {
+  let tag: Int?
+
+  init(id: UUID, string: String, tag: Int? = nil) {
+    self.tag = tag
     self.id = id
     self.string = string
   }
@@ -14,7 +17,7 @@ extension Fragment {
   static func read(_ layout: Text.Layout, at origin: CGPoint) -> Fragment? {
     if let explicit = layout.first?.first?[SelectionContent.self] {
       let rows = layout.explicitRows(explicit.string, at: origin)
-      return Fragment(id: explicit.id, string: explicit.string, rows: rows)
+      return Fragment(id: explicit.id, string: explicit.string, rows: rows, tag: explicit.tag)
     }
     // A truncated line can contain the entire, invisible remainder of the text.
     guard !layout.isTruncated else {

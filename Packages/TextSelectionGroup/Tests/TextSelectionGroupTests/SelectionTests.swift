@@ -99,3 +99,18 @@ import UIKit
   #expect(input.offset(from: input.beginningOfDocument, to: caret) == 3)
 }
 #endif
+
+@Test func localSelectionUsesUTF16AndExcludesSeparators() throws {
+  let parts = [
+    Fragment(id: UUID(), string: "🎧", rows: [], tag: 17),
+    Fragment(id: UUID(), string: "a😀b", rows: [], tag: 42),
+  ]
+  let item = try #require(parts.localSelection(4..<6))
+  #expect(item.tag == 42)
+  #expect(item.range == 1..<3)
+  #expect((item.text as NSString).substring(with: NSRange(item.range)) == "😀")
+  #expect(parts.localSelection(0..<4) == nil)
+  #expect(parts.localSelection(2..<3) == nil)
+  #expect(parts.localSelection(3..<3) == nil)
+  #expect(parts.localSelection(3..<8) == nil)
+}

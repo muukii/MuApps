@@ -5,15 +5,19 @@ import UIKit
 struct TouchSelection: UIViewRepresentable {
   let document: SelectionDocument
 
-  init(document: SelectionDocument) {
-    self.document = document
-  }
+  let selectsWordOnTap: Bool
+  let onSelectionChanged: ((Bool) -> Void)?
+  let actions: (Range<Int>) -> [TextSelectionAction]
 
   func makeUIView(context: Context) -> SelectionInput {
     SelectionInput(frame: .zero)
   }
 
   func updateUIView(_ uiView: SelectionInput, context: Context) {
+    uiView.wordTap.isEnabled = selectsWordOnTap
+    uiView.wordPress.isEnabled = selectsWordOnTap
+    uiView.onSelectionChanged = onSelectionChanged
+    uiView.actions = actions
     uiView.update(document)
   }
 }
@@ -102,11 +106,81 @@ final class SelectionInput: UIView, UITextInput, UITextInteractionDelegate {
     }
   }
 
+  var onSelectionChanged: ((Bool) -> Void)?
+  var actions: ((Range<Int>) -> [TextSelectionAction])?
+  lazy var wordTap = UITapGestureRecognizer(target: self, action: #selector(selectWord(_:)))
+
+  lazy var wordPress = UILongPressGestureRecognizer(target: self, action: #selector(selectWord(_:)))
+  private var anchor: UITextRange?
+
+  override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+    if gesture === wordPress, let selection = selectedTextRange, !selection.isEmpty {
+      let point = gesture.location(in: self)
+      for position in [selection.start, selection.end] {
+        if caretRect(for: position).insetBy(dx: -24, dy: -28).contains(point) { return false }
+      }
+    }
+    return super.gestureRecognizerShouldBegin(gesture)
+  }
+
+  @objc private func selectWord(_ gesture: UIGestureRecognizer) {
+    let point = gesture.location(in: self)
+    switch gesture.state {
+    case .began where gesture === wordPress, .ended where gesture === wordTap:
+      guard let glyph = nearest(point) else { return }
+      becomeFirstResponder()
+      anchor = tokenizer.rangeEnclosingPosition(
+        DocumentPosition(glyph.index), with: .word, inDirection: UITextDirection.storage(.forward)
+      ) ?? characterRange(at: point)
+    case .cancelled, .failed:
+      anchor = nil
+      return
+    default:
+      break
+    }
+    guard let anchor, let position = closestPosition(to: point) else { return }
+    let index = utf16Offset(position)
+    let lower = min(utf16Offset(anchor.start), index)
+    let upper = max(utf16Offset(anchor.end), index)
+    let range = DocumentRange(lower, upper)
+    inputDelegate?.selectionWillChange(self)
+    selectedTextRange = range
+    for case let display as UITextSelectionDisplayInteraction in interactions {
+      display.isActivated = true
+      display.setNeedsSelectionUpdate()
+    }
+    inputDelegate?.selectionDidChange(self)
+    if gesture.state == .ended {
+      self.anchor = nil
+      let rect = firstRect(for: range)
+      tapMenu.presentEditMenu(with: .init(identifier: nil, sourcePoint: CGPoint(x: rect.midX, y: rect.midY)))
+    }
+  }
+
+  private lazy var tapMenu = UIEditMenuInteraction(delegate: nil)
+
+  override func buildMenu(with builder: UIMenuBuilder) {
+    super.buildMenu(with: builder)
+    guard builder.system == .context, let range = selectedTextRange,
+      let items = actions?(utf16Offset(range.start)..<utf16Offset(range.end)), !items.isEmpty
+    else { return }
+    let children = items.map { item in
+      UIAction(title: item.title, image: UIImage(systemName: item.systemImage)) { _ in item.perform() }
+    }
+    builder.insertChild(UIMenu(options: .displayInline, children: children), atStartOfMenu: .root)
+  }
+
   let interaction = UITextInteraction(for: .nonEditable)
   override init(frame: CGRect) {
     super.init(frame: frame)
     interaction.textInput = self
     interaction.delegate = self
+    wordPress.minimumPressDuration = 0.35
+    wordPress.isEnabled = false
+    addGestureRecognizer(wordPress)
+    wordTap.isEnabled = false
+    addGestureRecognizer(wordTap)
+    addInteraction(tapMenu)
     addInteraction(interaction)
   }
 
@@ -122,7 +196,14 @@ final class SelectionInput: UIView, UITextInput, UITextInteractionDelegate {
   }
   weak var inputDelegate: UITextInputDelegate?
   lazy var tokenizer: UITextInputTokenizer = UITextInputStringTokenizer(textInput: self)
-  var selectedTextRange: UITextRange?
+  var selectedTextRange: UITextRange? {
+    didSet {
+      let selected = selectedTextRange?.isEmpty == false
+      if selected != (oldValue?.isEmpty == false) {
+        onSelectionChanged?(selected)
+      }
+    }
+  }
   var markedTextRange: UITextRange? {
     nil
   }

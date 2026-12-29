@@ -253,9 +253,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - Jumping from search results or the bookmark list re-enables tracking so the subtitle display follows the new position
 
 #### 2.4 Subtitle Actions
-- Swipe actions:
-  - Translate, Bookmark (leading)
-  - Ask ChatGPT (trailing) — by default, opens the default browser with the explanation prompt pre-filled in a temporary chat (surrounding cues included as context)
+- Use the row menu for Translate, Bookmark and Ask ChatGPT. By default, Ask ChatGPT opens the default browser with the explanation prompt pre-filled in a temporary chat (surrounding cues included as context).
 - On iOS and macOS, including Release builds, enable **Settings → ChatGPT → Explain Subtitles in Verse** to open the explanation sheet from the player's Ask ChatGPT actions. The sheet previews the target and context, connects a ChatGPT account, and offers the account's available models. **Explain** sends the subtitle and context to OpenAI and streams the answer in the sheet using the selected account's ChatGPT plan. **Cancel** stops an active request. **Open in ChatGPT** opens the existing temporary chat. **Sign Out** clears the selected account's local authorization and attempts to revoke it with OpenAI.
   - On iOS, sign-in opens a Safari view over the explanation sheet. Safari's **Done** cancels sign-in. Verse dismisses the Safari view when the sign-in attempt finishes.
   - ChatGPT account selection and sign-in status update in every open explanation sheet. Switching accounts or losing plan access clears the previous answer and model list.
@@ -268,14 +266,11 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
   - Translate
   - Set as A (start) / B (end)
   - Merge with Previous / Merge with Next under Edit Chunk; the unavailable direction is disabled on the first or last cue
-- On iPhone and iPad, long-press a subtitle word to select it directly in the playback pane. Drag without lifting or adjust the handles to extend the selection across cues. A short tap still selects a word in the ordinary list.
-- On Mac, **Select Across Subtitles** in a cue’s menu centers that cue in the subtitle pane. Drag to select across cues.
-- During cross-cue selection, playback continues, auto-tracking stops and the pane shows the transcript without row controls, swipe actions or playback highlighting. Copy preserves a newline between cues. **Done** at the bottom right restores the ordinary list. Re-enabling tracking through a playback jump also exits selection.
-- In the ordinary list, text selection shows custom items in the system edit menu:
-  - "Split Here" splits at the start of an internal selection, with the selected word beginning the new lower cue
-  - "Ask ChatGPT" sends the selected text with the cue as context
-  - On iPhone and iPad, a tap selects a word and selections snap to whole words as they change
-  - On Mac, text is selected by dragging or double-clicking, and the items appear near the top of the right-click menu (after system items such as Ask Siri); the selection snaps to whole words when an item runs. Editing items (Cut, Paste, Font, Spelling and Grammar, Substitutions) are removed because subtitles are read-only
+- Select directly in the playback pane. Row controls, bookmarks and timed highlights stay visible. Playback continues and auto-tracking stops when a selection begins.
+  - On iPhone and iPad, tap a word to select it. Long-press and drag across cues or adjust the selection handles. Tap empty space to clear the selection.
+  - On Mac, drag across cues or double-click a word. Use the context menu or Command-C to copy.
+  - Copy preserves one newline between cues. Selection includes only subtitle text. Rows have no swipe actions.
+  - Within a single cue, **Ask ChatGPT** uses the selected words with the full cue as context. **Split Here** appears for an internal selection and starts the new lower cue at the first selected word. Both actions expand partial words to word boundaries.
 - Chunk edits are persisted with the history item and immediately become the cue sequence used by current-cue tracking, subtitle seeking, Step Mode, search, and export
   - Merging spans the upper cue's start through the lower cue's end and retains word timings only when both cues contain timing data
   - Splitting a timed cue uses the selected word's exact start time and preserves timings on both halves
@@ -292,7 +287,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
   - Delete local video
 
 #### 2.6 Subtitle Bookmarks
-- Bookmark a subtitle cue from the row's context menu or the leading swipe action; both toggle (re-invoking removes the bookmark)
+- Use Bookmark or Remove Bookmark in the row menu to toggle a subtitle bookmark
 - Bookmarked rows show a small filled bookmark icon on the leading seek area
 - Bookmarks store a snapshot of the cue's text and time range, so they survive transcript regeneration; a row is considered bookmarked when the cue's time range contains the bookmarked range's midpoint (robust to re-transcription shifting cue timings)
 - After a chunk edit, each bookmark follows the resulting cue that contains its prior temporal midpoint; bookmarks that collapse onto the same merged cue are deduplicated
@@ -300,7 +295,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
   - Rows show a timestamp pill and the bookmarked text, sorted by time
   - Tap to seek playback to the cue's start and dismiss the sheet
   - Swipe to delete
-  - Empty state explains how to add bookmarks (row menu or swipe on iPhone and iPad; row menu or ⌘D on Mac)
+  - Empty state explains how to add bookmarks (row menu on iPhone and iPad; row menu or ⌘D on Mac)
 - Bookmarks are stored per video (SwiftData) and deleted together with the history item
 
 #### 2.7 Subtitle Search
@@ -471,7 +466,6 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 
 ### Interactions
 - Auto-tracking stops on manual scroll or selection
-- Swipe actions for translate / Ask ChatGPT
 - Context menus for subtitle actions and step mode
 - Sheets use medium/large detents on iOS; on iPad and Mac, list sheets (bookmarks, search, downloads, add to playlist, transcription history) use form size
 - On Mac, the subtitle search and bookmark sheets have a Done button (Escape also closes them), since Mac sheets cannot be swiped away

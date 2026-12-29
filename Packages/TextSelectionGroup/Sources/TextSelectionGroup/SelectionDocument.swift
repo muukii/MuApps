@@ -49,7 +49,10 @@ struct Fragment: Equatable, Sendable {
   let string: String
   let rows: [Row]
 
-  init(id: UUID?, string: String, rows: [Row]) {
+  let tag: Int?
+
+  init(id: UUID?, string: String, rows: [Row], tag: Int? = nil) {
+    self.tag = tag
     self.id = id
     self.string = string
     self.rows = rows
@@ -77,5 +80,22 @@ struct SelectionDocument: Equatable {
     }
     self.rows = rows
     self.string = fragments.map(\.string).joined(separator: "\n")
+  }
+}
+
+extension Array where Element == Fragment {
+  /// A selection spanning a separator cannot be edited as a single item.
+  func localSelection(_ range: Range<Int>) -> (tag: Int, text: String, range: Range<Int>)? {
+    guard !range.isEmpty else { return nil }
+    var offset = 0
+    for part in self {
+      let end = offset + part.string.utf16.count
+      if range.lowerBound < end {
+        guard let tag = part.tag, range.lowerBound >= offset, range.upperBound <= end else { return nil }
+        return (tag, part.string, (range.lowerBound - offset)..<(range.upperBound - offset))
+      }
+      offset = end + 1
+    }
+    return nil
   }
 }
