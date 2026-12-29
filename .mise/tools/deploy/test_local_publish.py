@@ -25,7 +25,7 @@ class LocalPublishTests(PushDiffFixture):
       path.write_text("#!/bin/bash\nset -eu\n" + body)
       path.chmod(0o755)
 
-    script(Path(scratch.name) / "xcodebuild", 'echo "Xcode 27.2"\n')
+    script(Path(scratch.name) / "xcodebuild", 'echo "Xcode 27.3"\n')
     script(Path(scratch.name) / "tuist", '''
 test -z "${MUAPPS_ASC_PRIVATE_KEY:-}"
 case "$1" in

@@ -56,7 +56,7 @@ jobs:
       cancel-in-progress: false
     runs-on: xcode-27
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
     timeout-minutes: 120
     steps:
       - name: Checkout latest main for supersession check
