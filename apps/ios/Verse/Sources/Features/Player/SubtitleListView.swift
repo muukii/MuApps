@@ -10,6 +10,7 @@ import CoreMedia
 import ScrollEdgeEffect
 import Speech
 import SwiftUI
+import TextSelectionGroup
 import Translation
 
 // MARK: - Subtitle List View Container
@@ -54,6 +55,9 @@ struct SubtitleListView: View {
   @Binding var isTrackingEnabled: Bool
   let onAction: (SubtitleAction) -> Void
 
+  @State private var selectionAnchor: Subtitle.Cue.ID?
+  @State private var returnAnchor: Subtitle.Cue.ID?
+
   var body: some View {
     Group {
       if isLoading {
@@ -63,6 +67,8 @@ struct SubtitleListView: View {
         errorView(error: error)
       } else if cues.isEmpty {
         emptyView
+      } else if let selectionAnchor {
+        selectionContent(startID: selectionAnchor)
       } else {
         subtitleList
           .overlay(alignment: .bottomTrailing) {
@@ -70,9 +76,53 @@ struct SubtitleListView: View {
           }
       }
     }
-
+    .onChange(of: isTrackingEnabled) { _, enabled in
+      if enabled {
+        selectionAnchor = nil
+        returnAnchor = nil
+      }
+    }
+    .onChange(of: isLoading) { _, loading in
+      if loading {
+        selectionAnchor = nil
+        returnAnchor = nil
+      }
+    }
   }
-  
+
+  // Keep the entire document laid out only while selecting. Lazy row changes
+  // reset TextSelectionGroup's selection as the user scrolls.
+  private func selectionContent(startID: Subtitle.Cue.ID) -> some View {
+    ScrollViewReader { proxy in
+      ScrollView {
+        TextSelectionGroup {
+          VStack(alignment: .leading, spacing: 16) {
+            ForEach(cues) { cue in
+              SelectableText(cue.decodedText)
+                .font(.system(size: 18, weight: .bold))
+                .lineSpacing(10)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .foregroundStyle(.tint)
+                .id(cue.id)
+            }
+          }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 8)
+      }
+      .onAppear { proxy.scrollTo(startID, anchor: .center) }
+      .safeAreaInset(edge: .bottom, alignment: .trailing) {
+        Button("Done") {
+          returnAnchor = startID
+          selectionAnchor = nil
+        }
+        .buttonStyle(.glassProminent)
+        .padding(12)
+      }
+    }
+  }
+
   private var trackingButton: some View {
     Button {
       isTrackingEnabled.toggle()
@@ -126,12 +176,22 @@ struct SubtitleListView: View {
         currentCueID: currentCueID,
         bookmarkedCueIDs: bookmarkedCueIDs,
         onAction: onAction,
+        onSelectAcrossSubtitles: { id in
+          isTrackingEnabled = false
+          selectionAnchor = id
+        },
         onSelectionChanged: { hasSelection in
           if hasSelection {
             isTrackingEnabled = false
           }
         }
       )
+      .onAppear {
+        if let returnAnchor {
+          proxy.scrollTo(returnAnchor, anchor: .center)
+          self.returnAnchor = nil
+        }
+      }
       .onScrollPhaseChange { _, newPhase in
         if newPhase == .interacting {
           isTrackingEnabled = false
@@ -184,6 +244,7 @@ private struct SubtitleScrollContent: View {
   let currentCueID: Subtitle.Cue.ID?
   let bookmarkedCueIDs: Set<Subtitle.Cue.ID>
   let onAction: (SubtitleAction) -> Void
+  let onSelectAcrossSubtitles: (Subtitle.Cue.ID) -> Void
   var onSelectionChanged: ((Bool) -> Void)?
 
   var body: some View {
@@ -198,6 +259,8 @@ private struct SubtitleScrollContent: View {
           canMergeWithNext: index < cues.count - 1,
           onAction: { action in
             switch action {
+            case .selectAcrossSubtitles:
+              onSelectAcrossSubtitles(cue.id)
             case .tap:
               onAction(.tap(time: cue.startTime))
             case .setRepeatA:
