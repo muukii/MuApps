@@ -46,7 +46,7 @@ let project = Project(
   organizationName: AppConstants.organizationName,
   settings: .settings(
     base: .base.merging([
-      "MARKETING_VERSION": "1.0",
+      "MARKETING_VERSION": "3.0",
       "CURRENT_PROJECT_VERSION": "11",
     ]),
     configurations: [
