@@ -93,6 +93,35 @@ The tests cover the form of the records, the names that the app gives them, the 
 the reading and writing of the zone against `fake-database.js`, the lists, and the timing of
 the player. They do not reach iCloud or YouTube.
 
+## Deploy it
+
+It was not deployed yet. Cloudflare Workers can serve this folder without a script, as it does
+for `../AmbientLight`: `wrangler.jsonc` names the Worker, `_headers` sets the response headers,
+and `.assetsignore` keeps the tests out. Try the page with your own library on `localhost`
+first. `_headers` allows the hosts that this page is believed to need, and the command in
+"Run it" does not send it, so a host that is missing there shows only after a deploy.
+
+1. Sign in once with `npx wrangler login`, then:
+
+   ```bash
+   npx wrangler deploy --cwd apps/web/Verse
+   ```
+
+2. Add the address that the command prints to the allowed origins of the API token in
+   CloudKit Console.
+3. Open the page with the developer tools open. A line that names the Content Security Policy
+   means that `_headers` misses a host. Add it there and deploy again.
+
+The deploy sends the files as they are on your disk, so the token in `config.js` goes with
+them. This repository is public: a token that you commit is public too. That is how CloudKit
+JS is meant to be used, but allow only your own origins for it.
+
+Keep `environment: "development"` on a public address until the page is meant for everyone.
+Apple opens the development environment only to the members of the developer team, so nobody
+else can sign in there. With `"production"` every person who uses the app can.
+
+Nothing deploys on its own after a merge.
+
 ## What was not tried yet
 
 Everything about the real services. The page was only run with the sample library, with a
