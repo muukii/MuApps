@@ -29,6 +29,8 @@ struct SkyLightView: View {
             form: form,
             lightFrame: lightFrame,
             composition: SkyComposition(sky: sky, coordinate: coordinate, size: size),
+            // The pattern belongs to today, wherever the ruler has moved the sky.
+            pattern: SkyPattern(date: clock.present(at: context.date)),
             size: size,
             motionTime: reducesMotion ? 0 : clock.motionTime(at: context.date),
             exposure: LightExposure.exposure(

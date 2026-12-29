@@ -1,3 +1,4 @@
+import Accelerate
 import CoreGraphics
 import Foundation
 import SwiftUI
@@ -9,15 +10,19 @@ import Testing
 @MainActor
 struct SkyLightPictureTests {
 
+  private let tokyo = GeographicCoordinate(latitude: 35.7, longitude: 139.8)
+
   /// Linear values taken for sRGB ones would turn the light dark and red.
   @Test(arguments: SkyLightForm.allCases)
   func keepsThePaletteOfTheSky(form: SkyLightForm) throws {
-    let tokyo = GeographicCoordinate(latitude: 35.7, longitude: 139.8)
     let evening = try Date("2026-12-27T07:20:00Z", strategy: .iso8601)
     let sky = SkyEphemeris(date: evening, coordinate: tokyo)
+    let pattern = SkyPattern(date: evening, timeZone: .gmt)
     let size = CGSize(width: 160, height: 160)
     let picture = try #require(
-      SkyLightPicture.draw(form: form, sky: sky, coordinate: tokyo, size: size, scale: 1)
+      SkyLightPicture.draw(
+        form: form, sky: sky, coordinate: tokyo, pattern: pattern, size: size, scale: 1
+      )
     )
     #expect(picture.width == 160 && picture.height == 160)
     #expect(picture.bitsPerComponent == 8)
@@ -47,21 +52,76 @@ struct SkyLightPictureTests {
     #expect(deepestRed > 1.03)
   }
 
-  /// The CPU draws the widget and the GPU draws the app, from one source.
+  /// The CPU draws the widget and the GPU draws the app, from one source. They
+  /// could part on some days only, so this takes two months of them.
   @Test(arguments: SkyLightForm.allCases, ["2026-12-27T03:00:00Z", "2026-12-27T07:20:00Z", "2026-12-27T14:00:00Z"])
   func matchesTheShader(form: SkyLightForm, time: String) throws {
-    let tokyo = GeographicCoordinate(latitude: 35.7, longitude: 139.8)
-    let sky = SkyEphemeris(date: try Date(time, strategy: .iso8601), coordinate: tokyo)
-    let size = CGSize(width: 160, height: 120)
-    let picture = try #require(
-      SkyLightPicture.draw(form: form, sky: sky, coordinate: tokyo, size: size, scale: 1)
-    )
+    let date = try Date(time, strategy: .iso8601)
+    let sky = SkyEphemeris(date: date, coordinate: tokyo)
+    let size = CGSize(width: 64, height: 48)
 
+    for day in 0..<60 {
+      let pattern = SkyPattern(date: date.addingTimeInterval(Double(day) * 86_400), timeZone: .gmt)
+      let picture = try #require(
+        SkyLightPicture.draw(
+          form: form, sky: sky, coordinate: tokyo, pattern: pattern, size: size, scale: 1
+        )
+      )
+      let drawn = try steps(of: picture)
+      let shaded = try shade(form: form, sky: sky, pattern: pattern, size: size)
+      try #require(drawn.count == shaded.count)
+      #expect(vDSP.maximumMagnitude(vDSP.subtract(drawn, shaded)) <= 2)
+    }
+  }
+
+  /// A pattern gives way to the next one while neither can be seen.
+  @Test(arguments: SkyLightForm.allCases, ["2026-12-27T03:00:00Z", "2026-12-27T07:20:00Z", "2026-12-27T14:00:00Z"])
+  func changesPatternsUnseen(form: SkyLightForm, time: String) throws {
+    let midnight = try Date("2026-12-28T00:00:00Z", strategy: .iso8601)
+    let sky = SkyEphemeris(date: try Date(time, strategy: .iso8601), coordinate: tokyo)
+    let size = CGSize(width: 64, height: 48)
+    let pictures = try [midnight.addingTimeInterval(-1), midnight].map { date in
+      try shade(form: form, sky: sky, pattern: SkyPattern(date: date, timeZone: .gmt), size: size)
+    }
+    #expect(vDSP.maximumMagnitude(vDSP.subtract(pictures[0], pictures[1])) <= 2)
+  }
+
+  /// Under the very same sky, no day's light looks like that of another day.
+  @Test(arguments: SkyLightForm.allCases, ["2026-12-27T00:30:00Z", "2026-12-27T07:20:00Z"])
+  func looksDifferentEveryDay(form: SkyLightForm, time: String) throws {
+    let date = try Date(time, strategy: .iso8601)
+    let sky = SkyEphemeris(date: date, coordinate: tokyo)
+    let pictures = try (0..<60).map { day in
+      try steps(
+        of: #require(
+          SkyLightPicture.draw(
+            form: form,
+            sky: sky,
+            coordinate: tokyo,
+            pattern: SkyPattern(date: date.addingTimeInterval(Double(day) * 86_400), timeZone: .gmt),
+            size: CGSize(width: 24, height: 52),
+            scale: 1
+          )
+        )
+      )
+    }
+    for (day, picture) in pictures.enumerated() {
+      for earlier in pictures.prefix(day) {
+        #expect(vDSP.meanMagnitude(vDSP.subtract(earlier, picture)) > 0.5)
+      }
+    }
+  }
+
+  /// The light as the shader draws it in the app.
+  private func shade(
+    form: SkyLightForm, sky: SkyEphemeris, pattern: SkyPattern, size: CGSize
+  ) throws -> [Float] {
     let renderer = ImageRenderer(
       content: SkyLightSurface(
         form: form,
         lightFrame: .fullScreen,
         composition: SkyComposition(sky: sky, coordinate: tokyo, size: size),
+        pattern: pattern,
         size: size,
         motionTime: 0,
         exposure: 1
@@ -70,12 +130,7 @@ struct SkyLightPictureTests {
     renderer.isOpaque = true
     renderer.allowedDynamicRange = .standard
     renderer.colorMode = .extendedLinear
-
-    let drawn = try bytes(of: picture)
-    let shaded = try bytes(of: #require(renderer.cgImage))
-    #expect(drawn.count == shaded.count)
-    let largestDifference = zip(drawn, shaded).map { abs($0 - $1) }.max()
-    #expect(try #require(largestDifference) <= 2)
+    return try steps(of: #require(renderer.cgImage))
   }
 
   /// Red, green, blue and an unused value for each pixel, in 8-bit steps of
@@ -83,7 +138,7 @@ struct SkyLightPictureTests {
   ///
   /// The renderer's picture is an HDR one. Drawing it into 8 bits would darken
   /// its highlights to make room for more, so it is read in linear light.
-  private func bytes(of image: CGImage) throws -> [Int] {
+  private func steps(of image: CGImage) throws -> [Float] {
     let context = try #require(
       CGContext(
         data: nil,
@@ -102,7 +157,7 @@ struct SkyLightPictureTests {
     return UnsafeBufferPointer(start: values, count: count).map { linear in
       let x = min(max(linear, 0), 1)
       let encoded = x <= 0.0031308 ? 12.92 * x : 1.055 * pow(x, 1 / 2.4) - 0.055
-      return Int((encoded * 255).rounded())
+      return (encoded * 255).rounded()
     }
   }
 }

@@ -104,6 +104,7 @@ let project = Project(
         "Sources/Sky/SkyLightRenderer.cpp",
         "Sources/Sky/SkyMoment.swift",
         "Sources/Sky/SkyPalette.swift",
+        "Sources/Sky/SkyPattern.swift",
       ],
       buildableFolders: ["Widget"],
       entitlements: ambientLightEntitlements,

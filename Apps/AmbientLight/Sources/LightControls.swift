@@ -40,6 +40,7 @@ struct LightControls: View {
           lightFrame: $lightFrame,
           sky: sky,
           coordinate: coordinate,
+          pattern: SkyPattern(date: clock.present()),
           display: display
         )
         .fadesAtSheetEdge()
@@ -174,6 +175,7 @@ private struct LookPicker: View {
   @Binding var lightFrame: SkyLightFrame
   let sky: SkyEphemeris
   let coordinate: GeographicCoordinate
+  let pattern: SkyPattern
   let display: LightDisplay
 
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -199,6 +201,7 @@ private struct LookPicker: View {
       lightFrame: lightFrame,
       sky: sky,
       coordinate: coordinate,
+      pattern: pattern,
       display: display
     )
   }
@@ -273,6 +276,7 @@ private struct LookPicture: View {
   let lightFrame: SkyLightFrame
   let sky: SkyEphemeris
   let coordinate: GeographicCoordinate
+  let pattern: SkyPattern
   let display: LightDisplay
 
   /// Everything that changes the picture.
@@ -280,6 +284,7 @@ private struct LookPicture: View {
     let form: SkyLightForm
     let lightFrame: SkyLightFrame
     let composition: SkyComposition
+    let pattern: SkyPattern
   }
 
   @Environment(\.displayScale) private var displayScale
@@ -305,7 +310,8 @@ private struct LookPicture: View {
     .frame(width: display.size.width * scale, height: display.size.height * scale)
     .animation(.smooth(duration: 0.3), value: image)
     .onChange(
-      of: Subject(form: form, lightFrame: lightFrame, composition: composition),
+      of: Subject(
+        form: form, lightFrame: lightFrame, composition: composition, pattern: pattern),
       initial: true
     ) {
       guard size.width > 0, size.height > 0 else { return }
@@ -314,6 +320,7 @@ private struct LookPicture: View {
           form: form,
           lightFrame: lightFrame,
           composition: composition,
+          pattern: pattern,
           size: size,
           motionTime: 0,
           exposure: 1

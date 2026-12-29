@@ -15,6 +15,7 @@ nonisolated enum SkyLightPicture {
     form: SkyLightForm,
     sky: SkyEphemeris,
     coordinate: GeographicCoordinate,
+    pattern: SkyPattern,
     size: CGSize,
     scale: CGFloat
   ) -> CGImage? {
@@ -45,6 +46,9 @@ nonisolated enum SkyLightPicture {
       Float(scale),
       hasLitSides,
       Float(SkyComposition.initialMotionTime),
+      Float(pattern.day),
+      // A still picture has no change of days to soften.
+      SIMD4(pattern.bends, 1),
       SIMD4(lowHalf: composition.sunDirection, highHalf: SIMD2(composition.sunFill, composition.sunHeight)),
       SIMD4(lowHalf: composition.moonDirection, highHalf: SIMD2(composition.moonFill, composition.moonFullness)),
       composition.moonPresence,

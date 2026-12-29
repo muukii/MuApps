@@ -662,9 +662,13 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
 - **Amount**: the higher the sun, the more of the frame is lit. At night the
   moon's lit share sets the amount. A full moon leaves no shadow, and a night
   without a moon is almost dark.
-- **Color**: five blended colors follow the height of the sun: cream at midday,
-  orange and red at the horizon, violet and blue in twilight. Mornings are
-  cooler than evenings. At night they turn to blue moonlight.
+- **Color**: five blended colors follow the height of the sun, and mornings have
+  colors of their own. A morning goes from navy through clear blue and sky blue to
+  rose and cream, its shadow blue all the way. An evening goes from gold through
+  orange and coral into violet and indigo. The two meet in the cream and pale blue
+  of midday, and in the night, which turns to blue moonlight. A low moon is amber,
+  so it gives way to the blue of a morning earlier than it takes over from an
+  evening.
 - **Night**: the light dims after sunset so that it stays gentle in a dark room.
 - **Motion**: the edge of the shadow bends and sways slowly in place, and its
   softness varies. It never travels across the frame.
@@ -673,8 +677,13 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
   what lies farther from the light follows later. The flow is irregular and does
   not visibly repeat. Only the borders move; the even parts of the light and its
   brightness stay still.
+- **Another pattern every day**: the date decides how the light bends, sways and
+  flows, so no day looks like the one before it, and no pattern ever returns. A day
+  keeps its pattern through every launch, in the widget, and while the ruler shows
+  another time. In the two minutes before midnight the edge calms down, and in the
+  two minutes after it unfolds into the pattern of the new day.
 - With **Reduce Motion** on, the sway, bending and flow stop; only the real change of
-  the sky remains.
+  the sky remains, and that of the pattern at midnight.
 - Sun positions are accurate to about 0.05° and moon positions to about 0.5°.
 
 ### Controls
@@ -792,9 +801,10 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
 - **Sky Light** shows the light of the sky right now on the Home Screen, in the
   small, medium and large sizes. It fills the widget to its edges and carries no
   text. Tapping it opens Dusklit.
-- The light has the same direction, amount and color as in the app. It follows the
-  form chosen there, **Border** or **Sides**, and changes as soon as another is
-  chosen. The frame does not apply, because a widget has its own.
+- The light has the same direction, amount and color as in the app, and the same
+  pattern of the day. It follows the form chosen there, **Border** or **Sides**, and
+  changes as soon as another is chosen. The frame does not apply, because a widget
+  has its own.
 - It uses the place Dusklit last knew. Without one, the sky is estimated from
   the time zone, as in the app. The widget itself never asks for location.
 - A new light appears every ten minutes, also while Dusklit is not open. iOS may
