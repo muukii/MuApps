@@ -7,6 +7,7 @@ struct SkyLightSurface: View {
   let form: SkyLightForm
   let lightFrame: SkyLightFrame
   let composition: SkyComposition
+  let pattern: SkyPattern
   let size: CGSize
   let motionTime: TimeInterval
   let exposure: Float
@@ -45,6 +46,8 @@ struct SkyLightSurface: View {
         .float2(size),
         .float(displayScale),
         .float(SkyComposition.initialMotionTime + motionTime),
+        .float(Float(pattern.day)),
+        .float4(pattern.bends.x, pattern.bends.y, pattern.bends.z, pattern.strength),
         .float4(
           composition.sunDirection.x,
           composition.sunDirection.y,
@@ -76,15 +79,17 @@ struct SkyLightSurface: View {
 
   GeometryReader { geometry in
     let size = lightFrame.lightSize(in: geometry.size, safeAreaInsets: EdgeInsets())
+    let date = midnight.addingTimeInterval(hour * 3_600)
 
     SkyLightSurface(
       form: form,
       lightFrame: lightFrame,
       composition: SkyComposition(
-        sky: SkyEphemeris(date: midnight.addingTimeInterval(hour * 3_600), coordinate: tokyo),
+        sky: SkyEphemeris(date: date, coordinate: tokyo),
         coordinate: tokyo,
         size: size
       ),
+      pattern: SkyPattern(date: date, timeZone: TimeZone(identifier: "Asia/Tokyo")!),
       size: size,
       motionTime: 0,
       exposure: 1

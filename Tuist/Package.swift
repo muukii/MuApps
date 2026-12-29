@@ -64,6 +64,7 @@ let package = Package(
   name: "MuApps",
   dependencies: [
     .package(path: "../Packages/AudioTimeline"),
+    .package(path: "../Packages/TextSelectionGroup"),
     .package(url: "https://github.com/FluidGroup/swift-containerization", exact: "0.6.0"),
 
     // Image and video feature-graph rendering

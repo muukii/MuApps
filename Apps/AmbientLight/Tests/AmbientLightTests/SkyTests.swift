@@ -8,6 +8,7 @@ import simd
 
 private let tokyo = GeographicCoordinate(latitude: 35.68, longitude: 139.77)
 private let sydney = GeographicCoordinate(latitude: -33.87, longitude: 151.21)
+private let helsinki = GeographicCoordinate(latitude: 60.17, longitude: 24.94)
 private let phone = CGSize(width: 393, height: 852)
 
 private func sky(_ date: String, _ coordinate: GeographicCoordinate) throws -> SkyEphemeris {
@@ -51,9 +52,11 @@ struct SkyEphemerisTests {
 
 /// One moment as the design study computes it.
 ///
-/// The values are the output of `ephemeris` and `compose` in the web study
-/// "Calm Light 空の一日", version 1798388241-e905, whose colors were settled by
-/// eye. They change only when the design does.
+/// The positions are the output of `ephemeris` in the web study "Calm Light
+/// 空の一日", version 1798388241-e905. The moonlight and the stops follow its
+/// `compose` with the choices made since, worked out apart from the app: colors
+/// of their own for mornings and evenings, and a moon that leaves a morning
+/// earlier. They change only when the design does.
 struct SkyReference: CustomTestStringConvertible, Sendable {
   let name: String
   let date: String
@@ -72,13 +75,13 @@ struct SkyReference: CustomTestStringConvertible, Sendable {
       coordinate: .init(latitude: 35.7, longitude: 139.7),
       sun: .init(altitude: -6.196477, azimuth: 114.371589),
       moon: .init(altitude: 35.107537, azimuth: 265.808034),
-      illuminatedFraction: 0.885704, moonPresence: 0.647275,
+      illuminatedFraction: 0.885704, moonPresence: 0.077659,
       stops: [
-        SIMD3(0.179713, -0.00103, -0.053662),
-        SIMD3(0.264468, -0.002999, -0.086576),
-        SIMD3(0.361998, 0.000669, -0.095879),
-        SIMD3(0.589896, 0.004758, -0.073932),
-        SIMD3(0.812029, 0.009492, -0.027989),
+        SIMD3(0.247802, -0.00814, -0.089213),
+        SIMD3(0.359702, -0.022358, -0.116542),
+        SIMD3(0.490558, -0.033399, -0.118839),
+        SIMD3(0.621174, -0.020481, -0.095681),
+        SIMD3(0.707423, 0.000573, -0.078102),
       ]
     ),
     SkyReference(
@@ -88,11 +91,11 @@ struct SkyReference: CustomTestStringConvertible, Sendable {
       moon: .init(altitude: -24.486233, azimuth: 312.86504),
       illuminatedFraction: 0.868135, moonPresence: 0,
       stops: [
-        SIMD3(0.524854, 0.028389, -0.021285),
-        SIMD3(0.745947, 0.03154, 0.018428),
-        SIMD3(0.851061, 0.026662, 0.047515),
-        SIMD3(0.920616, 0.011751, 0.054447),
-        SIMD3(0.974613, 0.00147, 0.028675),
+        SIMD3(0.613273, -0.023012, -0.07461),
+        SIMD3(0.795248, -0.018179, -0.059852),
+        SIMD3(0.894422, 0.002944, -0.023217),
+        SIMD3(0.950517, 0.003157, 0.028912),
+        SIMD3(0.985203, -0.000901, 0.020864),
       ]
     ),
     SkyReference(
@@ -102,11 +105,11 @@ struct SkyReference: CustomTestStringConvertible, Sendable {
       moon: .init(altitude: -34.741573, azimuth: 30.816977),
       illuminatedFraction: 0.851483, moonPresence: 0,
       stops: [
-        SIMD3(0.250536, 0.068056, -0.053496),
-        SIMD3(0.394139, 0.124123, -0.018861),
-        SIMD3(0.535786, 0.162832, 0.04583),
-        SIMD3(0.655201, 0.153303, 0.093259),
-        SIMD3(0.775389, 0.086414, 0.113499),
+        SIMD3(0.297345, -0.005805, -0.096738),
+        SIMD3(0.469332, 0.10066, -0.073555),
+        SIMD3(0.636058, 0.160177, 0.063497),
+        SIMD3(0.716386, 0.123149, 0.107391),
+        SIMD3(0.793674, 0.087859, 0.089885),
       ]
     ),
     SkyReference(
@@ -116,11 +119,11 @@ struct SkyReference: CustomTestStringConvertible, Sendable {
       moon: .init(altitude: -31.079977, azimuth: 39.104658),
       illuminatedFraction: 0.849496, moonPresence: 0,
       stops: [
-        SIMD3(0.198085, 0.010442, -0.076979),
-        SIMD3(0.27577, 0.028087, -0.115516),
-        SIMD3(0.351131, 0.043212, -0.132237),
-        SIMD3(0.422888, 0.062435, -0.11816),
-        SIMD3(0.517318, 0.067559, -0.083386),
+        SIMD3(0.188371, 0.01112, -0.082827),
+        SIMD3(0.296213, 0.058195, -0.110888),
+        SIMD3(0.385361, 0.083098, -0.098249),
+        SIMD3(0.467801, 0.084979, -0.068722),
+        SIMD3(0.535441, 0.076397, -0.052335),
       ]
     ),
     SkyReference(
@@ -172,11 +175,11 @@ struct SkyReference: CustomTestStringConvertible, Sendable {
       moon: .init(altitude: -41.262234, azimuth: 100.28603),
       illuminatedFraction: 0.848323, moonPresence: 0,
       stops: [
-        SIMD3(0.317156, 0.090265, 0.003431),
-        SIMD3(0.50084, 0.129272, 0.068153),
-        SIMD3(0.663157, 0.127812, 0.117799),
-        SIMD3(0.770894, 0.076855, 0.134805),
-        SIMD3(0.879305, 0.024655, 0.102819),
+        SIMD3(0.370238, -0.015694, -0.095043),
+        SIMD3(0.569664, 0.096974, -0.06202),
+        SIMD3(0.717697, 0.129918, 0.088912),
+        SIMD3(0.808254, 0.071519, 0.105664),
+        SIMD3(0.877204, 0.026564, 0.101003),
       ]
     ),
     SkyReference(
@@ -184,13 +187,13 @@ struct SkyReference: CustomTestStringConvertible, Sendable {
       coordinate: .init(latitude: 35.7, longitude: 139.7),
       sun: .init(altitude: -5.050971, azimuth: 249.321876),
       moon: .init(altitude: 6.838462, azimuth: 68.523248),
-      illuminatedFraction: 0.999359, moonPresence: 0.404308,
+      illuminatedFraction: 0.999359, moonPresence: 0.404307,
       stops: [
-        SIMD3(0.199614, 0.020752, -0.06563),
-        SIMD3(0.296188, 0.051291, -0.089084),
-        SIMD3(0.403908, 0.088401, -0.069073),
-        SIMD3(0.596183, 0.111519, 0.000199),
-        SIMD3(0.769396, 0.071759, 0.044057),
+        SIMD3(0.197247, 0.015052, -0.069146),
+        SIMD3(0.315532, 0.057416, -0.083053),
+        SIMD3(0.432925, 0.095446, -0.051802),
+        SIMD3(0.620203, 0.095796, 0.00255),
+        SIMD3(0.765693, 0.069241, 0.026804),
       ]
     ),
   ]
@@ -213,6 +216,41 @@ struct SkyReferenceTests {
     for (stop, expected) in zip(composition.palette.stops, reference.stops) {
       #expect(simd_reduce_max(simd_abs(stop - expected)) < 0.00001)
     }
+  }
+}
+
+struct SkyPaletteTests {
+
+  /// A color darker than the one before it would draw a band across the light.
+  @Test(arguments: [tokyo, sydney, helsinki], ["2026-12-21", "2027-03-21", "2027-06-21"])
+  func everyColorIsLighterThanTheOneBefore(place: GeographicCoordinate, day: String) throws {
+    let start = try Date(day + "T00:00:00Z", strategy: .iso8601)
+    for minute in stride(from: 0, to: 1_440, by: 5) {
+      let sky = SkyEphemeris(
+        date: start.addingTimeInterval(Double(minute) * 60), coordinate: place
+      )
+      let lightness = SkyPalette(sky: sky, moonPresence: 0).stops.map(\.x)
+      #expect(zip(lightness, lightness.dropFirst()).allSatisfy { $1 - $0 > 0.01 })
+    }
+  }
+
+  /// The sun stands equally high at both moments, so only the colors can tell
+  /// one from the other.
+  @Test(arguments: [-4, 0.5, 7])
+  func morningsAndEveningsHaveTheirOwnColors(altitude: Double) throws {
+    let noon = try Date("2026-12-27T02:44:00Z", strategy: .iso8601)
+    func stops(hoursFromNoon hours: ClosedRange<Double>) throws -> [SIMD3<Double>] {
+      let skies = stride(from: hours.lowerBound, through: hours.upperBound, by: 1 / 60).map {
+        SkyEphemeris(date: noon.addingTimeInterval($0 * 3_600), coordinate: tokyo)
+      }
+      let sky = try #require(
+        skies.min { abs($0.sun.altitude - altitude) < abs($1.sun.altitude - altitude) }
+      )
+      return SkyPalette(sky: sky, moonPresence: 0).stops
+    }
+    let distances = zip(try stops(hoursFromNoon: -11...0), try stops(hoursFromNoon: 0...11))
+      .map { simd_distance($0, $1) }
+    #expect(distances.reduce(0, +) / Double(distances.count) > 0.12)
   }
 }
 
@@ -258,12 +296,72 @@ struct SkyCompositionTests {
     #expect(try composition("2026-12-27T10:00:00Z").moonPresence == 0)
   }
 
+  /// The amber of a low moon and the blue of a dawn would meet as gray.
+  @Test(arguments: [tokyo, sydney, helsinki])
+  func moonlightLeavesTheDawnItsColor(place: GeographicCoordinate) throws {
+    let start = try Date("2026-12-10T00:00:00Z", strategy: .iso8601)
+    for minute in stride(from: 0, to: 30 * 1_440, by: 4) {
+      let sky = SkyEphemeris(
+        date: start.addingTimeInterval(Double(minute) * 60), coordinate: place
+      )
+      guard (-8 ... -2).contains(sky.sun.altitude), sky.sun.azimuth < 180 else { continue }
+      let light = SkyComposition(sky: sky, coordinate: place, size: phone).palette.stops.suffix(2)
+      #expect(light.allSatisfy { hypot($0.y, $0.z) > 0.02 })
+    }
+  }
+
   @Test func onlyTheFullMoonLosesItsShadow() throws {
     let full = try composition("2027-01-22T13:00:00Z")
     #expect(full.moonFullness == 1)
     let half = try composition("2026-12-30T19:00:00Z")
     #expect(half.moonFullness == 0)
     #expect(abs(half.moonFill - 0.5) < 0.01)
+  }
+}
+
+struct SkyPatternTests {
+
+  /// Midnight in London is Greenwich's in winter, and comes an hour before it in
+  /// summer.
+  @Test(arguments: ["Asia/Tokyo", "Europe/Berlin", "Europe/London", "America/Santiago"])
+  func everyDateHasItsOwnPattern(zone: String) throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try #require(TimeZone(identifier: zone))
+    let noon = try #require(
+      calendar.date(from: DateComponents(year: 2026, month: 12, day: 29, hour: 12))
+    )
+    let patterns = try (0..<3 * 365).map { offset in
+      let date = try #require(calendar.date(byAdding: .day, value: offset, to: noon))
+      return SkyPattern(date: date, timeZone: calendar.timeZone)
+    }
+    let neighbors = zip(patterns, patterns.dropFirst())
+    #expect(neighbors.allSatisfy { $1.day == $0.day + 1 })
+    // The largest of the three waves makes most of the difference to be seen.
+    #expect(neighbors.allSatisfy { abs($1.bends.x - $0.bends.x) > 0.5 })
+  }
+
+  /// The clocks change on the two days in Berlin, which take 23 and 25 hours.
+  /// The one in Santiago starts at one o'clock.
+  @Test(arguments: [
+    ("Asia/Tokyo", "2026-12-29T15:00:00Z"),
+    ("Europe/Berlin", "2026-03-28T23:00:00Z"),
+    ("Europe/Berlin", "2026-03-29T22:00:00Z"),
+    ("Europe/Berlin", "2026-10-24T22:00:00Z"),
+    ("Europe/Berlin", "2026-10-25T23:00:00Z"),
+    ("America/Santiago", "2026-09-06T04:00:00Z"),
+  ])
+  func changesOnlyWhileTheLightRestsAtMidnight(zone: String, midnight: String) throws {
+    let timeZone = try #require(TimeZone(identifier: zone))
+    let midnight = try Date(midnight, strategy: .iso8601)
+    func pattern(after seconds: TimeInterval) -> SkyPattern {
+      SkyPattern(date: midnight.addingTimeInterval(seconds), timeZone: timeZone)
+    }
+    #expect(pattern(after: -1).day + 1 == pattern(after: 0).day)
+    #expect(pattern(after: 0).day == pattern(after: 22 * 3_600).day)
+    #expect(pattern(after: -1).strength < 0.001)
+    #expect(pattern(after: 0).strength == 0)
+    #expect(pattern(after: -120).strength == 1)
+    #expect(pattern(after: 120).strength == 1)
   }
 }
 

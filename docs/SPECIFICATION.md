@@ -12,7 +12,7 @@
 
 ## Ad Hoc installation with Tuist Previews
 - Testers with access to the private Tuist project install signed builds on registered iPhones and iPads using the preview link in the Actions summary or the project's `adhoc` track. GitHub Pages is no longer a distribution target.
-- **Deploy changed apps** publishes only the iOS schemes affected by a push to `main`, using app files, declared dependencies and shared build configuration. Docs, app-local tests, store metadata, tools, experiments, catalog edits and workflow changes alone skip publication. Pull requests never publish.
+- Per-app **Deploy · App** workflows share `deploy-app.yml` and publish only the iOS schemes affected by a push to `main`, using app files, declared dependencies and shared build configuration. Docs, app-local tests, store metadata, tools, experiments, catalog edits and workflow changes alone skip publication. Pull requests never publish.
 - Each selected scheme archives, exports and shares directly with Tuist on one runner. Signed IPAs stay out of GitHub Actions artifacts. Jobs queue per scheme and check for superseding changes on each attempt. Failed jobs can be rebuilt independently.
 - **Publish Ad Hoc previews to Tuist** supports manual dispatch on `main` with an optional app name or scheme. Leaving it blank publishes all five previews. Each job runs `mise publish <scheme> --only tuist --yes`. CI uses the Tuist project configured at the repository root and authenticates with GitHub OIDC. See [Ad Hoc distribution](ADHOC_DISTRIBUTION.md) for setup and real-device verification.
 
@@ -27,11 +27,11 @@
 ## App Store Connect Deployment
 - On a Mac, `mise publish [app-or-scheme]` accepts one catalog name or scheme, including Färg/Farg and Journal/Tinycurve. A selected app publishes to its supported destinations. Unknown or ambiguous names and unsupported explicit destinations fail before signing. Actions uses `mise publish <app> --only asc --yes` for full-platform uploads. With no app specified, `mise publish` confirms once before publishing all Ad Hoc previews to Tuist and uploading all catalog apps to App Store Connect. `--only tuist|asc` limits the destination; `--dry-run` lists the targets offline. All Ad Hoc exports must succeed before a combined run uploads anything. Failures during upload are reported without skipping later apps.
 - `mise deploy <app>` is the canonical archive and App Store Connect upload command. It requires one explicit app, validates the catalog and Git state before archiving, blocks dirty-worktree uploads by default, and supports `--dry-run` for a mutation-free, authenticated Apple API preflight (no archive/upload). It deploys every platform configured for that app; `--platform iOS|macOS` narrows an invocation to one configured platform for a partial retry.
-- Verse, Journal/Tinycurve, AmbientLight, and Färg are listed in `.mise/appstore-apps.json` with the Apple Developer Team ID, scheme, main app bundle ID, project path, and non-empty platform list. Tinycurve deploys iOS and native macOS builds; the other listed apps deploy iOS only.
+- Verse, Journal/Tinycurve, AmbientLight, and Färg are listed in `.mise/appstore-apps.json` with the Apple Developer Team ID, scheme, main app bundle ID, project path, and non-empty platform list. Verse and Tinycurve deploy iOS and native macOS builds; the other listed apps deploy iOS only.
 - Before any generation/archive, pinned ASC CLI 6.5.3 resolves the app by bundle ID and reuses the single `PREPARE_FOR_SUBMISSION` version per selected platform. When none exists, it selects the next numeric version (or `1.0.0` without history) and creates it only on real deployment, with manual release. Ambiguous versions or failed API responses stop the whole invocation. The preparing version becomes `MARKETING_VERSION`; ASC's next build number across that platform's processed builds and in-flight uploads becomes `CURRENT_PROJECT_VERSION`, starting at 1 only when no builds exist. Dry runs preview version creation without mutating App Store Connect.
 - These numbers override development defaults for the archive and embedded extensions without modifying source version files. The archived app's bundle ID and all app/extension version values must match the plan; Xcode export renumbering is disabled. After all archives complete, version/state/build selection is rechecked before any upload, and changes abort the invocation. This does not reserve a number against external concurrent uploads.
 - Local deploys resolve the App Store Connect Key ID, Issuer ID, and private key document from 1Password references in the gitignored `.mise.local.toml`. CI supplies `MUAPPS_ASC_KEY_ID`, `MUAPPS_ASC_ISSUER_ID`, and `MUAPPS_ASC_PRIVATE_KEY` (raw p8 PEM) together; partial environment credentials fail rather than falling back to 1Password. GitHub Actions always requires environment credentials. Credentials are validated before archiving, never printed, and the private key file is restricted to a temporary directory removed when the command exits.
-- The `Deploy to App Store Connect` GitHub Actions workflow calls the same `mise deploy` task. Manual dispatch requires one catalog app, supports all of that app's platforms or an explicit platform retry, and defaults to a non-uploading dry run. `Deploy changed apps` also calls it on pushes to `main`, after complete before/after Git diff selection and deployment-tooling verification. Only catalog apps affected by app code/resources/settings, listed `dependency_paths`, or shared Tuist/toolchain configuration upload, using all configured platforms. App-local tests/docs, experiments, non-catalog apps, and deployment-only changes do not initiate uploads. Empty selection and selection/verification failures never contact Apple.
+- The `Deploy to App Store Connect` GitHub Actions workflow calls the same `mise deploy` task. Manual dispatch requires one catalog app, supports all of that app's platforms or an explicit platform retry, and defaults to a non-uploading dry run. Per-app workflows call it on pushes to `main` after checking the complete before/after Git diff. Only catalog apps affected by app code/resources/settings, listed `dependency_paths`, or shared Tuist/toolchain configuration upload, using all configured platforms. App-local tests/docs, experiments, non-catalog apps, and deployment-only changes do not initiate uploads. Empty selection and selection failures never contact Apple.
 - Both workflows use the existing `ASC_TEAM_KEY_ID`, `ASC_TEAM_ISSUER_ID`, and `ASC_TEAM_KEY_CONTENT` repository Secrets; automatic pushes need no personal dispatch token. Uploads of the same app are serialized across branches and platforms without interrupting an active upload. Automatic invocations skip superseded app revisions after entering the concurrency group, but retain an earlier deployment when only another app changed. The triggering revision is uploaded; GitHub may replace pending runs and does not guarantee execution order. Failed/skipped uploads require a manual retry of the latest `main`. No App Store review submission, public release, or automatic external TestFlight group assignment is performed; Apple processing and beta review remain separate. See `docs/APPSTORE_DEPLOYMENT.md` for path policy, setup, and retries.
 - Both Ad Hoc and App Store Connect deployments resolve the public `VergeGroup/swift-cloud-kit-stack` dependency without a package access token.
 - The deploy task installs Tuist dependencies, generates the workspace, and finishes every requested platform archive before beginning uploads. It signs each archived app and nested extension with its discovered platform entitlements, then exports and uploads each platform sequentially through Xcode's App Store Connect authentication options. The uploads are not atomic; after a partial failure, rerun only the failed platform with `--platform`.
@@ -443,6 +443,8 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 
 ### Settings (SettingsView)
 - iCloud Library: transport status, pending changes and media transfers, error details, and Sync Now. Available means transport is available, not that another device has converged
+- When a batch fails, Settings shows available per-record errors grouped by record type, operation, category and message. Error text can be selected. Sync Now is hidden while account confirmation or sign-in is required.
+- On iPad and iPad apps running on Mac, the Settings sheet uses page sizing with scrollable content and vertical margins.
 - After an Apple Account change, synchronization stays paused until the user explicitly chooses Keep Library and Use This Account. This retains local data and allows pending changes to be sent to the current account; signing out keeps the library available offline
 - Language: AI Response Language picker (System / English / Japanese)
 - Data: Clear History (with confirmation dialog)
@@ -662,9 +664,13 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
 - **Amount**: the higher the sun, the more of the frame is lit. At night the
   moon's lit share sets the amount. A full moon leaves no shadow, and a night
   without a moon is almost dark.
-- **Color**: five blended colors follow the height of the sun: cream at midday,
-  orange and red at the horizon, violet and blue in twilight. Mornings are
-  cooler than evenings. At night they turn to blue moonlight.
+- **Color**: five blended colors follow the height of the sun, and mornings have
+  colors of their own. A morning goes from navy through clear blue and sky blue to
+  rose and cream, its shadow blue all the way. An evening goes from gold through
+  orange and coral into violet and indigo. The two meet in the cream and pale blue
+  of midday, and in the night, which turns to blue moonlight. A low moon is amber,
+  so it gives way to the blue of a morning earlier than it takes over from an
+  evening.
 - **Night**: the light dims after sunset so that it stays gentle in a dark room.
 - **Motion**: the edge of the shadow bends and sways slowly in place, and its
   softness varies. It never travels across the frame.
@@ -673,8 +679,13 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
   what lies farther from the light follows later. The flow is irregular and does
   not visibly repeat. Only the borders move; the even parts of the light and its
   brightness stay still.
+- **Another pattern every day**: the date decides how the light bends, sways and
+  flows, so no day looks like the one before it, and no pattern ever returns. A day
+  keeps its pattern through every launch, in the widget, and while the ruler shows
+  another time. In the two minutes before midnight the edge calms down, and in the
+  two minutes after it unfolds into the pattern of the new day.
 - With **Reduce Motion** on, the sway, bending and flow stop; only the real change of
-  the sky remains.
+  the sky remains, and that of the pattern at midnight.
 - Sun positions are accurate to about 0.05° and moon positions to about 0.5°.
 
 ### Controls
@@ -806,9 +817,10 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
 - **Sky Light** shows the light of the sky right now on the Home Screen, in the
   small, medium and large sizes. It fills the widget to its edges and carries no
   text. Tapping it opens Dusklit.
-- The light has the same direction, amount and color as in the app. It follows the
-  form chosen there, **Border** or **Sides**, and changes as soon as another is
-  chosen. The frame does not apply, because a widget has its own.
+- The light has the same direction, amount and color as in the app, and the same
+  pattern of the day. It follows the form chosen there, **Border** or **Sides**, and
+  changes as soon as another is chosen. The frame does not apply, because a widget
+  has its own.
 - It uses the place Dusklit last knew. Without one, the sky is estimated from
   the time zone, as in the app. The widget itself never asks for location.
 - A new light appears every ten minutes, also while Dusklit is not open. iOS may
@@ -837,3 +849,6 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
 - Minimum deployment target follows the MuApps shared iOS app target.
 - Bundle identifier: `app.muukii.ambientlight`.
 - User-facing display name: Dusklit.
+- The app icon is the app's own light: a sunset with the light at the lower
+  right, filling the whole icon. The tinted and clear appearances use a gray
+  version with a wider range, so the edge of the light stays visible.

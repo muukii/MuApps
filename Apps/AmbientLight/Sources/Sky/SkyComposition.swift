@@ -8,7 +8,7 @@ import simd
 nonisolated struct SkyComposition: Equatable, Sendable {
 
   /// The moment of the motion the light starts from, and rests at when motion
-  /// is reduced. Shared with the design study, so the two can be compared.
+  /// is reduced.
   static let initialMotionTime: Double = 20
 
   /// Unit vector toward the sunlight: right, up.
@@ -32,7 +32,10 @@ nonisolated struct SkyComposition: Equatable, Sendable {
 
   init(sky: SkyEphemeris, coordinate: GeographicCoordinate, size: CGSize) {
     let sunAltitude = sky.sun.altitude
-    let darkness = 1 - smoothstep(-9, -2, sunAltitude)
+    // A low moon shines amber, which would turn the blue of a dawn gray. So the
+    // moon leaves a morning with the sun 3° lower than when it enters an evening.
+    let morning = SkyPalette.morning(sunAzimuth: sky.sun.azimuth)
+    let darkness = 1 - smoothstep(-9, -2, sunAltitude + 3 * morning)
     let moonPresence = smoothstep(-2, 1, sky.moon.altitude) * darkness
 
     do {

@@ -72,6 +72,20 @@ public final class VerseLibraryRuntime {
     self.sessions = TranscriptionSessionService(store: store)
   }
 
+  /// CKSyncEngine can replace individual save errors with a generic batch failure.
+  public func pendingFailureDetails() throws -> [String] {
+    Self.failureDetails(for: try content.store.pendingMutations())
+  }
+
+  static func failureDetails(for mutations: [CloudDataPendingMutationSnapshot]) -> [String] {
+    let failures = mutations.compactMap { mutation -> String? in
+      guard let message = mutation.latestErrorMessage else { return nil }
+      let category = mutation.latestErrorCategory?.rawValue ?? "unknown"
+      return "\(mutation.recordType) · \(mutation.kind.rawValue) · \(category) — \(message)"
+    }
+    return Set(failures).sorted()
+  }
+
   public func refresh() async {
     guard !isClosed, refreshTask == nil else { return }
     let task = Task { await self.refreshStack() }

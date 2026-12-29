@@ -137,6 +137,7 @@ struct HomeView: View {
     .sheet(isPresented: $showSettings) {
       SettingsView()
         .environment(historyService)
+        .presentationSizing(.page)
     }
     .fittingSheet(isPresented: $showURLInput) {
       URLInputSheet { urlText in

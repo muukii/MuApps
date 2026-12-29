@@ -22,6 +22,10 @@ Japanese app localization. Both descriptions disclose the interface language.
 > 2026-12-28. The [1.1 screenshots](screenshots/1.1/README.md) were uploaded the
 > same day. The App Review Notes have not been uploaded, and nothing has been
 > submitted for review.
+>
+> **Renamed on 2026-12-29:** the preparing version `1.1` is now `2.0`, with the
+> same store text and screenshots. Where the files here say 1.1, they mean this
+> version. Build 19 is the first one uploaded as 2.0.
 
 ## Existing App Store Connect record
 
@@ -147,26 +151,24 @@ verification.
 
 - iPhone and iPad app; current shared minimum deployment target is iOS/iPadOS
   26.1. No native macOS target is configured for AmbientLight.
-- Three scenes: Amber Fog, Aurora, and Color Tide.
-- Amber Fog controls: color temperature from 1600 K to 2800 K, flicker, and
-  scene brightness. Aurora and Color Tide have motion, color, and pattern
-  controls.
-- Tap to reveal controls. Scenes opens the horizontal scene switcher; a long
-  press is a shortcut. Adjust opens the two-axis control, and Fine Tune opens
-  the complete settings sheet.
+- One light that follows the sun and the moon, in two forms (Border, Sides) and
+  two frames (Full Screen, Capsule). Its pattern of movement changes every day.
+- Tap to reveal the controls: the Screen Brightness slider at the leading edge,
+  a ruler of the hours at the trailing edge (24 hours either way, with Now), and
+  a sheet with the light timer. Raised, the sheet also has Light and Frame.
+- The slider changes the device's screen brightness; the earlier level returns
+  when the app leaves the foreground or the timer ends.
 - Timer choices: 15 minutes, 30 minutes, and one hour. Expiration covers the
   light with a black resting screen and permits automatic device sleep.
 - The foreground app keeps the screen awake while the light is active.
-- HDR rendering depends on the display. Scene brightness controls do not
-  change the system brightness setting.
-- Selected scene and introduction completion are stored in local preferences.
-  Scene adjustments and the timer are temporary session state.
-- No account, in-app purchase, ads, analytics SDK, or networking for the light
-  scenes was found in the app source. The app target has no third-party
-  dependencies.
-- About Calm Light in the scene header opens privacy, support, and credits.
-  This addition must be included in the release build before using the draft
-  review notes verbatim.
+- HDR rendering depends on the display.
+- The Sky Light widget comes in small, medium and large. It aims for a new light
+  every ten minutes, which iOS may delay.
+- Approximate location is optional, used on the device, and stored only there.
+  Apple Maps provides the map in Settings.
+- No account, in-app purchase, ads, or analytics SDK.
+
+These facts were updated on 2026-12-29 from [the specification](../../../docs/SPECIFICATION.md).
 
 The drafts make no claims about ambient audio, projector output, therapeutic
 effects, saved custom scenes, or Japanese app UI. Accessibility support and

@@ -5,7 +5,7 @@ import simd
 /// of the light, in Oklab.
 ///
 /// Hand-picked palettes stand at fixed altitudes of the sun, and of the moon at
-/// night. The colors in between are mixed in Oklab, so they never turn gray.
+/// night. The colors in between are mixed in Oklab, where equal steps look equal.
 nonisolated struct SkyPalette: Equatable, Sendable {
 
   /// Oklab lightness, a and b, from the darkest stop to the brightest.
@@ -16,13 +16,10 @@ nonisolated struct SkyPalette: Equatable, Sendable {
   init(sky: SkyEphemeris, moonPresence: Double) {
     let sunAltitude = sky.sun.altitude
 
-    // Mornings are cooler than evenings. East and west differ by the sine of
-    // the azimuth, and the two sets meet around noon and midnight.
-    let morning = smoothstep(-0.35, 0.35, sin(sky.sun.azimuth * .pi / 180))
     let sunColors = Self.mix(
       Self.colors(in: Self.evenings, at: sunAltitude),
       Self.colors(in: Self.mornings, at: sunAltitude),
-      morning
+      Self.morning(sunAzimuth: sky.sun.azimuth)
     )
 
     // A thinner moon darkens everything but its own light.
@@ -57,6 +54,14 @@ nonisolated struct SkyPalette: Equatable, Sendable {
     smoothstep(-12, -3, sunAltitude)
   }
 
+  /// How far the sky belongs to the morning, from 0 to 1.
+  ///
+  /// East and west differ by the sine of the azimuth, so the evening and the
+  /// morning meet around noon and midnight.
+  static func morning(sunAzimuth: Double) -> Double {
+    smoothstep(-0.35, 0.35, sin(sunAzimuth * .pi / 180))
+  }
+
   /// The share of its linear light that the brightest color keeps at night.
   private static let nightBrightness = 0.30
   private static let dimmingWeights = [0.35, 0.5, 0.8, 1, 1]
@@ -78,23 +83,29 @@ nonisolated extension SkyPalette {
     }
   }
 
+  // Around noon the evenings and the mornings are mixed, so their shadows must
+  // not be opposites in a high sun. A red one and a blue one would meet as gray.
   private static let nightfall = Key(-18, 0x050818, 0x0a1030, 0x101a4c, 0x16266a, 0x203a90)
-  private static let days = [
-    Key(22, 0x7a5a68, 0xcf9c8c, 0xf3bf98, 0xfcdcb0, 0xfff4dc),
-    Key(50, 0x5a80a4, 0x93bcd8, 0xc6dce2, 0xf2f0e0, 0xfffcf2),
-  ]
+  private static let day = Key(50, 0x5a80a4, 0x93bcd8, 0xc6dce2, 0xf2f0e0, 0xfffcf2)
   private static let evenings = [nightfall] + [
-    Key(-9, 0x0c1038, 0x1c1a66, 0x2c2a9c, 0x4b3cc0, 0x7a5ad0),
-    Key(-4, 0x1e1048, 0x4a1c74, 0x8a2c84, 0xd04a7c, 0xf58a78),
-    Key(0.5, 0x3c0c34, 0x861a3c, 0xcf3226, 0xf4621c, 0xffa048),
-    Key(7, 0x561a2e, 0xa83a30, 0xe8692c, 0xfb9c3e, 0xffd088),
-  ] + days
+    Key(-9.2, 0x0b0c38, 0x261565, 0x3d2e91, 0x5450af, 0x6165bd),
+    Key(-6.6, 0x100c3d, 0x421a6f, 0x74348c, 0xa0569c, 0xba73aa),
+    Key(-3.8, 0x1b1350, 0x602c7d, 0xb43d80, 0xe06e86, 0xf5958b),
+    Key(-0.5, 0x162a5e, 0x7e4082, 0xe45856, 0xf87c44, 0xffa273),
+    Key(5, 0x1e3c70, 0x985a97, 0xf5775a, 0xffa768, 0xffcb82),
+    Key(12, 0x385588, 0xba81bc, 0xfca086, 0xfec790, 0xfee4b8),
+    Key(22, 0x5a78a8, 0xc0a8d0, 0xf6c8bc, 0xfddebe, 0xfff6de),
+    Key(32, 0x5d7dac, 0xa3bbe7, 0xdcd5ed, 0xfaedd5, 0xfffaea),
+  ] + [day]
   private static let mornings = [nightfall] + [
-    Key(-9, 0x08183c, 0x0e2c66, 0x1a4a90, 0x3a74b0, 0x78a4cc),
-    Key(-4, 0x141c50, 0x30388c, 0x7058b0, 0xc080b8, 0xf4b0b4),
-    Key(0.5, 0x301c50, 0x6c3474, 0xc05484, 0xf08478, 0xffbc90),
-    Key(7, 0x4a3054, 0x9c5874, 0xe48c80, 0xfcb88c, 0xffe0b0),
-  ] + days
+    Key(-9.5, 0x061442, 0x06296c, 0x0a4c9a, 0x1e79c7, 0x549ee8),
+    Key(-7, 0x0b1f52, 0x0c3f86, 0x2a6cbb, 0x5e99e0, 0x90acf3),
+    Key(-3.4, 0x16285e, 0x2c5298, 0x4b99d2, 0xd2aed0, 0xf8c9be),
+    Key(0.5, 0x34548e, 0x6494d2, 0xaac4f0, 0xf8bfcd, 0xffe6c4),
+    Key(3.5, 0x4070a8, 0x7cb0de, 0xc0cef2, 0xfed0cc, 0xffe9ba),
+    Key(10, 0x4f7eb4, 0x88bbe4, 0xc8dff3, 0xf8e4dc, 0xfff4d4),
+    Key(22, 0x6c98c0, 0x9fc7e5, 0xd6e4f0, 0xf7eede, 0xfffaea),
+  ] + [day]
   private static let moonlights = [
     Key(2, 0x140a14, 0x30182a, 0x5c3030, 0xc0743c, 0xffcf96),
     Key(10, 0x0b0b1e, 0x1e1c40, 0x3c3564, 0xb4949c, 0xfdeacb),

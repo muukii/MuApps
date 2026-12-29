@@ -102,3 +102,7 @@ jobs:
           MUAPPS_ASC_ISSUER_ID: ${{ secrets.ASC_TEAM_ISSUER_ID }}
           MUAPPS_ASC_PRIVATE_KEY: ${{ secrets.ASC_TEAM_KEY_CONTENT }}
         run: mise publish "$SCHEME" --only tuist --yes
+
+      - name: Report superseded revision
+        if: steps.latest.outputs.skip == 'true'
+        run: echo "Skipped Tuist Preview because this revision was superseded or removed from the catalog." >> "$GITHUB_STEP_SUMMARY"
