@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Light against the app</title>
+<style>
+  body { font: 14px/1.4 system-ui; background: #222; color: #eee; margin: 24px }
+  table { border-collapse: collapse }
+  td, th { padding: 4px 12px 4px 0; text-align: start }
+  canvas { height: 86px; image-rendering: pixelated; vertical-align: middle }
+  .far { color: #ff8a80 }
+</style>
+<h1 id="result">Drawing…</h1>
+<p>Each row shows the light drawn by this browser and by the app's own code, and how far the two
+  are apart in steps of 8 bits.</p>
+<table><thead><tr><th>Moment<th>Form<th>Frame<th>Browser<th>App<th>Farthest<th>Mean</thead><tbody></tbody></table>
+<script type="module">
+  // Serve the `Web` directory and open this page. The app's pictures come from
+  // `tests/reference/make.sh`.
+  import { SkyLightRenderer } from "../src/light/renderer.js";
+  import { skyComposition } from "../src/sky/composition.js";
+  import { skyEphemeris } from "../src/sky/ephemeris.js";
+
+  const reference = await (await fetch("reference/reference.json")).json();
+  const rows = document.querySelector("tbody");
+  const renderer = new SkyLightRenderer(document.createElement("canvas"));
+  let farthest = 0;
+
+  for (const picture of reference.pictures) {
+    const moment = reference.skies.find(({ name }) => name === picture.moment);
+    renderer.draw({
+      ...picture,
+      composition: skyComposition(
+        skyEphemeris(moment.time, moment.place), moment.place, picture.size),
+      // Taken from the reference: a browser has only one time zone.
+      pattern: moment.pattern,
+    });
+    const { width, height } = renderer.canvas;
+    const drawn = new Uint8ClampedArray(width * height * 4);
+    renderer.readPixels().forEach((row, y) => drawn.set(row, y * width * 4));
+
+    const app = new Uint8ClampedArray(drawn.length).fill(255);
+    Uint8Array.from(atob(picture.pixels), (character) => character.charCodeAt(0))
+      .forEach((value, index) => { app[Math.floor(index / 3) * 4 + (index % 3)] = value; });
+
+    const differences = drawn.map((value, index) => Math.abs(value - app[index]));
+    const most = Math.max(...differences);
+    const mean = differences.reduce((sum, value) => sum + value, 0) / (width * height * 3);
+    farthest = Math.max(farthest, most);
+
+    const row = rows.insertRow();
+    for (const text of [picture.moment, picture.form, picture.frame]) row.insertCell().textContent = text;
+    for (const pixels of [drawn, app]) {
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      canvas.getContext("2d").putImageData(new ImageData(pixels, width, height), 0, 0);
+      row.insertCell().append(canvas);
+    }
+    row.insertCell().textContent = most;
+    row.insertCell().textContent = mean.toFixed(2);
+    row.classList.toggle("far", most > 2);
+  }
+  document.querySelector("#result").textContent = farthest <= 2
+    ? `All ${reference.pictures.length} pictures match (at most ${farthest} of 255 apart)`
+    : `The light differs by up to ${farthest} of 255`;
+</script>
+</html>

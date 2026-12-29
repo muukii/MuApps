@@ -33,6 +33,9 @@ sources live under `Sources/<TargetName>`, and test sources live under
 `Sources/ToneCurveUI`, and their tests in matching target-named folders under
 `Tests/`.
 
+A web version of an app lives in `Web/` at the project root. It belongs to no Swift
+target, and changes there do not start an iOS deployment.
+
 Project-level resources and configuration that are not owned by one Swift
 target—such as icons, metadata, tools, and xcconfig files—remain at the project
 root.

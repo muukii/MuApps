@@ -1,0 +1,13 @@
+{
+  "name": "Dusklit",
+  "short_name": "Dusklit",
+  "description": "The light of the sky above you, on your screen.",
+  "start_url": "./",
+  "display": "fullscreen",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [
+    { "src": "icons/dusk-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/dusk-180.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

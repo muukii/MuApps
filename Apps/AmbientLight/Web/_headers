@@ -1,0 +1,7 @@
+# The page loads only its own files and sends nothing anywhere. The two hashes are the styles
+# that mu-ui/tokens.js and mu-ui/semantics.js write; tests/mu-ui.test.js checks them.
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'sha256-+vbodmdn1S3xkDAU1nyZGjD+DpgUeJqmIwOLH52GASQ=' 'sha256-989dCKwidHvpxznGeoKqlbNvK7r0IfI/CHdgyXD8AbM='; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Permissions-Policy: geolocation=(self), fullscreen=(self), screen-wake-lock=(self), camera=(), microphone=()
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff

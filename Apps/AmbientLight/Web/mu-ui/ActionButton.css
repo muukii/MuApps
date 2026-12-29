@@ -1,0 +1,60 @@
+.action {
+  all: unset; position: relative; display: inline-flex; flex: none; max-width: 100%; box-sizing: border-box; cursor: pointer; pointer-events: auto;
+  user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+/* The face is what is seen and clipped to its corner; the button around it stays whole, for the finger. */
+.action > span {
+  display: flex; align-items: center; justify-content: center; gap: var(--s4); box-sizing: border-box; width: 100%; text-align: center;
+  transition: scale var(--press-time, .2s) var(--ease-press, ease-out), opacity var(--press-time, .2s) var(--ease-press, ease-out);
+}
+.action.compact > span { min-height: var(--h-compact); min-width: calc(var(--h-compact) * var(--capsule)); padding: 0 var(--s12); font: var(--label); }
+.action.regular > span { min-height: var(--h-regular); min-width: calc(var(--h-regular) * var(--capsule)); padding: 0 var(--s16); font: var(--control); }
+.action.large > span { min-height: var(--h-large); min-width: calc(var(--h-large) * var(--capsule)); padding: 0 var(--s24); font: var(--control); }
+/* Those that stay on stand in rows, so they are narrower. */
+.action.stays > span { padding: 0 var(--s12); } .action.stays.large > span { padding: 0 var(--s16); }
+.action small { margin-left: var(--s4); font: inherit; font-weight: 400; font-variant-numeric: tabular-nums; }
+.action.with-icon.large:not(.icon-only) > span { padding-left: var(--s16); }
+/* A circle: as wide as it is high. */
+.action.icon-only > span { min-width: 0; padding: 0; } .action.icon-only.large { width: var(--h-large); } .action.icon-only.regular { width: var(--h-regular); } .action.icon-only.compact { width: var(--h-compact); }
+.action svg { flex: none; width: var(--icon-regular); height: var(--icon-regular); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; } .action.compact svg { width: var(--icon-small); height: var(--icon-small); }
+
+/* The key that does the same, where there is a keyboard to press it on. */
+.action kbd { display: none; align-items: center; margin: 0 calc(-1 * var(--s4)) 0 var(--s4); font: var(--label); font-size: .6875rem; opacity: .7; } @media (hover: hover) { .action kbd { display: flex; } }
+.action .cap { padding: 1px var(--s4); box-shadow: inset 0 0 0 1px currentColor; } .action kbd svg { width: var(--icon-small); height: var(--icon-small); }
+
+.action.filled > span { background: var(--color-emphasis); color: var(--color-on-emphasis); }
+/* One that stays on and is off: no face, and words that step back. Its room is the same, so nothing moves. Once on, it is soft,
+   with the tint laid over what is behind it, so it shows on the page and on a card. At 18% the words stay readable in every tint. */
+.action.stays.soft > span { background: color-mix(in srgb, var(--color-emphasis-text) 18%, transparent); }
+.action.unchosen > span { color: var(--color-text-secondary); box-shadow: inset 0 0 0 1px var(--outline); } @media (hover: hover) { .action.unchosen:not([disabled]):not([data-disabled]):hover > span { color: var(--color-text); } }
+.action.soft > span { background: var(--color-emphasis-soft); color: var(--color-emphasis-text); box-shadow: inset 0 0 0 1px var(--outline); }
+.action.floating > span { position: relative; isolation: isolate; background: var(--color-over-rim); color: var(--color-on-over); }
+.action.floating i { position: absolute; inset: 1px; z-index: -1; background: var(--color-over); }
+
+.action:active > span, .action.pressed > span { scale: .97; opacity: .8; }
+.action:focus-visible { outline: none; } .action:focus-visible > span { outline: 2px solid currentColor; outline-offset: -4px; }
+
+/* What cannot be pressed loses the tint. */
+.action[disabled], .action[data-disabled] { cursor: default; }
+.action[disabled] > span, .action[data-disabled] > span { background: var(--color-disabled); color: var(--color-on-disabled); scale: none; opacity: 1; }
+.action[disabled] small, .action[data-disabled] small { color: inherit; } .action.unchosen[disabled] > span, .action.unchosen[data-disabled] > span { background: none; } .action.stays.soft[disabled] > span, .action.stays.soft[data-disabled] > span { background: var(--color-disabled); }
+.action[disabled] i, .action[data-disabled] i { background: var(--color-disabled); }
+
+@media (pointer: coarse) { .action.compact::after { content: ""; position: absolute; inset: -8px 0; } .action.regular::after { content: ""; position: absolute; inset: -4px 0; } }
+
+/* Words alone. It is as large as its words and never gets a face, so the words stand in line with what is around them.
+   The span carries the focus ring and takes no room. What can be pressed is not seen and takes none either: 12 past the
+   words at the sides, 44 high. So 24 between two of them, and 12 or more to a face. */
+.action.plain { justify-content: center; align-items: center; --own: 1.21875rem; } .action.plain.compact { --own: 1.05625rem; }
+.action.plain > span { width: auto; min-width: 0; min-height: 0; margin: calc(-1 * var(--s4)) calc(-1 * var(--s8)); padding: var(--s4) var(--s8); color: var(--color-emphasis-text); transition-property: color, opacity; }
+.action.plain.with-icon.large > span { padding-left: var(--s8); }
+.action.plain::after { content: ""; position: absolute; background: var(--room, none); inset: calc((var(--own) - var(--h-large)) / 2) calc(-1 * var(--s12)); }
+.action.plain.icon-only { width: auto; --own: var(--icon-regular); } .action.plain.icon-only.compact { --own: var(--icon-small); }
+.action.plain.icon-only > span { margin: calc(-1 * var(--s8)); padding: var(--s8); } .action.plain.icon-only::after { inset: calc((var(--own) - var(--h-large)) / 2); }
+@media (hover: hover) { .action.plain:not([disabled]):not([data-disabled]):hover > span { color: var(--color-emphasis-text-over); } }
+.action.plain:active > span, .action.plain.pressed > span { scale: none; opacity: .2; transition-duration: 0s; } .action.plain:focus-visible > span { outline-offset: -2px; }
+.action.plain[disabled] > span, .action.plain[data-disabled] > span { background: none; color: var(--color-on-disabled); opacity: 1; }
+
+/* The reader's own colours take away faces, so there an edge shows what can be pressed. */
+@media (forced-colors: active) { .action > span { border: 1px solid ButtonText; } .action.filled > span, .action.stays.soft > span { forced-color-adjust: none; background: Highlight; color: HighlightText; } }
+@media (prefers-reduced-motion: reduce) { .action > span { transition: none; } .action:active > span, .action.pressed > span { scale: none; } }

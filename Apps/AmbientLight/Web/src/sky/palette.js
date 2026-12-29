@@ -1,0 +1,114 @@
+// The five colors of the sky, from the far shadow to the source of the light, in
+// Oklab. A port of `SkyPalette.swift`, which tells how the colors were chosen.
+
+import { mix, smoothstep } from "./math.js";
+
+/** The share of its linear light that the brightest color keeps at night. */
+const nightBrightness = 0.30;
+const dimmingWeights = [0.35, 0.5, 0.8, 1, 1];
+const moonHueWeights = [0, 0, 0, 1.3, 2.1];
+
+const key = (altitude, ...hexColors) => ({ altitude, colors: hexColors.map(oklab) });
+
+const nightfall = key(-18, 0x050818, 0x0a1030, 0x101a4c, 0x16266a, 0x203a90);
+const day = key(50, 0x5a80a4, 0x93bcd8, 0xc6dce2, 0xf2f0e0, 0xfffcf2);
+const evenings = [
+  nightfall,
+  key(-9.2, 0x0b0c38, 0x261565, 0x3d2e91, 0x5450af, 0x6165bd),
+  key(-6.6, 0x100c3d, 0x421a6f, 0x74348c, 0xa0569c, 0xba73aa),
+  key(-3.8, 0x1b1350, 0x602c7d, 0xb43d80, 0xe06e86, 0xf5958b),
+  key(-0.5, 0x162a5e, 0x7e4082, 0xe45856, 0xf87c44, 0xffa273),
+  key(5, 0x1e3c70, 0x985a97, 0xf5775a, 0xffa768, 0xffcb82),
+  key(12, 0x385588, 0xba81bc, 0xfca086, 0xfec790, 0xfee4b8),
+  key(22, 0x5a78a8, 0xc0a8d0, 0xf6c8bc, 0xfddebe, 0xfff6de),
+  key(32, 0x5d7dac, 0xa3bbe7, 0xdcd5ed, 0xfaedd5, 0xfffaea),
+  day,
+];
+const mornings = [
+  nightfall,
+  key(-9.5, 0x061442, 0x06296c, 0x0a4c9a, 0x1e79c7, 0x549ee8),
+  key(-7, 0x0b1f52, 0x0c3f86, 0x2a6cbb, 0x5e99e0, 0x90acf3),
+  key(-3.4, 0x16285e, 0x2c5298, 0x4b99d2, 0xd2aed0, 0xf8c9be),
+  key(0.5, 0x34548e, 0x6494d2, 0xaac4f0, 0xf8bfcd, 0xffe6c4),
+  key(3.5, 0x4070a8, 0x7cb0de, 0xc0cef2, 0xfed0cc, 0xffe9ba),
+  key(10, 0x4f7eb4, 0x88bbe4, 0xc8dff3, 0xf8e4dc, 0xfff4d4),
+  key(22, 0x6c98c0, 0x9fc7e5, 0xd6e4f0, 0xf7eede, 0xfffaea),
+  day,
+];
+const moonlights = [
+  key(2, 0x140a14, 0x30182a, 0x5c3030, 0xc0743c, 0xffcf96),
+  key(10, 0x0b0b1e, 0x1e1c40, 0x3c3564, 0xb4949c, 0xfdeacb),
+  key(24, 0x070c1e, 0x101d42, 0x21396c, 0x7f9cc8, 0xeef4ff),
+];
+
+/**
+ * @param {number} moonPresence How far moonlight has replaced the sun's colors, from 0 to 1.
+ * @returns {number[][]} Five colors as Oklab lightness, a and b, darkest first.
+ */
+export function skyPalette(sky, moonPresence) {
+  const sunAltitude = sky.sun.altitude;
+  const sunColors = mixColors(
+    colorsAt(evenings, sunAltitude),
+    colorsAt(mornings, sunAltitude),
+    morning(sky.sun.azimuth),
+  );
+
+  // A thinner moon darkens everything but its own light.
+  const moonColors = colorsAt(moonlights, sky.moon.altitude).map(([l, a, b], index) => [
+    index < 4 ? l * (0.72 + 0.28 * sky.moonAppearance.illuminatedFraction) : l, a, b,
+  ]);
+
+  const colors = mixColors(sunColors, moonColors, moonPresence);
+
+  // At night the light itself comes down: the bright colors most and the shadows
+  // least. A pale light turned down is only gray, so moonlight takes on the hue of
+  // its own middle tone as it dims.
+  const dimming = (1 - Math.cbrt(nightBrightness)) * (1 - smoothstep(-12, -3, sunAltitude));
+  return colors.map(([l, a, b], index) => {
+    const remaining = 1 - dimming * dimmingWeights[index];
+    const hueGain = dimming * moonHueWeights[index] * moonPresence;
+    return [
+      l * remaining,
+      a * remaining + colors[2][1] * hueGain,
+      b * remaining + colors[2][2] * hueGain,
+    ];
+  });
+}
+
+/** How far the sky belongs to the morning, from 0 to 1. */
+export function morning(sunAzimuth) {
+  return smoothstep(-0.35, 0.35, Math.sin(sunAzimuth * Math.PI / 180));
+}
+
+function colorsAt(keys, altitude) {
+  const upper = keys.findIndex((key) => altitude <= key.altitude);
+  if (upper < 0) return keys.at(-1).colors;
+  if (upper === 0) return keys[0].colors;
+  const below = keys[upper - 1];
+  const above = keys[upper];
+  return mixColors(
+    below.colors, above.colors, smoothstep(below.altitude, above.altitude, altitude),
+  );
+}
+
+function mixColors(from, to, amount) {
+  return from.map((color, index) => color.map((value, part) => mix(value, to[index][part], amount)));
+}
+
+function oklab(hex) {
+  const linear = (shift) => {
+    const value = ((hex >> shift) & 0xff) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  };
+  const r = linear(16);
+  const g = linear(8);
+  const b = linear(0);
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [
+    0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
+  ];
+}

@@ -64,7 +64,8 @@ class ChangedAppSelectionTests(unittest.TestCase):
       directory = str(Path(app["project_path"]).parent)
       for path in ("Tests/UnitTests.swift", "UITests/Flow.swift", "docs/SPECIFICATION.md",
                    "docs/example.png", "README.md", "AGENTS.md", "AGENT.md", "CLAUDE.md",
-                   "Note.md", "metadata/en-US/description.txt", "Tools/MakeIcon.swift"):
+                   "Note.md", "metadata/en-US/description.txt", "Tools/MakeIcon.swift",
+                   "Web/src/main.js"):
         with self.subTest(app=app["name"], path=path):
           self.assertEqual(changed_apps.select_apps(CATALOG, [f"{directory}/{path}"]), [])
 

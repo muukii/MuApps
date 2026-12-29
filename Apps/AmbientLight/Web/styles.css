@@ -1,0 +1,215 @@
+/* The values and the buttons come from mu-ui. What it calls "over" lies on the light, a
+   "container" holds what belongs together. Corners are drawn from `data-corner`. The tint
+   stays black and white, so all color is left to the light. */
+
+:root {
+  --top: max(var(--s16), env(safe-area-inset-top));
+  --right: max(var(--s16), env(safe-area-inset-right));
+  --bottom: max(var(--s16), env(safe-area-inset-bottom));
+  --left: max(var(--s16), env(safe-area-inset-left));
+  --panel-padding: var(--s12);
+  --grabber: var(--s24);
+  --low-panel: calc(var(--grabber) + var(--h-regular) + var(--panel-padding));
+}
+
+* { box-sizing: border-box; margin: 0; }
+
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: #000; }
+
+body {
+  color: var(--color-text);
+  font: var(--body);
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+[hidden] { display: none !important; }
+
+button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+
+svg {
+  width: var(--icon-regular); height: var(--icon-regular); flex: none;
+  fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
+}
+
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* The lit rim is what shows around the face inside, as on a floating button. */
+.over { position: relative; background: var(--color-over-rim); color: var(--color-on-over); }
+.over > i { position: absolute; inset: 1px; background: var(--color-over); }
+
+.container { background: var(--color-container); box-shadow: inset 0 0 0 1px var(--color-separator); }
+
+.note { font: var(--small); color: var(--color-text-secondary); }
+
+/* The light */
+
+#stage {
+  position: fixed; inset: 0; display: block; width: 100%; height: 100%; outline: none;
+  animation: rise 3s cubic-bezier(0.2, 0, 0, 1) both;
+}
+@keyframes rise { from { opacity: 0 } }
+#stage canvas {
+  position: absolute; inset: 0; margin: auto;
+  opacity: 0; transition: opacity 0.8s linear;
+}
+#stage canvas.shown { opacity: 1; }
+#stage canvas.capsule { border-radius: 9999px; }
+
+/* The controls, which come and go together */
+
+#controls {
+  position: fixed; inset: 0; pointer-events: none;
+  padding: var(--top) var(--right) var(--bottom) var(--left);
+  opacity: 0; transition: opacity 0.35s;
+}
+#controls:not([inert]) { opacity: 1; }
+#controls:not([inert]) :is(button, #ruler, #panel) { pointer-events: auto; }
+
+.toolbar { position: absolute; top: var(--top); right: var(--right); display: flex; gap: var(--s8); }
+
+#time {
+  position: absolute; right: var(--right);
+  top: calc(var(--top) + var(--h-large) + var(--s16));
+  bottom: calc(var(--bottom) + var(--low-panel) + var(--s16));
+  display: flex; align-items: center; gap: var(--s8);
+}
+/* Clears the raised panel, or the low one where there is no more room. */
+@media (orientation: portrait) and (max-width: 719px) {
+  #time { bottom: calc(var(--bottom) + var(--low-panel) + 13rem); }
+}
+@media (min-width: 720px) {
+  #time { bottom: calc(var(--top) + var(--h-large) + var(--s16)); }
+}
+
+.readout { position: relative; }
+.time-label {
+  min-height: var(--h-large); padding: 0 var(--s16); display: flex; align-items: center; gap: var(--s4);
+  font: var(--strong); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.time-label span { position: relative; }
+#time-day:empty { display: none; }
+#now-place {
+  position: absolute; right: 0; top: calc(100% + var(--s8));
+  transition: opacity 0.2s, visibility 0.2s;
+}
+#now-place.absent { opacity: 0; visibility: hidden; }
+
+#ruler { width: var(--h-large); height: 100%; max-height: 24rem; }
+#ruler canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#ruler b {
+  position: absolute; left: var(--s8); right: var(--s8); top: calc(50% - 1.5px); height: 3px;
+  background: var(--color-on-over); pointer-events: none;
+}
+#ruler-scroller {
+  position: absolute; inset: 0; overflow: hidden scroll; overscroll-behavior: contain;
+  scrollbar-width: none; cursor: grab; touch-action: pan-y;
+}
+#ruler-scroller::-webkit-scrollbar { display: none; }
+#ruler-scroller.grabbed { cursor: grabbing; }
+#ruler-scroller:focus-visible { outline-offset: -4px; }
+
+#panel {
+  position: absolute; bottom: var(--bottom); left: 0; right: 0; margin: auto;
+  width: min(26.5rem, 100% - var(--left) - var(--right));
+  max-height: calc(100% - var(--top) - var(--bottom)); overflow: hidden auto; scrollbar-width: none;
+  padding: 0 var(--panel-padding) var(--panel-padding);
+}
+/* On a phone on its side, the panel makes room for the time beside the ruler. */
+@media (min-width: 640px) and (max-width: 1000px) and (max-height: 500px) {
+  #panel { margin-left: var(--left); }
+}
+#grabber { display: block; width: 100%; height: var(--grabber); touch-action: none; }
+#grabber i { display: block; width: 2.25rem; height: 5px; margin: auto; background: var(--color-text-secondary); }
+#grabber:focus-visible { outline-offset: -4px; }
+
+#timer { display: flex; align-items: center; gap: var(--s8); min-height: var(--h-regular); }
+#timer > svg { margin: 0 var(--s4) 0 var(--s8); }
+#timer .action { flex: 1; }
+#timer output { flex: 1; font: var(--strong); font-variant-numeric: tabular-nums; }
+#timer output:not([hidden]) ~ ui-button .action { flex: none; }
+
+#looks {
+  display: grid; grid-template-rows: 0fr; opacity: 0;
+  transition: grid-template-rows 0.4s var(--ease-open), opacity 0.2s;
+}
+#looks:not([inert]) { grid-template-rows: 1fr; opacity: 1; }
+#looks > div { overflow: hidden; display: flex; gap: var(--s8); min-height: 0; }
+#looks fieldset {
+  flex: 1; min-width: 0; border: 0; padding: 0; display: flex; justify-content: space-around;
+}
+#looks legend { width: 100%; padding: var(--s16) 0 var(--s4); text-align: center; font: var(--label); color: var(--color-text-secondary); }
+#looks label {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--s4);
+  padding: var(--s4); font: var(--label); white-space: nowrap; cursor: pointer;
+  transition: scale 0.2s var(--ease-press);
+}
+#looks label:active { scale: 0.97; }
+#looks input { position: absolute; opacity: 0; }
+#looks label:has(:focus-visible) { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+/* Around the chosen picture lies a ring with the same center as the picture's own corners. */
+.picture, .picture > span { display: block; padding: 2px; }
+.picture > span { background: var(--color-container); }
+.picture canvas { display: block; background: #000; }
+input:checked + .picture { background: var(--color-emphasis); }
+
+/* Settings */
+
+dialog {
+  margin: auto; width: min(26.5rem, 100% - 2 * var(--s16)); max-height: none; padding: 0;
+  overflow: visible; border: 0; background: none; color: inherit;
+  filter: drop-shadow(0 7px 22px rgb(0 0 0 / 0.16));
+}
+dialog > div { padding: var(--s24); max-height: calc(100dvh - 2 * var(--s16)); overflow: auto; }
+/* The title takes the focus when the settings open, and needs no ring. */
+dialog h2:focus { outline: none; }
+dialog::backdrop { background: rgb(0 0 0 / 0.4); }
+dialog[open] { animation: open 0.4s var(--ease-open), rise 0.2s; }
+@keyframes open { from { scale: 0.96 } }
+dialog header { display: flex; justify-content: space-between; align-items: center; }
+dialog h2 { font: var(--heading); }
+dialog h3 { margin: var(--s24) 0 var(--s4); font: var(--strong); }
+dialog #use-location .action { display: flex; width: fit-content; margin: var(--s12) 0; }
+#location-note { margin-top: var(--s8); }
+.links { display: flex; flex-wrap: wrap; gap: var(--s12) var(--s24); padding-top: var(--s4); }
+
+/* The first visit, over the live light */
+
+#introduction {
+  position: fixed; inset: 0; overflow: auto; display: flex;
+  padding: var(--top) var(--right) var(--bottom) var(--left);
+  background: linear-gradient(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.4) 40%, rgb(0 0 0 / 0.88));
+}
+#introduction > div { margin: auto auto 0; padding: var(--s12); width: 100%; max-width: 35rem; }
+#introduction .brand { font: var(--strong); }
+#introduction h2 { margin: var(--s8) 0 var(--s12); font: var(--display); }
+#introduction ul {
+  list-style: none; padding: 0; margin: var(--s24) 0; display: flex; flex-wrap: wrap; gap: var(--s12) var(--s24);
+  font: var(--control);
+}
+#introduction li { display: flex; align-items: center; gap: var(--s8); }
+#introduction .action { width: 100%; }
+
+/* The timer has run out */
+
+#rest {
+  position: fixed; inset: 0; width: 100%; height: 100%; background: #000; color: var(--color-text-receding);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s4);
+  outline: none; animation: rise 0.8s linear both;
+}
+#rest svg { width: 2rem; height: 2rem; stroke-width: 1.2; margin-bottom: var(--s8); }
+#rest strong { font: var(--heading); }
+#rest span { font: var(--small); }
+
+#failure {
+  position: fixed; inset: 0; display: grid; place-items: center; padding: var(--s32); text-align: center;
+  background: #000;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #looks, #looks label { transition: none; }
+  dialog[open] { animation: rise 0.2s; }
+}
