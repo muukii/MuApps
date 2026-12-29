@@ -154,3 +154,15 @@ test("a bookmark is found by its own name, and nothing else is", () => {
   assert.equal(library.bookmark("B1"), bookmark);
   assert.equal(library.bookmark("A"), null);
 });
+
+test("of two records of progress for one video the newest counts, whichever was read last", () => {
+  const older = { ...progress("A", 100), id: "P1", position: 11 };
+  const newer = { ...progress("A", 200), id: "P2", position: 22 };
+  const library = libraryOf(video("A"), older, newer);
+  assert.equal(library.progress("A").position, 22);
+
+  library.apply({ records: [{ ...newer }] });
+  assert.equal(library.progress("A").position, 22);
+  library.apply({ records: [{ ...older }] });
+  assert.equal(library.progress("A").position, 22);
+});

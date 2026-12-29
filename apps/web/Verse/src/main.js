@@ -33,6 +33,10 @@ const playerView = new PlayerView({
   onLeave: () => {
     location.hash = listAddress;
   },
+  // A sync gets the same answer from iCloud and leads to the sign-in.
+  onSignInExpired: () => {
+    if (session && !isSample) sync();
+  },
 });
 
 const sourceName = document.createElement("span");
@@ -134,7 +138,9 @@ async function sync() {
       // A sign-in lasts half an hour, or two weeks with "Keep me signed in". The next
       // "change" of the account leads to the way to sign in.
       hasSignInExpired = true;
-      cloud.signInAgain();
+      cloud.signInAgain().catch((error) => {
+        if (!cloud.isSignedIn) document.querySelector("#welcome-text").textContent = connectionFailure(error);
+      });
       return;
     }
     showNotice(`The library could not be read from iCloud (${error.code ?? error.message}).`);

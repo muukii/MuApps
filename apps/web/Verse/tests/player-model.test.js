@@ -370,3 +370,15 @@ test("a repeated cue that reaches the end of the file starts again at the cue", 
   assert.deepEqual(player.seeks, [9]);
   assert.equal(player.playing, true);
 });
+
+test("a repeated last line that ends just before the end of the video starts again at the line, not at 0", async () => {
+  const lastCues = [...cues, { id: 3, startTime: 90, endTime: 99.8, text: "four", words: null }];
+  const { player, model, playTo } = await started({ model: { cues: lastCues } });
+  model.repeatCue(3);
+  playTo(90.1);
+  player.seeks.length = 0;
+
+  playTo(99.6);
+
+  assert.deepEqual(player.seeks, [90]);
+});

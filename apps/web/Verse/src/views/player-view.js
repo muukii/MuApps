@@ -24,6 +24,7 @@ function youTubeFailure(code) {
 /** One video with its controls and its subtitles. */
 export class PlayerView {
   #library;
+  #onSignInExpired;
   #session = null;
   #video = null;
   #model = null;
@@ -44,8 +45,9 @@ export class PlayerView {
   #transcript;
   #buttons;
 
-  constructor({ library, onLeave }) {
+  constructor({ library, onLeave, onSignInExpired }) {
     this.#library = library;
+    this.#onSignInExpired = onSignInExpired;
     this.#transcript = new TranscriptView({
       onSeek: (seconds) => this.#model?.seek(seconds),
       onRemoveBookmark: (id) => this.#change(() => this.#session.deleteBookmark(id)),
@@ -136,7 +138,11 @@ export class PlayerView {
 
     session.loadTranscript(video.id).then(
       (transcript) => isStillOpen() && this.#setCues(transcript?.cues ?? []),
-      () => isStillOpen() && this.#transcript.setFailed(),
+      (error) => {
+        if (!isStillOpen()) return;
+        this.#transcript.setFailed();
+        this.#followFailure(error);
+      },
     );
 
     if (kind === "youtube") {
@@ -146,10 +152,21 @@ export class PlayerView {
         onError: (code) => this.#say(youTubeFailure(code)),
       });
     } else {
-      const address = await session.mediaURL(video.id).catch(() => null);
+      let address = null;
+      let failure = null;
+      try {
+        address = await session.mediaURL(video.id);
+      } catch (error) {
+        failure = error;
+      }
       if (!isStillOpen()) return;
+      if (failure) {
+        this.#say(`The page could not ask iCloud for the file (${failure.code ?? failure.message}).`);
+        this.#followFailure(failure);
+        return;
+      }
       if (!address) {
-        this.#say("Media Unavailable. The original file is not in iCloud, or the page could not ask for it.");
+        this.#say("Media Unavailable. The original file is not in iCloud.");
         return;
       }
       this.#player = mediaPlayer(this.#stage, {
@@ -172,8 +189,10 @@ export class PlayerView {
     model.addEventListener("change", () => this.#drawState());
     // The save at the end of a video can fail after the next one is open. That is not said there.
     model.addEventListener("savefailure", () => {
+      if (!isStillOpen()) return;
       const { code, message } = model.lastSaveError;
-      if (isStillOpen()) this.#say(`The place in this video could not be saved to iCloud (${code ?? message}).`);
+      this.#say(`The place in this video could not be saved to iCloud (${code ?? message}).`);
+      this.#followFailure(model.lastSaveError);
     });
     this.#model = model;
     this.#drawState();
@@ -239,7 +258,13 @@ export class PlayerView {
       await work();
     } catch (error) {
       this.#say(`The change could not be saved to iCloud (${error.code ?? error.message}).`);
+      this.#followFailure(error);
     }
+  }
+
+  /** A sign-in that iCloud ended shows in whatever request comes next. The page then leads back to the sign-in. */
+  #followFailure(error) {
+    if (error?.code === "AUTHENTICATION_REQUIRED") this.#onSignInExpired();
   }
 
   #say(text) {

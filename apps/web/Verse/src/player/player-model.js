@@ -140,7 +140,8 @@ export class PlayerModel extends EventTarget {
         this.seek(range.start);
         if (!this.#isLooping) this.#player.pause();
       } else if (this.#isLooping && duration > 0 && time >= duration - loopMargin) {
-        this.seek(0);
+        // A repeated last line can end inside the margin. It starts again at the line.
+        this.seek(range?.start ?? 0);
       } else {
         this.#setTime(time);
       }

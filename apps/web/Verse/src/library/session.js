@@ -111,6 +111,9 @@ export class LibrarySession {
   }
 
   deleteBookmark(bookmarkID) {
+    // The delete does not ask what the record is, so the page does: a wrong name must never
+    // take a video and its file away.
+    if (!this.#library.bookmark(bookmarkID)) return Promise.reject(new TypeError("There is no such bookmark."));
     return this.#inBookmarkTurn(() => this.#deleteBookmark(bookmarkID));
   }
 
@@ -228,9 +231,8 @@ export class LibrarySession {
   }
 
   async #deleteBookmark(bookmarkID) {
-    // The delete does not ask what the record is, so the page does: a wrong name must never
-    // take a video and its file away.
-    if (!this.#library.bookmark(bookmarkID)) throw new TypeError("There is no such bookmark.");
+    // The change before this one may have removed it already. Only a bookmark is ever sent.
+    if (!this.#library.bookmark(bookmarkID)) return;
     this.#requireOpen();
     await this.#zone.delete(bookmarkID);
     this.#apply([], [bookmarkID]);

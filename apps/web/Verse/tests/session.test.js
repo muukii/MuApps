@@ -431,3 +431,14 @@ test("a session that was closed drops what iCloud still answers and writes nothi
   await assert.rejects(session.toggleBookmark(videoName, cue));
   assert.equal(database.record(await progressName()), undefined);
 });
+
+test("a bookmark that another change removed while this one waited is simply gone", async () => {
+  const { session, library } = await sessionOf([videoRecord()]);
+  await session.toggleBookmark(videoName, cue);
+  const [bookmark] = library.bookmarks(videoName);
+
+  const outcomes = await Promise.all([session.toggleBookmark(videoName, cue), session.deleteBookmark(bookmark.id), session.deleteBookmark(bookmark.id)]);
+
+  assert.deepEqual(outcomes, ["removed", undefined, undefined]);
+  assert.deepEqual(library.bookmarks(videoName), []);
+});

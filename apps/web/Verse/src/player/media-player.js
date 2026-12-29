@@ -3,7 +3,8 @@
  * The page draws the controls, so the element shows none of its own.
  *
  * `onError` is called when the file cannot be loaded, at the start or later: the address of a
- * file in iCloud is good for about an hour. `onEnded` is called when the file played to its end.
+ * file in iCloud is good for about an hour. `onEnded` is called when the file played to its end,
+ * not when a paused file was moved there.
  */
 export function mediaPlayer(host, { kind, address, startTime, onError, onEnded }) {
   let isDestroyed = false;
@@ -15,7 +16,17 @@ export function mediaPlayer(host, { kind, address, startTime, onError, onEnded }
   // file: a phone may load nothing of it until the reader presses Play.
   element.currentTime = startTime;
   element.addEventListener("error", () => !isDestroyed && onError());
-  element.addEventListener("ended", () => !isDestroyed && onEnded());
+  // A browser pauses a file that plays out, just before it says "ended". A paused file that is
+  // moved to its end gets "ended" without that pause.
+  let hasPlayedOut = false;
+  element.addEventListener("pause", () => {
+    hasPlayedOut = element.ended;
+  });
+  for (const type of ["play", "seeking"]) element.addEventListener(type, () => (hasPlayedOut = false));
+  element.addEventListener("ended", () => {
+    if (!isDestroyed && hasPlayedOut) onEnded();
+    hasPlayedOut = false;
+  });
   host.append(element);
 
   return {

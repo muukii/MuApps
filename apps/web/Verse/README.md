@@ -159,8 +159,13 @@ stand-in for YouTube's player, and with a stand-in for CloudKit JS.
 - Whether iCloud answers a save with the whole record. The page reads the record again when it
   does not.
 - What iCloud answers for a kept sign-in that it no longer takes. The page handles
-  `AUTHENTICATION_REQUIRED`, by leading back to the sign-in. If it instead says "iCloud did
-  not accept the page" at every load, delete the cookies of the page.
+  `AUTHENTICATION_REQUIRED` from any request, by dropping the kept sign-in and leading back to
+  the sign-in screen. That closes a video that is open, a YouTube video too. If the page
+  instead says "iCloud did not accept the page" at every load, delete the cookies of the
+  page. If it asks to sign in again right after a sign-in, iCloud gives that answer to a
+  sign-in that is still good, and `sync()` in `src/main.js` is where to look.
+- A request that iCloud never answers. CloudKit JS sets no time limit, and neither does the
+  page: syncing and bookmark changes then wait until the page is loaded again.
 - That the app reads a record that the page wrote.
 - That the names the page gives a record of progress are the app's. `tests/identity.test.js`
   compares them with a second implementation of the rule in `VerseRecordIdentity.swift`, not
@@ -170,5 +175,6 @@ stand-in for YouTube's player, and with a stand-in for CloudKit JS.
 - An imported file on an iPhone, and Safari and Firefox in general.
 
 A second opinion on the code exists: four reviewers read it before the first deploy, each
-with a second reader who tried to refute the findings. What they found in the page is fixed.
-What they could not decide without the real services is in the list above.
+with a second reader who tried to refute the findings, and two more pairs read the fixes.
+What they found in the page is fixed. What they could not decide without the real services
+is in the list above.

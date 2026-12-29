@@ -62,10 +62,11 @@ export class CloudKitSession extends EventTarget {
   /**
    * For a sign-in that iCloud no longer accepts: forgets it and asks again who is signed in,
    * which ends in Apple's sign-in button. Apple's own sign-out button does the same two steps.
+   * Rejects when iCloud cannot be asked: there is no button then.
    */
-  signInAgain() {
+  async signInAgain() {
     this.#container.signOut();
-    this.#container.setUpAuth().catch(() => {});
+    await this.#container.setUpAuth();
   }
 
   #follow(userIdentity) {

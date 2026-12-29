@@ -96,13 +96,13 @@ export class Library extends EventTarget {
       .filter(matching(query));
   }
 
-  /** The app keeps one record of progress for a video. */
+  /** The app keeps one record of progress for a video. Should there be more, the newest one counts. */
   progress(videoRecordName) {
-    return this.#of("progress", videoRecordName)[0] ?? null;
+    return this.#newest("progress", videoRecordName, "playedAt");
   }
 
   transcript(videoRecordName) {
-    return this.#of("transcript", videoRecordName)[0] ?? null;
+    return this.#newest("transcript", videoRecordName, "updatedAt");
   }
 
   bookmarks(videoRecordName) {
@@ -111,6 +111,10 @@ export class Library extends EventTarget {
 
   bookmark(id) {
     return this.#one("bookmark", id);
+  }
+
+  #newest(type, videoRecordName, time) {
+    return this.#of(type, videoRecordName).sort((a, b) => b[time] - a[time] || compare(a.id, b.id))[0] ?? null;
   }
 
   #all(type) {
