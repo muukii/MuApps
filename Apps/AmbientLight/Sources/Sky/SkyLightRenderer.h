@@ -24,6 +24,8 @@ void SkyLightRender(
   float displayScale,
   bool hasLitSides,
   float time,
+  float day,
+  simd_float4 pattern,
   simd_float4 sun,
   simd_float4 moon,
   float moonPresence,

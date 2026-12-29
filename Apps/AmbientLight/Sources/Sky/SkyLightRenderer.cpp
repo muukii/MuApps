@@ -8,6 +8,7 @@ namespace {
 
 using namespace simd;
 
+using uint = unsigned int;
 using float2 = simd_float2;
 using float3 = simd_float3;
 using float4 = simd_float4;
@@ -64,6 +65,8 @@ void SkyLightRender(
   float displayScale,
   bool hasLitSides,
   float time,
+  float day,
+  simd_float4 pattern,
   simd_float4 sun,
   simd_float4 moon,
   float moonPresence,
@@ -77,7 +80,8 @@ void SkyLightRender(
     for (size_t x = 0; x < width; x++, pixel += 4) {
       simd_float2 position = simd_make_float2(x + 0.5f, y + 0.5f) / displayScale;
       simd_float3 color = scene(
-        position, size, displayScale, time, sun, moon, moonPresence, 0.0f, stops, 1.0f);
+        position, size, displayScale, time, day, pattern, sun, moon, moonPresence, 0.0f, stops,
+        1.0f);
       pixel[0] = encoded(color.x);
       pixel[1] = encoded(color.y);
       pixel[2] = encoded(color.z);

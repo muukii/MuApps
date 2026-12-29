@@ -267,6 +267,52 @@ struct SkyCompositionTests {
   }
 }
 
+struct SkyPatternTests {
+
+  /// Midnight in London is Greenwich's in winter, and comes an hour before it in
+  /// summer.
+  @Test(arguments: ["Asia/Tokyo", "Europe/Berlin", "Europe/London", "America/Santiago"])
+  func everyDateHasItsOwnPattern(zone: String) throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try #require(TimeZone(identifier: zone))
+    let noon = try #require(
+      calendar.date(from: DateComponents(year: 2026, month: 12, day: 29, hour: 12))
+    )
+    let patterns = try (0..<3 * 365).map { offset in
+      let date = try #require(calendar.date(byAdding: .day, value: offset, to: noon))
+      return SkyPattern(date: date, timeZone: calendar.timeZone)
+    }
+    let neighbors = zip(patterns, patterns.dropFirst())
+    #expect(neighbors.allSatisfy { $1.day == $0.day + 1 })
+    // The largest of the three waves makes most of the difference to be seen.
+    #expect(neighbors.allSatisfy { abs($1.bends.x - $0.bends.x) > 0.5 })
+  }
+
+  /// The clocks change on the two days in Berlin, which take 23 and 25 hours.
+  /// The one in Santiago starts at one o'clock.
+  @Test(arguments: [
+    ("Asia/Tokyo", "2026-12-29T15:00:00Z"),
+    ("Europe/Berlin", "2026-03-28T23:00:00Z"),
+    ("Europe/Berlin", "2026-03-29T22:00:00Z"),
+    ("Europe/Berlin", "2026-10-24T22:00:00Z"),
+    ("Europe/Berlin", "2026-10-25T23:00:00Z"),
+    ("America/Santiago", "2026-09-06T04:00:00Z"),
+  ])
+  func changesOnlyWhileTheLightRestsAtMidnight(zone: String, midnight: String) throws {
+    let timeZone = try #require(TimeZone(identifier: zone))
+    let midnight = try Date(midnight, strategy: .iso8601)
+    func pattern(after seconds: TimeInterval) -> SkyPattern {
+      SkyPattern(date: midnight.addingTimeInterval(seconds), timeZone: timeZone)
+    }
+    #expect(pattern(after: -1).day + 1 == pattern(after: 0).day)
+    #expect(pattern(after: 0).day == pattern(after: 22 * 3_600).day)
+    #expect(pattern(after: -1).strength < 0.001)
+    #expect(pattern(after: 0).strength == 0)
+    #expect(pattern(after: -120).strength == 1)
+    #expect(pattern(after: 120).strength == 1)
+  }
+}
+
 struct SkyLightFrameTests {
 
   private let noInsets = EdgeInsets()

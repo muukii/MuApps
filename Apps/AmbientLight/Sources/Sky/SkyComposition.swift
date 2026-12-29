@@ -8,7 +8,7 @@ import simd
 nonisolated struct SkyComposition: Equatable, Sendable {
 
   /// The moment of the motion the light starts from, and rests at when motion
-  /// is reduced. Shared with the design study, so the two can be compared.
+  /// is reduced.
   static let initialMotionTime: Double = 20
 
   /// Unit vector toward the sunlight: right, up.

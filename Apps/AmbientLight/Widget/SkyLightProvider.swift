@@ -69,7 +69,8 @@ nonisolated struct SkyLightProvider: TimelineProvider {
     return SkyLightEntry(
       date: date,
       light: SkyLightPicture.draw(
-        form: shared.form, sky: sky, coordinate: coordinate, size: size, scale: scale
+        form: shared.form, sky: sky, coordinate: coordinate, pattern: SkyPattern(date: date),
+        size: size, scale: scale
       ),
       scale: scale,
       summary: SkyMoment(sky: sky).summary(sky: sky)

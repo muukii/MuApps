@@ -14,48 +14,72 @@ using namespace metal;
 // Below, the pane is that outline.
 //
 // Coordinates run in units of the pane's shorter side, from its center,
-// with y up. Everything stays in `float`: the hash below falls apart in `half`.
+// with y up. Everything stays in `float`: in `half`, the time of the motion would
+// skip whole seconds.
 
 // MARK: - Noise
 
-static inline float skyHash(float3 cell) {
-  cell = fract(cell * float3(0.1031f, 0.1030f, 0.0973f));
-  cell += dot(cell, cell.yzx + 33.33f);
-  return fract((cell.x + cell.y) * cell.z);
+/// The seconds the motion has run, and the pattern of the day that it plays.
+/// `SkyPattern` tells more about the last three.
+struct SkyMotion {
+  float time;
+  uint day;
+  float3 bends;
+  float strength;
+};
+
+/// An even value from 0 to 1 for each corner of the noise, on each day.
+///
+/// It uses whole numbers, which the CPU and the GPU calculate alike. They round
+/// fractions differently, and a hash makes so much of that difference that the
+/// widget would show another light than the app.
+static inline float skyHash(int x, int y, int z, uint day) {
+  uint h = (uint(x) * 0x9E3779B1u + uint(y) * 0x85EBCA77u + uint(z) * 0xC2B2AE3Du)
+    ^ (day * 0x27D4EB2Fu);
+  h = (h ^ (h >> 16)) * 0x21F0AAADu;
+  h = (h ^ (h >> 15)) * 0xD35A2D97u;
+  h ^= h >> 15;
+  // A float holds 24 bits exactly.
+  return float(h >> 8) / 16777216.0f;
 }
 
-/// Value noise from 0 to 1 with continuous slope and curvature.
-static inline float skyNoise(float3 p) {
+/// Value noise from 0 to 1 with continuous slope and curvature. Every day has
+/// its own, which rests in the middle while its strength is 0.
+static inline float skyNoise(float3 p, SkyMotion motion) {
   float3 cell = floor(p);
   float3 f = p - cell;
   f = f * f * f * (f * (f * 6.0f - 15.0f) + 10.0f);
-  float2 o = float2(0.0f, 1.0f);
-  return mix(
-    mix(mix(skyHash(cell + o.xxx), skyHash(cell + o.yxx), f.x),
-        mix(skyHash(cell + o.xyx), skyHash(cell + o.yyx), f.x), f.y),
-    mix(mix(skyHash(cell + o.xxy), skyHash(cell + o.yxy), f.x),
-        mix(skyHash(cell + o.xyy), skyHash(cell + o.yyy), f.x), f.y),
+  int x = int(cell.x);
+  int y = int(cell.y);
+  int z = int(cell.z);
+  uint d = motion.day;
+  float noise = mix(
+    mix(mix(skyHash(x, y, z, d), skyHash(x + 1, y, z, d), f.x),
+        mix(skyHash(x, y + 1, z, d), skyHash(x + 1, y + 1, z, d), f.x), f.y),
+    mix(mix(skyHash(x, y, z + 1, d), skyHash(x + 1, y, z + 1, d), f.x),
+        mix(skyHash(x, y + 1, z + 1, d), skyHash(x + 1, y + 1, z + 1, d), f.x), f.y),
     f.z);
+  return mix(0.5f, noise, motion.strength);
 }
 
 // MARK: - Motion
 
 /// A very slow unevenness, from -0.5 to 0.5.
-static inline float skyDrift(float2 p, float seed, float time) {
-  return skyNoise(float3(p * 0.7f + seed, time * 0.03f)) - 0.5f;
+static inline float skyDrift(float2 p, float seed, SkyMotion motion) {
+  return skyNoise(float3(p * 0.7f + seed, motion.time * 0.03f), motion) - 0.5f;
 }
 
 /// The sway: slow waves with quicker, smaller ones on top, like wind in a
 /// curtain. Mostly within -1 to 1, and every seed moves by itself.
-static inline float skyAir(float2 p, float seed, float time) {
-  return (skyNoise(float3(p + seed * 7.3f, time * 0.04f + seed)) * 4.0f
-    + skyNoise(float3(p * 1.7f + seed * 3.1f, time * 0.09f + seed)) * 2.0f
-    + skyNoise(float3(p * 2.3f - seed, time * 0.20f + seed))
+static inline float skyAir(float2 p, float seed, SkyMotion motion) {
+  return (skyNoise(float3(p + seed * 7.3f, motion.time * 0.04f + seed), motion) * 4.0f
+    + skyNoise(float3(p * 1.7f + seed * 3.1f, motion.time * 0.09f + seed), motion) * 2.0f
+    + skyNoise(float3(p * 2.3f - seed, motion.time * 0.20f + seed), motion)
     - 3.5f) / 2.2f;
 }
 
-static inline float skyWave(float2 p, float seed, float time) {
-  return skyNoise(float3(p + seed * 5.7f, time * 0.05f + seed)) * 2.0f - 1.0f;
+static inline float skyWave(float2 p, float seed, SkyMotion motion) {
+  return skyNoise(float3(p + seed * 5.7f, motion.time * 0.05f + seed), motion) * 2.0f - 1.0f;
 }
 
 /// Slides the plane along itself in a sine wave.
@@ -64,19 +88,22 @@ static inline float skyWave(float2 p, float seed, float time) {
 /// border stays an S there: a crest passing through would look like a rising
 /// ball. Sliding never folds the plane over, so a border stays one border.
 static inline float2 skySlide(
-  float2 p, float angle, float size, float wavelength, float seed, float time
+  float2 p, float angle, float size, float wavelength, float seed, SkyMotion motion
 ) {
   float2 e = float2(cos(angle), sin(angle));
-  float swing = 0.17f * skyWave(float2(seed * 0.37f), seed, time);
+  float swing = 0.17f * skyWave(float2(seed * 0.37f), seed, motion);
   return p + size * e
     * sin(2.0f * M_PI_F * (dot(p, float2(-e.y, e.x)) / wavelength + swing));
 }
 
 /// The distortion: how far the plane has slid at `p`, one direction after another.
-static inline float2 skyBend(float2 p, float time) {
-  float2 q = skySlide(p, 1.75f, 0.12f, 1.25f, 31.0f, time);
-  q = skySlide(q, 0.35f, 0.10f, 1.70f, 32.0f, time);
-  q = skySlide(q, 2.60f, 0.03f, 0.95f, 33.0f, time);
+///
+/// Each day bends them to its own sides, some more and some less.
+static inline float2 skyBend(float2 p, SkyMotion motion) {
+  float3 size = float3(0.12f, 0.10f, 0.03f) * motion.bends * motion.strength;
+  float2 q = skySlide(p, 1.75f, size.x, 1.25f, 31.0f, motion);
+  q = skySlide(q, 0.35f, size.y, 1.70f, 32.0f, motion);
+  q = skySlide(q, 2.60f, size.z, 0.95f, 33.0f, motion);
   return q - p;
 }
 
@@ -85,10 +112,10 @@ static inline float2 skyBend(float2 p, float time) {
 ///
 /// Ten seconds divide the four hours after which `SkyClock` turns back, so the
 /// turn falls between two breaths.
-static inline float skyBreath(float time) {
-  float phase = fract(time / 10.0f);
+static inline float skyBreath(SkyMotion motion) {
+  float phase = fract(motion.time / 10.0f);
   float cycle = phase < 0.4f ? phase / 0.8f : 0.5f + (phase - 0.4f) / 1.2f;
-  float depth = mix(0.55f, 1.0f, skyNoise(float3(5.0f, 11.0f, time * 0.06f)));
+  float depth = mix(0.55f, 1.0f, skyNoise(float3(5.0f, 11.0f, motion.time * 0.06f), motion));
   return -depth * cos(2.0f * M_PI_F * cycle);
 }
 
@@ -97,14 +124,15 @@ static inline float skyBreath(float time) {
 /// Broad lobes swell out of the light and draw back over about seven seconds.
 /// What lies farther from the light follows later, so each lobe stretches
 /// before its tip moves. Every slope stays below 1, so nothing folds over.
-static inline float2 skyOoze(float2 p, float2 u, float time) {
+static inline float2 skyOoze(float2 p, float2 u, SkyMotion motion) {
   float2 across = float2(-u.y, u.x);
-  float late = time - 2.5f * (0.5f - dot(p, u));
+  SkyMotion late = motion;
+  late.time -= 2.5f * (0.5f - dot(p, u));
   float2 q = float2(1.5f * dot(p, across), 0.5f * dot(p, u));
-  q.x += 0.5f * (skyNoise(float3(q * 0.8f + 97.0f, late * 0.09f)) - 0.5f);
-  float lobe = skyNoise(float3(q + 101.0f, late * 0.15f)) - 0.5f;
-  float bulge = skyNoise(float3(q * 1.8f + 113.0f, late * 0.22f)) - 0.5f;
-  float lean = skyNoise(float3(q + 127.0f, late * 0.12f)) - 0.5f;
+  q.x += 0.5f * (skyNoise(float3(q * 0.8f + 97.0f, late.time * 0.09f), late) - 0.5f);
+  float lobe = skyNoise(float3(q + 101.0f, late.time * 0.15f), late) - 0.5f;
+  float bulge = skyNoise(float3(q * 1.8f + 113.0f, late.time * 0.22f), late) - 0.5f;
+  float lean = skyNoise(float3(q + 127.0f, late.time * 0.12f), late) - 0.5f;
   return (0.26f * lobe + 0.07f * bulge + 0.018f * skyBreath(late)) * u + 0.16f * lean * across;
 }
 
@@ -134,7 +162,7 @@ struct SkyPoint {
   float2 stir;
   float2 halfSize;
   bool isCapsule;
-  float time;
+  SkyMotion motion;
   /// 1 while only the sun shines, 0 while only the moon does.
   float sunShare;
   float sunHeight;
@@ -168,9 +196,9 @@ struct SkyEdge {
     float2 p = point.p + point.bend + point.stir;
     float s = point.along(p, u);
     float border = (1.0f - 2.0f * fill) * 0.8f
-      + 0.07f * skyDrift(p, 0.0f, point.time)
-      + 0.16f * skyAir(p * 0.7f, 3.0f, point.time);
-    float blur = mix(0.16f, 0.62f, softness) * exp(0.40f * skyAir(p * 0.7f, 4.0f, point.time));
+      + 0.07f * skyDrift(p, 0.0f, point.motion)
+      + 0.16f * skyAir(p * 0.7f, 3.0f, point.motion);
+    float blur = mix(0.16f, 0.62f, softness) * exp(0.40f * skyAir(p * 0.7f, 4.0f, point.motion));
     return mix(0.10f, 0.93f, skySoftStep(s - border, blur)) + 0.07f * s;
   }
 };
@@ -210,8 +238,8 @@ struct SkySides {
       float reach = ((0.14f + 0.42f * lamp) * mix(0.55f, 1.15f, fill) + 1.5f * full + 0.8f * high * lamp)
         * mix(0.75f, 1.5f, softness)
         * shorter
-        * (1.0f + 0.25f * skyDrift(p, 3.0f, point.time))
-        * exp(0.30f * skyAir(p * 0.6f, 9.0f, point.time));
+        * (1.0f + 0.25f * skyDrift(p, 3.0f, point.motion))
+        * exp(0.30f * skyAir(p * 0.6f, 9.0f, point.motion));
       shadow = 1.0f - 0.95f * min(lamp, 1.05f) * lengthwise
         * exp(-inward * inward / (2.0f * reach * reach));
     } else {
@@ -227,8 +255,8 @@ struct SkySides {
         float reach = ((0.14f + 0.42f * lamp) * mix(0.55f, 1.15f, fill) + 0.75f * full + 0.8f * high * lamp)
           * mix(0.75f, 1.5f, softness)
           * span[i]
-          * (1.0f + 0.25f * skyDrift(p, float(i) * 7.0f, point.time))
-          * exp(0.30f * skyAir(p * 0.6f, float(i) + 9.0f, point.time));
+          * (1.0f + 0.25f * skyDrift(p, float(i) * 7.0f, point.motion))
+          * exp(0.30f * skyAir(p * 0.6f, float(i) + 9.0f, point.motion));
         shadow *= 1.0f - 0.95f * lamp * lengthwise
           * exp(-distances[i] * distances[i] / (2.0f * reach * reach));
       }
@@ -299,10 +327,11 @@ static inline float3 skyDither(float3 color, float2 pixel) {
 
 // MARK: - Scene
 
-/// `sun` holds the direction (right, up), the fill and the height; `moon` holds
-/// the direction, the fill and the fullness. `size` is the size of the pane, and
-/// `isCapsule` is 1 when it is a capsule. `stops` holds five Oklab colors,
-/// darkest first.
+/// `day` is the number of a `SkyPattern`'s day, and `pattern` holds its bends and
+/// its strength. `sun` holds the direction (right, up), the fill and the height;
+/// `moon` holds the direction, the fill and the fullness. `size` is the size of
+/// the pane, and `isCapsule` is 1 when it is a capsule. `stops` holds five Oklab
+/// colors, darkest first.
 ///
 /// `exposure` multiplies the brightest light. The color is linear Display P3.
 template <typename Form>
@@ -311,6 +340,8 @@ static float3 skyScene(
   float2 size,
   float displayScale,
   float time,
+  float day,
+  float4 pattern,
   float4 sun,
   float4 moon,
   float moonPresence,
@@ -321,38 +352,44 @@ static float3 skyScene(
   float shorterSide = min(size.x, size.y);
   float2 p = float2(position.x - 0.5f * size.x, 0.5f * size.y - position.y) / shorterSide;
 
+  SkyMotion motion;
+  motion.time = time;
+  motion.day = uint(int(day));
+  motion.bends = pattern.xyz;
+  motion.strength = pattern.w;
+
   SkyPoint point;
   point.p = p;
-  point.bend = skyBend(p, time);
+  point.bend = skyBend(p, motion);
   point.halfSize = 0.5f * size / shorterSide;
   point.isCapsule = isCapsule > 0.5f;
-  point.time = time;
+  point.motion = motion;
   point.sunShare = 1.0f - moonPresence;
   point.sunHeight = sun.w;
 
   // The light's direction itself sways a little.
-  float sway = 0.08f * skyAir(float2(0.37f, 0.71f), 1.0f, time);
+  float sway = 0.08f * skyAir(float2(0.37f, 0.71f), 1.0f, motion);
 
   float t = 0.0f;
   if (moonPresence < 1.0f) {
     float2 u = skyTurn(sun.xy, sway);
-    point.stir = skyOoze(p, u, time);
+    point.stir = skyOoze(p, u, motion);
     t += (1.0f - moonPresence) * Form::field(point, u, sun.z);
   }
   if (moonPresence > 0.0f) {
     // A full moon has no dark side: light fills the display and only a faint
     // sway is left.
-    float whole = 0.97f + 0.05f * skyAir(p * 0.7f, 4.0f, time) + 0.04f * p.y;
+    float whole = 0.97f + 0.05f * skyAir(p * 0.7f, 4.0f, motion) + 0.04f * p.y;
     float2 u = skyTurn(moon.xy, sway);
-    point.stir = skyOoze(p, u, time);
+    point.stir = skyOoze(p, u, motion);
     t += moonPresence * mix(Form::field(point, u, moon.z), whole, moon.w);
   }
 
   // Each border between two colors bends by its own amount, so the bands pull
   // apart and close up.
-  t += 1.3f * t * t * (1.0f - t) * (1.0f - t) * skyWave(p * 1.2f, 25.0f, time);
+  t += 1.3f * t * t * (1.0f - t) * (1.0f - t) * skyWave(p * 1.2f, 25.0f, motion);
 
-  float3 color = skyLinearRGB(skyRamp(stops, t + 0.05f * skyDrift(p, 9.0f, time)));
+  float3 color = skyLinearRGB(skyRamp(stops, t + 0.05f * skyDrift(p, 9.0f, motion)));
   color = skyRollOff(color);
   // The boost grows with the light, so the shadow keeps its depth beside it.
   float glow = smoothstep(0.25f, 1.0f, max3(color.r, color.g, color.b));
@@ -372,6 +409,8 @@ static float3 skyScene(
   float2 size,
   float displayScale,
   float time,
+  float day,
+  float4 pattern,
   float4 sun,
   float4 moon,
   float moonPresence,
@@ -382,7 +421,8 @@ static float3 skyScene(
   half4 headroomTag
 ) {
   float3 color = skyScene<SkyEdge>(
-    position, size, displayScale, time, sun, moon, moonPresence, isCapsule, stops, exposure);
+    position, size, displayScale, time, day, pattern, sun, moon, moonPresence, isCapsule, stops,
+    exposure);
   return half4(half3(skyLinearSRGB(color)), 1.0h);
 }
 
@@ -392,6 +432,8 @@ static float3 skyScene(
   float2 size,
   float displayScale,
   float time,
+  float day,
+  float4 pattern,
   float4 sun,
   float4 moon,
   float moonPresence,
@@ -402,7 +444,8 @@ static float3 skyScene(
   half4 headroomTag
 ) {
   float3 color = skyScene<SkySides>(
-    position, size, displayScale, time, sun, moon, moonPresence, isCapsule, stops, exposure);
+    position, size, displayScale, time, day, pattern, sun, moon, moonPresence, isCapsule, stops,
+    exposure);
   return half4(half3(skyLinearSRGB(color)), 1.0h);
 }
 
