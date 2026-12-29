@@ -231,7 +231,7 @@ nonisolated struct StepModeStopState {
 @MainActor
 final class PlayerModel {
 
-  // MARK: - Playback State (updated every 500ms)
+  // MARK: - Playback State
 
   /// Current playback position in seconds.
   /// Wrapped in @Observable class to prevent intermediate view re-renders.
@@ -261,10 +261,14 @@ final class PlayerModel {
   // MARK: - Repeat (A-B Loop) State
 
   /// Start time for A-B repeat
-  var repeatStartTime: Double?
+  var repeatStartTime: Double? {
+    didSet { updateLocalRepeatEnd() }
+  }
 
   /// End time for A-B repeat
-  var repeatEndTime: Double?
+  var repeatEndTime: Double? {
+    didSet { updateLocalRepeatEnd() }
+  }
 
   // MARK: - Loop State
 
@@ -368,39 +372,36 @@ final class PlayerModel {
     repeatEndTime = nil
   }
 
-  /// Checks if current time has passed the repeat end point and returns the start time if so.
-  /// Only triggers when looping is enabled and both repeat points are set.
-  func checkRepeatLoop() -> Double? {
-    guard isLoopingEnabled,
-          let startTime = repeatStartTime,
-          let endTime = repeatEndTime,
-          currentTime.value >= endTime else {
-      return nil
-    }
-    return startTime
+  private var repeatRange: Range<Double>? {
+    guard let start = repeatStartTime, let end = repeatEndTime,
+      start >= 0, start < end, end.isFinite, duration <= 0 || start < duration
+    else { return nil }
+    return start..<end
   }
 
-  /// Checks if playback should stop at repeat end point (when looping is disabled).
-  /// Returns the start time to seek to before pausing, or nil if should not stop.
-  func checkRepeatEndAndStop() -> Double? {
-    guard !isLoopingEnabled,
-          let startTime = repeatStartTime,
-          let endTime = repeatEndTime,
-          currentTime.value >= endTime else {
-      return nil
+  private func updateLocalRepeatEnd() {
+    guard case .local(let local) = controller else { return }
+    if let range = repeatRange, range.upperBound < duration {
+      local.setRepeatEnd(range.upperBound)
+    } else {
+      local.setRepeatEnd(nil)
     }
-    return startTime
   }
 
-  /// Checks if video has ended and should loop back to the beginning
-  /// Returns 0 if should loop, nil otherwise
-  func checkEndOfVideoLoop() -> Double? {
-    guard isLoopingEnabled,
-          duration > 0,
-          currentTime.value >= duration - 0.5 else {
-      return nil
+  enum BoundaryAction: Equatable {
+    case replay(from: Double)
+    case returnAndPause(at: Double)
+    case pauseForStep(Subtitle.Cue)
+  }
+
+  /// A complete range owns B even when it coincides with the last media sample.
+  func boundaryAction(ended: Bool, playing: Bool) -> BoundaryAction? {
+    guard ended || playing else { return nil }
+    if let range = repeatRange, ended || currentTime.value >= range.upperBound {
+      return isLoopingEnabled ? .replay(from: range.lowerBound) : .returnAndPause(at: range.lowerBound)
     }
-    return 0
+    if let cue = checkStepModeStop() { return .pauseForStep(cue) }
+    return ended && isLoopingEnabled ? .replay(from: 0) : nil
   }
 
   // MARK: - Step Mode
@@ -940,6 +941,7 @@ final class PlayerModel {
       if let controller = self.controller {
         let videoDuration = await controller.duration
         self.duration = videoDuration
+        self.updateLocalRepeatEnd()
         await self.refreshNowPlayingPlaybackState()
       }
 
@@ -959,29 +961,28 @@ final class PlayerModel {
           }
         }
 
-        if !self.isDraggingSlider && !self.isApplyingSliderSeek {
-          // Check A-B repeat loop
-          if let loopStartTime = self.checkRepeatLoop() {
-            await self.controller?.seek(to: loopStartTime)
-            await self.refreshNowPlayingPlaybackState()
-          }
-          // Check if should stop at repeat end (when looping disabled)
-          else if let startTime = self.checkRepeatEndAndStop() {
-            await self.controller?.seek(to: startTime)
-            await self.controller?.pause()
-            self.isPlaying = false
-            await self.refreshNowPlayingPlaybackState()
-          }
-          // Check end-of-video loop
-          else if let loopStartTime = self.checkEndOfVideoLoop() {
-            await self.controller?.seek(to: loopStartTime)
-            await self.refreshNowPlayingPlaybackState()
-          }
-          // Check step mode stop
-          else if let cue = self.checkStepModeStop() {
-            self.stepModeStopState.recordStop(at: cue)
-            await self.controller?.pause()
-            self.isPlaying = false
+        if !self.isDraggingSlider, !self.isApplyingSliderSeek, !Task.isCancelled,
+          let controller = self.controller
+        {
+          let ended = controller.consumePlaybackEnd()
+          if let action = self.boundaryAction(ended: ended, playing: controller.isPlaying) {
+            switch action {
+            case .replay(let start):
+              self.stepModeStopState.handleSeek(to: start)
+              await controller.seek(to: start)
+              guard !Task.isCancelled else { return }
+              if ended, self.isLoopingEnabled, !self.isApplyingSliderSeek, !self.isDraggingSlider {
+                await controller.play()
+              }
+            case .returnAndPause(let start):
+              await controller.pause()
+              self.stepModeStopState.handleSeek(to: start)
+              await controller.seek(to: start)
+            case .pauseForStep(let cue):
+              self.stepModeStopState.recordStop(at: cue)
+              await controller.pause()
+            }
+            self.isPlaying = controller.isPlaying
             await self.refreshNowPlayingPlaybackState()
           }
         }

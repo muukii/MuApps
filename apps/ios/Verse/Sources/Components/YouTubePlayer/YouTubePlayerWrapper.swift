@@ -98,6 +98,7 @@ final class YouTubeVideoPlayerController: VideoPlayerController {
   private(set) var playbackState: YouTubePlayerWebView.PlaybackState = .unstarted
 
   private var _playbackRate: Double = 1.0
+  @ObservationIgnored var reachedEnd = false
 
   /// Tracks if user explicitly initiated playback (to block auto-play on first seek)
   private var userInitiatedPlay: Bool = false
@@ -144,6 +145,9 @@ final class YouTubeVideoPlayerController: VideoPlayerController {
 
         case .stateChange(let state):
           // Update state synchronously (no dispatch delay)
+          if state != self.playbackState {
+            self.reachedEnd = self.isReady && state == .ended
+          }
           self.playbackState = state
 
           // TODO: Block auto-play triggered by first seek (YouTube API quirk)
@@ -189,17 +193,20 @@ final class YouTubeVideoPlayerController: VideoPlayerController {
   }
 
   func play() async {
+    reachedEnd = false
     guard isReady else { return }
     userInitiatedPlay = true
     await webView.play()
   }
 
   func pause() async {
+    reachedEnd = false
     guard isReady else { return }
     await webView.pause()
   }
 
   func seek(to time: Double) async {
+    reachedEnd = false
     guard isReady else { return }
     await webView.seek(to: time)
   }
