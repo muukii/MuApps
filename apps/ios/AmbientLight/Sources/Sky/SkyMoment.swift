@@ -24,21 +24,24 @@ nonisolated enum SkyMoment: Equatable, Sendable {
     }
   }
 
-  func summary(sky: SkyEphemeris) -> LocalizedStringResource {
+  func summary(sky: SkyEphemeris, locale: Locale = .current) -> LocalizedStringResource {
     switch self {
     case .daylight, .sunrise, .sunset:
-      "The sun is \(Self.degrees(sky.sun.altitude)) above the horizon"
+      "The sun is \(Self.degrees(sky.sun.altitude, locale: locale)) above the horizon"
     case .dawn, .dusk:
-      "The sun is \(Self.degrees(-sky.sun.altitude)) below the horizon"
+      "The sun is \(Self.degrees(-sky.sun.altitude, locale: locale)) below the horizon"
     case .moonlight:
-      "The moon is \(sky.moonAppearance.illuminatedFraction.formatted(.percent.precision(.fractionLength(0)))) lit"
+      "The moon is \(sky.moonAppearance.illuminatedFraction.formatted(.percent.precision(.fractionLength(0)).locale(locale))) lit"
     case .night:
-      "The moon has not risen"
+      "The moon is below the horizon"
     }
   }
 
-  private static func degrees(_ value: Double) -> String {
+  private static func degrees(_ value: Double, locale: Locale) -> String {
     Measurement(value: max(value, 0), unit: UnitAngle.degrees)
-      .formatted(.measurement(width: .narrow, numberFormatStyle: .number.precision(.fractionLength(0))))
+      .formatted(
+        .measurement(width: .narrow, numberFormatStyle: .number.precision(.fractionLength(0)))
+          .locale(locale)
+      )
   }
 }

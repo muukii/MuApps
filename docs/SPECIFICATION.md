@@ -707,9 +707,10 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
 - The sheet has two heights and is resized by dragging. It opens low.
   - **Low**: only the light timer.
   - **Raised**: also the choices of light and frame.
-- One gear button, **Settings**, sits in the navigation bar at the top trailing
-  corner. It forms and dissolves in place as the sheet comes and goes, and does not
-  move or resize the light. While it is away, the light can be tapped up to the top.
+- Two round buttons, **Share** and the gear **Settings**, sit in the navigation bar at
+  the top trailing corner. They form and dissolve in place as the sheet comes and goes,
+  and do not move or resize the light. While they are away, the light can be tapped up
+  to the top.
 - While the sheet is resized, each row fades in as it is uncovered and fades out
   as it is covered. The pictures of the light stay complete until they are gone.
 - Both heights follow the content, including at larger text sizes. When the
@@ -820,6 +821,53 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
 - The ruler of the hours and the **Screen Brightness** slider blur in and out in place.
 - They hide when the display is tapped, when the sheet is dragged down, or
   without use after 6 seconds when low and 15 seconds when raised.
+
+### Poster
+- **Share** opens the **Poster** sheet over the controls. It makes a poster of the light
+  at the moment of the tap: the time shown, also one chosen on the ruler, and the chosen
+  **Light**, **Border** or **Sides**. The poster stands still while the sheet is open.
+  It has the pattern on the screen, also when the ruler shows another day.
+  The frame does not apply, because each layout has its own.
+- Twelve layouts are chosen from a row of small pictures of the poster itself, which
+  scrolls sideways where they do not all fit and opens at the chosen one. They have black
+  type on a sheet of warm gray paper:
+  - **Plate** (the default): the light as a print with wide margins, the time above it.
+  - **Corner**: the light runs off the lower right corner, its left edge in line with the
+    time.
+  - **Band**: the light from side to side, between two rows of small type.
+  - **Hour**: a narrow slot of light hanging from the top. It stands further to the right
+    the later the time, which is written under it.
+  - **Disc**: the light in one large circle low on the sheet, the sun's height or the
+    moon's lit share as its title.
+  - **Half**: half a circle of light cut from the right side, with the number of the day in
+    large. Its paper takes on a little of the light's color.
+  - **Horizon**: the time across the whole width, standing on a light that fills the
+    lower part of the sheet, and the five colors of the light as swatches.
+  - **Window**: the light seen only through the digits of the time, the hour above the
+    minutes, with the swatches below.
+  - **Spine**: the time reads upwards along a slab of light as tall as the sheet, with the
+    swatches in the lower left corner.
+  - **Slit**: the 24 hours of the day as narrow slits side by side. The hour of the moment
+    is opened wide, and the type stands below it.
+  - **Day**: the 24 hours of the day as circles from the top of the sheet to the bottom,
+    with the moment on top of them.
+  - **Quarters**: the 24 hours in four rows of six. The row and the column of the moment
+    are opened, and the other hours are folded around it.
+- **Grain** lays a fine, colorless grain over the light, never over the paper or the
+  type. It is on at first. The layout and the grain are remembered on the device.
+- The time is always written in 24 hours and the date in English. **No.** is the day of
+  the year. A poster never names the place, and its file carries no location.
+- The app's light rises above standard white; a poster stays within standard dynamic
+  range. It takes the light as it looks on an HDR display and compresses only its
+  highlights, all three colors alike, so the glow where blue meets gold stays bright
+  and keeps its hue.
+- The share button at the top trailing corner opens the system's share sheet with a JPEG
+  of 2100 × 2940 pixels in Display P3, named after the app, the date and the time.
+  Saving it to Photos asks for permission to add, never to read. The poster is drawn on
+  the device.
+- In landscape the choices stand beside the poster. The names of the layouts stop growing
+  at the largest standard text size and show larger when held down.
+- VoiceOver reads the time, the date and the sun's height or the moon's lit share.
 
 ### Light Timer
 - The raised controls offer 15-minute, 30-minute, and one-hour sessions.

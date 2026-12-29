@@ -10,6 +10,8 @@ let ambientLightInfoPlist: InfoPlist = .extendingDefault(with: [
   "NSLocationDefaultAccuracyReduced": true,
   "NSLocationWhenInUseUsageDescription":
     "Dusklit follows the light of the sky above you, and shows the area on a small map.",
+  "NSPhotoLibraryAddUsageDescription":
+    "Dusklit adds the posters you choose to save to your photos.",
   "UIApplicationSupportsIndirectInputEvents": true,
   "UILaunchScreen": .dictionary([:]),
   "UIStatusBarHidden": true,

@@ -19,7 +19,7 @@ struct ContentView: View {
   @State private var dayPassage: DayPassage?
   /// The controls and the toolbar, which come and go together.
   @State private var isInterfaceVisible = false
-  @State private var isSettingsPresented = false
+  @State private var presentedScreen: LightScreen?
   @State private var lightTimer = LightTimer()
   @State private var interfaceHideTask: Task<Void, Never>?
   @State private var isLightRisen = false
@@ -121,11 +121,27 @@ struct ContentView: View {
         }
         .toolbar {
           ToolbarItem(placement: .topBarTrailing) {
-            LightSettingsButton(isVisible: isInterfaceVisible) {
-              isSettingsPresented = true
+            LightToolbarButton(
+              title: "Share",
+              systemImage: "square.and.arrow.up",
+              identifier: "light.share",
+              isVisible: isInterfaceVisible,
+              onOpen: openPoster
+            )
+          }
+          // The buttons bring their own glass, which leaves together with them.
+          .sharedBackgroundVisibility(.hidden)
+
+          ToolbarItem(placement: .topBarTrailing) {
+            LightToolbarButton(
+              title: "Settings",
+              systemImage: "gearshape",
+              identifier: "light.settings",
+              isVisible: isInterfaceVisible
+            ) {
+              presentedScreen = .settings
             }
           }
-          // The button brings its own glass, which leaves together with it.
           .sharedBackgroundVisibility(.hidden)
         }
       }
@@ -139,7 +155,7 @@ struct ContentView: View {
           timer: lightTimer,
           isLocationDenied: observerLocation.isDenied,
           isLocationEstimated: observerLocation.isEstimated,
-          isSettingsPresented: $isSettingsPresented,
+          presentedScreen: $presentedScreen,
           onUse: scheduleInterfaceHide(after:)
         )
       }
@@ -151,7 +167,7 @@ struct ContentView: View {
     .onChange(of: lightTimer.isExpired, initial: true) { _, isExpired in
       appContainer.setLightEmissionActive(!isExpired)
       if isExpired {
-        isSettingsPresented = false
+        presentedScreen = nil
         hideInterface()
       }
     }
@@ -209,6 +225,21 @@ struct ContentView: View {
     }
   }
 
+  /// Keeps the light as it is at this moment, also while the poster is adjusted.
+  private func openPoster() {
+    let now = Date.now
+    presentedScreen = .poster(
+      PosterMoment(
+        date: clock.skyDate(at: now),
+        timeZone: .current,
+        coordinate: observerLocation.coordinate,
+        form: lightForm,
+        pattern: SkyPattern(date: clock.present(at: now)),
+        motionTime: reducesMotion ? 0 : clock.motionTime(at: now)
+      )
+    )
+  }
+
   private func showIntroduction(_ step: LightIntroductionStep?) {
     withAnimation(.smooth(duration: 1.2)) {
       introductionStep = step
@@ -230,7 +261,9 @@ struct ContentView: View {
 
   private func scheduleInterfaceHide(after stay: Duration?) {
     interfaceHideTask?.cancel()
-    guard let stay else { return }
+    // The ruler or the brightness may come to rest under a screen opened meanwhile.
+    // Closing the screen counts as a use and schedules again.
+    guard let stay, presentedScreen == nil else { return }
     interfaceHideTask = Task {
       do {
         try await Task.sleep(for: stay)
@@ -254,12 +287,15 @@ private struct BlurFade: Transition {
   }
 }
 
-/// The gear in the navigation bar, whose glass forms and dissolves in place.
+/// A button in the navigation bar, whose glass forms and dissolves in place.
 ///
 /// UIKit moves a navigation bar with an animation of its own that SwiftUI cannot
 /// replace. The bar therefore stays, empty, and only the button in it comes and goes.
-private struct LightSettingsButton: View {
+private struct LightToolbarButton: View {
 
+  let title: LocalizedStringKey
+  let systemImage: String
+  let identifier: String
   let isVisible: Bool
   let onOpen: @MainActor @Sendable () -> Void
 
@@ -268,7 +304,7 @@ private struct LightSettingsButton: View {
       ZStack {
         if isVisible {
           Button(action: onOpen) {
-            Label("Settings", systemImage: "gearshape")
+            Label(title, systemImage: systemImage)
               .labelStyle(.iconOnly)
               .font(.title3)
               .frame(width: 44, height: 44)
@@ -277,7 +313,7 @@ private struct LightSettingsButton: View {
           .buttonStyle(.plain)
           .glassEffect(.regular.interactive(), in: .circle)
           .glassEffectTransition(.materialize)
-          .accessibilityIdentifier("light.settings")
+          .accessibilityIdentifier(identifier)
         }
       }
       // Keeps the size of the bar item while the button is away.

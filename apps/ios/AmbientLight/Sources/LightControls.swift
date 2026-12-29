@@ -1,5 +1,23 @@
 import SwiftUI
 
+/// A screen that covers the controls until it is closed.
+enum LightScreen: Identifiable {
+  case settings
+  case poster(PosterMoment)
+
+  enum ID {
+    case settings
+    case poster
+  }
+
+  var id: ID {
+    switch self {
+    case .settings: .settings
+    case .poster: .poster
+    }
+  }
+}
+
 /// The controls of the light, in a sheet that rests low and can be pulled up.
 ///
 /// At its low height it only offers the timer, so almost all of the light stays
@@ -15,7 +33,7 @@ struct LightControls: View {
   let isLocationDenied: Bool
   let isLocationEstimated: Bool
   /// Opened from the toolbar, but presented here: the controls are on top.
-  @Binding var isSettingsPresented: Bool
+  @Binding var presentedScreen: LightScreen?
   /// Called on each use with how long the controls should stay, or `nil` to
   /// keep them until the next call.
   let onUse: @MainActor @Sendable (_ stay: Duration?) -> Void
@@ -89,20 +107,25 @@ struct LightControls: View {
     .presentationCompactAdaptation(horizontal: .sheet, vertical: .sheet)
     .background(StraightSheetDismissal())
     .statusBarHidden()
-    .onChange(of: isSettingsPresented) { use() }
-    .sheet(isPresented: $isSettingsPresented) {
-      LightSettingsView(
-        skyDate: clock.settledSkyDate(),
-        coordinate: coordinate,
-        isLocationDenied: isLocationDenied,
-        isLocationEstimated: isLocationEstimated
-      )
+    .onChange(of: presentedScreen?.id) { use() }
+    .sheet(item: $presentedScreen) { screen in
+      switch screen {
+      case .settings:
+        LightSettingsView(
+          skyDate: clock.settledSkyDate(),
+          coordinate: coordinate,
+          isLocationDenied: isLocationDenied,
+          isLocationEstimated: isLocationEstimated
+        )
+      case .poster(let moment):
+        PosterView(moment: moment)
+      }
     }
   }
 
   private func use() {
     // Raised, the controls are being read and chosen from, which takes longer.
-    onUse(isSettingsPresented ? nil : .seconds(isRaised ? 15 : 6))
+    onUse(presentedScreen == nil ? .seconds(isRaised ? 15 : 6) : nil)
   }
 }
 
@@ -266,7 +289,7 @@ where Option.AllCases: RandomAccessCollection {
   }
 }
 
-private struct LookButtonStyle: ButtonStyle {
+struct LookButtonStyle: ButtonStyle {
 
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
