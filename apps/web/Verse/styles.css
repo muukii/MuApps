@@ -1,0 +1,129 @@
+/* The values, the bar, the list at the side, the buttons, the search fields and the choices come
+   from mu-ui. It has no list of videos, no line of subtitles and no bar for a position, so those
+   are made here from its colours, text sizes and spacing. Corners are drawn from `data-corner`. */
+
+:root {
+  /* The one colour of the page: what is spoken now, what is chosen, how far a video was played. */
+  --tint-color: light-dark(#3b6390, #4d7fb5);
+  --side-width: 15rem;
+  --picture-width: 7.5rem;
+}
+
+* { box-sizing: border-box; margin: 0; }
+
+html, body { height: 100%; }
+
+body {
+  display: grid; grid-template-rows: auto minmax(0, 1fr);
+  background: var(--color-background); color: var(--color-text); font: var(--body);
+  -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%;
+}
+
+[hidden] { display: none !important; }
+
+button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; text-align: start; }
+a { color: inherit; text-decoration: none; }
+ul, ol { list-style: none; padding: 0; }
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+
+h1 { font: var(--title); }
+h2 { font: var(--heading); }
+.note { font: var(--small); color: var(--color-text-secondary); }
+
+/* The frame: a bar, the places at the side, and what was chosen */
+
+#top { padding: 0 var(--s24); box-shadow: inset 0 -1px 0 var(--color-separator); }
+#account { display: flex; align-items: center; gap: var(--s12); font: var(--small); color: var(--color-text-secondary); white-space: nowrap; }
+
+#frame { display: grid; grid-template-columns: var(--side-width) minmax(0, 1fr); min-height: 0; }
+#side { overflow-y: auto; padding: var(--s24) var(--s12); box-shadow: inset -1px 0 0 var(--color-separator); }
+main { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow-y: auto; }
+main > section { padding: var(--s24) var(--s32) var(--s48); }
+
+#notice { margin: var(--s16) var(--s32) 0; padding: var(--s12) var(--s16); background: var(--color-container); font: var(--small); color: var(--color-text-secondary); }
+
+.heading { display: flex; align-items: center; gap: var(--s16); margin-bottom: var(--s24); }
+.heading > div { flex: 1; min-width: 0; }
+.heading h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Words in the place of what is not there */
+.empty { display: grid; justify-items: center; gap: var(--s8); padding: var(--s64) var(--s24); text-align: center; }
+.empty p { max-width: 28rem; color: var(--color-text-secondary); }
+#welcome { align-content: center; flex: 1; gap: var(--s16); }
+#apple-sign-in-button, #apple-sign-out-button { display: flex; }
+
+/* The list of videos */
+
+#videos { display: grid; gap: var(--s4); margin: 0 calc(-1 * var(--s12)); }
+.video { display: flex; align-items: center; gap: var(--s16); padding: var(--s12); }
+@media (hover: hover) { .video:hover strong { color: var(--color-emphasis-text); } }
+
+.picture { position: relative; flex: none; display: grid; width: var(--picture-width); aspect-ratio: 16 / 9; overflow: hidden; background: var(--color-control); }
+.picture img { width: 100%; height: 100%; object-fit: cover; }
+.placeholder { display: grid; place-items: center; color: var(--color-text-secondary); }
+.placeholder svg { width: var(--s32); height: var(--s32); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+/* How far it was played, along the lower edge. */
+.played { position: absolute; left: 0; bottom: 0; width: var(--played); height: 3px; background: var(--color-emphasis); }
+
+.video-words { display: grid; gap: var(--s4); min-width: 0; }
+.video-words strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font: var(--strong); }
+.video-words span, .video-words small { font: var(--small); color: var(--color-text-secondary); }
+
+/* The player: the video and its controls on one side, what is said on the other */
+
+#player { flex: 1; display: flex; flex-direction: column; min-height: 0; padding-bottom: var(--s24); }
+.player-body { flex: 1; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: var(--s32); min-height: 0; }
+.watch { display: grid; align-content: start; gap: var(--s12); min-width: 0; }
+
+#stage { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: var(--color-container); }
+#stage > * { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+/* Sound has nothing to show. */
+#stage[data-kind="audio"] { display: none; }
+
+#seek { position: relative; height: var(--s8); background: var(--color-control); cursor: pointer; touch-action: none; }
+#seek::before { content: ""; position: absolute; inset: calc(-1 * var(--s12)) 0; }
+#seek > i { position: absolute; inset: 0 auto 0 0; width: var(--played, 0%); min-width: var(--s8); background: var(--color-emphasis); }
+#seek[aria-disabled] { cursor: default; }
+#seek[aria-disabled] > i { display: none; }
+#seek:focus-visible { outline-offset: 2px; }
+
+.times { display: flex; justify-content: space-between; gap: var(--s12); font-variant-numeric: tabular-nums; }
+#controls, #options { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: var(--s12); }
+#options { gap: var(--s8); }
+#stage-note { padding: var(--s12) var(--s16); background: var(--color-container); }
+
+.read { position: relative; display: flex; flex-direction: column; gap: var(--s12); min-height: 0; }
+.read-head { display: flex; align-items: center; gap: var(--s12); }
+.read-head .sfield { flex: 1; }
+#lines, #bookmarks { flex: 1; position: relative; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+#lines { padding: 30% 0; }
+#follow { position: absolute; left: 50%; bottom: var(--s16); translate: -50% 0; }
+
+/* A line. What is not said yet stands back; the line that is said now has a face. */
+.line { display: block; width: 100%; padding: var(--s8) var(--s12); font: var(--body); line-height: 1.5; }
+#lines li { position: relative; }
+#lines li.ahead .line, .line span.ahead { color: var(--color-text-secondary); }
+#lines li[aria-current] .line { background: var(--color-emphasis-soft); color: var(--color-emphasis-text); font: var(--strong); line-height: 1.5; }
+#lines li[aria-current] .line span.ahead { color: var(--color-text-secondary); }
+@media (hover: hover) { #lines li:not([aria-current]) .line:hover, #bookmarks .line:hover { color: var(--color-emphasis-text); } }
+/* A mark at the edge of a line with a bookmark, and under the words that a search found. */
+#lines li.bookmarked::before { content: ""; position: absolute; left: 0; top: var(--s8); bottom: var(--s8); width: 3px; background: var(--color-emphasis); }
+#lines li.match .line { text-decoration: underline; text-decoration-color: var(--color-emphasis); text-decoration-thickness: 2px; text-underline-offset: 0.25em; }
+
+#bookmarks li { display: flex; align-items: center; gap: var(--s8); }
+#bookmarks .line { display: flex; gap: var(--s12); }
+#bookmarks small { flex: none; min-width: 3rem; font: var(--small); line-height: 1.7; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+
+/* A narrow window: the places above, then one column */
+@media (max-width: 56rem) {
+  #top { padding: 0 var(--s16); }
+  #account span { display: none; }
+  #frame { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  #side { max-height: 30vh; padding: var(--s12); box-shadow: inset 0 -1px 0 var(--color-separator); }
+  body[data-place="video"] #side, body[data-place="welcome"] #side { display: none; }
+  main > section { padding: var(--s16) var(--s16) var(--s32); }
+  #library .heading { flex-wrap: wrap; }
+  #library .heading > div { flex-basis: 100%; }
+  #notice { margin: var(--s12) var(--s16) 0; }
+  .player-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(12rem, 1fr); gap: var(--s16); }
+}

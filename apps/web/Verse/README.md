@@ -1,0 +1,107 @@
+# Verse for the web (trial)
+
+A trial of Verse in a browser: the library of the app in `../../ios/Verse`, read from iCloud
+with Apple's [CloudKit JS](https://developer.apple.com/documentation/cloudkitjs), and a player
+with subtitles that follow the video. It is a static page without a build step. The controls
+use the web part of [mu-ui](https://github.com/muukii/mu-ui), copied into `mu-ui/`.
+
+It is not deployed, and it was not run against a real iCloud account yet. See
+"What was not tried yet".
+
+## Run it
+
+```bash
+python3 -m http.server 8428 --directory apps/web/Verse
+```
+
+Open `http://localhost:8428`. Without an API token the page shows a sample library: one
+spoken file with subtitles, and the demo video of the app. Changes to the sample are not kept.
+
+## Use your own library
+
+1. Open [CloudKit Console](https://icloud.developer.apple.com/dashboard), choose the container
+   `iCloud.app.muukii.verse`, then **Tokens & Keys** and **New API Token**. Choose
+   **postMessage** for the sign-in callback, and allow the origin of the page
+   (`http://localhost:8428` for the command above). A token belongs to one environment.
+2. Put the token into `apiToken` in `config.js`. It is not a secret: every page that uses
+   CloudKit JS shows its token. The allowed origins are what protects it.
+3. Set `environment`. A Debug build of the app keeps its library in `development`, a release
+   build in `production`.
+4. Reload, and sign in with the Apple Account of the app.
+
+The page only reads. With `writesToICloud: true` it also saves the place in a video and the
+bookmarks. Try that in `development` first: the app stops syncing at a record that it cannot
+read, and stays stopped until that record is gone.
+
+## What it does
+
+- The list that the app calls History, in the three orders of the app, with a search.
+- Playlists and their videos. The page does not change them.
+- YouTube videos through YouTube's own player, as in the app. Imported audio and video
+  through the file in iCloud.
+- Subtitles from the transcript in iCloud: the line that is spoken is marked and kept in the
+  middle, a click on a line jumps to it, and the words of a line light up as they are said.
+- Loop, repeat of one line, seven speeds, and a search in the subtitles.
+- Bookmarks, and the place in a video, saved as the app saves them.
+
+Not in the page: adding videos, making subtitles (the app uses Apple's speech recognition on
+the device), translation, downloads, live transcription, and editing subtitles or playlists.
+
+## Where things are
+
+- `src/library/schema.js` is the table of the records in iCloud, from
+  `../../ios/Verse/Library/Models`. Every record that the page writes goes through it.
+  `identity.js` and `subtitle.js` are ports of the Swift files that their first lines name.
+  Change the Swift files first.
+- `src/cloud/zone.js` reads and writes the zone through CloudKit JS. `cloudkit-session.js`
+  loads Apple's script and follows who is signed in. `fake-database.js` answers as CloudKit
+  JS answers, in memory; the sample library and the tests run on it.
+- `src/library/library.js` keeps the records and makes the lists. `session.js` holds the
+  changes that the page makes.
+- `src/player/player-model.js` is a port of the timing loop of the app's `PlayerModel.swift`.
+  `youtube-player.js` and `media-player.js` are the two players that it drives.
+- `src/views/` draws the list, the player and the subtitles. `src/main.js` connects them.
+- `sample/` is the sample library. `how-verse-works.mp3` was spoken by a machine for this page.
+- `styles.css` holds the layout and the parts that mu-ui does not have: the rows of the
+  list, the lines of the subtitles and the bar of the position.
+- `_headers` is the content security policy for a host that reads such a file, such as
+  Cloudflare. The command above does not send it.
+
+Apple's `cloudkit.js` is loaded from Apple. Its licence does not allow a copy in a repository.
+
+## Update mu-ui
+
+`mu-ui/` holds unchanged copies from commit `87e7307`. Do not edit them.
+
+1. Copy the files of the same names from
+   `plugins/mu-design-system/skills/mu-design-system/assets/web/` in mu-ui. Some are in
+   folders there and lie side by side here.
+2. Run the tests below. `tokens.js` and `semantics.js` add their styles to the page, and
+   `_headers` allows them by hash. If a style changed, `mu-ui.test.js` fails. Put the new
+   hash into `_headers`.
+3. Write the new commit above.
+
+## Check it
+
+This needs Node.js 22.7 or later.
+
+```bash
+node --test 'apps/web/Verse/tests/*.test.js'
+```
+
+The tests cover the form of the records, the names that the app gives them, the subtitles,
+the reading and writing of the zone against `fake-database.js`, the lists, and the timing of
+the player. They do not reach iCloud or YouTube.
+
+## What was not tried yet
+
+Everything about the real services. The page was only run with the sample library, with a
+stand-in for YouTube's player, and with a stand-in for CloudKit JS.
+
+- Sign-in with a real API token, also for an account with Advanced Data Protection.
+- Whether iCloud takes the types that the page sends with each field, and which error it
+  gives for a record that exists already.
+- The host of the files in iCloud, which `_headers` has to allow, and whether it lets a page
+  of another origin download from it. The subtitles and imported files depend on it.
+- That the app reads a record that the page wrote.
+- Videos whose owner does not allow them on other sites. The page then says so.

@@ -36,6 +36,7 @@ apps/                        # Release-targeted applications, by platform
   android/                   # Android apps (created with the first one)
   web/                       # Web apps
     AmbientLight/            # Dusklit for the web
+    Verse/                   # Verse for the web (trial, not deployed)
 Experiments/                 # Active PoCs, labs, scaffolds, and archives
   HelloWorld/                # Scaffold app — copy this to bootstrap a new app
     Project.swift
