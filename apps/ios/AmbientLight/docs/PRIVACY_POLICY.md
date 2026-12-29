@@ -26,6 +26,22 @@ location, here and on the page together, and set a new date.
 > technical details of your browser when the page loads, and handles them under
 > [its privacy policy](https://www.cloudflare.com/privacypolicy/).
 
+## Not published yet: posters
+
+The page does not cover posters, which come with version 3.0. Before that version is
+released, add this section after "Settings on your device", here and on the page
+together, add "The layout and grain you chose for posters" to the list of preferences,
+and set a new date.
+
+> ## Posters
+>
+> When you make a poster of the light, Dusklit draws it on your device. The file holds
+> no location. The poster shows the date, the time, and the height of the sun or the lit
+> share of the moon, which may hint at the region you are in. You decide whether to share
+> it, and with whom; the app or service you choose handles it under its own privacy
+> practices. If you save it to Photos, Dusklit asks only for permission to add pictures
+> and cannot see your library.
+
 ---
 
 # Privacy Policy - Dusklit

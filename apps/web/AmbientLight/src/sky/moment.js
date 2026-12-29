@@ -10,7 +10,7 @@ export function skySummary(sky) {
   if (sky.moon.altitude > -0.833) {
     return `The moon is ${Math.round(sky.moonAppearance.illuminatedFraction * 100)}% lit`;
   }
-  return "The moon has not risen";
+  return "The moon is below the horizon";
 }
 
 const degrees = (value) => `${Math.round(Math.max(value, 0))}°`;

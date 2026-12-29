@@ -2,7 +2,7 @@
 
 #include "../../../../ios/AmbientLight/Sources/Sky/SkyLightRenderer.h"
 
-/// `SkyLightRender` with the choice of the capsule, which the widget does not need.
+/// `SkyLightRender` as the web page draws: without HDR or grain, in three bytes a pixel.
 #ifdef __cplusplus
 extern "C"
 #endif

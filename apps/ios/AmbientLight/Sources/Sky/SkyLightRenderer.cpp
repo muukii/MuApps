@@ -1,6 +1,7 @@
 #include "SkyLightRenderer.h"
 
 #include <cmath>
+#include <dispatch/dispatch.h>
 
 // What `SkyLight.metal` uses of Metal, in C++. The scene itself stays in that
 // one file, so the app and the widget cannot drift apart.
@@ -48,11 +49,41 @@ inline float3 step(float edge, float3 x) { return simd_step(makeFloat3(edge), x)
 #undef float4
 #undef device
 
-/// From linear light to 8 bits, on the curve that Display P3 shares with sRGB.
-inline uint8_t encoded(float linear) {
+/// Brings light of up to `exposure` times white back to white at most.
+///
+/// Drawn without the boost instead, blue and gold would meet in gray: the whitish
+/// glow between them only exists in the boosted light. The shadows stay as they
+/// are, the curve leaves them without a bend, and scaling all three components
+/// alike keeps the hue.
+inline simd_float3 inStandardRange(simd_float3 color, float exposure) {
+  constexpr float shadow = 0.3f;
+  float peak = simd_reduce_max(color);
+  if (peak <= shadow) {
+    return color;
+  }
+  float above = peak - shadow;
+  float limited = shadow
+    + above / (1.0f + above * (1.0f / (1.0f - shadow) - 1.0f / (exposure - shadow)));
+  return color * (limited / peak);
+}
+
+/// On the curve that Display P3 shares with sRGB.
+inline float encoded(float linear) {
   float x = saturate(linear);
-  float value = x <= 0.0031308f ? 12.92f * x : 1.055f * std::pow(x, 1.0f / 2.4f) - 0.055f;
-  return uint8_t(value * 255.0f + 0.5f);
+  return x <= 0.0031308f ? 12.92f * x : 1.055f * std::pow(x, 1.0f / 2.4f) - 0.055f;
+}
+
+/// Noise around 0 like the grain of a print: specks of `cell` pixels over larger ones.
+inline float grainNoise(size_t x, size_t y, size_t cell, uint32_t seed) {
+  int px = int(x / cell);
+  int py = int(y / cell);
+  float fine = skyHash(px, py, 0, seed) + skyHash(px, py, 1, seed) - 1.0f;
+  float coarse = skyHash(px / 2, py / 2, 2, seed) + skyHash(px / 2, py / 2, 3, seed) - 1.0f;
+  return 0.6f * fine + 0.4f * coarse;
+}
+
+inline uint8_t byte(float value) {
+  return uint8_t(saturate(value) * 255.0f + 0.5f);
 }
 
 }  // namespace
@@ -62,6 +93,10 @@ void SkyLightRender(
   size_t width,
   size_t height,
   size_t bytesPerRow,
+  size_t wholeWidth,
+  size_t wholeHeight,
+  size_t left,
+  size_t top,
   float displayScale,
   bool hasLitSides,
   float time,
@@ -71,22 +106,34 @@ void SkyLightRender(
   simd_float4 moon,
   float moonPresence,
   float borderSpread,
-  const float *stops
+  bool isCapsule,
+  const float *stops,
+  float exposure,
+  float grain,
+  uint32_t grainSeed
 ) {
   auto scene = hasLitSides ? skyScene<SkySides> : skyScene<SkyEdge>;
-  simd_float2 size = simd_make_float2(width, height) / displayScale;
+  simd_float2 size = simd_make_float2(wholeWidth, wholeHeight) / displayScale;
+  // Measured in points, so a small preview shows the grain of the large print.
+  size_t grainCell = size_t(std::fmax(1.0f, std::round(displayScale * 0.7f)));
 
-  for (size_t y = 0; y < height; y++) {
-    uint8_t *pixel = pixels + y * bytesPerRow;
-    for (size_t x = 0; x < width; x++, pixel += 4) {
+  dispatch_apply(height, DISPATCH_APPLY_AUTO, ^(size_t row) {
+    uint8_t *pixel = pixels + row * bytesPerRow;
+    size_t y = top + row;
+    for (size_t x = left; x < left + width; x++, pixel += 4) {
       simd_float2 position = simd_make_float2(x + 0.5f, y + 0.5f) / displayScale;
       simd_float3 color = scene(
         position, size, displayScale, time, day, pattern, sun, moon, moonPresence, borderSpread,
-        0.0f, stops, 1.0f);
-      pixel[0] = encoded(color.x);
-      pixel[1] = encoded(color.y);
-      pixel[2] = encoded(color.z);
+        isCapsule ? 1.0f : 0.0f, stops, exposure);
+      if (exposure > 1.0f) {
+        // The scene's own noise shrinks together with its highlights.
+        color = skyDither(inStandardRange(color, exposure), position * displayScale);
+      }
+      float noise = grain > 0.0f ? grain * grainNoise(x, y, grainCell, grainSeed) : 0.0f;
+      pixel[0] = byte(encoded(color.x) + noise);
+      pixel[1] = byte(encoded(color.y) + noise);
+      pixel[2] = byte(encoded(color.z) + noise);
       pixel[3] = 255;
     }
-  }
+  });
 }
