@@ -127,6 +127,13 @@ Both dry-run and real deployment start with a read-only ASC plan:
    exist. Version comparison is numeric, not lexical or based on response order.
    Ambiguous preparing versions, API errors, or malformed output stop **all**
    requested platforms before any build/upload.
+
+   An app in the catalog can name its `next_version` (AmbientLight: `3.0`). Without a
+   preparing version, it replaces the incremented number until App Store Connect has
+   that version or a higher one. ASC refuses to create a version while another one is
+   waiting for review, in review, or pending release. An app with a `next_version`
+   then uploads its build for TestFlight without creating the version, and a later
+   deployment creates it. Apps without a `next_version` stop, as described below.
 3. Use `asc builds next-build-number --app ... --platform ... --initial-build-number 1 --output json`.
    This includes processed builds and in-flight uploads across **all versions** on
    that platform, including expired builds. The first build is `1` when none exist;
