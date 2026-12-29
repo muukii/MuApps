@@ -72,7 +72,7 @@ class ChangedAppSelectionTests(unittest.TestCase):
     paths = [
       "Experiments/HelloWorld/Sources/App.swift", "Apps/Fil/Project.swift",
       "Apps/VoiceRecorder/Sources/App.swift", "docs/SPECIFICATION.md", "README.md",
-      ".github/workflows/deploy-changed-apps.yml", ".mise/tasks/deploy",
+      ".github/workflows/deploy-app.yml", ".mise/tasks/deploy",
       ".mise/tools/deploy/changed_apps.py", ".mise/appstore-apps.json",
       "Shared/MuComponents/README.md", "Tuist/README.md",
     ]
@@ -249,7 +249,7 @@ class PushDiffTests(PushDiffFixture):
   def test_workflow_writes_empty_selection_for_documentation_only(self):
     (self.root / "README.md").write_text("documentation\n")
     result, output = self.run_workflow_step(
-      "deploy-changed-apps.yml", "Select affected release apps",
+      "deploy-app.yml", "Select affected release apps",
       BEFORE_SHA=self.before, AFTER_SHA=self.commit(),
     )
     self.assertEqual(result.returncode, 0, result.stderr)
@@ -257,7 +257,7 @@ class PushDiffTests(PushDiffFixture):
 
   def test_workflow_does_not_hide_selection_failures(self):
     result, output = self.run_workflow_step(
-      "deploy-changed-apps.yml", "Select affected release apps",
+      "deploy-app.yml", "Select affected release apps",
       BEFORE_SHA="f" * 40, AFTER_SHA=self.before,
     )
     self.assertNotEqual(result.returncode, 0)

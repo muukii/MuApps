@@ -563,7 +563,8 @@ class WorkflowInvocationTests(unittest.TestCase):
   def test_live_and_dry_runs_reach_deploy_without_package_credentials(self):
     workflow = (ROOT / ".github/workflows/deploy-appstoreconnect.yml").read_text()
     deploy_step = workflow.split("      - name: Validate or deploy\n", 1)[1]
-    script = textwrap.dedent(deploy_step.split("        run: |\n", 1)[1])
+    body = deploy_step.split("        run: |\n", 1)[1]
+    script = textwrap.dedent(body.split("\n      - ", 1)[0])
     with tempfile.TemporaryDirectory() as directory:
       mise = Path(directory) / "mise"
       mise.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\"\n")

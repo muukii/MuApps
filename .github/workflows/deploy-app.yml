@@ -1,0 +1,101 @@
+name: Deploy one app
+
+on:
+  workflow_call:
+    inputs:
+      scheme:
+        type: string
+        required: true
+      app:
+        description: App Store Connect catalog name, omitted for preview-only apps
+        type: string
+    secrets:
+      ASC_TEAM_KEY_ID:
+        required: true
+      ASC_TEAM_ISSUER_ID:
+        required: true
+      ASC_TEAM_KEY_CONTENT:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  select:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      apps: ${{ steps.select.outputs.apps }}
+      schemes: ${{ steps.adhoc.outputs.schemes }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          sparse-checkout: |
+            .mise/tools/deploy
+            .mise/tools/adhoc
+          persist-credentials: false
+      - name: Select affected release apps
+        if: inputs.app != ''
+        id: select
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          apps="$(python3 .mise/tools/deploy/changed_apps.py "$BEFORE_SHA" "$AFTER_SHA")"
+          printf 'apps=%s\n' "$apps" >> "$GITHUB_OUTPUT"
+          printf 'Selected apps: %s\n' "$apps"
+
+      - name: Select affected Ad Hoc schemes
+        if: "!cancelled()"
+        id: adhoc
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          schemes="$(python3 .mise/tools/deploy/changed_apps.py "$BEFORE_SHA" "$AFTER_SHA" --adhoc)"
+          printf 'schemes=%s\n' "$schemes" >> "$GITHUB_OUTPUT"
+          printf 'Affected Ad Hoc schemes: %s\n' "$schemes"
+
+      - name: Report unchanged app
+        if: >-
+          !contains(fromJSON(steps.select.outputs.apps || '[]'), inputs.app) &&
+          !contains(fromJSON(steps.adhoc.outputs.schemes), inputs.scheme)
+        env:
+          SCHEME: ${{ inputs.scheme }}
+        run: echo "No changes affecting $SCHEME. Distribution skipped." >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: App Store Connect
+    needs: select
+    if: >-
+      !cancelled() && inputs.app != '' &&
+      contains(fromJSON(needs.select.outputs.apps || '[]'), inputs.app)
+    uses: ./.github/workflows/deploy-appstoreconnect.yml
+    with:
+      app: ${{ inputs.app }}
+      platform: all
+      dry-run: false
+    secrets:
+      ASC_TEAM_KEY_ID: ${{ secrets.ASC_TEAM_KEY_ID }}
+      ASC_TEAM_ISSUER_ID: ${{ secrets.ASC_TEAM_ISSUER_ID }}
+      ASC_TEAM_KEY_CONTENT: ${{ secrets.ASC_TEAM_KEY_CONTENT }}
+
+  adhoc:
+    name: Tuist Preview
+    needs: select
+    if: >-
+      !cancelled() &&
+      contains(fromJSON(needs.select.outputs.schemes || '[]'), inputs.scheme)
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy-adhoc-ota.yml
+    with:
+      schemes: ${{ format('[{0}]', toJSON(inputs.scheme)) }}
+    secrets:
+      ASC_TEAM_KEY_ID: ${{ secrets.ASC_TEAM_KEY_ID }}
+      ASC_TEAM_ISSUER_ID: ${{ secrets.ASC_TEAM_ISSUER_ID }}
+      ASC_TEAM_KEY_CONTENT: ${{ secrets.ASC_TEAM_KEY_CONTENT }}

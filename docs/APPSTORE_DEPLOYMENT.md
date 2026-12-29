@@ -4,8 +4,10 @@
 
 ### Automatic uploads from main
 
-[Deploy changed apps](https://github.com/muukii/MuApps/actions/workflows/deploy-changed-apps.yml)
-runs on each push to `main`, including merged pull requests. It compares the
+Each app has a separate **Deploy · App** workflow on pushes to `main`.
+The workflows call [deploy-app.yml](../.github/workflows/deploy-app.yml)
+with the scheme and optional ASC catalog name. Add one entry workflow per
+new scheme. Each run compares the
 entire push's before/after revisions locally, including deletions and both sides
 of renames; GitHub's changed-path filter limit does not truncate the selection.
 Only apps in `.mise/appstore-apps.json` are eligible:
@@ -25,11 +27,13 @@ Only apps in `.mise/appstore-apps.json` are eligible:
   workflow configuration, and catalog-only edits do not initiate uploads. Use
   the manual workflow to bootstrap a catalog entry or retry a tooling fix.
 
-An empty selection stops without installing deployment tools or contacting
-Apple. Otherwise, deployment tooling verification must pass before a matrix
-calls the same `Deploy to App Store Connect` workflow with `dry-run: false` and
-`platform: all`. One app's failure does not cancel other apps. This checks
-deployment tooling, not application unit tests or end-to-end behavior.
+Each run shares one Linux checkout between both selectors. An unaffected
+app finishes with skipped distribution jobs, so a green run alone does not
+confirm an upload. Selected apps call `Deploy to App Store Connect` with
+`dry-run: false` and `platform: all`. Tuist previews run in parallel.
+Deployment tooling tests can be run locally with
+`python3 -m unittest discover -s .mise/tools/deploy` and
+`python3 -m unittest discover -s .mise/tools/adhoc`.
 
 The uploaded source is the triggering push revision, not whichever commit is
 current when the runner starts. Same-app manual/automatic invocations share a
@@ -93,7 +97,7 @@ An App Store Connect app record and its identifiers/capabilities must already be
 configured. Successful dry-run validation establishes read access, not signing or
 upload permissions.
 
-Deployment and verification select Xcode 27.2 explicitly on GitHub's
+Deployment selects Xcode 27.2 explicitly on GitHub's
 [`xcode-27` runner](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md).
 Tuist requires the same version for local workspace generation. Tuist, xcbeautify and
 [ASC CLI](https://github.com/rorkai/App-Store-Connect-CLI) are pinned in `mise.toml`.
