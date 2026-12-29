@@ -64,15 +64,15 @@ class ChangedAppSelectionTests(unittest.TestCase):
       directory = str(Path(app["project_path"]).parent)
       for path in ("Tests/UnitTests.swift", "UITests/Flow.swift", "docs/SPECIFICATION.md",
                    "docs/example.png", "README.md", "AGENTS.md", "AGENT.md", "CLAUDE.md",
-                   "Note.md", "metadata/en-US/description.txt", "Tools/MakeIcon.swift",
-                   "Web/src/main.js"):
+                   "Note.md", "metadata/en-US/description.txt", "Tools/MakeIcon.swift"):
         with self.subTest(app=app["name"], path=path):
           self.assertEqual(changed_apps.select_apps(CATALOG, [f"{directory}/{path}"]), [])
 
   def test_experiments_non_catalog_apps_and_deployment_only_changes_do_not_upload(self):
     paths = [
-      "Experiments/HelloWorld/Sources/App.swift", "Apps/Fil/Project.swift",
-      "Apps/VoiceRecorder/Sources/App.swift", "docs/SPECIFICATION.md", "README.md",
+      "Experiments/HelloWorld/Sources/App.swift", "apps/ios/Fil/Project.swift",
+      "apps/ios/VoiceRecorder/Sources/App.swift", "docs/SPECIFICATION.md", "README.md",
+      "apps/web/AmbientLight/src/main.js", "apps/android/Verse/build.gradle.kts",
       ".github/workflows/deploy-app.yml", ".mise/tasks/deploy",
       ".mise/tools/deploy/changed_apps.py", ".mise/appstore-apps.json",
       "Shared/MuComponents/README.md", "Tuist/README.md",
@@ -80,13 +80,13 @@ class ChangedAppSelectionTests(unittest.TestCase):
     self.assertEqual(changed_apps.select_apps(CATALOG, paths), [])
 
   def test_directory_prefixes_do_not_match_siblings(self):
-    paths = ["Apps/VerseCopy/Project.swift", "Shared/MuComponentsOther/View.swift",
+    paths = ["apps/ios/VerseCopy/Project.swift", "Shared/MuComponentsOther/View.swift",
              "submodules/Brightroom-old", "TuistOther/Package.swift"]
     self.assertEqual(changed_apps.select_apps(CATALOG, paths), [])
 
   def test_new_catalog_app_needs_no_selector_code_change(self):
-    catalog = {"apps": [{"name": "New App", "project_path": "Apps/New/Project.swift"}]}
-    self.assertEqual(changed_apps.select_apps(catalog, ["Apps/New/Sources/App.swift"]), ["New App"])
+    catalog = {"apps": [{"name": "New App", "project_path": "apps/ios/New/Project.swift"}]}
+    self.assertEqual(changed_apps.select_apps(catalog, ["apps/ios/New/Sources/App.swift"]), ["New App"])
 
   def test_empty_changes_select_nothing(self):
     self.assertEqual(changed_apps.select_apps(CATALOG, []), [])
@@ -159,24 +159,24 @@ class PushDiffFixture(unittest.TestCase):
 
 class PushDiffTests(PushDiffFixture):
   def test_complete_push_range_includes_every_commit(self):
-    (self.root / "Apps/Verse/Sources/App.swift").write_text("verse changed\n")
+    (self.root / "apps/ios/Verse/Sources/App.swift").write_text("verse changed\n")
     self.commit()
-    (self.root / "Apps/Farg/Sources/App.swift").write_text("farg changed\n")
+    (self.root / "apps/ios/Farg/Sources/App.swift").write_text("farg changed\n")
     after = self.commit()
     self.assertEqual(changed_apps.select_apps(CATALOG, self.paths(self.before, after)), ["Verse", "Färg"])
 
   def test_deleted_source_still_selects_its_app(self):
-    (self.root / "Apps/Verse/Sources/App.swift").unlink()
+    (self.root / "apps/ios/Verse/Sources/App.swift").unlink()
     after = self.commit()
     self.assertEqual(changed_apps.select_apps(CATALOG, self.paths(self.before, after)), ["Verse"])
 
   def test_cross_app_rename_selects_both_apps(self):
-    (self.root / "Apps/Verse/Sources/App.swift").rename(self.root / "Apps/Farg/Sources/Moved.swift")
+    (self.root / "apps/ios/Verse/Sources/App.swift").rename(self.root / "apps/ios/Farg/Sources/Moved.swift")
     after = self.commit()
     self.assertEqual(changed_apps.select_apps(CATALOG, self.paths(self.before, after)), ["Verse", "Färg"])
 
   def test_null_delimited_paths_preserve_spaces_unicode_and_newlines(self):
-    name = "Apps/Verse/Sources/long name\n🦊.swift"
+    name = "apps/ios/Verse/Sources/long name\n🦊.swift"
     (self.root / name).write_text("fixture\n")
     after = self.commit()
     self.assertEqual(self.paths(self.before, after), [name])
@@ -186,7 +186,7 @@ class PushDiffTests(PushDiffFixture):
     docs.mkdir()
     for index in range(400):
       (docs / f"{index}.md").touch()
-    (self.root / "Apps/Verse/Sources/App.swift").write_text("changed\n")
+    (self.root / "apps/ios/Verse/Sources/App.swift").write_text("changed\n")
     after = self.commit()
     paths = self.paths(self.before, after)
     self.assertEqual(len(paths), 401)
@@ -206,13 +206,13 @@ class PushDiffTests(PushDiffFixture):
     self.assertEqual(result.stdout, "")
 
   def test_cli_outputs_unicode_app_name_as_json(self):
-    (self.root / "Apps/Farg/Sources/App.swift").write_text("changed\n")
+    (self.root / "apps/ios/Farg/Sources/App.swift").write_text("changed\n")
     result = self.cli(self.before, self.commit())
     self.assertEqual(result.returncode, 0, result.stderr)
     self.assertEqual(json.loads(result.stdout), ["Färg"])
 
   def test_supersession_checks_the_app_not_just_the_main_sha(self):
-    (self.root / "Apps/Verse/Sources/App.swift").write_text("changed\n")
+    (self.root / "apps/ios/Verse/Sources/App.swift").write_text("changed\n")
     after = self.commit()
     for app, expected in (("Verse", True), ("Journal", False), ("Removed App", True)):
       with self.subTest(app=app):
@@ -233,7 +233,7 @@ class PushDiffTests(PushDiffFixture):
     self.assertTrue(json.loads(result.stdout))
 
   def test_reverting_an_app_change_supersedes_the_older_build(self):
-    source = self.root / "Apps/Verse/Sources/App.swift"
+    source = self.root / "apps/ios/Verse/Sources/App.swift"
     source.write_text("changed\n")
     older = self.commit()
     source.write_text("fixture source\n")
@@ -265,7 +265,7 @@ class PushDiffTests(PushDiffFixture):
     self.assertEqual(output, "")
 
   def test_queued_revision_is_skipped_only_when_that_app_changed(self):
-    (self.root / "Apps/Journal/Sources/App.swift").write_text("newer journal\n")
+    (self.root / "apps/ios/Journal/Sources/App.swift").write_text("newer journal\n")
     self.commit()
     for app, skip in (("Verse", "false"), ("Journal", "true")):
       with self.subTest(app=app):

@@ -1,7 +1,7 @@
 # PokerDesignSystem
 
 iOS 26.1 / macOS 26.0 以降向けの SwiftUI 静的フレームワーク。利用するアプリの
-`Project.swift` の dependencies に `.project(target: "PokerDesignSystem", path: "../../Shared")`
+`Project.swift` の dependencies に `.project(target: "PokerDesignSystem", path: "../../../Shared")`（`Experiments/` からは `"../../Shared"`）
 を追加し、Tuist で再生成する。既存の MuDesignSystem への依存はない。
 
 ```swift

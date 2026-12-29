@@ -7,7 +7,7 @@ import ProjectDescriptionHelpers
 //   1. Shared/<ModuleName>/ にディレクトリを作り Swift ソースを置く
 //   2. 下の targets 配列に .target(...) を追加 (MuDesignSystem を参考に)
 //   3. 使いたいアプリの Project.swift に依存を追加:
-//        .project(target: "<ModuleName>", path: "../../Shared")
+//        .project(target: "<ModuleName>", path: "../../../Shared") // "../../Shared" from Experiments
 //   4. `tuist generate` で反映
 
 let project = Project(

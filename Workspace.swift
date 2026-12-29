@@ -4,13 +4,13 @@ let workspace = Workspace(
   name: "MuApps",
   projects: [
     // Release-targeted apps.
-    "Apps/AmbientLight",
-    "Apps/BrightroomApp",
-    "Apps/Farg",
-    "Apps/Fil",
-    "Apps/Journal",
-    "Apps/Verse",
-    "Apps/VoiceRecorder",
+    "apps/ios/AmbientLight",
+    "apps/ios/BrightroomApp",
+    "apps/ios/Farg",
+    "apps/ios/Fil",
+    "apps/ios/Journal",
+    "apps/ios/Verse",
+    "apps/ios/VoiceRecorder",
 
     // Active experiments. Archived experiments stay under Experiments but are
     // intentionally omitted from the generated workspace.

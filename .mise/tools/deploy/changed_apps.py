@@ -23,7 +23,7 @@ def select_apps(catalog, paths):
       file = PurePosixPath(path)
       if within(path, directory):
         relative = file.relative_to(directory)
-        if relative.parts and relative.parts[0] in ("Tests", "UITests", "Web", "docs", "metadata", "Tools"):
+        if relative.parts and relative.parts[0] in ("Tests", "UITests", "docs", "metadata", "Tools"):
           continue
         if len(relative.parts) == 1 and file.suffix.lower() == ".md":
           continue

@@ -13,7 +13,7 @@ of renames; GitHub's changed-path filter limit does not truncate the selection.
 Only apps in `.mise/appstore-apps.json` are eligible:
 
 - App-local code, resources, entitlements, and project/version settings select
-  that app. The selector skips app-level `Tests/`, `UITests/`, `Web/`, `docs/`,
+  that app. The selector skips app-level `Tests/`, `UITests/`, `docs/`,
   `metadata/`, `Tools/`, and top-level Markdown files. Markdown bundled in resources still counts.
 - Each app's `dependency_paths` lists the shared module and local-package paths
   that also select it. A submodule pointer change selects its listed consumers.
@@ -23,7 +23,7 @@ Only apps in `.mise/appstore-apps.json` are eligible:
   `Tuist.swift`, `Workspace.swift`, and `mise.toml` conservatively select every
   catalog app because they configure the shared build/toolchain. Markdown
   documentation in shared/Tuist paths does not select their consumers.
-- Experiments, non-catalog apps, repository documentation, deployment tooling,
+- Experiments, `apps/web/`, `apps/android/`, non-catalog apps, repository documentation, deployment tooling,
   workflow configuration, and catalog-only edits do not initiate uploads. Use
   the manual workflow to bootstrap a catalog entry or retry a tooling fix.
 

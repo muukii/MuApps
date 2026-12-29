@@ -48,7 +48,7 @@ repository_root="$(cd -- "$task_directory/../.." && pwd)"
 cd "$repository_root"
 
 output_directory="${1:-.tmp/verse-playback-designs}"
-view_source="Apps/Verse/Components/PlaybackControlDesigns.swift"
+view_source="apps/ios/Verse/Components/PlaybackControlDesigns.swift"
 renderer_source=".mise/tools/render-verse-playback/RenderVersePlaybackDesigns.swift"
 target="$(uname -m)-apple-macos26.0"
 sdk="$(xcrun --sdk macosx --show-sdk-path)"
