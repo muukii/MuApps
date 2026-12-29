@@ -227,11 +227,12 @@ class DeployTests(unittest.TestCase):
     self.assertEqual(result.returncode, 0, result.stderr)
     self.assertIn("Credential source: environment", result.stdout)
     self.assertIn("iOS: version 7.8.9, build 42", result.stdout)
+    self.assertIn("macOS: version 8.2.0, build 81", result.stdout)
     self.assert_no_build()
     self.assertFalse(any(name == "op" for name, _ in self.calls()))
     self.assertEqual(
       [args[:2] for name, args in self.calls() if name == "asc"],
-      [["apps", "list"], ["versions", "list"], ["builds", "next-build-number"]],
+      [["apps", "list"]] + [["versions", "list"], ["builds", "next-build-number"]] * 2,
     )
 
   def test_missing_version_dry_run_is_read_only(self):
@@ -461,7 +462,7 @@ class DeployTests(unittest.TestCase):
 
   def test_catalog_aliases_and_platform_filter(self):
     for app, platform in (
-      ("Verse", "iOS"),
+      ("Verse", "iOS, macOS"),
       ("Journal", "iOS, macOS"),
       ("Tinycurve", "iOS, macOS"),
       ("Farg", "iOS"),
@@ -472,16 +473,19 @@ class DeployTests(unittest.TestCase):
         result = self.run_deploy(app, "--dry-run")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(f"Platforms: {platform}\n", result.stdout)
-    result = self.run_deploy("Tinycurve", "--platform", "macOS", "--dry-run")
-    self.assertEqual(result.returncode, 0, result.stderr)
-    self.assertIn("Platforms: macOS\n", result.stdout)
+    for app in ("Verse", "Tinycurve"):
+      with self.subTest(mac_only=app):
+        result = self.run_deploy(app, "--platform", "macOS", "--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Platforms: macOS\n", result.stdout)
+        self.assertNotIn("iOS: version", result.stdout)
     self.assert_no_build()
 
   def test_invalid_selection_fails_before_build(self):
     for args in (
       [],
       ["all"],
-      ["Verse", "--platform", "macOS"],
+      ["AmbientLight", "--platform", "macOS"],
       ["Verse", "--platform", "watchOS"],
       ["Verse", "--platform"],
       ["Verse", "--platform=iOS", "--platform=iOS"],

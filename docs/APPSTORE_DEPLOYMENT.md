@@ -59,8 +59,8 @@ Open
 and choose **Run workflow**:
 
 1. Choose the branch and one app: Verse, Journal (Tinycurve), AmbientLight, or Färg.
-2. Leave **platform** at `all`, or select one configured platform. Only Journal
-   currently configures native macOS; `all` deploys both its iOS and macOS builds.
+2. Leave **platform** at `all`, or select one configured platform. For Verse and
+   Journal, `all` deploys both iOS and native macOS builds.
 3. Run with **dry-run** checked first. This contacts Apple to resolve the app,
    select its preparing or next version, and obtain the next build number. It
    reports any version that would be created without changing App Store Connect,
@@ -179,6 +179,7 @@ Existing 1Password setup remains supported through `.mise.local.toml.example`:
 ```sh
 mise install
 mise deploy Verse --dry-run
+mise deploy Verse --platform macOS
 mise deploy Journal
 mise deploy Tinycurve --platform macOS
 ```
