@@ -149,3 +149,11 @@ test("a delete removes the record, and a record that is gone already is fine", a
   assert.equal(database.record("A"), undefined);
   await zone.delete("A");
 });
+
+test("a zone that iCloud reports as missing by refusing the request counts as missing too", async () => {
+  const database = new FakeDatabase({ records: [playlist("A", "One")] });
+  const zone = new LibraryZone(database);
+  database.failNextRequest("ZONE_NOT_FOUND");
+
+  assert.deepEqual(await zone.fetchChanges(), { records: [], deletedRecordNames: [], isMissing: true });
+});

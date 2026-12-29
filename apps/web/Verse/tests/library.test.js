@@ -124,3 +124,33 @@ test("a name gives nothing when the record is of another type", () => {
 
   assert.equal(library.playlist("A"), null);
 });
+
+test("applying nothing new says nothing, so a sync without changes draws nothing again", () => {
+  const library = libraryOf(video("A"));
+  let changes = 0;
+  library.addEventListener("change", () => changes++);
+
+  library.apply({ records: [], deletedRecordNames: [] });
+  library.apply({ deletedRecordNames: ["NOT-HERE"] });
+
+  assert.equal(changes, 0);
+});
+
+test("a part of a video that is replaced or removed is no longer found", () => {
+  const library = libraryOf(video("A"), video("B"), progress("A", 100));
+
+  library.apply({ records: [{ ...progress("B", 200), id: "P-A" }] });
+  assert.equal(library.progress("A"), null);
+  assert.equal(library.progress("B").playedAt, 200);
+
+  library.apply({ deletedRecordNames: ["P-A"] });
+  assert.equal(library.progress("B"), null);
+});
+
+test("a bookmark is found by its own name, and nothing else is", () => {
+  const bookmark = { type: "bookmark", id: "B1", videoRecordName: "A", startTime: 1, endTime: 2, text: "one", createdAt: 0 };
+  const library = libraryOf(video("A"), bookmark);
+
+  assert.equal(library.bookmark("B1"), bookmark);
+  assert.equal(library.bookmark("A"), null);
+});

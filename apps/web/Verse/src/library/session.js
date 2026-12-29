@@ -1,5 +1,5 @@
 import { identityKey, randomRecordName, recordIdentity } from "./identity.js";
-import { WireError, decodeRecord, encodeFields, recordTypeOf, requireComplete } from "./schema.js";
+import { WireError, decodeRecord, encodeFields, recordTypeOf, requireComplete, requireRecordName } from "./schema.js";
 import { bookmarkMatchesCue, parseTranscript } from "./subtitle.js";
 
 /** The app writes nothing for a video that was only opened. `VerseContentStore` has the same limit. */
@@ -14,8 +14,8 @@ function downloadAddress(asset, fileName) {
  * The library as the page uses it: what is in iCloud, kept up to date in a `Library`, and the two
  * changes that the page makes, the place in a video and the bookmarks.
  *
- * Every write goes through `encodeFields`, because the app stops syncing at a record that it
- * cannot read.
+ * Every write goes through `encodeFields`, because a record that the app cannot read stops it
+ * from keeping its place in the changes of iCloud.
  */
 export class LibrarySession {
   #zone;
@@ -25,6 +25,9 @@ export class LibrarySession {
   #unreadable = new Map();
   #isZoneMissing = false;
   #refreshing = null;
+  #isClosed = false;
+  /** The last change of a bookmark. The next one waits for it, so that each sees what the one before did. */
+  #bookmarkTurn = Promise.resolve();
 
   constructor({ zone, library, fetchAsset = (url) => fetch(url), now = () => Date.now() }) {
     this.#zone = zone;
@@ -38,7 +41,15 @@ export class LibrarySession {
   }
 
   get canWrite() {
-    return this.#zone.canWrite;
+    return this.#zone.canWrite && !this.#isClosed;
+  }
+
+  /**
+   * Ends the session, when another library takes its place. Answers of iCloud that are still on
+   * their way are dropped, and nothing more is written.
+   */
+  close() {
+    this.#isClosed = true;
   }
 
   /** Records that the page could not read, as `{ recordName, recordType, reason }`. They are left as they are. */
@@ -65,6 +76,8 @@ export class LibrarySession {
    */
   async saveProgress(videoRecordName, position, duration) {
     if (!this.canWrite || !(position > minimumPosition)) return false;
+    // A video that the app deleted gets no new records: nothing would ever remove them.
+    if (!this.#library.video(videoRecordName)) return false;
 
     const values = { position, playedAt: this.#now() };
     const didSave = await this.#saveProgress(videoRecordName, values);
@@ -72,26 +85,33 @@ export class LibrarySession {
     return didSave;
   }
 
-  /** Bookmarks the cue, or removes the bookmark that it has. Gives "added" or "removed". */
-  async toggleBookmark(videoRecordName, cue) {
-    const existing = this.#library.bookmarks(videoRecordName).find((bookmark) => bookmarkMatchesCue(bookmark, cue));
-    if (existing) {
-      await this.deleteBookmark(existing.id);
-      return "removed";
-    }
-    await this.#create("bookmark", randomRecordName(), {
-      startTime: cue.startTime,
-      endTime: cue.endTime,
-      text: cue.text,
-      createdAt: this.#now(),
-      videoRecordName,
+  /**
+   * Bookmarks the cue, or removes the bookmark that it has. Gives "added" or "removed", or
+   * "unchanged" for a video that is no longer in the library.
+   */
+  toggleBookmark(videoRecordName, cue) {
+    return this.#inBookmarkTurn(async () => {
+      const existing = this.#library.bookmarks(videoRecordName).find((bookmark) => bookmarkMatchesCue(bookmark, cue));
+      if (existing) {
+        await this.#deleteBookmark(existing.id);
+        return "removed";
+      }
+      // The app needs the text of a bookmark, and iCloud may not keep an empty one.
+      if (cue.text === "") throw new TypeError("A line without text cannot be bookmarked.");
+      if (!(await this.#hasVideo(videoRecordName))) return "unchanged";
+      await this.#create("bookmark", randomRecordName(), {
+        startTime: cue.startTime,
+        endTime: cue.endTime,
+        text: cue.text,
+        createdAt: this.#now(),
+        videoRecordName,
+      });
+      return "added";
     });
-    return "added";
   }
 
-  async deleteBookmark(bookmarkID) {
-    await this.#zone.delete(bookmarkID);
-    this.#apply([], [bookmarkID]);
+  deleteBookmark(bookmarkID) {
+    return this.#inBookmarkTurn(() => this.#deleteBookmark(bookmarkID));
   }
 
   /** The subtitles of a video, or null when it has none. */
@@ -139,8 +159,16 @@ export class LibrarySession {
     }
   }
 
+  /** Asks iCloud whether the video is still there. The page may not have heard yet that the app deleted it. */
+  async #hasVideo(videoRecordName) {
+    if (!this.#library.video(videoRecordName)) return false;
+    await this.#lookup(videoRecordName);
+    return this.#library.video(videoRecordName) !== null;
+  }
+
   /** Takes records as iCloud gives them. One that cannot be read is set aside, and the rest still counts. */
   #apply(records, deletedRecordNames) {
+    if (this.#isClosed) return;
     const models = [];
     const gone = [...deletedRecordNames];
     for (const name of deletedRecordNames) this.#unreadable.delete(name);
@@ -164,19 +192,58 @@ export class LibrarySession {
   // MARK: - Writing
 
   async #create(type, recordName, values) {
+    requireRecordName(recordName);
     requireComplete(type, values);
-    const saved = await this.#zone.create({ recordName, recordType: recordTypeOf(type), fields: encodeFields(type, values) });
-    this.#apply([saved], []);
+    const fields = encodeFields(type, values);
+    this.#requireOpen();
+    await this.#applySaved(recordName, await this.#zone.create({ recordName, recordType: recordTypeOf(type), fields }));
   }
 
   async #update(model, values) {
+    const fields = encodeFields(model.type, values);
+    this.#requireOpen();
     const saved = await this.#zone.update({
       recordName: model.id,
       recordType: recordTypeOf(model.type),
       recordChangeTag: model.changeTag,
-      fields: encodeFields(model.type, values),
+      fields,
     });
-    this.#apply([saved], []);
+    await this.#applySaved(model.id, saved);
+  }
+
+  /**
+   * Takes the answer to a save. It was not tried yet whether iCloud answers an update with the
+   * whole record or only with the fields that were sent; a part is no record, so the record is
+   * read again then.
+   */
+  async #applySaved(recordName, saved) {
+    try {
+      if (saved) decodeRecord(saved);
+    } catch (error) {
+      if (!(error instanceof WireError)) throw error;
+      saved = null;
+    }
+    if (saved) this.#apply([saved], []);
+    else await this.#lookup(recordName);
+  }
+
+  async #deleteBookmark(bookmarkID) {
+    // The delete does not ask what the record is, so the page does: a wrong name must never
+    // take a video and its file away.
+    if (!this.#library.bookmark(bookmarkID)) throw new TypeError("There is no such bookmark.");
+    this.#requireOpen();
+    await this.#zone.delete(bookmarkID);
+    this.#apply([], [bookmarkID]);
+  }
+
+  #inBookmarkTurn(change) {
+    const turn = this.#bookmarkTurn.then(change);
+    this.#bookmarkTurn = turn.catch(() => {});
+    return turn;
+  }
+
+  #requireOpen() {
+    if (this.#isClosed) throw new Error("This library is no longer shown.");
   }
 
   async #saveProgress(videoRecordName, values) {
@@ -186,8 +253,13 @@ export class LibrarySession {
     for (const isLastTry of [false, true]) {
       const existing = this.#library.progress(videoRecordName);
       try {
-        if (existing) await this.#update(existing, values);
-        else await this.#create("progress", recordName, { ...values, videoRecordName });
+        if (existing) {
+          await this.#update(existing, values);
+        } else {
+          // The first save for a video. Without the video, the app would never remove the record.
+          if (!(await this.#hasVideo(videoRecordName))) return false;
+          await this.#create("progress", recordName, { ...values, videoRecordName });
+        }
         return true;
       } catch (error) {
         // Another device changed the record, or removed it, after the page last read it.
@@ -210,8 +282,10 @@ export class LibrarySession {
     try {
       await this.#update(video, { duration });
     } catch (error) {
-      // The app will set it.
       if (error.code !== "CONFLICT") throw error;
+      // The app changed the video, and it will set the length. Reading the video again keeps
+      // the next save from trying with the old tag.
+      await this.#lookup(videoRecordName);
     }
   }
 }

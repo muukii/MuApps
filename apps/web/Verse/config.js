@@ -10,8 +10,9 @@ export const config = {
   environment: "development",
 
   /**
-   * Whether the page saves the place in a video and the bookmarks to iCloud. The app stops
-   * syncing at a record that it cannot read, so turn this on in "development" first.
+   * Whether the page saves the place in a video and the bookmarks to iCloud. A record that the
+   * app cannot read stops it from keeping its place in the changes of iCloud, so turn this on
+   * in "development" first. README.md has the steps.
    */
   writesToICloud: false,
 };

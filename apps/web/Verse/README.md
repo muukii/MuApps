@@ -21,17 +21,32 @@ spoken file with subtitles, and the demo video of the app. Changes to the sample
 
 1. Open [CloudKit Console](https://icloud.developer.apple.com/dashboard), choose the container
    `iCloud.app.muukii.verse`, then **Tokens & Keys** and **New API Token**. Choose
-   **postMessage** for the sign-in callback, and allow the origin of the page
-   (`http://localhost:8428` for the command above). A token belongs to one environment.
+   **postMessage** for the sign-in callback, not URL Redirect: the page only hears the
+   sign-in window through a message. Allow the origin of the page (`http://localhost:8428`
+   for the command above). A token belongs to one environment.
 2. Put the token into `apiToken` in `config.js`. It is not a secret: every page that uses
    CloudKit JS shows its token. The allowed origins are what protects it.
 3. Set `environment`. A Debug build of the app keeps its library in `development`, a release
    build in `production`.
-4. Reload, and sign in with the Apple Account of the app.
+4. Reload, and sign in with the Apple Account of the app. A sign-in lasts half an hour, or two
+   weeks with "Keep me signed in". CloudKit JS keeps it in a cookie of the page, which scripts
+   can read and which the browser also sends to the host of the page.
 
 The page only reads. With `writesToICloud: true` it also saves the place in a video and the
-bookmarks. Try that in `development` first: the app stops syncing at a record that it cannot
-read, and stays stopped until that record is gone.
+bookmarks. Try that in `development` first, in this order:
+
+1. In a Debug build of the app, play a video for a while, add a bookmark, and let it sync. The
+   app then has made every kind of record and field in iCloud itself, with its own types.
+2. Turn `writesToICloud` on, play a video in the page for more than five seconds, add a
+   bookmark, and leave the video.
+3. In the app, press **Sync Now** in Settings. Check that the place and the bookmark arrived
+   and that the section shows no error.
+
+The care is for this: a record that the app cannot read does not stop the rest of its sync,
+but it stops the app from keeping its place in the changes of iCloud, so it reads them again
+at every start and reports a failure. To recover, delete the record in CloudKit Console and
+start the app again. The page writes only through the table in `src/library/schema.js` to
+keep this from happening.
 
 ## What it does
 
@@ -110,7 +125,14 @@ first. `_headers` allows the hosts that this page is believed to need, and the c
 2. Add the address that the command prints to the allowed origins of the API token in
    CloudKit Console.
 3. Open the page with the developer tools open. A line that names the Content Security Policy
-   means that `_headers` misses a host. Add it there and deploy again.
+   means that `_headers` misses a host. Add it there and deploy again. The host of the files
+   in iCloud is the likely one: read it in the Network panel on `localhost` before the deploy.
+4. Check that the sample file can be read in parts, which Safari needs to play it. The answer
+   must be `206`:
+
+   ```bash
+   curl -s -o /dev/null -w '%{http_code}\n' -H 'Range: bytes=0-99' https://<the address>/sample/how-verse-works.mp3
+   ```
 
 The deploy sends the files as they are on your disk, so the token in `config.js` goes with
 them. This repository is public: a token that you commit is public too. That is how CloudKit
@@ -118,7 +140,9 @@ JS is meant to be used, but allow only your own origins for it.
 
 Keep `environment: "development"` on a public address until the page is meant for everyone.
 Apple opens the development environment only to the members of the developer team, so nobody
-else can sign in there. With `"production"` every person who uses the app can.
+else can sign in there. With `"production"` every person who uses the app can. Each of them
+sees only their own library. Sign out before you change `environment`: the kept sign-in is
+for the container, not for the environment.
 
 Nothing deploys on its own after a merge.
 
@@ -132,5 +156,19 @@ stand-in for YouTube's player, and with a stand-in for CloudKit JS.
   gives for a record that exists already.
 - The host of the files in iCloud, which `_headers` has to allow, and whether it lets a page
   of another origin download from it. The subtitles and imported files depend on it.
+- Whether iCloud answers a save with the whole record. The page reads the record again when it
+  does not.
+- What iCloud answers for a kept sign-in that it no longer takes. The page handles
+  `AUTHENTICATION_REQUIRED`, by leading back to the sign-in. If it instead says "iCloud did
+  not accept the page" at every load, delete the cookies of the page.
 - That the app reads a record that the page wrote.
-- Videos whose owner does not allow them on other sites. The page then says so.
+- That the names the page gives a record of progress are the app's. `tests/identity.test.js`
+  compares them with a second implementation of the rule in `VerseRecordIdentity.swift`, not
+  with a run of the Swift code.
+- YouTube's real player: the first Play on an iPhone, a video with an advert, and videos whose
+  owner does not allow them on other sites. The page says so for those.
+- An imported file on an iPhone, and Safari and Firefox in general.
+
+A second opinion on the code exists: four reviewers read it before the first deploy, each
+with a second reader who tried to refute the findings. What they found in the page is fixed.
+What they could not decide without the real services is in the list above.

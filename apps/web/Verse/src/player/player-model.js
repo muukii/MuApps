@@ -29,7 +29,8 @@ const minimumMove = 1;
  *
  *     { whenReady, currentTime(), duration(), isPlaying(), play(), pause(), seek(seconds), setRate(rate) }
  *
- * Events: "time" when the time changed, "cue" when the current cue changed, "change" for the rest.
+ * Events: "time" when the time changed, "cue" when the current cue changed, "savefailure" when
+ * the place could not be saved after it could before, "change" for the rest.
  */
 export class PlayerModel extends EventTarget {
   #player;
@@ -169,8 +170,25 @@ export class PlayerModel extends EventTarget {
       this.#lastSaveError = null;
     } catch (error) {
       // A save that failed must not stop the video. The next one tries again.
+      const isFirstFailure = this.#lastSaveError === null;
       this.#lastSaveError = error;
+      if (isFirstFailure) this.dispatchEvent(new Event("savefailure"));
     }
+  }
+
+  /**
+   * For a player that stops at its end, as a file does. The loop of `tick` turns back shortly
+   * before the end, but a tab in the background ticks too rarely to catch that moment.
+   */
+  playerEnded() {
+    if (!this.#isReady) return;
+    const start = this.#repeatRange?.start ?? 0;
+    if (!this.#isLooping) {
+      if (this.#repeatRange) this.seek(start);
+      return;
+    }
+    this.seek(start);
+    this.#player.play();
   }
 
   // MARK: - Controls
@@ -180,12 +198,16 @@ export class PlayerModel extends EventTarget {
     this.#setTime(this.#currentTime);
   }
 
+  // The keyboard and the subtitles reach these before the player is there. They do nothing then.
+
   togglePlay() {
+    if (!this.#isReady) return;
     if (this.#player.isPlaying()) this.#player.pause();
     else this.#player.play();
   }
 
   seek(seconds) {
+    if (!this.#isReady) return;
     const target = Math.max(0, this.#duration > 0 ? Math.min(seconds, this.#duration) : seconds);
     this.#hasMoved = true;
     this.#pendingSeek = { target, at: this.#now() };
@@ -213,6 +235,7 @@ export class PlayerModel extends EventTarget {
   }
 
   setRate(rate) {
+    if (!this.#isReady) return;
     this.#rate = rate;
     this.#player.setRate(rate);
     this.#changed();
@@ -225,6 +248,7 @@ export class PlayerModel extends EventTarget {
 
   /** Repeats one cue: from its start to the start of the next one, so that the gap after it is heard too. */
   repeatCue(index) {
+    if (!this.#isReady) return;
     const cue = this.#cues[index];
     this.#repeatRange = { start: cue.startTime, end: this.#cues[index + 1]?.startTime ?? cue.endTime };
     this.seek(cue.startTime);

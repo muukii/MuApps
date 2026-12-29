@@ -30,6 +30,9 @@ export class PlayerView {
   #player = null;
   #cues = [];
   #isDragging = false;
+  #isChangingBookmark = false;
+  /** Counts every opening and closing, so that work that began for an earlier video can tell. */
+  #turn = 0;
 
   #root = document.querySelector("#player");
   #stage = document.querySelector("#stage");
@@ -128,7 +131,8 @@ export class PlayerView {
     const kind = video.source === "youtube" ? "youtube" : video.mediaKind === "video" ? "video" : "audio";
     this.#stage.dataset.kind = kind;
     const startTime = this.#library.progress(video.id)?.position ?? 0;
-    const isStillOpen = () => this.#video === video;
+    const turn = this.#turn;
+    const isStillOpen = () => this.#turn === turn;
 
     session.loadTranscript(video.id).then(
       (transcript) => isStillOpen() && this.#setCues(transcript?.cues ?? []),
@@ -148,7 +152,13 @@ export class PlayerView {
         this.#say("Media Unavailable. The original file is not in iCloud, or the page could not ask for it.");
         return;
       }
-      this.#player = mediaPlayer(this.#stage, { kind, address, startTime });
+      this.#player = mediaPlayer(this.#stage, {
+        kind,
+        address,
+        startTime,
+        onError: () => this.#say("The file could not be loaded. Go back to the list and open it again."),
+        onEnded: () => this.#model?.playerEnded(),
+      });
     }
 
     const model = new PlayerModel({
@@ -160,6 +170,11 @@ export class PlayerView {
     model.addEventListener("time", () => this.#drawTime());
     model.addEventListener("cue", () => this.#drawCue());
     model.addEventListener("change", () => this.#drawState());
+    // The save at the end of a video can fail after the next one is open. That is not said there.
+    model.addEventListener("savefailure", () => {
+      const { code, message } = model.lastSaveError;
+      if (isStillOpen()) this.#say(`The place in this video could not be saved to iCloud (${code ?? message}).`);
+    });
     this.#model = model;
     this.#drawState();
     this.#drawTime();
@@ -168,6 +183,7 @@ export class PlayerView {
 
   /** Leaves the video and saves the place in it. */
   close() {
+    this.#turn += 1;
     this.#model?.stop();
     this.#player?.destroy();
     this.#model = null;
@@ -205,9 +221,16 @@ export class PlayerView {
     else if (model.currentCueIndex >= 0) model.repeatCue(model.currentCueIndex);
   }
 
-  #toggleBookmark() {
+  async #toggleBookmark() {
     const cue = this.#cues[this.#model?.currentCueIndex ?? -1];
-    if (cue) this.#change(() => this.#session.toggleBookmark(this.#video.id, cue));
+    // A second press while iCloud still answers the first would undo it.
+    if (!cue || this.#isChangingBookmark) return;
+    this.#isChangingBookmark = true;
+    try {
+      await this.#change(() => this.#session.toggleBookmark(this.#video.id, cue));
+    } finally {
+      this.#isChangingBookmark = false;
+    }
   }
 
   /** Runs a change of the library, and says so when iCloud refuses it. */
@@ -304,7 +327,7 @@ export class PlayerView {
     const cue = this.#cues[index];
     if (this.#model) this.#transcript.update(index, this.#model.currentTime);
     this.#buttons.repeat.setDisabled(!cue && !this.#model?.repeatRange);
-    this.#buttons.bookmark.setDisabled(!cue);
+    this.#buttons.bookmark.setDisabled(!cue || cue.text === "");
     this.#buttons.bookmark.setChosen(Boolean(cue) && this.#bookmarks().some((bookmark) => bookmarkMatchesCue(bookmark, cue)));
   }
 

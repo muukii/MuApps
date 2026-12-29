@@ -15,6 +15,8 @@ const library = new Library();
 let session = null;
 let cloud = null;
 let isSample = false;
+/** Whether iCloud ended the sign-in itself. The way to sign in then says so. */
+let hasSignInExpired = false;
 
 /** The list that the reader came from, to go back to from a video. */
 let listAddress = "#library";
@@ -113,19 +115,32 @@ function showNotice(text) {
   notice.hidden = text === "";
 }
 
+/** Puts a library in the place of the one that is shown. What the old one still hears from iCloud is dropped. */
+function replaceSession(next) {
+  session?.close();
+  session = next;
+  library.clear();
+}
+
 /** Reads what changed and says what the reader should know about the result. */
 async function sync() {
+  const current = session;
   try {
-    await session.refresh();
+    await current.refresh();
   } catch (error) {
-    showNotice(
-      error.code === "AUTHENTICATION_REQUIRED"
-        ? "iCloud asks you to sign in again."
-        : `The library could not be read from iCloud (${error.code ?? error.message}).`,
-    );
+    // An answer for a library that is no longer shown, such as after a sign-out, says nothing.
+    if (current !== session) return;
+    if (error.code === "AUTHENTICATION_REQUIRED" && !isSample) {
+      // A sign-in lasts half an hour, or two weeks with "Keep me signed in". The next
+      // "change" of the account leads to the way to sign in.
+      hasSignInExpired = true;
+      cloud.signInAgain();
+      return;
+    }
+    showNotice(`The library could not be read from iCloud (${error.code ?? error.message}).`);
     return;
   }
-  if (isSample) return;
+  if (current !== session || isSample) return;
 
   const unreadable = session.unreadableRecords.length;
   if (session.isZoneMissing) {
@@ -137,15 +152,16 @@ async function sync() {
   } else {
     showNotice("");
   }
+
+  // The app may have deleted the video that is open. The address then leads to the list.
+  const [, openVideo] = /^#video\/(.+)$/.exec(location.hash) ?? [];
+  if (openVideo && !library.video(openVideo)) show();
 }
 
 async function showSample() {
+  const records = await sampleRecords();
   isSample = true;
-  library.clear();
-  session = new LibrarySession({
-    zone: new LibraryZone(new FakeDatabase({ records: await sampleRecords() }), { canWrite: true }),
-    library,
-  });
+  replaceSession(new LibrarySession({ zone: new LibraryZone(new FakeDatabase({ records }), { canWrite: true }), library }));
   await session.refresh();
   sourceName.textContent = "Sample";
   syncNow.element.hidden = true;
@@ -154,8 +170,7 @@ async function showSample() {
 }
 
 function showWelcome(text, { canSignIn }) {
-  session = null;
-  library.clear();
+  replaceSession(null);
   playerView.close();
   libraryView.hide();
   showNotice("");
@@ -171,18 +186,32 @@ function showWelcome(text, { canSignIn }) {
 /** Shows the library of whoever is signed in, or the way to sign in. */
 async function followAccount() {
   if (!cloud.isSignedIn) {
-    showWelcome("Sign in with the Apple Account that you use in the Verse app. The page reads your library from iCloud.", { canSignIn: true });
+    const text = hasSignInExpired
+      ? "iCloud asks you to sign in again."
+      : "Sign in with the Apple Account that you use in the Verse app. The page reads your library from iCloud.";
+    hasSignInExpired = false;
+    showWelcome(text, { canSignIn: true });
     return;
   }
   isSample = false;
-  library.clear();
-  session = new LibrarySession({ zone: new LibraryZone(cloud.database, { canWrite: config.writesToICloud }), library });
+  // The first read of a long library takes a while, and Apple's button is gone by now.
+  if (!welcome.hidden) document.querySelector("#welcome-text").textContent = "Reading your library from iCloud.";
+  const current = new LibrarySession({ zone: new LibraryZone(cloud.database, { canWrite: config.writesToICloud }), library });
+  replaceSession(current);
   const environment = config.environment === "production" ? "Production" : "Development";
   sourceName.textContent = config.writesToICloud ? environment : `${environment}, read only`;
   syncNow.element.hidden = false;
   signOut.hidden = false;
   await sync();
-  show();
+  if (current === session) show();
+}
+
+/** Why the page could not ask iCloud who is signed in. */
+function connectionFailure(error) {
+  // An error of CloudKit JS has a code. Without one, Apple's script did not arrive at all.
+  if (!error.ckErrorCode) return error.message;
+  if (error.ckErrorCode === "NETWORK_ERROR") return "iCloud could not be reached. Check the connection, then load the page again.";
+  return `iCloud did not accept the page (${error.ckErrorCode}). Check the API token in config.js and the origins that it allows in CloudKit Console.`;
 }
 
 async function start() {
@@ -194,14 +223,14 @@ async function start() {
   try {
     cloud = await CloudKitSession.connect(config);
   } catch (error) {
-    // An error of CloudKit JS has a code. Without one, Apple's script did not arrive at all.
-    const text = error.ckErrorCode
-      ? `iCloud did not accept the page (${error.ckErrorCode}). Check the API token in config.js and the origins that it allows in CloudKit Console.`
-      : error.message;
-    showWelcome(text, { canSignIn: false });
+    showWelcome(connectionFailure(error), { canSignIn: false });
     return;
   }
   cloud.addEventListener("change", followAccount);
+  cloud.addEventListener("failure", (event) => {
+    const code = event.detail?.ckErrorCode ?? "UNKNOWN_ERROR";
+    if (!cloud.isSignedIn && !isSample) document.querySelector("#welcome-text").textContent = `The sign-in did not finish (${code}). Try again.`;
+  });
   await followAccount();
 }
 

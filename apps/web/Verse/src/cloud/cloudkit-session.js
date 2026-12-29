@@ -19,7 +19,7 @@ function loadCloudKit() {
 
 /**
  * The container of the app in iCloud, and who is signed in to it. It dispatches "change" when
- * somebody signs in or out.
+ * somebody signs in or out, and "failure" with the error when a sign-in did not finish.
  */
 export class CloudKitSession extends EventTarget {
   #container;
@@ -59,13 +59,35 @@ export class CloudKitSession extends EventTarget {
     return this.#container.privateCloudDatabase;
   }
 
+  /**
+   * For a sign-in that iCloud no longer accepts: forgets it and asks again who is signed in,
+   * which ends in Apple's sign-in button. Apple's own sign-out button does the same two steps.
+   */
+  signInAgain() {
+    this.#container.signOut();
+    this.#container.setUpAuth().catch(() => {});
+  }
+
   #follow(userIdentity) {
     this.#userIdentity = userIdentity ?? null;
     // Each of the two promises settles once. CloudKit JS has a new one for the next time.
-    const next = this.isSignedIn ? this.#container.whenUserSignsOut().then(() => null) : this.#container.whenUserSignsIn();
-    next.then((identity) => {
-      this.#follow(identity);
-      this.dispatchEvent(new Event("change"));
-    });
+    if (this.isSignedIn) {
+      this.#container.whenUserSignsOut().then(() => this.#changed(null));
+      return;
+    }
+    this.#container.whenUserSignsIn().then(
+      (identity) => this.#changed(identity),
+      (error) => {
+        // The window of the sign-in closed with an error. CloudKit JS shows its button again and
+        // has a new promise for the next try.
+        this.#follow(null);
+        this.dispatchEvent(new CustomEvent("failure", { detail: error }));
+      },
+    );
+  }
+
+  #changed(userIdentity) {
+    this.#follow(userIdentity);
+    this.dispatchEvent(new Event("change"));
   }
 }

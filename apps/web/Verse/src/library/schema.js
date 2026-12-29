@@ -1,6 +1,6 @@
 // The records of the app's library in iCloud, as `apps/ios/Verse/Library/Models` declares them.
-// The app refuses a record that does not match and then stops keeping its place in the changes,
-// so the page writes nothing that this table does not allow.
+// The app refuses a record that does not match and then stops keeping its place in the changes
+// of iCloud, so the page writes nothing that this table does not allow.
 
 export const containerIdentifier = "iCloud.app.muukii.verse";
 export const zoneName = "VerseLibrary-v1";
@@ -149,9 +149,22 @@ export function encodeFields(type, values) {
     if (!row) throw new TypeError(`A ${type} has no "${name}" to save.`);
     const [, key, kind] = row;
     if (!isValid[kind](value)) throw new TypeError(`"${name}" of a ${type} cannot be ${JSON.stringify(value)}.`);
+    // Stricter than the reading: the page shows a record with another name, but never writes one.
+    if (kind === "RELATIONSHIP") requireRecordName(value);
     fields[key] = { value, type: wireType[kind] };
   }
   return fields;
+}
+
+/** The form of every record name in the library: a UUID in capitals, as Swift writes it. */
+const recordNamePattern = /^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$/;
+
+/**
+ * Throws unless the app can read `recordName` as the name of a record. A record with another
+ * name stops the app from keeping its place in the changes, and deleting it does not help.
+ */
+export function requireRecordName(recordName) {
+  if (!recordNamePattern.test(recordName)) throw new TypeError(`${JSON.stringify(recordName)} is not the name of a record.`);
 }
 
 /** Throws unless `values` has everything that a new record of the type needs. */

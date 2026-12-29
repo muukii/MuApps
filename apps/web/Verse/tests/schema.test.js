@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { decodeRecord, encodeFields, recordTypeOf, requireComplete, WireError } from "../src/library/schema.js";
+import { decodeRecord, encodeFields, recordTypeOf, requireComplete, requireRecordName, WireError } from "../src/library/schema.js";
 
 const video = "6B7E7E00-451C-8E04-BF99-51720B4BAFA5";
 const playlist = "0F1E2D3C-4B5A-4978-8695-A4B3C2D1E0F9";
@@ -82,6 +82,14 @@ test("a value of the wrong kind is not encoded", () => {
   assert.throws(() => encodeFields("playlistEntry", { order: 1.5 }), TypeError);
   assert.throws(() => encodeFields("bookmark", { videoRecordName: "" }), TypeError);
   assert.throws(() => encodeFields("bookmark", { text: null }), TypeError);
+});
+
+test("a relationship is written only as the name of a record: a UUID in capitals", () => {
+  assert.throws(() => encodeFields("bookmark", { videoRecordName: "not-a-uuid" }), TypeError);
+  assert.throws(() => encodeFields("bookmark", { videoRecordName: video.toLowerCase() }), TypeError);
+  assert.doesNotThrow(() => requireRecordName(video));
+  assert.throws(() => requireRecordName(`${video} `), TypeError);
+  assert.throws(() => requireRecordName(undefined), TypeError);
 });
 
 test("a property that the type does not have is not encoded", () => {

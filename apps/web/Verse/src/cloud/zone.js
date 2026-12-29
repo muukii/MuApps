@@ -58,11 +58,8 @@ export class LibraryZone {
     const changes = new Map();
     let syncToken = this.#syncToken;
     for (;;) {
-      const response = await this.#ask(() => this.#database.fetchRecordZoneChanges({ zoneID, syncToken }));
-      if (response.hasErrors) {
-        if (codeOf(response.errors[0]) === "ZONE_NOT_FOUND") return { records: [], deletedRecordNames: [], isMissing: true };
-        throw zoneError(response.errors[0]);
-      }
+      const response = await this.#changesSince(syncToken);
+      if (!response) return { records: [], deletedRecordNames: [], isMissing: true };
       const zone = response.zones[0];
       for (const record of zone.records ?? []) changes.set(record.recordName, record.deleted ? null : record);
       syncToken = zone.syncToken;
@@ -74,6 +71,19 @@ export class LibraryZone {
     const records = [...changes.values()].filter(Boolean);
     const deletedRecordNames = [...changes].flatMap(([name, record]) => (record ? [] : [name]));
     return { records, deletedRecordNames, isMissing: false };
+  }
+
+  /** One answer of the changes, or null when the zone is not there. */
+  async #changesSince(syncToken) {
+    try {
+      const response = await this.#ask(() => this.#database.fetchRecordZoneChanges({ zoneID, syncToken }));
+      if (response.hasErrors) throw zoneError(response.errors[0]);
+      return response;
+    } catch (error) {
+      // iCloud can say this for the zone alone or by refusing the whole request.
+      if (error.code === "ZONE_NOT_FOUND") return null;
+      throw error;
+    }
   }
 
   /** Forgets the place in the changes, so that the next fetch gives the whole zone. */
@@ -114,7 +124,7 @@ export class LibraryZone {
     if (!this.#canWrite) throw new ZoneError("READ_ONLY", "The page does not change the library.");
     const response = await this.#ask(() => operation(this.#database.newRecordsBatch({ zoneID })).commit());
     if (response.hasErrors) throw zoneError(response.errors[0]);
-    return response.records[0];
+    return response.records[0] ?? null;
   }
 
   async #ask(request) {

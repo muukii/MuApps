@@ -301,3 +301,72 @@ test("a save that fails does not stop the loop and is tried again later", async 
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(model.lastSaveError, null);
 });
+
+test("the first save that fails is said once, and not again while it keeps failing", async () => {
+  const { model, clock, playTo } = await started({
+    model: {
+      saveProgress: async () => {
+        throw new Error("offline");
+      },
+    },
+  });
+  let failures = 0;
+  model.addEventListener("savefailure", () => failures++);
+
+  playTo(30);
+  await model.flushProgress();
+  clock.now = progressInterval * 2;
+  playTo(60);
+  await model.flushProgress();
+
+  assert.equal(failures, 1);
+});
+
+test("before the player is there, the keys and the subtitles change nothing", async () => {
+  const player = new FakePlayer();
+  // YouTube's player has none of its functions until its script arrived.
+  for (const name of ["isPlaying", "play", "pause", "seek", "setRate"]) {
+    player[name] = () => {
+      throw new TypeError("The player is not there yet.");
+    };
+  }
+  const model = new PlayerModel({ player, cues, initialTime: 120, saveProgress: async () => {} });
+
+  model.togglePlay();
+  model.seek(5);
+  model.seekBy(3);
+  model.seekToCue(1);
+  model.setRate(1.5);
+  model.repeatCue(0);
+
+  assert.equal(model.currentTime, 120);
+  assert.equal(model.rate, 1);
+  assert.equal(model.repeatRange, null);
+});
+
+test("a file that played to its end starts again when it loops, and stays there when it does not", async () => {
+  const { player, model } = await started();
+  player.time = 100;
+  player.playing = false;
+
+  model.playerEnded();
+  assert.deepEqual(player.seeks, [0]);
+  assert.equal(player.playing, true);
+
+  model.setLooping(false);
+  player.playing = false;
+  model.playerEnded();
+  assert.deepEqual(player.seeks, [0]);
+  assert.equal(player.playing, false);
+});
+
+test("a repeated cue that reaches the end of the file starts again at the cue", async () => {
+  const { player, model } = await started();
+  model.repeatCue(2);
+  player.seeks.length = 0;
+
+  model.playerEnded();
+
+  assert.deepEqual(player.seeks, [9]);
+  assert.equal(player.playing, true);
+});

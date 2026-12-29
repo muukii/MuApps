@@ -307,3 +307,127 @@ test("an imported file has a new address with its file name, and a YouTube video
   assert.equal(await session.mediaURL(imported.recordName), "https://assets.example/original.m4a");
   assert.equal(await session.mediaURL(videoName), null);
 });
+
+// MARK: - What the page must not do to the library
+
+test("nothing is saved for a video that the app deleted, whether the page heard of it or not", async () => {
+  const { database, session } = await sessionOf([videoRecord()]);
+  await session.saveProgress(videoName, 20, 180);
+
+  // The app deletes a video together with its place.
+  database.remoteDelete(videoName);
+  database.remoteDelete(await progressName());
+  assert.equal(await session.saveProgress(videoName, 90, 180), false);
+  assert.equal(database.record(await progressName()), undefined);
+
+  await session.refresh();
+  assert.equal(await session.saveProgress(videoName, 95, 180), false);
+  assert.equal(database.record(await progressName()), undefined);
+});
+
+test("the first save for a video asks iCloud whether the video is still there", async () => {
+  const { database, session, library } = await sessionOf([videoRecord()]);
+  database.remoteDelete(videoName);
+
+  assert.equal(await session.saveProgress(videoName, 90, 180), false);
+  assert.equal(database.record(await progressName()), undefined);
+  assert.equal(library.video(videoName), null);
+});
+
+test("a bookmark is not made for a video that the app deleted", async () => {
+  const { database, session, library } = await sessionOf([videoRecord()]);
+  database.remoteDelete(videoName);
+
+  assert.equal(await session.toggleBookmark(videoName, cue), "unchanged");
+  assert.deepEqual(library.bookmarks(videoName), []);
+});
+
+test("two presses at once add the bookmark and take it away again, and never make two", async () => {
+  const { session, library } = await sessionOf([videoRecord()]);
+
+  const outcomes = await Promise.all([session.toggleBookmark(videoName, cue), session.toggleBookmark(videoName, cue)]);
+
+  assert.deepEqual(outcomes, ["added", "removed"]);
+  assert.deepEqual(library.bookmarks(videoName), []);
+});
+
+test("a change of a bookmark that fails does not hold up the next one", async () => {
+  const { database, session } = await sessionOf([videoRecord()]);
+  database.failNextRequest("SERVICE_UNAVAILABLE");
+
+  await assert.rejects(session.toggleBookmark(videoName, cue), (error) => error.code === "SERVICE_UNAVAILABLE");
+  assert.equal(await session.toggleBookmark(videoName, cue), "added");
+});
+
+test("a line without text is not bookmarked", async () => {
+  const { session, library } = await sessionOf([videoRecord()]);
+
+  await assert.rejects(session.toggleBookmark(videoName, { ...cue, text: "" }), TypeError);
+  assert.deepEqual(library.bookmarks(videoName), []);
+});
+
+test("only a bookmark can be deleted", async () => {
+  const { database, session } = await sessionOf([videoRecord()]);
+
+  await assert.rejects(session.deleteBookmark(videoName), TypeError);
+  assert.ok(database.record(videoName));
+});
+
+test("a length that the app's own change refused is read again, not tried with the old tag", async () => {
+  const place = {
+    recordName: await progressName(),
+    recordType: "VersePlaybackProgress",
+    fields: { videoID: string(videoName), position: double(10), playedAt: timestamp(40_000) },
+  };
+  const { database, session, library } = await sessionOf([videoRecord(), place]);
+  database.remoteSave(videoRecord({ title: string("Renamed in the app") }));
+
+  assert.equal(await session.saveProgress(videoName, 20, 180), true);
+  assert.equal(library.video(videoName).title, "Renamed in the app");
+  assert.equal(database.record(videoName).fields.duration, undefined);
+
+  await session.saveProgress(videoName, 40, 180);
+  assert.deepEqual(database.record(videoName).fields.duration, double(180));
+});
+
+test("an answer to a save that holds only the fields that were sent makes the page read the record again", async () => {
+  const database = new FakeDatabase({ records: [videoRecord()] });
+  // iCloud's answer to an update was not seen yet. This is the form that the page could not use as a record.
+  const answersInPart = {
+    fetchRecordZoneChanges: (options) => database.fetchRecordZoneChanges(options),
+    fetchRecords: (names, options) => database.fetchRecords(names, options),
+    newRecordsBatch(options) {
+      const batch = database.newRecordsBatch(options);
+      const commit = batch.commit;
+      batch.commit = async () => {
+        const answer = await commit();
+        return { ...answer, records: answer.records.map((record) => ({ ...record, fields: { position: record.fields.position } })) };
+      };
+      return batch;
+    },
+  };
+  const session = new LibrarySession({ zone: new LibraryZone(answersInPart, { canWrite: true }), library: new Library(), now: () => 50_000 });
+  await session.refresh();
+
+  await session.saveProgress(videoName, 20, 0);
+  await session.saveProgress(videoName, 40, 0);
+
+  assert.equal(session.library.progress(videoName).position, 40);
+  assert.ok(session.library.video(videoName));
+  assert.deepEqual(session.unreadableRecords, []);
+});
+
+test("a session that was closed drops what iCloud still answers and writes nothing more", async () => {
+  const { database, session, library } = await sessionOf([videoRecord()]);
+  database.remoteSave(videoRecord({ title: string("Arrived late") }));
+
+  const late = session.refresh();
+  session.close();
+  await late;
+
+  assert.equal(library.video(videoName).title, null);
+  assert.equal(session.canWrite, false);
+  assert.equal(await session.saveProgress(videoName, 90, 180), false);
+  await assert.rejects(session.toggleBookmark(videoName, cue));
+  assert.equal(database.record(await progressName()), undefined);
+});
