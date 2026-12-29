@@ -58,6 +58,8 @@ jobs:
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     timeout-minutes: 120
+    outputs:
+      builds: ${{ steps.uploaded.outputs.builds }}
     steps:
       - name: Checkout latest main for supersession check
         if: github.event_name == 'push'
@@ -116,6 +118,17 @@ jobs:
           fi
           mise deploy "${args[@]}"
 
+      - name: Record uploaded builds
+        if: steps.latest.outputs.skip != 'true' && !inputs.dry-run
+        id: uploaded
+        run: |
+          set -euo pipefail
+          builds="$(jq -ces '
+            if length == 1 then .[0].platforms | map_values({version, build})
+            else error("Expected exactly one version plan") end
+          ' build/appstoreconnect/*/version-plan.json)"
+          printf 'builds=%s\n' "$builds" >> "$GITHUB_OUTPUT"
+
       - name: Report upload
         if: steps.latest.outputs.skip != 'true' && !inputs.dry-run
         env:
@@ -126,3 +139,18 @@ jobs:
       - name: Report superseded revision
         if: steps.latest.outputs.skip == 'true'
         run: echo "Skipped App Store Connect because this revision was superseded or removed from the catalog." >> "$GITHUB_STEP_SUMMARY"
+
+  distribute:
+    name: External TestFlight groups
+    needs: deploy
+    # A manual upload from another branch must not reach external testers.
+    if: github.ref == 'refs/heads/main' && needs.deploy.outputs.builds != ''
+    uses: ./.github/workflows/distribute-testflight.yml
+    with:
+      app: ${{ inputs.app }}
+      builds: ${{ needs.deploy.outputs.builds }}
+      dry-run: false
+    secrets:
+      ASC_TEAM_KEY_ID: ${{ secrets.ASC_TEAM_KEY_ID }}
+      ASC_TEAM_ISSUER_ID: ${{ secrets.ASC_TEAM_ISSUER_ID }}
+      ASC_TEAM_KEY_CONTENT: ${{ secrets.ASC_TEAM_KEY_CONTENT }}

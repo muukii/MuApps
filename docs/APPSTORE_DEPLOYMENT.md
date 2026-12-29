@@ -48,9 +48,51 @@ silently skip or deploy every app.
 
 Automatic uploads reuse the repository Secrets below; no personal Actions
 dispatch token is needed. Configure them before merging app changes. This
-uploads builds to App Store Connect for TestFlight processing; it does not
-submit for App Review, publish publicly, or automatically assign external
-TestFlight groups. Apple processing and any required beta review remain separate.
+uploads builds to App Store Connect for TestFlight processing, then gives them to
+the external TestFlight groups described below. It does not submit for App Review
+or publish publicly.
+
+### External TestFlight groups
+
+`testflight_external_groups` in `.mise/appstore-apps.json` lists the external
+groups that receive every build of an app, by their exact names in App Store
+Connect. An app without this setting is never distributed externally:
+
+```json
+"testflight_external_groups": ["External"]
+```
+
+After a live upload from `main`, automatic or manual, `Deploy to App Store Connect`
+calls [distribute-testflight.yml](../.github/workflows/distribute-testflight.yml).
+It runs on Linux, so waiting for Apple does not occupy a macOS runner or block the
+app's next upload. Uploads from other branches are not distributed. For each
+uploaded platform, it
+
+1. finds exactly one external group for each configured name, or stops;
+2. waits up to 60 minutes for Apple to process that exact version and build;
+3. attaches the groups and, if the build needs it, submits it for beta review.
+
+Apple reviews the first build of a version before testers can install it. Later
+builds of that version are submitted too, and usually pass without a full review.
+Apple reviews only one build of a version at a time. A build uploaded meanwhile is
+**not distributed**: the run ends with a warning instead of an error, and the next
+upload after the review is distributed normally. To send the waiting build itself,
+run the workflow below once the review has finished.
+
+Every selected build is distributed, including those selected by a shared change
+such as `Tuist/` or `mise.toml`. The workflow leaves each build's automatic tester
+notification setting as Apple set it and reports it in the run summary.
+
+External testing also needs, once per app, the TestFlight Test Information (beta
+description, feedback email, and review contact) in App Store Connect. The team
+key must be allowed to manage TestFlight; a key that can only upload builds cannot
+assign groups. Export compliance is declared by `ITSAppUsesNonExemptEncryption` in
+each app.
+
+To check a build or to retry, open
+[Distribute to TestFlight](https://github.com/muukii/MuApps/actions/workflows/distribute-testflight.yml),
+and enter the app, platform, version, and build number. **dry-run** is checked by
+default and changes nothing. Repeating a finished distribution also changes nothing.
 
 ### Manual validation and retries
 
@@ -72,6 +114,8 @@ Manual runs continue to select one explicit app and are not supersession-checked
 Use the latest `main` for retries unless intentionally deploying another revision.
 The workflow does not submit for App Review or publish a public release.
 For a partial platform failure, retry only that platform; uploads are not atomic.
+A failed run distributes nothing, so distribute the platforms that did upload with
+the TestFlight workflow above.
 
 ### Existing repository Secrets
 
