@@ -245,7 +245,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - List of cues with timestamps
 - The player toolbar's caption button switches between Hide Subtitles (filled caption bubble) and Show Subtitles (outlined caption bubble). Subtitles are shown when opening a player.
 - Hiding the reader makes room for the video or audio artwork and reveals the player if it was collapsed. Playback, subtitle-based controls, search, and bookmarks still work. Showing the reader again follows the current cue if tracking is enabled.
-- Top and bottom edge fades mask scrollable subtitle content when more content is available offscreen
+- Subtitles fade out over a short distance just outside the top and bottom of the list, so the fades never cover a cue inside it
 - Current cue highlight
 - Word-level highlight when timing data is available (transcription)
 
