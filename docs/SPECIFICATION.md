@@ -733,9 +733,9 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
   go back to its own sway, without overshooting. Touching the light again meanwhile
   never makes it jump.
 - Light and shadow behave like two liquids that do not mix. What comes to the finger
-  is a round head, and on a longer way it hangs on a narrower neck. Its border gets
-  sharper than that of the light at rest, so the colors do not run into each other.
-- While the finger moves sideways, the neck trails behind the head and bends. It
+  is a round head, and the light around it comes along like a wide skirt. The border
+  gets sharper than that of the light at rest, so the colors do not run into each other.
+- While the finger moves sideways, the light behind the head trails it and bends. It
   catches up when the finger rests. There are no swirls.
 - Several fingers pull at the same time. Heads that meet join into one.
 - It works in both lights and frames, with the controls shown or hidden, and also

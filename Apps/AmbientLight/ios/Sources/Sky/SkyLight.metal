@@ -146,11 +146,11 @@ static inline float2 skyTurn(float2 u, float angle) {
 /// How far fingers have pulled the light that is now at `p`.
 ///
 /// Light and shadow are like two liquids that do not mix. What a finger pulls out of
-/// one of them is a round head on a neck.
+/// one of them is a round head, and the light around it comes along like a skirt.
 ///
 /// Each pull takes five of the values: a place on the border, the way its light has
-/// come from there, and how far to the left of that way the neck trails behind the
-/// head. Between two fingers the light follows the one that moves it farther. Added
+/// come from there, and how far to the left of that way the light behind the head
+/// trails it. Between two fingers the light follows the one that moves it farther. Added
 /// up, two pulls would carry the border past both.
 static inline float2 skyPull(float2 p, device const float *pulls, int valueCount) {
   float2 sum = float2(0.0f);
@@ -165,13 +165,14 @@ static inline float2 skyPull(float2 p, device const float *pulls, int valueCount
     // 0 at the head, and about 1 where the border has come from.
     float back = max(-ahead, 0.0f) / (distance + 0.10f);
     across -= pulls[i + 4] * smoothstep(0.0f, 1.2f, back);
-    // A short pull has no neck yet.
-    float neck = smoothstep(0.15f, 0.6f, distance) * smoothstep(0.1f, 0.65f, back);
-    float x = across / (0.25f - 0.09f * neck + 0.30f * smoothstep(0.6f, 1.9f, back));
+    float x = across / (0.34f + 0.30f * smoothstep(0.6f, 1.9f, back));
+    float head = exp(-x * x * (0.7f + 0.3f * x * x));
+    // A head alone would look pinched.
+    float skirt = 1.0f / (1.0f + across * across / 0.49f);
     ahead /= ahead < 0.0f ? 1.1f + 0.7f * distance : 0.6f + 0.3f * distance;
 
     // Slightly past the way, so that the head has the full color of its liquid.
-    float2 pull = 1.1f * way / (1.0f + ahead * ahead) * exp(-x * x * (0.7f + 0.3f * x * x));
+    float2 pull = 1.1f * way / (1.0f + ahead * ahead) * mix(head, skirt, 0.5f);
     float weight = length(pull);
     sum += weight * pull;
     total += weight;
@@ -246,7 +247,7 @@ struct SkyEdge {
     float blur = mix(0.16f, 0.62f, softness)
       * exp(0.40f * skyAir(p * 0.7f, 4.0f, point.motion))
       * (1.0f + 0.60f * point.borderSpread)
-      * (1.0f - 0.50f * point.pulled);
+      * (1.0f - 0.35f * point.pulled);
     // A steady slope takes over part of the step, so no color fills the whole of
     // either side.
     float lit = 0.93f - 0.10f * point.borderSpread;
@@ -292,7 +293,7 @@ struct SkySides {
         * shorter
         * (1.0f + 0.25f * skyDrift(p, 3.0f, point.motion))
         * exp(0.30f * skyAir(p * 0.6f, 9.0f, point.motion))
-        * (1.0f - 0.25f * point.pulled);
+        * (1.0f - 0.18f * point.pulled);
       shadow = 1.0f - 0.95f * min(lamp, 1.05f) * lengthwise
         * exp(-inward * inward / (2.0f * reach * reach));
     } else {
@@ -311,7 +312,7 @@ struct SkySides {
           * span[i]
           * (1.0f + 0.25f * skyDrift(p, float(i) * 7.0f, point.motion))
           * exp(0.30f * skyAir(p * 0.6f, float(i) + 9.0f, point.motion))
-          * (1.0f - 0.25f * point.pulled);
+          * (1.0f - 0.18f * point.pulled);
         shadow *= 1.0f - 0.95f * lamp * lengthwise
           * exp(-distances[i] * distances[i] / (2.0f * reach * reach));
       }

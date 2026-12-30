@@ -161,8 +161,8 @@ struct SkyLightPictureTests {
         }
 
         // The border gets sharper, but the light never tears.
-        #expect(steepestStep(in: pulled) <= 6 * steepestStep(in: calm))
-        #expect(steepestStep(in: twice) <= 6 * steepestStep(in: calm))
+        #expect(steepestStep(in: pulled) <= 4 * steepestStep(in: calm))
+        #expect(steepestStep(in: twice) <= 4 * steepestStep(in: calm))
 
         // The border hardly moves at first. Two fingers at one place pull like one,
         // and none comes before another.
