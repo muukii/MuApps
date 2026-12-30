@@ -841,7 +841,7 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
   - **Hour**: a narrow slot of light hanging from the top. It stands further to the right
     the later the time, which is written under it.
   - **Disc**: the light in one large circle low on the sheet, the sun's height or the
-    moon's lit share as its title.
+    moon's lit share as its title, and small type in the other three corners.
   - **Half**: half a circle of light cut from the right side, with the number of the day in
     large. Its paper takes on a little of the light's color.
   - **Horizon**: the time across the whole width, standing on a light that fills the
@@ -851,11 +851,16 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
   - **Spine**: the time reads upwards along a slab of light as tall as the sheet, with the
     swatches in the lower left corner.
   - **Slit**: the 24 hours of the day as narrow slits side by side. The hour of the moment
-    is opened wide, and the type stands below it.
+    is opened wide, and the type stands below it, in line with its left edge until noon
+    and with its right edge after.
   - **Day**: the 24 hours of the day as circles from the top of the sheet to the bottom,
     with the moment on top of them.
   - **Quarters**: the 24 hours in four rows of six. The row and the column of the moment
     are opened, and the other hours are folded around it.
+- Type at the right margin is set flush right. Small type has one size on all layouts and
+  keeps a sentence on one line where it fits.
+- Choosing another layout or switching the grain dissolves the poster into the new one
+  once, without the paper flashing in between.
 - **Grain** lays a fine, colorless grain over the light, never over the paper or the
   type. It is on at first. The layout and the grain are remembered on the device.
 - The time is always written in 24 hours and the date in English. **No.** is the day of
