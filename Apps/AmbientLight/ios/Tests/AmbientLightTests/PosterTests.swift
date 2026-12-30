@@ -27,24 +27,27 @@ struct PosterTests {
 
   // MARK: - Light
 
-  @Test(arguments: PosterStyle.allCases)
-  func printsTheLight(style: PosterStyle) async throws {
+  @Test(arguments: PosterStyle.allCases, PosterFormat.allCases)
+  func printsTheLight(style: PosterStyle, format: PosterFormat) async throws {
     let evening = Poster(
-      moment: try moment("2026-12-29T16:42:00+09:00"), style: style, hasGrain: false)
+      moment: try moment("2026-12-29T16:42:00+09:00"), style: style, format: format,
+      hasGrain: false
+    )
     let pixels = try pixels(of: await evening.image(scale: 1))
     let colorful = pixels.filter { $0.max() - $0.min() > 80 }
-    #expect(colorful.count > pixels.count / 10)
+    // The slot of Hour takes a seventh of a story.
+    #expect(colorful.count > pixels.count / 15)
   }
 
   /// Blue and gold are opposites. Without the light an HDR display adds between
   /// them, they meet in gray.
   @Test func keepsTheGlowBetweenBlueAndGold() async throws {
     let afternoon = try moment("2026-12-29T15:50:00+09:00")
-    let poster = try await Poster(moment: afternoon, style: .plate, hasGrain: false)
+    let poster = try await Poster(moment: afternoon, style: .plate, format: .post, hasGrain: false)
       .image(scale: 1)
     // Only the light, inside its margins.
     let print = try pixels(of: poster).enumerated()
-      .filter { (60..<640).contains($0.offset % 700) && (200..<836).contains($0.offset / 700) }
+      .filter { (60..<660).contains($0.offset % 720) && (200..<756).contains($0.offset / 720) }
       .map(\.element)
 
     #expect(try brightnessOfColorless(pixels(of: light(afternoon, exposure: 1))) < 200)
@@ -65,8 +68,8 @@ struct PosterTests {
     let seenTomorrow = try moment(
       "2026-12-29T16:42:00+09:00", patternOf: "2026-12-30T10:00:00+09:00")
     let images = try await (
-      Poster(moment: today, style: .plate, hasGrain: false).image(scale: 0.5),
-      Poster(moment: seenTomorrow, style: .plate, hasGrain: false).image(scale: 0.5)
+      Poster(moment: today, style: .plate, format: .post, hasGrain: false).image(scale: 0.5),
+      Poster(moment: seenTomorrow, style: .plate, format: .post, hasGrain: false).image(scale: 0.5)
     )
     let changed = try zip(pixels(of: images.0), pixels(of: images.1))
       .count { $0.distance(to: $1) > 20 }
@@ -96,9 +99,9 @@ struct PosterTests {
   func laysGrainOnTheLightAlone(style: PosterStyle) async throws {
     let evening = try moment("2026-12-29T16:42:00+09:00")
     let smooth = try pixels(
-      of: await Poster(moment: evening, style: style, hasGrain: false).image(scale: 1))
+      of: await Poster(moment: evening, style: style, format: .post, hasGrain: false).image(scale: 1))
     let grained = try pixels(
-      of: await Poster(moment: evening, style: style, hasGrain: true).image(scale: 1))
+      of: await Poster(moment: evening, style: style, format: .post, hasGrain: true).image(scale: 1))
 
     let changed = zip(smooth, grained).count { $0 != $1 }
     #expect(changed > smooth.count / 10)
@@ -136,19 +139,42 @@ struct PosterTests {
     )
   }
 
+  // MARK: - Format
+
+  /// Instagram covers 250 of a story's 1,920 pixels at either end. The light of a summer
+  /// noon is nowhere as dark as the type.
+  @Test(arguments: PosterStyle.allCases)
+  func keepsTypeWhereAStoryShowsIt(style: PosterStyle) async throws {
+    let story = try await Poster(
+      moment: try moment("2026-06-21T12:00:00+09:00"), style: style, format: .story,
+      hasGrain: false
+    ).image(scale: 1)
+    let rows = try pixels(of: story).enumerated()
+      .filter { $0.element.max() < 60 }
+      .map { $0.offset / story.width }
+    #expect(try #require(rows.min()) >= 167)
+    #expect(try #require(rows.max()) < 1_280 - 167)
+  }
+
   // MARK: - File
 
-  @Test(arguments: PosterStyle.allCases, [true, false])
-  func sharesAPictureInStandardRange(style: PosterStyle, hasGrain: Bool) async throws {
+  @Test(arguments: PosterStyle.allCases, PosterFormat.allCases)
+  func sharesAPictureInStandardRange(style: PosterStyle, format: PosterFormat) async throws {
     let poster = Poster(
-      moment: try moment("2026-12-29T16:42:00+09:00"), style: style, hasGrain: hasGrain)
+      moment: try moment("2026-12-29T16:42:00+09:00"), style: style, format: format,
+      hasGrain: true
+    )
     let source = try #require(
       CGImageSourceCreateWithData(try await poster.jpegData() as CFData, nil))
     let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
     let properties = try #require(
       CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
 
-    #expect(image.width == 2_100 && image.height == 2_940)
+    #expect(image.width == 2_160)
+    switch format {
+    case .story: #expect(image.height == 3_840)
+    case .post: #expect(image.height == 2_700)
+    }
     #expect(image.bitsPerComponent == 8)
     #expect(properties[kCGImagePropertyProfileName] as? String == "Display P3")
     #expect(properties[kCGImagePropertyGPSDictionary] == nil)
@@ -162,8 +188,8 @@ struct PosterTests {
     let time = "2026-12-29T16:42:00+09:00"
     let south = GeographicCoordinate(latitude: 35.44, longitude: 139.44)
     let north = GeographicCoordinate(latitude: 35.56, longitude: 139.56)
-    let here = Poster(moment: try moment(time, in: south), style: style, hasGrain: false)
-    let there = Poster(moment: try moment(time, in: north), style: style, hasGrain: false)
+    let here = Poster(moment: try moment(time, in: south), style: style, format: .post, hasGrain: false)
+    let there = Poster(moment: try moment(time, in: north), style: style, format: .post, hasGrain: false)
 
     let differences = try zip(
       pixels(of: await here.image(scale: 1)), pixels(of: await there.image(scale: 1))

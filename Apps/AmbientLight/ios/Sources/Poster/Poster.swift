@@ -11,12 +11,16 @@ nonisolated struct Poster: Equatable, Sendable {
 
   let moment: PosterMoment
   let style: PosterStyle
+  let format: PosterFormat
   let hasGrain: Bool
 
-  /// - Parameter scale: The pixels for each of the poster's 700 × 980 points.
+  /// - Parameter scale: The pixels for each point of the poster's format.
   @concurrent
   func image(scale: CGFloat) async throws -> CGImage {
-    guard let canvas = PosterCanvas(moment: moment, hasGrain: hasGrain, scale: scale) else {
+    guard
+      let canvas = PosterCanvas(
+        moment: moment, format: format, hasGrain: hasGrain, scale: scale)
+    else {
       throw DrawingError()
     }
     try style.draw(on: canvas)
@@ -24,7 +28,7 @@ nonisolated struct Poster: Equatable, Sendable {
     return image
   }
 
-  /// The poster in full size, 2100 × 2940 pixels in Display P3.
+  /// The poster in full size, 2160 pixels wide in Display P3.
   @concurrent
   func jpegData() async throws -> Data {
     let image = try await image(scale: 3)

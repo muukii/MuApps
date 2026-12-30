@@ -6,18 +6,19 @@ struct PosterView: View {
   let moment: PosterMoment
 
   @AppStorage(PosterStyle.storageKey) private var style = PosterStyle.plate
+  @AppStorage(PosterFormat.storageKey) private var format = PosterFormat.story
   @AppStorage("posterHasGrain") private var hasGrain = true
 
   @Environment(\.dismiss) private var dismiss
 
-  /// The latest finished drawing. The one before it stays until a choice is drawn, which
-  /// is too short a wait to show anything in between.
-  @State private var preview: CGImage?
-  /// The layouts in small. Their grain would be too fine to see.
-  @State private var thumbnails: [PosterStyle: CGImage] = [:]
+  /// The latest finished drawing of each layout. The one before it stays until a choice is
+  /// drawn, which is too short a wait to show anything in between.
+  @State private var drawings: [PosterStyle: CGImage] = [:]
 
-  private var poster: Poster {
-    Poster(moment: moment, style: style, hasGrain: hasGrain)
+  /// What all layouts are drawn again for.
+  private struct Print: Equatable {
+    let format: PosterFormat
+    let hasGrain: Bool
   }
 
   var body: some View {
@@ -26,17 +27,13 @@ struct PosterView: View {
         let isWide = geometry.size.width > geometry.size.height
 
         let layout = isWide
-          ? AnyLayout(HStackLayout(spacing: 32))
-          : AnyLayout(VStackLayout(spacing: 24))
+          ? AnyLayout(HStackLayout(spacing: 0))
+          : AnyLayout(VStackLayout(spacing: 20))
 
         layout {
-          PosterPreview(image: preview, description: description)
-            .padding(.leading, 24)
-            .padding(.trailing, isWide ? 0 : 24)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-          PosterOptions(style: $style, hasGrain: $hasGrain, thumbnails: thumbnails)
-            .frame(maxWidth: isWide ? 320 : .infinity)
+          PosterCarousel(
+            style: $style, format: format, drawings: drawings, description: description)
+          PosterOptions(format: $format, hasGrain: $hasGrain, isWide: isWide)
         }
         .padding(.top, 8)
         .padding(.bottom, 16)
@@ -52,10 +49,11 @@ struct PosterView: View {
         }
         ToolbarItem(placement: .confirmationAction) {
           ShareLink(
-            item: poster,
+            item: poster(style),
             preview: SharePreview(
               "Dusklit",
-              image: preview.map { Image(decorative: $0, scale: 1) } ?? Image(systemName: "photo")
+              image: drawings[style].map { Image(decorative: $0, scale: 1) }
+                ?? Image(systemName: "photo")
             )
           )
           .accessibilityIdentifier("poster.share")
@@ -63,16 +61,34 @@ struct PosterView: View {
       }
     }
     .presentationSizing(.page)
-    .task(id: poster) {
-      let poster = poster
-      // A failure leaves the poster before it, and a cancellation is followed by the next.
-      guard let image = try? await poster.image(scale: 2), !Task.isCancelled else { return }
-      preview = image
+    .task(id: Print(format: format, hasGrain: hasGrain)) {
+      await draw()
     }
-    .task {
-      for style in PosterStyle.allCases {
-        thumbnails[style] = try? await Poster(moment: moment, style: style, hasGrain: false)
-          .image(scale: 0.5)
+  }
+
+  private func poster(_ style: PosterStyle) -> Poster {
+    Poster(moment: moment, style: style, format: format, hasGrain: hasGrain)
+  }
+
+  /// Draws all layouts, from the chosen one outwards.
+  private func draw() async {
+    let chosen = PosterStyle.allCases.firstIndex(of: style)!
+    func distance(_ index: Int) -> Int { abs(index - chosen) }
+    let order = PosterStyle.allCases.indices.sorted { distance($0) < distance($1) }
+
+    // Those in sight change together.
+    var inSight: [PosterStyle: CGImage] = [:]
+    for index in order {
+      let style = PosterStyle.allCases[index]
+      // A failure leaves the drawing before it, and a cancellation is followed by the next.
+      let image = try? await poster(style).image(scale: 1.25)
+      guard !Task.isCancelled else { return }
+      if distance(index) <= 1 {
+        inSight[style] = image
+      } else {
+        drawings.merge(inSight) { $1 }
+        inSight = [:]
+        drawings[style] = image ?? drawings[style]
       }
     }
   }
@@ -82,27 +98,111 @@ struct PosterView: View {
   }
 }
 
+/// All layouts side by side. The one in the middle is chosen.
+private struct PosterCarousel: View {
+
+  @Binding var style: PosterStyle
+  let format: PosterFormat
+  let drawings: [PosterStyle: CGImage]
+  let description: String
+
+  var body: some View {
+    GeometryReader { geometry in
+      // The same for both formats, so that another one does not move the row. Its
+      // neighbors stay in sight on either side.
+      let width = min(geometry.size.width * 0.74, geometry.size.height * 0.66)
+
+      ScrollView(.horizontal) {
+        LazyHStack(spacing: 20) {
+          ForEach(PosterStyle.allCases) { option in
+            PosterPage(
+              title: option.title,
+              description: description,
+              drawing: drawings[option],
+              format: format,
+              isChosen: option == style
+            ) {
+              withAnimation(.snappy) { style = option }
+            }
+            .frame(width: width)
+            .scrollTransition(.interactive, axis: .horizontal) { page, phase in
+              page.scaleEffect(1 - 0.1 * abs(phase.value))
+            }
+            .accessibilityIdentifier("poster.style.\(option.rawValue)")
+          }
+        }
+        .scrollTargetLayout()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Layout")
+      }
+      .safeAreaPadding(.horizontal, (geometry.size.width - width) / 2)
+      .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
+      .scrollPosition(id: Binding(get: { style }, set: { style = $0 ?? style }))
+      .scrollIndicators(.hidden)
+    }
+  }
+}
+
+private struct PosterPage: View {
+
+  let title: LocalizedStringResource
+  let description: String
+  let drawing: CGImage?
+  let format: PosterFormat
+  let isChosen: Bool
+  let onChoose: @MainActor @Sendable () -> Void
+
+  var body: some View {
+    Button(action: onChoose) {
+      VStack(spacing: 12) {
+        PosterSheet(image: drawing, format: format)
+          .frame(maxHeight: .infinity)
+
+        Text(title)
+          .font(.footnote.weight(.medium))
+          .foregroundStyle(isChosen ? .primary : .secondary)
+      }
+      .contentShape(.rect)
+    }
+    .buttonStyle(LookButtonStyle())
+    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    .accessibilityShowsLargeContentViewer {
+      Text(title)
+    }
+    .accessibilityLabel(Text(title))
+    .accessibilityValue(description)
+    .accessibilityAddTraits(isChosen ? .isSelected : [])
+  }
+}
+
 /// A sheet of paper on which the drawings of a poster replace each other softly.
 private struct PosterSheet: View {
 
   let image: CGImage?
+  let format: PosterFormat
 
   var body: some View {
-    ZStack {
-      if let image {
-        Image(decorative: image, scale: 1)
-          .resizable()
-          .interpolation(.high)
-          .id(ObjectIdentifier(image))
-          .transition(DissolveTransition())
+    // The sheet takes its new shape together with the drawing that has it.
+    let size = image.map { CGSize(width: $0.width, height: $0.height) } ?? format.size
+
+    Color.clear
+      .overlay {
+        if let image {
+          Image(decorative: image, scale: 1)
+            .resizable()
+            .interpolation(.high)
+            // While the sheet changes its shape, drawings are cropped and never stretched.
+            .scaledToFill()
+            .id(ObjectIdentifier(image))
+            .transition(DissolveTransition())
+        }
       }
-    }
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .compositingGroup()
-    // Not in the stack, where a drawing on its way out would fall behind the paper.
-    .background(Color(cgColor: PosterCanvas.paper))
-    .aspectRatio(PosterCanvas.size, contentMode: .fit)
-    .animation(.smooth(duration: 0.3), value: image)
+      .compositingGroup()
+      // Not with the drawings, where one on its way out would fall behind the paper.
+      .background(Color(cgColor: PosterCanvas.paper))
+      .clipShape(.rect(cornerRadius: 6))
+      .aspectRatio(size, contentMode: .fit)
+      .animation(.smooth(duration: 0.3), value: image)
   }
 }
 
@@ -119,101 +219,65 @@ private struct DissolveTransition: Transition {
   }
 }
 
-/// The poster as it will be shared.
-private struct PosterPreview: View {
-
-  let image: CGImage?
-  let description: String
-
-  var body: some View {
-    PosterSheet(image: image)
-      .accessibilityElement()
-      .accessibilityAddTraits(.isImage)
-      .accessibilityLabel("Poster")
-      .accessibilityValue(description)
-  }
-}
-
-/// Chooses the layout of the poster and whether it has a grain.
+/// Chooses the format of the poster and whether it has a grain.
 private struct PosterOptions: View {
 
-  @Binding var style: PosterStyle
+  @Binding var format: PosterFormat
   @Binding var hasGrain: Bool
-  let thumbnails: [PosterStyle: CGImage]
+  let isWide: Bool
 
   var body: some View {
-    VStack(spacing: 20) {
-      PosterStylePicker(style: $style, thumbnails: thumbnails)
+    let layout = isWide
+      ? AnyLayout(VStackLayout(spacing: 12))
+      : AnyLayout(HStackLayout(spacing: 12))
 
-      Toggle("Grain", isOn: $hasGrain)
-        .font(.body.weight(.medium))
-        // The app's accent is white, like the knob.
-        .tint(.gray)
-        .padding(.horizontal, 24)
-        .frame(maxWidth: 480)
-        .accessibilityIdentifier("poster.grain")
-    }
-  }
-}
-
-/// A row of all layouts in small, which keeps the chosen one in view.
-private struct PosterStylePicker: View {
-
-  @Binding var style: PosterStyle
-  let thumbnails: [PosterStyle: CGImage]
-
-  var body: some View {
-    ScrollViewReader { proxy in
-      ScrollView(.horizontal) {
-        HStack(alignment: .top, spacing: 0) {
-          ForEach(PosterStyle.allCases) { option in
-            PosterStyleButton(
-              title: option.title,
-              thumbnail: thumbnails[option],
-              isChosen: option == style
-            ) {
-              style = option
-            }
-            .accessibilityIdentifier("poster.style.\(option.rawValue)")
-          }
+    layout {
+      ForEach(PosterFormat.allCases) { option in
+        PosterOptionButton(title: option.title, isChosen: option == format) {
+          format = option
+        } icon: {
+          RoundedRectangle(cornerRadius: 3)
+            .strokeBorder(lineWidth: 2)
+            .aspectRatio(option.size, contentMode: .fit)
+            .frame(height: 24)
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Layout")
+        .accessibilityIdentifier("poster.format.\(option.rawValue)")
       }
-      .contentMargins(.horizontal, 18, for: .scrollContent)
-      .defaultScrollAnchor(.center, for: .alignment)
-      .scrollIndicators(.hidden)
-      // Also when the device turns, which leaves the row narrower at its old offset.
-      .onGeometryChange(for: CGFloat.self, of: \.size.width) { _ in
-        proxy.scrollTo(style, anchor: .center)
+
+      Divider()
+        .frame(width: isWide ? 44 : nil, height: isWide ? nil : 44)
+        .padding(isWide ? .vertical : .horizontal, 4)
+
+      PosterOptionButton(title: "Grain", isChosen: hasGrain) {
+        hasGrain.toggle()
+      } icon: {
+        Image(systemName: "aqi.medium")
+          .font(.system(size: 22, weight: .medium))
       }
-      .onChange(of: style) {
-        withAnimation(.snappy) {
-          proxy.scrollTo(style, anchor: .center)
-        }
-      }
+      .accessibilityIdentifier("poster.grain")
     }
+    .padding(.horizontal, 24)
     // Larger names would take the place of the poster. Held down, each one shows larger.
     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
   }
 }
 
-private struct PosterStyleButton: View {
+private struct PosterOptionButton<Icon: View>: View {
 
   let title: LocalizedStringResource
-  let thumbnail: CGImage?
   let isChosen: Bool
   let onChoose: @MainActor @Sendable () -> Void
+  @ViewBuilder let icon: Icon
 
   var body: some View {
     Button(action: onChoose) {
       VStack(spacing: 4) {
-        PosterSheet(image: thumbnail)
-          .frame(width: 56)
-          .clipShape(.rect(cornerRadius: 4))
+        icon
+          .frame(width: 44, height: 44)
+          .background(.fill.tertiary, in: .circle)
           .padding(4)
           .overlay {
-            RoundedRectangle(cornerRadius: 8)
+            Circle()
               .strokeBorder(.white, lineWidth: 2)
               .opacity(isChosen ? 1 : 0)
           }
@@ -221,10 +285,8 @@ private struct PosterStyleButton: View {
         Text(title)
           .font(.footnote.weight(.medium))
           .fixedSize()
-          .padding(.horizontal, 2)
       }
-      // Narrow enough for the next layout to show at the edge of an iPhone.
-      .frame(minWidth: 68)
+      .frame(minWidth: 60)
       .contentShape(.rect)
     }
     .buttonStyle(LookButtonStyle())

@@ -30,7 +30,7 @@ location, here and on the page together, and set a new date.
 
 The page does not cover posters, which come with version 3.0. Before that version is
 released, add this section after "Settings on your device", here and on the page
-together, add "The layout and grain you chose for posters" to the list of preferences,
+together, add "The layout, format and grain you chose for posters" to the list of preferences,
 and set a new date.
 
 > ## Posters
