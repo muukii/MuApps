@@ -846,9 +846,13 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
   **Light**, **Border** or **Sides**. The poster stands still while the sheet is open.
   It has the pattern on the screen, also when the ruler shows another day.
   The frame does not apply, because each layout has its own.
-- Twelve layouts are chosen from a row of small pictures of the poster itself, which
-  scrolls sideways where they do not all fit and opens at the chosen one. They have black
-  type on a sheet of warm gray paper:
+- The poster comes in two formats for Instagram, chosen with the buttons **Story** and
+  **Post** below it: **Story** (the default) is 9:16, **Post** is 4:5. A story keeps all
+  type out of the top and bottom that Instagram covers with its own controls; only light
+  and paper reach there.
+- Twelve layouts lie side by side as large posters, each over its name. Swiping, or a tap
+  on a neighbor at the edge, chooses the one in the middle, and the sheet opens at the
+  last one chosen. They have black type on a sheet of warm gray paper:
   - **Plate** (the default): the light as a print with wide margins, the time above it.
   - **Corner**: the light runs off the lower right corner, its left edge in line with the
     time.
@@ -874,10 +878,11 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
     are opened, and the other hours are folded around it.
 - Type at the right margin is set flush right. Small type has one size on all layouts and
   keeps a sentence on one line where it fits.
-- Choosing another layout or switching the grain dissolves the poster into the new one
-  once, without the paper flashing in between.
-- **Grain** lays a fine, colorless grain over the light, never over the paper or the
-  type. It is on at first. The layout and the grain are remembered on the device.
+- Switching the format or the grain dissolves each poster into the new one once, without
+  the paper flashing in between, while the sheet takes its new shape.
+- The **Grain** button lays a fine, colorless grain over the light, never over the paper
+  or the type. It is on at first. The layout, the format and the grain are remembered on
+  the device.
 - The time is always written in 24 hours and the date in English. **No.** is the day of
   the year. A poster never names the place, and its file carries no location.
 - The app's light rises above standard white; a poster stays within standard dynamic
@@ -885,11 +890,12 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
   highlights, all three colors alike, so the glow where blue meets gold stays bright
   and keeps its hue.
 - The share button at the top trailing corner opens the system's share sheet with a JPEG
-  of 2100 × 2940 pixels in Display P3, named after the app, the date and the time.
-  Saving it to Photos asks for permission to add, never to read. The poster is drawn on
-  the device.
-- In landscape the choices stand beside the poster. The names of the layouts stop growing
-  at the largest standard text size and show larger when held down.
+  of 2160 × 3840 (Story) or 2160 × 2700 pixels (Post) in Display P3, named after the app,
+  the date and the time. Saving it to Photos asks for permission to add, never to read.
+  The poster is drawn on the device.
+- In landscape the buttons stand beside the posters. The names of the layouts and
+  the buttons stop growing at the largest standard text size and show larger when held
+  down.
 - VoiceOver reads the time, the date and the sun's height or the moon's lit share.
 
 ### Light Timer

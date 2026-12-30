@@ -8,8 +8,6 @@ import UIKit
 /// reach the file as they were computed.
 nonisolated struct PosterCanvas {
 
-  static let size = CGSize(width: 700, height: 980)
-
   /// A light gray that the cream of noon and the black of night both stand out from.
   static let paper = displayP3(0.872, 0.867, 0.846)
   static let ink = displayP3(0.085, 0.085, 0.09)
@@ -20,18 +18,19 @@ nonisolated struct PosterCanvas {
   }
 
   let moment: PosterMoment
+  let format: PosterFormat
   let hasGrain: Bool
 
   private let scale: CGFloat
   private let context: CGContext
 
   /// - Parameter scale: The pixels of the picture for each point.
-  init?(moment: PosterMoment, hasGrain: Bool, scale: CGFloat) {
+  init?(moment: PosterMoment, format: PosterFormat, hasGrain: Bool, scale: CGFloat) {
     guard
       let context = CGContext(
         data: nil,
-        width: Int((Self.size.width * scale).rounded()),
-        height: Int((Self.size.height * scale).rounded()),
+        width: Int((format.size.width * scale).rounded()),
+        height: Int((format.size.height * scale).rounded()),
         bitsPerComponent: 8,
         bytesPerRow: 0,
         space: CGColorSpace(name: CGColorSpace.displayP3)!,
@@ -39,6 +38,7 @@ nonisolated struct PosterCanvas {
       )
     else { return nil }
     self.moment = moment
+    self.format = format
     self.hasGrain = hasGrain
     self.scale = scale
     self.context = context
@@ -53,7 +53,7 @@ nonisolated struct PosterCanvas {
   }
 
   func fillSheet(with color: CGColor) {
-    fill(CGPath(rect: CGRect(origin: .zero, size: Self.size), transform: nil), with: color)
+    fill(CGPath(rect: CGRect(origin: .zero, size: format.size), transform: nil), with: color)
   }
 
   func fill(_ path: CGPath, with color: CGColor) {
@@ -129,7 +129,7 @@ nonisolated struct PosterCanvas {
   /// are as high as the capitals of small type.
   func drawSwatches(x: CGFloat, y: CGFloat) {
     let sky = moment.sky(at: moment.date)
-    let composition = SkyComposition(sky: sky, coordinate: moment.coordinate, size: Self.size)
+    let composition = SkyComposition(sky: sky, coordinate: moment.coordinate, size: format.size)
     for (index, color) in composition.palette.stops.enumerated() {
       let square = CGRect(x: x + 22 * CGFloat(index), y: y, width: 14, height: 14)
       fill(CGPath(rect: square, transform: nil), with: Self.color(oklab: color))
@@ -140,7 +140,7 @@ nonisolated struct PosterCanvas {
   /// every hour, and a pale source leaves it gray.
   func tintPaper() {
     let sky = moment.sky(at: moment.date)
-    let composition = SkyComposition(sky: sky, coordinate: moment.coordinate, size: Self.size)
+    let composition = SkyComposition(sky: sky, coordinate: moment.coordinate, size: format.size)
     let source = composition.palette.stops[4]
     let chroma = max(hypot(source.y, source.z), 1e-6)
     let kept = min(chroma * 0.2, 0.03) / chroma
