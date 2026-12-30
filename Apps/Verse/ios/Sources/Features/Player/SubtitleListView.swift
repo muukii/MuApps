@@ -259,12 +259,7 @@ private struct SubtitleScrollContent: View {
         }
       }
     }
-    .scrollEdgeEffect(
-      edges: SubtitleScrollEdgeMask.edges,
-      length: SubtitleScrollEdgeMask.length,
-      threshold: SubtitleScrollEdgeMask.threshold,
-      animation: SubtitleScrollEdgeMask.animation
-    )
+    .scrollEdgeEffect()
   }
 }
 
