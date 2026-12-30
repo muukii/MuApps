@@ -1,6 +1,7 @@
 // A port of `SkyLight.metal` to GLSL ES 3.00, name by name and in the same order.
-// That file explains the light; the comments here only cover what differs. After a
-// change there, change this too and run the comparison in `tests/light.html`.
+// That file explains the light; the comments here only cover what differs. The pull
+// of a finger is left out, because this light has none. After a change there, change
+// this too and run the comparison in `tests/light.html`.
 
 export const vertexShader = `#version 300 es
 void main() {

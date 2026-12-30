@@ -9,11 +9,13 @@ void ReferenceRender(
 ) {
   auto scene = hasLitSides ? skyScene<SkySides> : skyScene<SkyEdge>;
   simd_float2 size = simd_make_float2(width, height) / displayScale;
+  float lights[15];
+  SkyLightColors(stops, 1.0f, lights);
   for (size_t y = 0; y < height; y++) {
     for (size_t x = 0; x < width; x++, pixels += 3) {
       simd_float3 color = scene(
         simd_make_float2(x + 0.5f, y + 0.5f) / displayScale, size, displayScale, time, day, pattern,
-        sun, moon, moonPresence, borderSpread, isCapsule ? 1.0f : 0.0f, stops, 1.0f);
+        sun, moon, moonPresence, borderSpread, isCapsule ? 1.0f : 0.0f, lights);
       for (int i = 0; i < 3; i++) pixels[i] = byte(encoded(color[i]));
     }
   }

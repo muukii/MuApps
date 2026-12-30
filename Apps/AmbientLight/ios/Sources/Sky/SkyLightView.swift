@@ -6,6 +6,7 @@ struct SkyLightView: View, Animatable {
   let form: SkyLightForm
   let lightFrame: SkyLightFrame
   let clock: SkyClock
+  let fingers: SkyFingers
   let coordinate: GeographicCoordinate
   let display: LightDisplay
   let isActive: Bool
@@ -49,7 +50,8 @@ struct SkyLightView: View, Animatable {
             exposure: LightExposure.exposure(
               availableHeadroom: 1 + (deviceHeadroom - 1) * Float(headroomShare),
               daylight: SkyPalette.daylight(sunAltitude: sky.sun.altitude)
-            )
+            ),
+            pulls: fingers.pulls(at: context.date)
           )
           .id([form.rawValue, lightFrame.rawValue, "\(passage != nil)"])
           .transition(.opacity)

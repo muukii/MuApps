@@ -52,8 +52,8 @@ func picture(
     &pixels, width, height, Float(scale), hasLitSides, isCapsule,
     Float(SkyComposition.initialMotionTime) + motionTime, Float(pattern.day),
     SIMD4(pattern.bends, pattern.strength),
-    SIMD4(lowHalf: light.sunDirection, highHalf: SIMD2(light.sunFill, light.sunHeight)),
-    SIMD4(lowHalf: light.moonDirection, highHalf: SIMD2(light.moonFill, light.moonFullness)),
+    light.sun,
+    light.moon,
     light.moonPresence, light.borderSpread,
     light.palette.stops.flatMap { [Float($0.x), Float($0.y), Float($0.z)] })
   return [

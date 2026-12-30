@@ -1,5 +1,6 @@
 // `SkyLightRenderer.cpp` includes this file too, and runs the scene on the CPU.
 #ifdef __METAL_VERSION__
+#include <SwiftUI/SwiftUI_Metal.h>
 #include <metal_stdlib>
 using namespace metal;
 #endif
@@ -140,6 +141,45 @@ static inline float2 skyTurn(float2 u, float angle) {
   return float2(u.x * cos(angle) - u.y * sin(angle), u.x * sin(angle) + u.y * cos(angle));
 }
 
+// MARK: - Pull
+
+/// How far fingers have pulled the light that is now at `p`.
+///
+/// Light and shadow are like two liquids that do not mix. What a finger pulls out of
+/// one of them is a round head, and the light around it comes along like a skirt.
+///
+/// Each pull takes five of the values: a place on the border, the way its light has
+/// come from there, and how far to the left of that way the light behind the head
+/// trails it. Between two fingers the light follows the one that moves it farther. Added
+/// up, two pulls would carry the border past both.
+static inline float2 skyPull(float2 p, device const float *pulls, int valueCount) {
+  float2 sum = float2(0.0f);
+  float total = 0.0f;
+  for (int i = 0; i < valueCount; i += 5) {
+    float2 way = float2(pulls[i + 2], pulls[i + 3]);
+    float2 q = p - float2(pulls[i], pulls[i + 1]) - way;
+    float distance = length(way) + 1e-6f;
+    float across = dot(q, float2(-way.y, way.x)) / distance;
+    float ahead = dot(q, way) / distance;
+
+    // 0 at the head, and about 1 where the border has come from.
+    float back = max(-ahead, 0.0f) / (distance + 0.10f);
+    across -= pulls[i + 4] * smoothstep(0.0f, 1.2f, back);
+    float x = across / (0.34f + 0.30f * smoothstep(0.6f, 1.9f, back));
+    float head = exp(-x * x * (0.7f + 0.3f * x * x));
+    // A head alone would look pinched.
+    float skirt = 1.0f / (1.0f + across * across / 0.49f);
+    ahead /= ahead < 0.0f ? 1.1f + 0.7f * distance : 0.6f + 0.3f * distance;
+
+    // Slightly past the way, so that the head has the full color of its liquid.
+    float2 pull = 1.1f * way / (1.0f + ahead * ahead) * mix(head, skirt, 0.5f);
+    float weight = length(pull);
+    sum += weight * pull;
+    total += weight;
+  }
+  return total > 0.0f ? sum / total : sum;
+}
+
 // MARK: - Shape
 
 static inline float skyErf(float x) {
@@ -168,6 +208,9 @@ struct SkyPoint {
   float sunHeight;
   /// 1 while the border of an evening is widest.
   float borderSpread;
+  /// Near 1 where the light has been pulled far. The border is sharper there, so that
+  /// the two sides do not seem to mix.
+  float pulled;
 
   /// Position along the unit vector `u`, reaching 1 where the pane ends: at the
   /// corner of a rectangle, or at the round end of a capsule.
@@ -203,7 +246,8 @@ struct SkyEdge {
       - 0.10f * point.borderSpread;
     float blur = mix(0.16f, 0.62f, softness)
       * exp(0.40f * skyAir(p * 0.7f, 4.0f, point.motion))
-      * (1.0f + 0.60f * point.borderSpread);
+      * (1.0f + 0.60f * point.borderSpread)
+      * (1.0f - 0.35f * point.pulled);
     // A steady slope takes over part of the step, so no color fills the whole of
     // either side.
     float lit = 0.93f - 0.10f * point.borderSpread;
@@ -248,14 +292,16 @@ struct SkySides {
         * mix(0.75f, 1.5f, softness)
         * shorter
         * (1.0f + 0.25f * skyDrift(p, 3.0f, point.motion))
-        * exp(0.30f * skyAir(p * 0.6f, 9.0f, point.motion));
+        * exp(0.30f * skyAir(p * 0.6f, 9.0f, point.motion))
+        * (1.0f - 0.18f * point.pulled);
       shadow = 1.0f - 0.95f * min(lamp, 1.05f) * lengthwise
         * exp(-inward * inward / (2.0f * reach * reach));
     } else {
       float brightest = skySoftStep(max(abs(u.x), abs(u.y)) - from, 0.42f);
 
-      // Right, left, top, bottom.
-      float4 distances = float4(halfSize.x - p.x, halfSize.x + p.x, halfSize.y - p.y, halfSize.y + p.y);
+      // Right, left, top, bottom. Light pulled in from beyond a lamp is the lamp's own.
+      float4 distances = max(
+        float4(halfSize.x - p.x, halfSize.x + p.x, halfSize.y - p.y, halfSize.y + p.y), 0.0f);
       float4 facing = float4(u.x, -u.x, u.y, -u.y);
       float4 span = float4(float2(halfSize.x), float2(mix(shorter, halfSize.y, 0.6f)));
 
@@ -265,7 +311,8 @@ struct SkySides {
           * mix(0.75f, 1.5f, softness)
           * span[i]
           * (1.0f + 0.25f * skyDrift(p, float(i) * 7.0f, point.motion))
-          * exp(0.30f * skyAir(p * 0.6f, float(i) + 9.0f, point.motion));
+          * exp(0.30f * skyAir(p * 0.6f, float(i) + 9.0f, point.motion))
+          * (1.0f - 0.18f * point.pulled);
         shadow *= 1.0f - 0.95f * lamp * lengthwise
           * exp(-distances[i] * distances[i] / (2.0f * reach * reach));
       }
@@ -308,21 +355,28 @@ static inline float3 skyRollOff(float3 color) {
   return mix(color * limited / peak, float3(limited), 0.35f * smoothstep(1.0f, 2.5f, peak));
 }
 
-/// The sky's light at `t`, where neighboring stops overlap as wide Gaussians.
+/// The light of one of the palette's Oklab colors, at the brightness it has on the
+/// display. `exposure` multiplies the brightest light.
+static inline float3 skyStopLight(float3 oklab, float exposure) {
+  float3 light = skyRollOff(skyLinearRGB(oklab));
+  // The boost grows with the light, so the shadow keeps its depth beside it.
+  float glow = smoothstep(0.25f, 1.0f, max3(light.r, light.g, light.b));
+  return light * mix(1.0f, exposure, glow);
+}
+
+/// The sky's light at `t`, where neighboring lights overlap as wide Gaussians.
 ///
-/// The stops are lights and add up like lights: in linear values, each at the
-/// brightness it has on the display. Blended as colors, blue and gold would meet
-/// in a dark gray. As lights they meet in a white between the two in brightness.
-static inline float3 skyRamp(device const float *stops, float t, float exposure) {
+/// `lights` holds the `skyStopLight` of the five colors, from the shadow to the
+/// source. They add up like lights, in linear values. Blended as colors, blue and
+/// gold would meet in a dark gray. As lights they meet in a white between the two in
+/// brightness.
+static inline float3 skyRamp(device const float *lights, float t) {
   float3 sum = float3(0.0f);
   float total = 0.0f;
   for (int i = 0; i < 5; i++) {
     float d = saturate(t) * 4.0f - float(i);
     float weight = exp(-d * d * 1.1f);
-    float3 light = skyRollOff(skyLinearRGB(float3(stops[i * 3], stops[i * 3 + 1], stops[i * 3 + 2])));
-    // The boost grows with the light, so the shadow keeps its depth beside it.
-    float glow = smoothstep(0.25f, 1.0f, max3(light.r, light.g, light.b));
-    sum += weight * light * mix(1.0f, exposure, glow);
+    sum += weight * float3(lights[i * 3], lights[i * 3 + 1], lights[i * 3 + 2]);
     total += weight;
   }
   return sum / total;
@@ -343,18 +397,16 @@ static inline float3 skyDither(float3 color, float2 pixel) {
 
 // MARK: - Scene
 
+/// The field at `p`, before it is colored.
+///
 /// `day` is the number of a `SkyPattern`'s day, and `pattern` holds its bends and
 /// its strength. `sun` holds the direction (right, up), the fill and the height;
 /// `moon` holds the direction, the fill and the fullness. `size` is the size of
-/// the pane, and `isCapsule` is 1 when it is a capsule. `stops` holds five Oklab
-/// colors, from the shadow to the source.
-///
-/// `exposure` multiplies the brightest light. The color is linear Display P3.
+/// the pane, and `isCapsule` is 1 when it is a capsule. `skyPull` tells about `pulls`.
 template <typename Form>
-static float3 skyScene(
-  float2 position,
+static float skyLevel(
+  float2 p,
   float2 size,
-  float displayScale,
   float time,
   float day,
   float4 pattern,
@@ -363,11 +415,11 @@ static float3 skyScene(
   float moonPresence,
   float borderSpread,
   float isCapsule,
-  device const float *stops,
-  float exposure
+  device const float *pulls,
+  int pullValueCount
 ) {
-  float shorterSide = min(size.x, size.y);
-  float2 p = float2(position.x - 0.5f * size.x, 0.5f * size.y - position.y) / shorterSide;
+  float2 pull = skyPull(p, pulls, pullValueCount);
+  p -= pull;
 
   SkyMotion motion;
   motion.time = time;
@@ -378,12 +430,13 @@ static float3 skyScene(
   SkyPoint point;
   point.p = p;
   point.bend = skyBend(p, motion);
-  point.halfSize = 0.5f * size / shorterSide;
+  point.halfSize = 0.5f * size / min(size.x, size.y);
   point.isCapsule = isCapsule > 0.5f;
   point.motion = motion;
   point.sunShare = 1.0f - moonPresence;
   point.sunHeight = sun.w;
   point.borderSpread = borderSpread;
+  point.pulled = 1.0f - exp(-dot(pull, pull) / 0.09f);
 
   // The light's direction itself sways a little.
   float sway = 0.08f * skyAir(float2(0.37f, 0.71f), 1.0f, motion);
@@ -406,8 +459,33 @@ static float3 skyScene(
   // Each border between two colors bends by its own amount, so the bands pull
   // apart and close up.
   t += 1.3f * t * t * (1.0f - t) * (1.0f - t) * skyWave(p * 1.2f, 25.0f, motion);
+  return t + 0.05f * skyDrift(p, 9.0f, motion);
+}
 
-  float3 color = skyRamp(stops, t + 0.05f * skyDrift(p, 9.0f, motion), exposure);
+/// The light at `position`, in linear Display P3.
+///
+/// `skyRamp` tells about `lights`, and `skyLevel` about the rest.
+template <typename Form>
+static float3 skyScene(
+  float2 position,
+  float2 size,
+  float displayScale,
+  float time,
+  float day,
+  float4 pattern,
+  float4 sun,
+  float4 moon,
+  float moonPresence,
+  float borderSpread,
+  float isCapsule,
+  device const float *lights
+) {
+  float shorterSide = min(size.x, size.y);
+  float2 p = float2(position.x - 0.5f * size.x, 0.5f * size.y - position.y) / shorterSide;
+  float level = skyLevel<Form>(
+    p, size, time, day, pattern, sun, moon, moonPresence, borderSpread, isCapsule, nullptr,
+    0);
+  float3 color = skyRamp(lights, level);
   // The palette was picked as sRGB numbers. Read as Display P3 they keep their
   // grays and their steps, and every hue gains the depth that sRGB cannot hold.
   return skyDither(color, position * displayScale);
@@ -415,11 +493,17 @@ static float3 skyScene(
 
 #ifdef __METAL_VERSION__
 
-// `headroomTag` is never read. SwiftUI renders in EDR because it receives it.
+// In the app the light is drawn in two steps. The field takes most of the work and
+// has no fine detail, so the first step calculates it for few cells only. The second
+// one reads between the cells and colors every pixel.
+//
+// The first cell lies on one edge of the pane and the last on the other.
 
-[[ stitchable ]] half4 skyLightEdge(
+/// The field in the cell at `position`, for `skyLight` to read.
+template <typename Form>
+static half4 skyCell(
   float2 position,
-  half4 currentColor,
+  float2 cells,
   float2 size,
   float displayScale,
   float time,
@@ -430,20 +514,23 @@ static float3 skyScene(
   float moonPresence,
   float borderSpread,
   float isCapsule,
-  device const float *stops,
-  int stopValueCount,
-  float exposure,
-  half4 headroomTag
+  device const float *pulls,
+  int pullValueCount
 ) {
-  float3 color = skyScene<SkyEdge>(
-    position, size, displayScale, time, day, pattern, sun, moon, moonPresence, borderSpread,
-    isCapsule, stops, exposure);
-  return half4(half3(skyLinearSRGB(color)), 1.0h);
+  float2 place = (position * displayScale - 0.5f) / (cells - 1.0f) * size;
+  float2 p = float2(place.x - 0.5f * size.x, 0.5f * size.y - place.y) / min(size.x, size.y);
+  float level = skyLevel<Form>(
+    p, size, time, day, pattern, sun, moon, moonPresence, borderSpread, isCapsule, pulls,
+    pullValueCount);
+  // One `half` is too coarse for a smooth light. The second holds what it rounds off.
+  half rounded = half(level);
+  return half4(rounded, half((level - float(rounded)) * 1024.0f), 0.0h, 1.0h);
 }
 
-[[ stitchable ]] half4 skyLightSides(
+[[ stitchable ]] half4 skyFieldEdge(
   float2 position,
   half4 currentColor,
+  float2 cells,
   float2 size,
   float displayScale,
   float time,
@@ -454,14 +541,52 @@ static float3 skyScene(
   float moonPresence,
   float borderSpread,
   float isCapsule,
-  device const float *stops,
-  int stopValueCount,
-  float exposure,
+  device const float *pulls,
+  int pullValueCount
+) {
+  return skyCell<SkyEdge>(
+    position, cells, size, displayScale, time, day, pattern, sun, moon, moonPresence,
+    borderSpread, isCapsule, pulls, pullValueCount);
+}
+
+[[ stitchable ]] half4 skyFieldSides(
+  float2 position,
+  half4 currentColor,
+  float2 cells,
+  float2 size,
+  float displayScale,
+  float time,
+  float day,
+  float4 pattern,
+  float4 sun,
+  float4 moon,
+  float moonPresence,
+  float borderSpread,
+  float isCapsule,
+  device const float *pulls,
+  int pullValueCount
+) {
+  return skyCell<SkySides>(
+    position, cells, size, displayScale, time, day, pattern, sun, moon, moonPresence,
+    borderSpread, isCapsule, pulls, pullValueCount);
+}
+
+/// Colors the field that lies in the `cells` at the top left of `layer`.
+///
+/// `headroomTag` is never read. SwiftUI renders in EDR because it receives it.
+[[ stitchable ]] half4 skyLight(
+  float2 position,
+  SwiftUI::Layer layer,
+  float2 cells,
+  float2 size,
+  float displayScale,
+  device const float *lights,
+  int lightValueCount,
   half4 headroomTag
 ) {
-  float3 color = skyScene<SkySides>(
-    position, size, displayScale, time, day, pattern, sun, moon, moonPresence, borderSpread,
-    isCapsule, stops, exposure);
+  half4 field = layer.sample((position / size * (cells - 1.0f) + 0.5f) / displayScale);
+  float level = float(field.r) + float(field.g) / 1024.0f;
+  float3 color = skyDither(skyRamp(lights, level), position * displayScale);
   return half4(half3(skyLinearSRGB(color)), 1.0h);
 }
 
