@@ -5,8 +5,8 @@ with Apple's [CloudKit JS](https://developer.apple.com/documentation/cloudkitjs)
 with subtitles that follow the video. It is a static page without a build step. The controls
 use the web part of [mu-ui](https://github.com/muukii/mu-ui), copied into `mu-ui/`.
 
-It is not deployed, and it was not run against a real iCloud account yet. See
-"What was not tried yet".
+It is not deployed. Sign-in works with a real iCloud account in `development`; the rest was not
+run against one yet. See "What was not tried yet".
 
 ## Run it
 
@@ -22,15 +22,29 @@ spoken file with subtitles, and the demo video of the app. Changes to the sample
 1. Open [CloudKit Console](https://icloud.developer.apple.com/dashboard), choose the container
    `iCloud.app.muukii.verse`, then **Tokens & Keys** and **New API Token**. Choose
    **postMessage** for the sign-in callback, not URL Redirect: the page only hears the
-   sign-in window through a message. Allow the origin of the page (`http://localhost:8428`
-   for the command above). A token belongs to one environment.
+   sign-in window through a message. Allow the origin `https://localhost:8428`. CloudKit
+   Console takes no `http` origin, and iCloud answers `AUTHENTICATION_FAILED` to a page from an
+   origin that is not allowed. A token belongs to one environment.
 2. Put the token into `apiToken` in `config.js`. It is not a secret: every page that uses
    CloudKit JS shows its token. The allowed origins are what protects it.
 3. Set `environment`. A Debug build of the app keeps its library in `development`, a release
    build in `production`.
-4. Reload, and sign in with the Apple Account of the app. A sign-in lasts half an hour, or two
-   weeks with "Keep me signed in". CloudKit JS keeps it in a cookie of the page, which scripts
-   can read and which the browser also sends to the host of the page.
+4. Serve the page over HTTPS. Make a certificate once, in the folder `.tmp` that Git ignores:
+
+   ```bash
+   mkdir -p .tmp && openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost" -keyout .tmp/localhost-key.pem -out .tmp/localhost-cert.pem
+   ```
+
+   Then, with Python 3.14 or later:
+
+   ```bash
+   python3 -m http.server 8428 --bind localhost --directory Apps/Verse/web --tls-cert .tmp/localhost-cert.pem --tls-key .tmp/localhost-key.pem
+   ```
+
+5. Open `https://localhost:8428`. The browser warns once, because nobody else signed the
+   certificate: continue to the page. Sign in with the Apple Account of the app. A sign-in
+   lasts half an hour, or two weeks with "Keep me signed in". CloudKit JS keeps it in a cookie
+   of the page, which scripts can read and which the browser also sends to the host of the page.
 
 The page only reads. With `writesToICloud: true` it also saves the place in a video and the
 bookmarks. Try that in `development` first, in this order:
@@ -148,10 +162,11 @@ Nothing deploys on its own after a merge.
 
 ## What was not tried yet
 
-Everything about the real services. The page was only run with the sample library, with a
-stand-in for YouTube's player, and with a stand-in for CloudKit JS.
+Almost everything about the real services. Sign-in with a real API token works in `development`,
+from `https://localhost:8428`. Apart from that, the page was only run with the sample library,
+with a stand-in for YouTube's player, and with a stand-in for CloudKit JS.
 
-- Sign-in with a real API token, also for an account with Advanced Data Protection.
+- Sign-in for an account with Advanced Data Protection, and in `production`.
 - Whether iCloud takes the types that the page sends with each field, and which error it
   gives for a record that exists already.
 - The host of the files in iCloud, which `_headers` has to allow, and whether it lets a page
