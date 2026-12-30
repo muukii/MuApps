@@ -151,10 +151,10 @@ struct LUTStripView: View {
       )
 
     case .lut(let lut):
-      let unavailableReason = unavailableReason(for: lut)
+      let unavailableReason = lut.editorUnavailableReason
       LUTRolePreviewCell(
         title: lut.name,
-        subtitle: unavailableReason ?? availableSubtitle(for: lut),
+        subtitle: unavailableReason ?? lut.editorColorNote ?? originLabel(for: lut),
         source: source,
         candidateLUT: unavailableReason == nil ? lut : nil,
         pipelinePlan:
@@ -168,7 +168,7 @@ struct LUTStripView: View {
         lutInputColorSpace: videoInputNode?.wrappedValue,
         unavailableReason: unavailableReason,
         isSelected: selectedLUTID.wrappedValue == lut.id,
-        contractActionTitle: colorSpaceContractActionTitle(for: lut),
+        contractActionTitle: lut.colorSpaceContractActionTitle,
         onEditColorSpaceContract: { contractEditorLUT = lut },
         action: {
           guard unavailableReason == nil else { return }
@@ -207,23 +207,6 @@ struct LUTStripView: View {
     }
   }
 
-  private func availableSubtitle(for lut: LUT) -> String? {
-    switch lut.editorRenderMode {
-    case .unmanaged:
-      return "Unmanaged"
-    case .colorManaged(let contract):
-      if contract.inputColorSpace == nil || contract.outputColorSpace == nil {
-        return "Unmanaged Handoff"
-      }
-      if contract.requiresFinalRec709Transform {
-        return "Final Rec.709 Transform"
-      }
-      return originLabel(for: lut)
-    case nil:
-      return nil
-    }
-  }
-
   private func originLabel(for lut: LUT) -> String? {
     guard let origin = lut.linkedFolderOrigin else { return nil }
     let rootName = library.linkedFolders.first {
@@ -236,34 +219,6 @@ struct LUTStripView: View {
       .compactMap { $0 }
       .filter { $0.isEmpty == false }
     return components.isEmpty ? "Linked" : components.joined(separator: " / ")
-  }
-
-  private func unavailableReason(for lut: LUT) -> String? {
-    switch lut.colorSpaceContractStatus {
-    case .unmanaged, .ready:
-      return nil
-    case .needsReview:
-      return "Needs Review"
-    case .unsupportedInput:
-      return "Unsupported Input"
-    case .unsupportedOutput:
-      return "Unsupported Output"
-    }
-  }
-
-  private func colorSpaceContractActionTitle(
-    for lut: LUT
-  ) -> LocalizedStringResource {
-    switch lut.colorSpaceContractStatus {
-    case .unmanaged:
-      return "Manage LUT Input and Output"
-    case .needsReview:
-      return "Review LUT Input and Output"
-    case .unsupportedInput, .unsupportedOutput:
-      return "Change LUT Input and Output"
-    case .ready:
-      return "Edit LUT Input and Output"
-    }
   }
 }
 
@@ -413,7 +368,8 @@ private struct LUTRolePreviewCell: View {
   }
 }
 
-private struct LUTColorSpaceContractEditorSheet: View {
+/// Edits one LUT's Input and Output without leaving the editor.
+struct LUTColorSpaceContractEditorSheet: View {
 
   let lut: LUT
   let library: LUTLibrary

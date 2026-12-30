@@ -1,5 +1,5 @@
 {
-  "originHash" : "6682fa2992d5b52e0aa9897fc7640085681a4a67a8efa34b371004c1eabb28e3",
+  "originHash" : "fe997c483506e93fb0234988246a5c7118bb71e47a8d4d8f7a1c61d0d71f48ed",
   "pins" : [
     {
       "identity" : "alamofire",
@@ -43,6 +43,14 @@
       "state" : {
         "revision" : "11167f6117ef01ea4a3d03e27d55f514403071e6",
         "version" : "1.2.0"
+      }
+    },
+    {
+      "identity" : "mu-ui",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/muukii/mu-ui",
+      "state" : {
+        "revision" : "87e730713148ef81f3d42b17759e70da1993b822"
       }
     },
     {

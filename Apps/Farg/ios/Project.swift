@@ -185,6 +185,7 @@ let project = Project(
         .external(name: "StateGraph"),
         .external(name: "ContinuedTaskManager"),
         .external(name: "Camera"),
+        .external(name: "MuUI"),
       ],
       settings: .settings(
         base: .appTarget.merging([
