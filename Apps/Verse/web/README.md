@@ -6,8 +6,8 @@ with subtitles that follow the video. It is a static page without a build step. 
 use the web part of [mu-ui](https://github.com/muukii/mu-ui), copied into `mu-ui/`.
 
 It is a trial at <https://verse-web.mu-2bd.workers.dev>, with `production` and without writing.
-Sign-in works with a real iCloud account; not everything after it was checked. See
-"What was not tried yet".
+Sign-in, the subtitles and imported files work there with a real iCloud account. See "What was not
+tried yet" for the rest.
 
 ## Run it
 
@@ -147,8 +147,7 @@ first. `_headers` allows the hosts that this page is believed to need, and the c
 2. Add the address that the command prints to the allowed origins of the API token in
    CloudKit Console.
 3. Open the page with the developer tools open. A line that names the Content Security Policy
-   means that `_headers` misses a host. Add it there and deploy again. The host of the files
-   in iCloud is the likely one: read it in the Network panel on `localhost` before the deploy.
+   means that `_headers` misses a host. Add it there and deploy again.
 4. Check that the sample file can be read in parts, which Safari needs to play it. `206` means
    that it can. On 2026-12-30 the site answered `200`, the whole file, so the sample may not play
    in Safari:
@@ -171,14 +170,12 @@ Nothing deploys on its own after a merge.
 
 ## What was not tried yet
 
-Most of what comes after the sign-in. Sign-in with a real API token works, in `development` from
-`https://localhost:8428` and in `production`. The rest was only checked with the sample library,
-with a stand-in for YouTube's player, and with a stand-in for CloudKit JS.
+On the site, one person with one account signed in, saw subtitles and played an imported file, so
+`_headers` allows the host of the files in iCloud. The rest was only checked with the sample
+library, with a stand-in for YouTube's player, and with a stand-in for CloudKit JS.
 
 - Whether iCloud takes the types that the page sends with each field, and which error it
   gives for a record that exists already.
-- The host of the files in iCloud, which `_headers` has to allow, and whether it lets a page
-  of another origin download from it. The subtitles and imported files depend on it.
 - Whether iCloud answers a save with the whole record. The page reads the record again when it
   does not.
 - What iCloud answers for a kept sign-in that it no longer takes. The page handles

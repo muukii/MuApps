@@ -410,7 +410,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - Session history with detail view and export
 
 ### 9. Web App (Trial)
-- A trial page under `Apps/Verse/web` shows the same library in a web browser. It is deployed as a trial at `https://verse-web.mu-2bd.workers.dev`, reading the production library. Sign-in works with a real iCloud account, but the library, subtitles, and imported files have not all been checked against one; this section is provisional until they have. An account with Advanced Data Protection cannot sign in: Apple refuses it in its own sign-in window
+- A trial page under `Apps/Verse/web` shows the same library in a web browser. It is deployed as a trial at `https://verse-web.mu-2bd.workers.dev`, reading the production library. Sign-in, subtitles, and imported files were checked there with one real iCloud account. Writing was not, so the lines about it are provisional. An account with Advanced Data Protection cannot sign in: Apple refuses it in its own sign-in window
 - The page reads the library with Apple's CloudKit JS after sign-in with the Apple Account of the app. It needs an API token of the container in its `config.js`; without one it shows a sample library that is not kept
 - **History** lists the videos in the app's three orders (**Manual**, **Last Played**, **Date Added**; the choice is kept in that browser) with a thumbnail, title, author, age, and a bar for how far the video was played. A search field in the top bar filters by title and author
 - The side list holds **History** and every playlist, most recently changed first. A playlist shows its videos in the app's order. The page cannot add, remove, or reorder videos or playlists
