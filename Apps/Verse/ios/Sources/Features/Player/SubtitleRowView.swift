@@ -6,7 +6,7 @@ import VerseLibrary
 //  Created by Claude on 2025/12/19.
 //
 
-import CoreMedia
+import TextSelectionGroup
 import SwiftUI
 
 #if os(macOS)
@@ -26,11 +26,9 @@ struct SubtitleRowView: View {
     case setRepeatRange
     case askChatGPT
     case translate
-    case askChatGPTSelection(String)
     case toggleBookmark
     case mergeWithPrevious
     case mergeWithNext
-    case split(Subtitle.TextSelection)
   }
 
   let cue: Subtitle.Cue
@@ -42,10 +40,26 @@ struct SubtitleRowView: View {
   let canMergeWithNext: Bool
   let onAction: (Action) -> Void
 
-  /// Computed highlight time - only reads currentTime.value when this row is current
-  private var highlightTime: CMTime? {
-    guard isCurrent else { return nil }
-    return CMTime(seconds: currentTime.value, preferredTimescale: 600)
+  /// Only the current cue observes playback ticks. Completed and upcoming
+  /// rows change color when the active cue changes.
+  var isPlayed = false
+
+  private var subtitleText: AttributedString {
+    let time = isCurrent ? currentTime.value : nil
+    let played = Color.accentColor
+    let pending = played.opacity(0.4)
+    guard let words = cue.wordTimings, !words.isEmpty else {
+      var text = AttributedString(cue.decodedText)
+      text.foregroundColor = (time.map { $0 >= cue.startTime } ?? isPlayed) ? played : pending
+      return text
+    }
+    var text = AttributedString()
+    for (index, word) in words.enumerated() {
+      var part = AttributedString((index == 0 ? "" : " ") + word.text)
+      part.foregroundColor = (time.map { $0 >= word.startTime } ?? isPlayed) ? played : pending
+      text += part
+    }
+    return text
   }
 
   var body: some View {
@@ -57,7 +71,7 @@ struct SubtitleRowView: View {
           onAction(.tap)
         } label: {
           RoundedRectangle(cornerRadius: 8)
-            .frame(minHeight: 0)
+            .frame(minHeight: 36)
             .frame(width: 30)
             .foregroundStyle(.quinary)
             .overlay(alignment: .top) {
@@ -70,33 +84,18 @@ struct SubtitleRowView: View {
             }
         }
         .buttonStyle(.plain)
+        .textSelectionDisabled(true)
 
-        // Text content with selection and word tap support
-        SelectableSubtitleTextView(
-          content: .init(
-            text: cue.decodedText,
-            wordTimings: cue.wordTimings,
-            startTime: cue.startTime,
-            endTime: cue.endTime
-          ),
-          highlightTime: highlightTime,
-          font: .systemFont(ofSize: 18, weight: .bold, width: .standard),
-          textColor: .appAccent,
-          playedTextColor: .appAccent,
-          unplayedTextColor: .appAccent.withAlphaComponent(0.4),
-          lineSpacing: 10,
-          playbackTime: currentTime.value,
-          onAskChatGPT: { selectedText in
-            onAction(.askChatGPTSelection(selectedText))
-          },
-          onSplit: { selection in
-            onAction(.split(selection))
-          }
-        )
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        SelectableText(subtitleText, tag: cue.id)
+          .font(.system(size: 18, weight: .bold))
+          .lineSpacing(10)
+          .fixedSize(horizontal: false, vertical: true)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.horizontal, 2)
+          .padding(.top, 1)
 
         menu
+          .textSelectionDisabled(true)
       }
       .padding(.bottom, 10)
       .padding(.horizontal, 8)

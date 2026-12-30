@@ -59,12 +59,12 @@ fileprivate struct BookmarkListContent: View {
     let text: String
   }
 
-  /// How to add a bookmark on this platform; Mac rows have no swipe actions.
+  /// How to add a bookmark on this platform.
   private static var emptyStateHint: LocalizedStringKey {
     #if os(macOS)
     "Bookmark subtitles from a row's menu or with Command-D."
     #else
-    "Bookmark subtitles from the row menu or by swiping a subtitle row."
+    "Bookmark subtitles from a row’s menu."
     #endif
   }
 
