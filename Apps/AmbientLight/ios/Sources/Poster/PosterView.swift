@@ -5,7 +5,9 @@ struct PosterView: View {
 
   let moment: PosterMoment
 
-  @AppStorage(PosterStyle.storageKey) private var style = PosterStyle.plate
+  /// Not in `AppStorage`, unlike the other choices: the carousel writes it while it scrolls,
+  /// and it would come back from there as a new position, which ends the scroll with a jump.
+  @State private var style = PosterStyle.saved
   @AppStorage(PosterFormat.storageKey) private var format = PosterFormat.story
   @AppStorage("posterHasGrain") private var hasGrain = true
 
@@ -61,6 +63,9 @@ struct PosterView: View {
       }
     }
     .presentationSizing(.page)
+    .onChange(of: style) {
+      style.save()
+    }
     .task(id: Print(format: format, hasGrain: hasGrain)) {
       await draw()
     }
