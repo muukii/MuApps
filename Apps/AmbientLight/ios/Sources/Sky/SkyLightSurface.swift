@@ -1,4 +1,5 @@
 import SwiftUI
+import simd
 
 /// Draws one composition in extended-linear sRGB, whose range beyond 0 and 1
 /// carries the light's Display P3 colors and its brightness above white.
@@ -11,6 +12,7 @@ struct SkyLightSurface: View {
   let size: CGSize
   let motionTime: TimeInterval
   let exposure: Float
+  var pulls: [SkyPull] = []
 
   @Environment(\.displayScale) private var displayScale
 
@@ -30,40 +32,71 @@ struct SkyLightSurface: View {
     }
   }
 
-  private var capsuleFlag: Float {
+  private var isCapsule: Bool {
     switch lightFrame {
-    case .fullScreen: 0
-    case .capsule: 1
+    case .fullScreen: false
+    case .capsule: true
+    }
+  }
+
+  private var time: Float {
+    Float(SkyComposition.initialMotionTime + motionTime)
+  }
+
+  private var bends: SIMD4<Float> {
+    SIMD4(pattern.bends, pattern.strength)
+  }
+
+  /// For each pull, the place on the border that it reaches for, and the way that
+  /// the border has come from there.
+  private var pullValues: [Float] {
+    let shorterSide = min(size.width, size.height)
+    return pulls.flatMap { pull in
+      let place = pull.place / shorterSide
+      let border = SIMD2<Double>(
+        SkyLightBorder(
+          SIMD2<Float>(place),
+          SIMD2(Float(size.width), Float(size.height)),
+          form.hasLitSides,
+          time,
+          Float(pattern.day),
+          bends,
+          composition.sun,
+          composition.moon,
+          composition.moonPresence,
+          composition.borderSpread,
+          isCapsule
+        )
+      )
+      let distance = simd_distance(place, border)
+      // The farther away the finger is, the less the border gives way, up to 0.7
+      // shorter sides.
+      let stretch = distance > 0 ? 0.7 * tanh(distance / 0.7) / distance : 0
+      let way = (place - border) * stretch * pull.strength
+      return [Float(border.x), Float(border.y), Float(way.x), Float(way.y)]
     }
   }
 
   private var shader: Shader {
+    let sun = composition.sun
+    let moon = composition.moon
     // `dithersColor` stays off: it adds its noise in linear light, which lifts
     // black by up to 14/255. The shader dithers in steps of 8 bits instead.
-    Shader(
+    return Shader(
       function: form.shaderFunction,
       arguments: [
         .float2(size),
         .float(displayScale),
-        .float(SkyComposition.initialMotionTime + motionTime),
+        .float(time),
         .float(Float(pattern.day)),
-        .float4(pattern.bends.x, pattern.bends.y, pattern.bends.z, pattern.strength),
-        .float4(
-          composition.sunDirection.x,
-          composition.sunDirection.y,
-          composition.sunFill,
-          composition.sunHeight
-        ),
-        .float4(
-          composition.moonDirection.x,
-          composition.moonDirection.y,
-          composition.moonFill,
-          composition.moonFullness
-        ),
+        .float4(bends.x, bends.y, bends.z, bends.w),
+        .float4(sun.x, sun.y, sun.z, sun.w),
+        .float4(moon.x, moon.y, moon.z, moon.w),
         .float(composition.moonPresence),
         .float(composition.borderSpread),
-        .float(capsuleFlag),
+        .float(isCapsule ? 1 : 0),
         .floatArray(composition.palette.stops.flatMap { [Float($0.x), Float($0.y), Float($0.z)] }),
+        .floatArray(pullValues),
         .float(exposure),
         .color(LightExposure.tag),
       ]

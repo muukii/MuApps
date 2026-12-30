@@ -140,6 +140,35 @@ static inline float2 skyTurn(float2 u, float angle) {
   return float2(u.x * cos(angle) - u.y * sin(angle), u.x * sin(angle) + u.y * cos(angle));
 }
 
+// MARK: - Pull
+
+/// How far fingers have pulled the light that is now at `p`.
+///
+/// Each pull takes four of the values: a place on the border, and the way its
+/// light has come from there. The light behind comes along over a distance that
+/// grows with the way, so it never folds over. Between two fingers it follows the
+/// one that moves it farther. Added up, two pulls would carry the border past both.
+///
+/// All ways run along the light's direction. Two pulls in any directions could
+/// fold the light.
+static inline float2 skyPull(float2 p, device const float *pulls, int valueCount) {
+  float2 sum = float2(0.0f);
+  float total = 0.0f;
+  for (int i = 0; i < valueCount; i += 4) {
+    float2 way = float2(pulls[i + 2], pulls[i + 3]);
+    float2 q = p - float2(pulls[i], pulls[i + 1]) - way;
+    float distance = length(way) + 1e-6f;
+    float across = dot(q, float2(-way.y, way.x)) / distance / 0.6f;
+    float ahead = dot(q, way) / distance;
+    ahead /= ahead < 0.0f ? 1.1f + 0.7f * distance : 0.6f + 0.3f * distance;
+    float2 pull = way / (1.0f + across * across + ahead * ahead);
+    float weight = dot(pull, pull);
+    sum += weight * pull;
+    total += weight;
+  }
+  return total > 0.0f ? sum / total : sum;
+}
+
 // MARK: - Shape
 
 static inline float skyErf(float x) {
@@ -168,6 +197,8 @@ struct SkyPoint {
   float sunHeight;
   /// 1 while the border of an evening is widest.
   float borderSpread;
+  /// Near 1 where the light has been pulled far, and its colors run into each other.
+  float pulled;
 
   /// Position along the unit vector `u`, reaching 1 where the pane ends: at the
   /// corner of a rectangle, or at the round end of a capsule.
@@ -203,7 +234,8 @@ struct SkyEdge {
       - 0.10f * point.borderSpread;
     float blur = mix(0.16f, 0.62f, softness)
       * exp(0.40f * skyAir(p * 0.7f, 4.0f, point.motion))
-      * (1.0f + 0.60f * point.borderSpread);
+      * (1.0f + 0.60f * point.borderSpread)
+      * (1.0f + 0.40f * point.pulled);
     // A steady slope takes over part of the step, so no color fills the whole of
     // either side.
     float lit = 0.93f - 0.10f * point.borderSpread;
@@ -248,14 +280,16 @@ struct SkySides {
         * mix(0.75f, 1.5f, softness)
         * shorter
         * (1.0f + 0.25f * skyDrift(p, 3.0f, point.motion))
-        * exp(0.30f * skyAir(p * 0.6f, 9.0f, point.motion));
+        * exp(0.30f * skyAir(p * 0.6f, 9.0f, point.motion))
+        * (1.0f + 0.20f * point.pulled);
       shadow = 1.0f - 0.95f * min(lamp, 1.05f) * lengthwise
         * exp(-inward * inward / (2.0f * reach * reach));
     } else {
       float brightest = skySoftStep(max(abs(u.x), abs(u.y)) - from, 0.42f);
 
-      // Right, left, top, bottom.
-      float4 distances = float4(halfSize.x - p.x, halfSize.x + p.x, halfSize.y - p.y, halfSize.y + p.y);
+      // Right, left, top, bottom. Light pulled in from beyond a lamp is the lamp's own.
+      float4 distances = max(
+        float4(halfSize.x - p.x, halfSize.x + p.x, halfSize.y - p.y, halfSize.y + p.y), 0.0f);
       float4 facing = float4(u.x, -u.x, u.y, -u.y);
       float4 span = float4(float2(halfSize.x), float2(mix(shorter, halfSize.y, 0.6f)));
 
@@ -265,7 +299,8 @@ struct SkySides {
           * mix(0.75f, 1.5f, softness)
           * span[i]
           * (1.0f + 0.25f * skyDrift(p, float(i) * 7.0f, point.motion))
-          * exp(0.30f * skyAir(p * 0.6f, float(i) + 9.0f, point.motion));
+          * exp(0.30f * skyAir(p * 0.6f, float(i) + 9.0f, point.motion))
+          * (1.0f + 0.20f * point.pulled);
         shadow *= 1.0f - 0.95f * lamp * lengthwise
           * exp(-distances[i] * distances[i] / (2.0f * reach * reach));
       }
@@ -343,18 +378,16 @@ static inline float3 skyDither(float3 color, float2 pixel) {
 
 // MARK: - Scene
 
+/// The field at `p`, before it is colored.
+///
 /// `day` is the number of a `SkyPattern`'s day, and `pattern` holds its bends and
 /// its strength. `sun` holds the direction (right, up), the fill and the height;
 /// `moon` holds the direction, the fill and the fullness. `size` is the size of
-/// the pane, and `isCapsule` is 1 when it is a capsule. `stops` holds five Oklab
-/// colors, from the shadow to the source.
-///
-/// `exposure` multiplies the brightest light. The color is linear Display P3.
+/// the pane, and `isCapsule` is 1 when it is a capsule. `skyPull` tells about `pulls`.
 template <typename Form>
-static float3 skyScene(
-  float2 position,
+static float skyLevel(
+  float2 p,
   float2 size,
-  float displayScale,
   float time,
   float day,
   float4 pattern,
@@ -363,11 +396,11 @@ static float3 skyScene(
   float moonPresence,
   float borderSpread,
   float isCapsule,
-  device const float *stops,
-  float exposure
+  device const float *pulls,
+  int pullValueCount
 ) {
-  float shorterSide = min(size.x, size.y);
-  float2 p = float2(position.x - 0.5f * size.x, 0.5f * size.y - position.y) / shorterSide;
+  float2 pull = skyPull(p, pulls, pullValueCount);
+  p -= pull;
 
   SkyMotion motion;
   motion.time = time;
@@ -378,12 +411,13 @@ static float3 skyScene(
   SkyPoint point;
   point.p = p;
   point.bend = skyBend(p, motion);
-  point.halfSize = 0.5f * size / shorterSide;
+  point.halfSize = 0.5f * size / min(size.x, size.y);
   point.isCapsule = isCapsule > 0.5f;
   point.motion = motion;
   point.sunShare = 1.0f - moonPresence;
   point.sunHeight = sun.w;
   point.borderSpread = borderSpread;
+  point.pulled = 1.0f - exp(-dot(pull, pull) / 0.09f);
 
   // The light's direction itself sways a little.
   float sway = 0.08f * skyAir(float2(0.37f, 0.71f), 1.0f, motion);
@@ -406,8 +440,37 @@ static float3 skyScene(
   // Each border between two colors bends by its own amount, so the bands pull
   // apart and close up.
   t += 1.3f * t * t * (1.0f - t) * (1.0f - t) * skyWave(p * 1.2f, 25.0f, motion);
+  return t + 0.05f * skyDrift(p, 9.0f, motion);
+}
 
-  float3 color = skyRamp(stops, t + 0.05f * skyDrift(p, 9.0f, motion), exposure);
+/// The light at `position`, in linear Display P3.
+///
+/// `stops` holds five Oklab colors, from the shadow to the source, and `exposure`
+/// multiplies the brightest light. `skyLevel` tells about the rest.
+template <typename Form>
+static float3 skyScene(
+  float2 position,
+  float2 size,
+  float displayScale,
+  float time,
+  float day,
+  float4 pattern,
+  float4 sun,
+  float4 moon,
+  float moonPresence,
+  float borderSpread,
+  float isCapsule,
+  device const float *stops,
+  device const float *pulls,
+  int pullValueCount,
+  float exposure
+) {
+  float shorterSide = min(size.x, size.y);
+  float2 p = float2(position.x - 0.5f * size.x, 0.5f * size.y - position.y) / shorterSide;
+  float level = skyLevel<Form>(
+    p, size, time, day, pattern, sun, moon, moonPresence, borderSpread, isCapsule, pulls,
+    pullValueCount);
+  float3 color = skyRamp(stops, level, exposure);
   // The palette was picked as sRGB numbers. Read as Display P3 they keep their
   // grays and their steps, and every hue gains the depth that sRGB cannot hold.
   return skyDither(color, position * displayScale);
@@ -432,12 +495,14 @@ static float3 skyScene(
   float isCapsule,
   device const float *stops,
   int stopValueCount,
+  device const float *pulls,
+  int pullValueCount,
   float exposure,
   half4 headroomTag
 ) {
   float3 color = skyScene<SkyEdge>(
     position, size, displayScale, time, day, pattern, sun, moon, moonPresence, borderSpread,
-    isCapsule, stops, exposure);
+    isCapsule, stops, pulls, pullValueCount, exposure);
   return half4(half3(skyLinearSRGB(color)), 1.0h);
 }
 
@@ -456,12 +521,14 @@ static float3 skyScene(
   float isCapsule,
   device const float *stops,
   int stopValueCount,
+  device const float *pulls,
+  int pullValueCount,
   float exposure,
   half4 headroomTag
 ) {
   float3 color = skyScene<SkySides>(
     position, size, displayScale, time, day, pattern, sun, moon, moonPresence, borderSpread,
-    isCapsule, stops, exposure);
+    isCapsule, stops, pulls, pullValueCount, exposure);
   return half4(half3(skyLinearSRGB(color)), 1.0h);
 }
 

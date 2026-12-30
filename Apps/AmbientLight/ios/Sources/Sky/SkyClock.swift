@@ -128,16 +128,23 @@ final class SkyClock {
 /// Each new target takes over the position and the speed of the moment. SwiftUI
 /// animations did not get anywhere while the ruler gave them a new target in
 /// every frame, and jumped once it stopped.
+///
+/// SwiftUI reports the speed of a spring that is damped more than critically as
+/// too high, by the whole way from its start to its target per second. The quick
+/// spring of the ruler bears that, but a slow one would run past a target that
+/// moves.
 nonisolated struct SpringFollower {
 
-  /// Sets off at once and eases out slowly, without passing the target.
-  private let spring = Spring(duration: 0.6, bounce: -0.4)
+  private var spring: Spring
   private var target: Double
   private var startValue: Double
   private var startVelocity = 0.0
   private var startDate = Date.distantPast
 
-  init(value: Double) {
+  /// The ruler's spring sets off at once and eases out slowly, without passing
+  /// the target.
+  init(value: Double, spring: Spring = Spring(duration: 0.6, bounce: -0.4)) {
+    self.spring = spring
     target = value
     startValue = value
   }
@@ -151,9 +158,9 @@ nonisolated struct SpringFollower {
       )
   }
 
-  mutating func follow(_ target: Double, at date: Date) {
+  mutating func follow(_ target: Double, with spring: Spring? = nil, at date: Date) {
     let value = value(at: date)
-    startVelocity = spring.velocity(
+    startVelocity = self.spring.velocity(
       target: self.target - startValue,
       initialVelocity: startVelocity,
       time: elapsedTime(at: date)
@@ -161,11 +168,23 @@ nonisolated struct SpringFollower {
     startValue = value
     startDate = date
     self.target = target
+    self.spring = spring ?? self.spring
+  }
+
+  /// Lets the value come to rest within about a quarter of a second, without
+  /// turning back.
+  mutating func runOut(at date: Date) {
+    let spring = Spring(duration: 0.5)
+    follow(value(at: date), with: spring, at: date)
+    // On its way to here, a spring that is damped critically only slows down.
+    target += startVelocity * spring.duration / (2 * .pi)
   }
 
   private func elapsedTime(at date: Date) -> TimeInterval {
     // A frame can be dated just before the latest target. Later than a minute,
-    // the spring rests, and its formula need not cope with huge times.
-    min(max(date.timeIntervalSince(startDate), 0), 60)
+    // the spring rests, and its formula need not cope with huge times. It also
+    // rests after the device's clock has been set back.
+    let time = date.timeIntervalSince(startDate)
+    return time < -1 ? 60 : min(max(time, 0), 60)
   }
 }

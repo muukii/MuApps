@@ -53,11 +53,6 @@ nonisolated enum SkyLightPicture {
       let pixels = context.data
     else { return nil }
 
-    let hasLitSides =
-      switch form {
-      case .edge: false
-      case .sides: true
-      }
     SkyLightRender(
       pixels.assumingMemoryBound(to: UInt8.self),
       context.width,
@@ -68,13 +63,13 @@ nonisolated enum SkyLightPicture {
       Int(drawn.minX),
       Int(drawn.minY),
       Float(scale),
-      hasLitSides,
+      form.hasLitSides,
       Float(SkyComposition.initialMotionTime + motionTime),
       Float(pattern.day),
       // A still picture has no change of days to soften.
       SIMD4(pattern.bends, 1),
-      SIMD4(lowHalf: composition.sunDirection, highHalf: SIMD2(composition.sunFill, composition.sunHeight)),
-      SIMD4(lowHalf: composition.moonDirection, highHalf: SIMD2(composition.moonFill, composition.moonFullness)),
+      composition.sun,
+      composition.moon,
       composition.moonPresence,
       composition.borderSpread,
       isCapsule,

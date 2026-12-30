@@ -50,6 +50,28 @@ void SkyLightRender(
   uint32_t grainSeed
 );
 
+/// Finds the border between light and shadow that a finger at `place` reaches
+/// for: straight toward the light from the shadow, and straight away from it from
+/// the light. While the finger and the border move smoothly, the result does too.
+///
+/// Places run in units of the light's shorter side, from its center, with y up.
+/// The other arguments are the shader's own.
+///
+/// @return A place far out when there is no border that way.
+simd_float2 SkyLightBorder(
+  simd_float2 place,
+  simd_float2 size,
+  bool hasLitSides,
+  float time,
+  float day,
+  simd_float4 pattern,
+  simd_float4 sun,
+  simd_float4 moon,
+  float moonPresence,
+  float borderSpread,
+  bool isCapsule
+);
+
 #ifdef __cplusplus
 }
 #endif

@@ -19,6 +19,7 @@ inline float2 makeFloat2(float x, float y) { return simd_make_float2(x, y); }
 inline float3 makeFloat3(float x) { return simd_make_float3(x, x, x); }
 inline float3 makeFloat3(float x, float y, float z) { return simd_make_float3(x, y, z); }
 inline float3 makeFloat3(float2 xy, float z) { return simd_make_float3(xy, z); }
+inline float4 makeFloat4(float x) { return simd_make_float4(x, x, x, x); }
 inline float4 makeFloat4(float x, float y, float z, float w) { return simd_make_float4(x, y, z, w); }
 inline float4 makeFloat4(float2 xy, float2 zw) { return simd_make_float4(xy, zw); }
 
@@ -31,6 +32,7 @@ using simd::mix;
 using simd::pow;
 using simd::step;
 inline float3 max(float3 x, float y) { return simd_max(x, makeFloat3(y)); }
+inline float4 max(float4 x, float y) { return simd_max(x, makeFloat4(y)); }
 inline float3 mix(float3 x, float3 y, float t) { return x + (y - x) * t; }
 inline float3 pow(float3 x, float y) { return simd::pow(x, makeFloat3(y)); }
 inline float3 step(float edge, float3 x) { return simd_step(makeFloat3(edge), x); }
@@ -124,7 +126,7 @@ void SkyLightRender(
       simd_float2 position = simd_make_float2(x + 0.5f, y + 0.5f) / displayScale;
       simd_float3 color = scene(
         position, size, displayScale, time, day, pattern, sun, moon, moonPresence, borderSpread,
-        isCapsule ? 1.0f : 0.0f, stops, exposure);
+        isCapsule ? 1.0f : 0.0f, stops, nullptr, 0, exposure);
       if (exposure > 1.0f) {
         // The scene's own noise shrinks together with its highlights.
         color = skyDither(inStandardRange(color, exposure), position * displayScale);
@@ -136,4 +138,43 @@ void SkyLightRender(
       pixel[3] = 255;
     }
   });
+}
+
+simd_float2 SkyLightBorder(
+  simd_float2 place,
+  simd_float2 size,
+  bool hasLitSides,
+  float time,
+  float day,
+  simd_float4 pattern,
+  simd_float4 sun,
+  simd_float4 moon,
+  float moonPresence,
+  float borderSpread,
+  bool isCapsule
+) {
+  auto level = hasLitSides ? skyLevel<SkySides> : skyLevel<SkyEdge>;
+  float diagonal = simd_length(size) / simd_min(size.x, size.y);
+
+  // How far one sees along `way` until light, or shadow, closes the view. It
+  // closes little by little: the first place in the middle between the two would
+  // jump whenever the way begins to touch a bend of the border.
+  auto view = [&](simd_float2 way, bool endsInLight) {
+    float step = 0.04f;
+    float distance = 0.0f;
+    float openness = 1.0f;
+    for (float far = 0.0f; far < diagonal && openness > 0.001f; far += step) {
+      float there = level(
+        place + way * far, size, time, day, pattern, sun, moon, moonPresence, borderSpread,
+        isCapsule ? 1.0f : 0.0f, nullptr, 0);
+      openness *= 1.0f - 0.6f * smoothstep(0.3f, 0.7f, endsInLight ? there : 1.0f - there);
+      distance += openness * step;
+    }
+    return distance;
+  };
+
+  // From the shadow only the view toward the light reaches the border, and from
+  // the light only the one away from it. On the border the two are the same.
+  simd_float2 towardLight = simd_normalize((1.0f - moonPresence) * sun.xy + moonPresence * moon.xy);
+  return place + towardLight * (view(towardLight, true) - view(-towardLight, false));
 }

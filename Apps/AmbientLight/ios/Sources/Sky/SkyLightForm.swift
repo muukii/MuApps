@@ -18,6 +18,14 @@ nonisolated enum SkyLightForm: String, CaseIterable, Identifiable {
     }
   }
 
+  /// Which form `SkyLightRenderer` runs.
+  var hasLitSides: Bool {
+    switch self {
+    case .edge: false
+    case .sides: true
+    }
+  }
+
   var shaderFunction: ShaderFunction {
     switch self {
     case .edge: ShaderLibrary.skyLightEdge
