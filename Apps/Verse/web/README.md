@@ -5,8 +5,9 @@ with Apple's [CloudKit JS](https://developer.apple.com/documentation/cloudkitjs)
 with subtitles that follow the video. It is a static page without a build step. The controls
 use the web part of [mu-ui](https://github.com/muukii/mu-ui), copied into `mu-ui/`.
 
-It is not deployed. Sign-in works with a real iCloud account in `development`; the rest was not
-run against one yet. See "What was not tried yet".
+It is a trial at <https://verse-web.mu-2bd.workers.dev>, with `production` and without writing.
+Sign-in works with a real iCloud account; not everything after it was checked. See
+"What was not tried yet".
 
 ## Run it
 
@@ -24,7 +25,8 @@ spoken file with subtitles, and the demo video of the app. Changes to the sample
    **postMessage** for the sign-in callback, not URL Redirect: the page only hears the
    sign-in window through a message. Allow the origin `https://localhost:8428`. CloudKit
    Console takes no `http` origin, and iCloud answers `AUTHENTICATION_FAILED` to a page from an
-   origin that is not allowed. A token belongs to one environment.
+   origin that is not allowed. A new token gets the same answer for some minutes, from some of
+   Apple's servers and not from others. A token belongs to one environment.
 2. Put the token into `apiToken` in `config.js`. It is not a secret: every page that uses
    CloudKit JS shows its token. The allowed origins are what protects it.
 3. Set `environment`. A Debug build of the app keeps its library in `development`, a release
@@ -45,6 +47,12 @@ spoken file with subtitles, and the demo video of the app. Changes to the sample
    certificate: continue to the page. Sign in with the Apple Account of the app. A sign-in
    lasts half an hour, or two weeks with "Keep me signed in". CloudKit JS keeps it in a cookie
    of the page, which scripts can read and which the browser also sends to the host of the page.
+
+An account with **Advanced Data Protection** cannot sign in. Apple's window takes the password and
+then says "Authentication Error. This action could not be completed." With the protection turned
+off, the same account could sign in (2026-12-30). [Others saw the
+same](https://github.com/brightdigit/MistKit/issues/486). The page cannot change this: the refusal
+comes from Apple, before the page hears anything.
 
 The page only reads. With `writesToICloud: true` it also saves the place in a video and the
 bookmarks. Try that in `development` first, in this order:
@@ -124,9 +132,9 @@ the player. They do not reach iCloud or YouTube.
 
 ## Deploy it
 
-It was not deployed yet. Cloudflare Workers can serve this folder without a script, as it does
-for `../AmbientLight`: `wrangler.jsonc` names the Worker, `_headers` sets the response headers,
-and `.assetsignore` keeps the tests out. Try the page with your own library on `localhost`
+The site is <https://verse-web.mu-2bd.workers.dev>. Cloudflare Workers serves this folder without
+a script, as it does for `../../AmbientLight/web`: `wrangler.jsonc` names the Worker, `_headers`
+sets the response headers, and `.assetsignore` keeps the tests out. Try the page with your own library on `localhost`
 first. `_headers` allows the hosts that this page is believed to need, and the command in
 "Run it" does not send it, so a host that is missing there shows only after a deploy.
 
@@ -141,8 +149,9 @@ first. `_headers` allows the hosts that this page is believed to need, and the c
 3. Open the page with the developer tools open. A line that names the Content Security Policy
    means that `_headers` misses a host. Add it there and deploy again. The host of the files
    in iCloud is the likely one: read it in the Network panel on `localhost` before the deploy.
-4. Check that the sample file can be read in parts, which Safari needs to play it. The answer
-   must be `206`:
+4. Check that the sample file can be read in parts, which Safari needs to play it. `206` means
+   that it can. On 2026-12-30 the site answered `200`, the whole file, so the sample may not play
+   in Safari:
 
    ```bash
    curl -s -o /dev/null -w '%{http_code}\n' -H 'Range: bytes=0-99' https://<the address>/sample/how-verse-works.mp3
@@ -150,11 +159,11 @@ first. `_headers` allows the hosts that this page is believed to need, and the c
 
 The deploy sends the files as they are on your disk, so the token in `config.js` goes with
 them. This repository is public: a token that you commit is public too. That is how CloudKit
-JS is meant to be used, but allow only your own origins for it.
+JS is meant to be used, but allow only your own origins for it. The `config.js` in the repository
+has no token: a deploy from a clean checkout replaces the site with the sample library.
 
-Keep `environment: "development"` on a public address until the page is meant for everyone.
-Apple opens the development environment only to the members of the developer team, so nobody
-else can sign in there. With `"production"` every person who uses the app can. Each of them
+The site uses `"production"`, so every person who uses the app can sign in. Apple opens the
+development environment only to the members of the developer team. Each person
 sees only their own library. Sign out before you change `environment`: the kept sign-in is
 for the container, not for the environment.
 
@@ -162,11 +171,10 @@ Nothing deploys on its own after a merge.
 
 ## What was not tried yet
 
-Almost everything about the real services. Sign-in with a real API token works in `development`,
-from `https://localhost:8428`. Apart from that, the page was only run with the sample library,
+Most of what comes after the sign-in. Sign-in with a real API token works, in `development` from
+`https://localhost:8428` and in `production`. The rest was only checked with the sample library,
 with a stand-in for YouTube's player, and with a stand-in for CloudKit JS.
 
-- Sign-in for an account with Advanced Data Protection, and in `production`.
 - Whether iCloud takes the types that the page sends with each field, and which error it
   gives for a record that exists already.
 - The host of the files in iCloud, which `_headers` has to allow, and whether it lets a page
