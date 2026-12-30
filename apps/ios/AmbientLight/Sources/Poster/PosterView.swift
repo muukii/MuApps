@@ -10,18 +10,11 @@ struct PosterView: View {
 
   @Environment(\.dismiss) private var dismiss
 
-  /// The latest finished drawing, which may still show the choices before the last one.
-  @State private var drawing: (poster: Poster, image: CGImage)?
+  /// The latest finished drawing. The one before it stays until a choice is drawn, which
+  /// is too short a wait to show anything in between.
+  @State private var preview: CGImage?
   /// The layouts in small. Their grain would be too fine to see.
   @State private var thumbnails: [PosterStyle: CGImage] = [:]
-
-  /// A chosen layout shows at once, coarsely until its drawing is finished.
-  private var preview: CGImage? {
-    if let drawing, drawing.poster.style == style {
-      return drawing.image
-    }
-    return thumbnails[style] ?? drawing?.image
-  }
 
   private var poster: Poster {
     Poster(moment: moment, style: style, hasGrain: hasGrain)
@@ -74,7 +67,7 @@ struct PosterView: View {
       let poster = poster
       // A failure leaves the poster before it, and a cancellation is followed by the next.
       guard let image = try? await poster.image(scale: 2), !Task.isCancelled else { return }
-      drawing = (poster, image)
+      preview = image
     }
     .task {
       for style in PosterStyle.allCases {
@@ -96,17 +89,33 @@ private struct PosterSheet: View {
 
   var body: some View {
     ZStack {
-      Color(cgColor: PosterCanvas.paper)
       if let image {
         Image(decorative: image, scale: 1)
           .resizable()
           .interpolation(.high)
           .id(ObjectIdentifier(image))
-          .transition(.opacity)
+          .transition(DissolveTransition())
       }
     }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .compositingGroup()
+    // Not in the stack, where a drawing on its way out would fall behind the paper.
+    .background(Color(cgColor: PosterCanvas.paper))
     .aspectRatio(PosterCanvas.size, contentMode: .fit)
     .animation(.smooth(duration: 0.3), value: image)
+  }
+}
+
+/// Fades drawings into each other without letting the paper through.
+///
+/// Two half faded drawings on top of each other cover only three quarters of what is
+/// behind them, and the light paper would flash. Added up, they always cover all of it.
+private struct DissolveTransition: Transition {
+
+  func body(content: Content, phase: TransitionPhase) -> some View {
+    content
+      .opacity(phase.isIdentity ? 1 : 0)
+      .blendMode(.plusLighter)
   }
 }
 

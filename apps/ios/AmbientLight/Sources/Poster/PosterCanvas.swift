@@ -67,6 +67,8 @@ nonisolated struct PosterCanvas {
   enum Outline {
     case rectangle
     case circle
+    /// What another shape leaves of the circle.
+    case crescent(coveredBy: CGPath)
     /// Any shape on the sheet, through which the light is seen.
     case shape(CGPath)
   }
@@ -80,6 +82,8 @@ nonisolated struct PosterCanvas {
       switch outline {
       case .rectangle: (CGPath(rect: rect, transform: nil), false)
       case .circle: (CGPath(ellipseIn: rect, transform: nil), true)
+      case .crescent(let cover):
+        (CGPath(ellipseIn: rect, transform: nil).subtracting(cover), true)
       case .shape(let path): (path, false)
       }
     // Of 24 hours side by side, each shows a narrow part of a light as large as all of them.
@@ -118,12 +122,16 @@ nonisolated struct PosterCanvas {
     context.restoreGState()
   }
 
-  /// Draws the five colors the light is mixed from, from the shadow to the source.
+  /// The width of the five swatches with the paper between them.
+  static let swatchesWidth: CGFloat = 5 * 14 + 4 * 8
+
+  /// Draws the five colors the light is mixed from, from the shadow to the source. They
+  /// are as high as the capitals of small type.
   func drawSwatches(x: CGFloat, y: CGFloat) {
     let sky = moment.sky(at: moment.date)
     let composition = SkyComposition(sky: sky, coordinate: moment.coordinate, size: Self.size)
     for (index, color) in composition.palette.stops.enumerated() {
-      let square = CGRect(x: x + 24 * CGFloat(index), y: y, width: 16, height: 16)
+      let square = CGRect(x: x + 22 * CGFloat(index), y: y, width: 14, height: 14)
       fill(CGPath(rect: square, transform: nil), with: Self.color(oklab: color))
     }
   }
@@ -157,6 +165,22 @@ nonisolated struct PosterCanvas {
 
   // MARK: - Type
 
+  /// The three sizes of type on the posters.
+  struct TypeSize {
+
+    let size: CGFloat
+    let leading: CGFloat
+    let tracking: CGFloat
+
+    static let large = TypeSize(size: 88, leading: 96, tracking: -3)
+    static let medium = TypeSize(size: 52, leading: 58, tracking: -1.2)
+    static let small = TypeSize(size: 20, leading: 24, tracking: 0)
+
+    fileprivate var font: UIFont {
+      .systemFont(ofSize: size, weight: .medium)
+    }
+  }
+
   enum VerticalEdge {
     /// The top of the capitals and digits of the first line.
     case capitals
@@ -173,24 +197,21 @@ nonisolated struct PosterCanvas {
   /// Sets lines whose ink, rather than their boxes, stands at `x` and `y`.
   func drawText(
     _ lines: [String],
-    size: CGFloat = 18,
-    leading: CGFloat = 23,
-    tracking: CGFloat = 0,
+    _ type: TypeSize = .small,
     x: CGFloat,
     y: CGFloat,
     from edge: VerticalEdge = .capitals,
     aligned alignment: HorizontalEdge = .left
   ) {
-    let font = UIFont.systemFont(ofSize: size, weight: .medium)
     let firstBaseline =
       switch edge {
-      case .capitals: y + font.capHeight
-      case .baseline: y - leading * CGFloat(lines.count - 1)
+      case .capitals: y + type.font.capHeight
+      case .baseline: y - type.leading * CGFloat(lines.count - 1)
       }
 
     context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
     for (index, text) in lines.enumerated() {
-      let line = Self.line(text, font: font, tracking: tracking)
+      let line = Self.line(text, type)
       let ink = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
       let bearing =
         switch alignment {
@@ -200,34 +221,36 @@ nonisolated struct PosterCanvas {
         }
       context.textPosition = CGPoint(
         x: x - bearing,
-        y: firstBaseline + leading * CGFloat(index)
+        y: firstBaseline + type.leading * CGFloat(index)
       )
       CTLineDraw(line, context)
     }
   }
 
-  /// Breaks a sentence into two lines that are as even as its words allow.
-  func evenLines(_ text: String) -> [String] {
+  /// Breaks a sentence that is wider than `width` into two lines, as even as its words allow.
+  func lines(_ text: String, _ type: TypeSize = .small, within width: CGFloat) -> [String] {
+    func measure(_ text: String) -> CGFloat {
+      CTLineGetTypographicBounds(Self.line(text, type), nil, nil, nil)
+    }
+    guard measure(text) > width else { return [text] }
+
     let words = text.split(separator: " ")
     let candidates = words.indices.dropFirst().map { index in
       [words[..<index], words[index...]].map { $0.joined(separator: " ") }
     }
-    let font = UIFont.systemFont(ofSize: 18, weight: .medium)
-    func width(_ lines: [String]) -> CGFloat {
-      lines
-        .map { CTLineGetTypographicBounds(Self.line($0, font: font), nil, nil, nil) }
-        .max() ?? 0
+    func widest(_ lines: [String]) -> CGFloat {
+      lines.map(measure).max() ?? 0
     }
-    return candidates.min { width($0) < width($1) } ?? [text]
+    return candidates.min { widest($0) < widest($1) } ?? [text]
   }
 
-  private static func line(_ text: String, font: UIFont, tracking: CGFloat = 0) -> CTLine {
+  private static func line(_ text: String, _ type: TypeSize) -> CTLine {
     CTLineCreateWithAttributedString(
       NSAttributedString(
         string: text,
         attributes: [
-          .font: font,
-          .tracking: tracking,
+          .font: type.font,
+          .tracking: type.tracking,
           NSAttributedString.Key(kCTForegroundColorAttributeName as String): ink,
         ]
       )

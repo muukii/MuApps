@@ -74,32 +74,34 @@ nonisolated extension PosterStyle {
   private func drawPlate(on canvas: PosterCanvas) throws {
     let moment = canvas.moment
 
-    canvas.drawText([moment.time], size: 83, tracking: -2.9, x: 56, y: 56)
-    canvas.drawText([moment.dayAndYear] + canvas.evenLines(moment.summary), x: 448, y: 56)
+    canvas.drawText([moment.time], .large, x: 56, y: 56)
+    canvas.drawText([moment.dayAndYear, moment.summary], x: 644, y: 56, aligned: .right)
     try canvas.drawLight(in: CGRect(x: 56, y: 196, width: 588, height: 644))
     canvas.drawText(["Dusklit"], x: 56, y: 924, from: .baseline)
-    canvas.drawText([moment.edition], x: 448, y: 924, from: .baseline)
+    canvas.drawText([moment.edition], x: 644, y: 924, from: .baseline, aligned: .right)
   }
 
   private func drawCorner(on canvas: PosterCanvas) throws {
     let moment = canvas.moment
 
     canvas.drawText(["Dusklit", moment.edition], x: 56, y: 56)
-    canvas.drawText([moment.time], size: 83, tracking: -2.9, x: 280, y: 56)
+    canvas.drawText([moment.time], .large, x: 280, y: 56)
     try canvas.drawLight(in: CGRect(x: 280, y: 196, width: 420, height: 784))
     canvas.drawText(
-      [moment.dayAndYear] + canvas.evenLines(moment.summary), x: 56, y: 924, from: .baseline)
+      [moment.dayAndYear] + canvas.lines(moment.summary, within: 200),
+      x: 56, y: 924, from: .baseline
+    )
   }
 
   private func drawBand(on canvas: PosterCanvas) throws {
     let moment = canvas.moment
 
     canvas.drawText(["Dusklit"], x: 56, y: 56)
-    canvas.drawText([moment.edition], x: 448, y: 56)
+    canvas.drawText([moment.edition], x: 644, y: 56, aligned: .right)
     // The format of the sheet itself, lying down.
     try canvas.drawLight(in: CGRect(x: 0, y: 224, width: 700, height: 500))
     canvas.drawText([moment.time, moment.dayAndYear], x: 56, y: 924, from: .baseline)
-    canvas.drawText(canvas.evenLines(moment.summary), x: 448, y: 924, from: .baseline)
+    canvas.drawText([moment.summary], x: 644, y: 924, from: .baseline, aligned: .right)
   }
 }
 
@@ -115,7 +117,7 @@ nonisolated extension PosterStyle {
     // The light is wider than the slot, so its waves stay long.
     try canvas.drawLight(
       in: slot.insetBy(dx: -70, dy: 0), outline: .shape(CGPath(rect: slot, transform: nil)))
-    canvas.drawText([moment.time], size: 53, x: slot.midX, y: 800, aligned: .center)
+    canvas.drawText([moment.time], .medium, x: slot.midX, y: 800, aligned: .center)
     canvas.drawText([moment.dayAndYear, moment.summary], x: 40, y: 940, from: .baseline)
     canvas.drawText(
       [moment.edition, "Dusklit"], x: 660, y: 940, from: .baseline, aligned: .right)
@@ -125,9 +127,11 @@ nonisolated extension PosterStyle {
     let moment = canvas.moment
 
     canvas.drawText(
-      canvas.evenLines(moment.summary), size: 46, leading: 53, tracking: -0.7, x: 40, y: 40)
-    canvas.drawText([moment.time, moment.day, moment.year, "Dusklit"], x: 520, y: 40)
+      canvas.lines(moment.summary, .medium, within: 380), .medium, x: 40, y: 40)
+    canvas.drawText([moment.time, moment.dayAndYear], x: 660, y: 40, aligned: .right)
     try canvas.drawLight(in: CGRect(x: 40, y: 320, width: 620, height: 620), outline: .circle)
+    canvas.drawText(["Dusklit"], x: 40, y: 940, from: .baseline)
+    canvas.drawText([moment.edition], x: 660, y: 940, from: .baseline, aligned: .right)
   }
 
   private func drawHalf(on canvas: PosterCanvas) throws {
@@ -140,12 +144,10 @@ nonisolated extension PosterStyle {
       in: CGRect(x: 250, y: 40, width: 450, height: 900),
       outline: .shape(CGPath(ellipseIn: circle, transform: nil))
     )
-    canvas.drawText([moment.dayNumber], size: 96, tracking: -2, x: 40, y: 40)
-    canvas.drawText([moment.day, moment.year], x: 40, y: 132)
+    canvas.drawText([moment.dayNumber], .large, x: 40, y: 40)
+    canvas.drawText([moment.dayAndYear], x: 40, y: 126)
     canvas.drawText(
-      [moment.time] + canvas.evenLines(moment.summary) + ["Dusklit"],
-      x: 40, y: 940, from: .baseline
-    )
+      [moment.time, moment.summary, "Dusklit"], x: 40, y: 940, from: .baseline)
   }
 }
 
@@ -188,8 +190,8 @@ nonisolated extension PosterStyle {
 
     canvas.drawText(["Dusklit", moment.edition], x: 40, y: y)
     canvas.drawText([moment.day, moment.year], x: 200, y: y)
-    canvas.drawText(canvas.evenLines(moment.summary), x: 360, y: y)
-    canvas.drawSwatches(x: 548, y: y)
+    canvas.drawText(canvas.lines(moment.summary, within: 160), x: 360, y: y)
+    canvas.drawSwatches(x: 660 - PosterCanvas.swatchesWidth, y: y)
   }
 
   private func drawSpine(on canvas: PosterCanvas) throws {
@@ -201,9 +203,9 @@ nonisolated extension PosterStyle {
 
     canvas.fill(digits.copy(using: &climb)!, with: PosterCanvas.ink)
     canvas.drawText(["Dusklit", moment.edition], x: 40, y: 740)
-    canvas.drawText([moment.day, moment.year], x: 40, y: 800)
-    canvas.drawText(canvas.evenLines(moment.summary), x: 40, y: 860)
-    canvas.drawSwatches(x: 40, y: 924)
+    canvas.drawText([moment.day, moment.year], x: 40, y: 802)
+    canvas.drawText(canvas.lines(moment.summary, within: 160), x: 40, y: 864)
+    canvas.drawSwatches(x: 40, y: 926)
     try canvas.drawLight(in: CGRect(x: 226, y: 0, width: 474, height: 980))
   }
 }
@@ -228,11 +230,19 @@ nonisolated extension PosterStyle {
         at: date, in: field, outline: .shape(CGPath(rect: slit, transform: nil)))
     }
 
-    // The type moves with the hour.
-    let x = field.minX + columns[current].lowerBound
-    canvas.drawText([moment.time], size: 88, tracking: -3.5, x: x, y: 767)
+    // The type moves with the hour, and holds on to the side of it that is closer to
+    // the edge of the sheet. The name takes the other side.
+    let opening = columns[current]
+    let isMorning = current < 12
+    let x = field.minX + (isMorning ? opening.lowerBound : opening.upperBound)
+    let side: PosterCanvas.HorizontalEdge = isMorning ? .left : .right
+    canvas.drawText([moment.time], .large, x: x, y: 767, aligned: side)
     canvas.drawText(
-      [moment.dayAndYear, moment.summary, "Dusklit"], x: x, y: 924, from: .baseline)
+      [moment.dayAndYear, moment.summary], x: x, y: 924, from: .baseline, aligned: side)
+    canvas.drawText(
+      ["Dusklit"], x: isMorning ? field.maxX : field.minX, y: 924, from: .baseline,
+      aligned: isMorning ? .right : .left
+    )
   }
 
   private func drawDay(on canvas: PosterCanvas) throws {
@@ -242,12 +252,18 @@ nonisolated extension PosterStyle {
       CGRect(x: 214, y: 56 + 19 * CGFloat(hour), width: 430, height: 430)
     }
 
-    // Each hour lies on the one that is farther from the moment.
+    // Each hour lies on the one that is farther from the moment, and only what it leaves
+    // of that one is drawn. A point of overlap keeps the paper out of the seam.
+    func drawCrescent(of hour: Int, under neighbor: Int) throws {
+      let covered = CGPath(ellipseIn: circle(neighbor).insetBy(dx: 1, dy: 1), transform: nil)
+      try canvas.drawLight(
+        at: dates[hour], in: circle(hour), outline: .crescent(coveredBy: covered))
+    }
     for hour in 0..<current {
-      try canvas.drawLight(at: dates[hour], in: circle(hour), outline: .circle)
+      try drawCrescent(of: hour, under: hour + 1)
     }
     for hour in (current + 1..<24).reversed() {
-      try canvas.drawLight(at: dates[hour], in: circle(hour), outline: .circle)
+      try drawCrescent(of: hour, under: hour - 1)
     }
     // A ring of paper cuts the moment free.
     canvas.fill(
@@ -257,7 +273,7 @@ nonisolated extension PosterStyle {
     try canvas.drawLight(in: circle(current), outline: .circle)
 
     canvas.drawText([moment.dayAndYear], x: 56, y: 56)
-    canvas.drawText([moment.time], size: 50, tracking: -1.6, x: 56, y: circle(current).midY - 18)
+    canvas.drawText([moment.time], .medium, x: 56, y: circle(current).midY - 18)
     canvas.drawText(["Dusklit"], x: 56, y: 924, from: .baseline)
   }
 
