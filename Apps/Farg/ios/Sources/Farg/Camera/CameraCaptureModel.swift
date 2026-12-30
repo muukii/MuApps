@@ -24,7 +24,12 @@ enum CameraPreviewSelection: Codable, Hashable {
   case look(LUT.ID)
 }
 
-/// Drives Färg's hold-to-record camera.
+enum CameraCaptureMode {
+  case video
+  case photo
+}
+
+/// Drives Färg's camera.
 ///
 /// Recording runs only while the shutter is held, and each hold becomes one
 /// clip. Every clip is saved to Photos as it finishes, so the editor batch
@@ -39,8 +44,17 @@ final class CameraCaptureModel {
   private let defaults: UserDefaults
   private static let selectionKey = "camera.previewSelection"
 
-  init(defaults: UserDefaults = .standard) {
+  private let saveVideo: @MainActor (URL) async throws -> Void
+  private let savePhoto: @MainActor (Data) async throws -> Void
+
+  init(
+    defaults: UserDefaults = .standard,
+    saveVideo: @escaping @MainActor (URL) async throws -> Void = PhotoLibrarySaver.save,
+    savePhoto: @escaping @MainActor (Data) async throws -> Void = PhotoLibrarySaver.savePhoto
+  ) {
     self.defaults = defaults
+    self.saveVideo = saveVideo
+    self.savePhoto = savePhoto
   }
 
   var previewSelection: CameraPreviewSelection {
@@ -49,8 +63,21 @@ final class CameraCaptureModel {
     return .rec709
   }
 
+  @ObservationIgnored private(set) var needsPreviewRefresh = false
+
+  /// Linked folders can change mid-take. Finish the clip with its original grade.
+  func refreshPreview(profile: VideoRecordingProfile, library: LUTLibrary, state: RecordingState) {
+    switch state {
+    case .idle:
+      restorePreview(profile: profile, library: library)
+    case .recording, .finishing:
+      needsPreviewRefresh = true
+    }
+  }
+
   /// Resolve the saved ID against the current library and recording profile.
   func restorePreview(profile: VideoRecordingProfile, library: LUTLibrary) {
+    needsPreviewRefresh = false
     guard let data = defaults.data(forKey: Self.selectionKey),
       let selection = try? JSONDecoder().decode(CameraPreviewSelection.self, from: data)
     else {
@@ -112,22 +139,57 @@ final class CameraCaptureModel {
   @ObservationIgnored
   private var hasReportedPhotoLibraryFailure = false
 
-  func keep(_ video: Video) async {
+  @ObservationIgnored var onSaveFailureAfterDismissal: (@MainActor (String) -> Void)?
+
+  private func reportSaveFailure(_ message: String) {
+    if let onSaveFailureAfterDismissal {
+      onSaveFailureAfterDismissal(message)
+    } else {
+      alertMessage = message
+    }
+  }
+
+  private(set) var pendingLookCount = 0
+  private(set) var isTakingPhoto = false
+  private(set) var savedPhotoCount = 0
+
+  @ObservationIgnored weak var photoOutput: VideoPreviewOutput?
+
+  func takePhoto(profile: VideoRecordingProfile) {
+    guard !isTakingPhoto else { return }
+    guard let frame = photoOutput?.takeLatestFrame() else {
+      alertMessage = String(localized: "No camera frame available. Try again.")
+      return
+    }
+    let photo = CameraPhoto(frame: frame, profile: profile, recipe: monitor?.recipe)
+    isTakingPhoto = true
+    Task {
+      defer { isTakingPhoto = false }
+      do {
+        let data = try await photo.jpeg()
+        try await savePhoto(data)
+        savedPhotoCount += 1
+      } catch {
+        alertMessage = String(localized: "Couldn't save the photo. \(error.localizedDescription)")
+      }
+    }
+  }
+
+  func keep(_ video: Video, movieRecipe: FargVideoRenderRecipe?) async {
     pendingRecordingCount += 1
     defer { pendingRecordingCount -= 1 }
 
     let file = video.file
-    saveToPhotoLibrary(file)
-
     let source = VideoSource(cameraRecording: file)
-    async let colorInfo = VideoColorInfo.resolve(from: source.asset)
+    let colorInfo = Task { await VideoColorInfo.resolve(from: source.asset) }
+    saveToPhotoLibrary(file, recipe: movieRecipe, colorInfo: colorInfo)
     async let inferredSourceColorSpace = try? VideoColorSpaceInference.infer(
       from: source.asset
     )
     async let thumbnail = try? source.loadThumbnail(
       size: CGSize(width: 216, height: 156)
     )
-    let inspection = await (colorInfo, inferredSourceColorSpace, thumbnail)
+    let inspection = await (colorInfo.value, inferredSourceColorSpace, thumbnail)
 
     let clip = VideoClip(
       source: source,
@@ -139,21 +201,48 @@ final class CameraCaptureModel {
     recordings.append(CameraRecording(clip: clip, thumbnail: inspection.2))
   }
 
-  /// Saves the original footage while the cached file is still retained by
-  /// this task.
-  private func saveToPhotoLibrary(_ file: CapturedFile) {
+  /// Keep the recording alive through Photos import and any queued render,
+  /// even when the camera has already closed.
+  private func saveToPhotoLibrary(
+    _ file: CapturedFile,
+    recipe: FargVideoRenderRecipe?,
+    colorInfo: Task<VideoColorInfo, Never>
+  ) {
+    if recipe != nil { pendingLookCount += 1 }
     Task {
-      defer { withExtendedLifetime(file) {} }
+      defer {
+        withExtendedLifetime(file) {}
+        if recipe != nil { pendingLookCount -= 1 }
+      }
       do {
-        try await PhotoLibrarySaver.save(videoAt: file.url)
+        try await saveVideo(file.url)
       } catch {
         guard hasReportedPhotoLibraryFailure == false else { return }
         hasReportedPhotoLibraryFailure = true
-        alertMessage = String(
-          localized:
-            "Your clips couldn't be saved to Photos, but you can still edit them now. \(error.localizedDescription)",
-          comment:
-            "Camera save-to-Photos failure. The variable is the system error description."
+        reportSaveFailure(
+          String(localized: "Couldn't save the original video to Photos. \(error.localizedDescription)")
+        )
+        return
+      }
+
+      guard let recipe else { return }
+      let output = URL.temporaryDirectory.appending(path: "Farg-Look-\(UUID()).mov")
+      defer { try? FileManager.default.removeItem(at: output) }
+      do {
+        let info = await colorInfo.value
+        try await VideoRenderResourceGate.shared.withPermit {
+          try await ParametricVideoExporter().export(
+            asset: AVURLAsset(url: file.url),
+            recipe: recipe,
+            colorInfo: info,
+            to: output,
+            onProgress: { _ in }
+          )
+        }
+        try await saveVideo(output)
+      } catch {
+        reportSaveFailure(
+          String(localized: "Only the original video was saved. The Look copy failed. \(error.localizedDescription)")
         )
       }
     }

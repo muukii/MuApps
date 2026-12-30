@@ -1166,6 +1166,10 @@ struct LUTInputRecipeTests {
       try fixture.library.move(lut, to: .base)
     }
 
+    camera.refreshPreview(profile: .appleLog2, library: fixture.library, state: .recording(startedAt: .now))
+    #expect(camera.needsPreviewRefresh)
+    #expect(camera.monitor?.movieRecipe?.frame.colorGradePipeline.lookLUT?.id == lut.id)
+
     let reopened = CameraCaptureModel(defaults: defaults)
     reopened.restorePreview(profile: .standard, library: fixture.library)
     #expect(reopened.monitor == nil)

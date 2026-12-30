@@ -3,15 +3,11 @@
 //
 
 @preconcurrency import AVFoundation
+import AVKit
 import Camera
 import SwiftUI
 import UIKit
 
-/// Färg's hold-to-record camera.
-///
-/// The shutter, Camera Control, and the volume buttons record only while
-/// held. Each hold becomes one clip, and the trailing action opens every clip
-/// recorded here as one editor batch.
 struct CameraCaptureView: View {
 
   let library: LUTLibrary
@@ -19,13 +15,15 @@ struct CameraCaptureView: View {
   /// Opens the recorded clips in the editor, in recording order.
   let onEdit: @MainActor @Sendable ([VideoClip], LUT.ID?) -> Void
   let onClose: @MainActor @Sendable () -> Void
+  let onSaveFailureAfterDismissal: @MainActor (String) -> Void
 
   @AppStorage("camera.microphoneEnabled") private var microphoneEnabled = false
+  @State private var mode = CameraCaptureMode.video
   @State private var model = CameraCaptureModel()
   @Environment(\.openURL) private var openURL
 
-  var body: some View {
-    VideoCamera(microphoneEnabled: microphoneEnabled, minimumDuration: 0.5) { camera in
+  private var session: some View {
+    let session = VideoCamera(microphoneEnabled: microphoneEnabled, minimumDuration: 0.5) { camera in
       ZStack {
         Color.black.ignoresSafeArea()
         switch camera.status {
@@ -38,7 +36,7 @@ struct CameraCaptureView: View {
         case .accessDenied:
           CameraUnavailableMessage(
             title: "Camera access is off",
-            message: String(localized: "Allow camera access in Settings to record clips for Färg."),
+            message: String(localized: "Allow camera access in Settings to capture videos and photos in Färg."),
             onOpenSettings: openSettings
           )
         case .unavailable(let reason):
@@ -55,7 +53,7 @@ struct CameraCaptureView: View {
           .buttonStyle(.glass)
           .buttonBorderShape(.circle)
           .controlSize(.large)
-          .disabled(!camera.recordingState.isIdle)
+          .disabled(!camera.recordingState.isIdle || model.isTakingPhoto)
           .accessibilityLabel("Close Camera")
           .padding(.horizontal, 16)
       }
@@ -69,30 +67,45 @@ struct CameraCaptureView: View {
           .buttonStyle(.glass)
           .buttonBorderShape(.circle)
           .controlSize(.large)
-          .disabled(!camera.recordingState.isIdle)
+          .disabled(!camera.recordingState.isIdle || model.isTakingPhoto)
           .accessibilityLabel(camera.microphoneEnabled ? "Mute microphone" : "Enable microphone")
           .padding(.horizontal, 16)
         }
       }
     }
-    .onVideoCapture { video in await model.keep(video) }
     .onFailure { model.alertMessage = $0 }
     .onMicrophoneRelease { VideoPlaybackAudioSessionPolicy.configureForMixedPlayback() }
-    .cameraSource(.hardware)
-    .preferredColorScheme(.dark)
-    .statusBarHidden()
-    .alert(
-      "Something went wrong",
-      isPresented: Binding(
-        get: { model.alertMessage != nil },
-        set: { if $0 == false { model.alertMessage = nil } }
-      ),
-      presenting: model.alertMessage
-    ) { _ in
-      Button("OK", role: .cancel) {}
-    } message: { message in
-      Text(message)
+
+    // The package routes hardware presses to recording only when a movie
+    // handler is installed. Keep the same VideoCamera identity in both modes.
+    switch mode {
+    case .video:
+      return session.onVideoCapture { [model, recipe = model.monitor?.movieRecipe] video in
+        await model.keep(video, movieRecipe: recipe)
+      }
+    case .photo:
+      return session
     }
+  }
+
+  var body: some View {
+    session
+      .cameraSource(.hardware)
+      .preferredColorScheme(.dark)
+      .statusBarHidden()
+      .onDisappear { model.onSaveFailureAfterDismissal = onSaveFailureAfterDismissal }
+      .alert(
+        "Something went wrong",
+        isPresented: Binding(
+          get: { model.alertMessage != nil },
+          set: { if $0 == false { model.alertMessage = nil } }
+        ),
+        presenting: model.alertMessage
+      ) { _ in
+        Button("OK", role: .cancel) {}
+      } message: { message in
+        Text(message)
+      }
   }
 
   private func recordingLayout(_ camera: VideoCameraProxy) -> some View {
@@ -109,7 +122,17 @@ struct CameraCaptureView: View {
       model.restorePreview(profile: camera.profile, library: library)
     }
     .onChange(of: library.revision) { _, _ in
-      model.restorePreview(profile: camera.profile, library: library)
+      model.refreshPreview(profile: camera.profile, library: library, state: camera.recordingState)
+    }
+    .onChange(of: camera.recordingState) { _, state in
+      if state.isIdle, model.needsPreviewRefresh {
+        model.restorePreview(profile: camera.profile, library: library)
+      }
+    }
+    .background {
+      if case .photo = mode {
+        CameraPhotoReader(camera: camera, model: model)
+      }
     }
     .aspectRatio(9 / 16, contentMode: .fit)
     .clipShape(.rect(cornerRadius: 24))
@@ -125,27 +148,76 @@ struct CameraCaptureView: View {
       VStack(spacing: 12) {
         CameraPreviewPicker(
           camera: camera,
+          mode: mode,
           library: library,
           selection: model.previewSelection
         ) { selection in
           model.selectPreview(selection, profile: camera.profile, library: library)
         }
+        .disabled(!camera.recordingState.isIdle || model.isTakingPhoto)
+
+        Picker("Capture mode", selection: $mode) {
+          Text("Video").tag(CameraCaptureMode.video)
+          Text("Photo").tag(CameraCaptureMode.photo)
+        }
+        .pickerStyle(.segmented)
+        .frame(maxWidth: 200)
+        .disabled(!camera.recordingState.isIdle || model.isTakingPhoto)
+
         CameraControlBar(
-          hint: model.recordings.isEmpty ? camera.profile.hint : nil,
+          hint: captureHint(camera.profile),
           latestThumbnail: model.recordings.last?.thumbnail,
           recordingCount: model.recordings.count,
           canEdit: model.recordings.isEmpty == false
             && model.pendingRecordingCount == 0
-            && camera.recordingState.isIdle,
+            && camera.recordingState.isIdle && !model.isTakingPhoto,
           onEdit: { onEdit(model.recordings.map(\.clip), model.monitor?.look?.id) }
         ) {
-          RecordButton(camera) { state in
-            ShutterLabel(appearance: ShutterAppearance(state: state))
+          switch mode {
+          case .video:
+            RecordButton(camera) { state in
+              ShutterLabel(appearance: ShutterAppearance(state: state))
+            }
+          case .photo:
+            Button {
+              model.takePhoto(profile: camera.profile)
+            } label: {
+              Circle()
+                .fill(.white)
+                .padding(7)
+                .overlay { Circle().strokeBorder(.white, lineWidth: 4) }
+                .frame(width: 80, height: 80)
+                .overlay {
+                  if model.isTakingPhoto { ProgressView().tint(.black) }
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Take Photo")
+            .disabled(model.isTakingPhoto)
+            .sensoryFeedback(.impact(weight: .medium), trigger: model.savedPhotoCount)
+            .onCameraCaptureEvent { event in
+              if case .ended = event.phase { model.takePhoto(profile: camera.profile) }
+            }
           }
         }
       }
       .padding(.horizontal, 24)
       .padding(.bottom, 16)
+    }
+  }
+
+  private func captureHint(_ profile: VideoRecordingProfile) -> LocalizedStringResource? {
+    switch mode {
+    case .video:
+      if model.pendingLookCount > 0 { return "Saving Look video…" }
+      return model.recordings.isEmpty ? profile.hint : nil
+    case .photo:
+      if model.isTakingPhoto { return "Saving photo…" }
+      switch model.savedPhotoCount {
+      case 0: return "Tap to take a photo"
+      case 1: return "Photo saved"
+      default: return "\(model.savedPhotoCount) photos saved"
+      }
     }
   }
 
@@ -465,7 +537,7 @@ extension RecordingState {
 #Preview("Camera Access Denied") {
   CameraUnavailableMessage(
     title: "Camera access is off",
-    message: "Allow camera access in Settings to record clips for Färg.",
+    message: "Allow camera access in Settings to capture videos and photos in Färg.",
     onOpenSettings: {}
   )
   .background(.black)

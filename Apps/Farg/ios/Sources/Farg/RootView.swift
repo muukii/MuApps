@@ -74,7 +74,8 @@ struct RootView: View {
           cameraBatch = (clips, lookID)
           isShowingCamera = false
         },
-        onClose: { isShowingCamera = false }
+        onClose: { isShowingCamera = false },
+        onSaveFailureAfterDismissal: { errorMessage = $0 }
       )
     }
     .sheet(isPresented: $isShowingSettings) {
