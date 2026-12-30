@@ -99,9 +99,9 @@ mise.local.toml
 # Tuist generated artifacts
 Derived/
 MuApps.xcworkspace/
-apps/ios/*/*.xcodeproj/
-apps/ios/*/*.xcworkspace/
-apps/ios/*/Derived/
+Apps/*/ios/*.xcodeproj/
+Apps/*/ios/*.xcworkspace/
+Apps/*/ios/Derived/
 Experiments/*/*.xcodeproj/
 Experiments/*/*.xcworkspace/
 Experiments/*/Derived/

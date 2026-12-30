@@ -1,36 +1,37 @@
 # MuApps Repository Structure
 
-MuApps separates projects by release intent, and release-targeted apps by platform. Directory placement is part of
+MuApps separates projects by release intent, and release-targeted apps by app name and then platform. Directory placement is part of
 the repository contract; it is not only a visual grouping.
 
 ```text
-apps/ios/      Release-targeted Apple platform applications (iOS and macOS)
-apps/android/  Release-targeted Android applications
-apps/web/      Release-targeted web applications
-Experiments/   Active PoCs, labs, scaffolds, and archived experiments
-Shared/        Cross-app Swift framework modules
+Apps/<App>/ios/      Release-targeted Apple platform applications (iOS and macOS)
+Apps/<App>/android/  Release-targeted Android applications
+Apps/<App>/web/      Release-targeted web applications
+Experiments/         Active PoCs, labs, scaffolds, and archived experiments
+Shared/              Cross-app Swift framework modules
 ```
 
 ## Apps
 
-`apps/<platform>/` contains applications intended to participate in release distribution.
+`Apps/<App>/<platform>/` contains applications intended to participate in release distribution.
 An app is not automatically deployed merely because it lives here: App Store
 Connect membership remains explicit in `.mise/appstore-apps.json`.
 
-An app keeps the same directory name on every platform. `apps/android/` is created with
-the first Android app. The Tuist workspace, `Shared/`, and `Packages/` serve `apps/ios/`
+Each app shares one parent directory across platforms. `Apps/<App>/android/` is created with
+the first Android app. The Tuist workspace, `Shared/`, and `Packages/` serve `Apps/<App>/ios/`
 and `Experiments/`.
 
-Current release-targeted projects in `apps/ios/`:
+Current release-targeted projects in `Apps/<App>/ios/`:
 
 - `AmbientLight`
 - `BrightroomApp` (product name: Brightroom)
 - `Farg`
+- `Fil`
 - `Journal` (product and scheme name: Tinycurve)
 - `Verse`
 - `VoiceRecorder`
 
-Current release-targeted projects in `apps/web/`:
+Current release-targeted projects in `Apps/<App>/web/`:
 
 - `AmbientLight` (product name: Dusklit)
 - `Verse` (a trial that is not deployed; whether it will be released is not decided)
@@ -44,7 +45,7 @@ sources live under `Sources/<TargetName>`, and test sources live under
 `Sources/ToneCurveUI`, and their tests in matching target-named folders under
 `Tests/`.
 
-A web version of an app lives in `apps/web/<App>`. It belongs to no Swift target, and
+A web version of an app lives in `Apps/<App>/web`. It belongs to no Swift target, and
 changes there do not start an iOS deployment.
 
 Project-level resources and configuration that are not owned by one Swift
@@ -85,7 +86,7 @@ owning project.
 Promoting an experiment to a release-targeted app requires one atomic change:
 
 1. Confirm the lifecycle decision and record it on the Linear issue.
-2. Move `Experiments/<Project>` to `apps/ios/<Project>` with Git history preserved, and
+2. Move `Experiments/<Project>` to `Apps/<Project>/ios` with Git history preserved, and
    change `../../Shared` to `../../../Shared` in its `Project.swift`.
 3. Move the project from the experiment section of `Workspace.swift` to the
    release section.
