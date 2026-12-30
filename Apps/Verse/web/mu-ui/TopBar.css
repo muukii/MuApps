@@ -1,0 +1,17 @@
+.bar { container-type: inline-size; width: 100%; font: var(--strong); color: var(--color-text); }
+.bar-row { display: flex; align-items: center; gap: var(--s24); min-height: 4.25rem; }
+.bar-home { flex: none; display: flex; align-items: center; min-height: var(--h-large); pointer-events: auto; } .bar-home svg { width: 1.75rem; height: 1.75rem; } .bar-home path { fill: var(--color-emphasis); } .bar-home path + path { fill: var(--color-on-emphasis); }
+.bar-name { margin-left: var(--s12); white-space: nowrap; } .bar-home { text-decoration: none; color: inherit; } .bar-gap { margin-right: auto; }
+.bar-links { display: flex; margin-right: auto; } .bar-links a { display: flex; align-items: center; min-height: var(--h-large); padding: 0 var(--s12); color: var(--color-text-secondary); text-decoration: none; white-space: nowrap; pointer-events: auto; }
+.bar-links a[aria-current] { color: var(--color-text); } @media (hover: hover) { .bar-links a:hover { color: var(--color-text); } }
+.bar a:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -4px; }
+.bar-search { flex: 0 1 21.25rem; }
+/* Narrow: the search takes the room that is left and, while it is used, the place of the links. */
+@container (max-width: 38.75rem) {
+  .bar-row { gap: var(--s4); } .bar-name, .bar-gap { display: none; } .bar-links a { padding: 0 var(--s8); font: var(--control); } .bar-search { flex: 1; min-width: var(--h-large); } .bar .bar-row .bar-search > * { padding-inline: var(--s12); }
+  .bar-row:has(input:focus) .bar-links, .bar-row:has(input:not(:placeholder-shown)) .bar-links { display: none; }
+}
+/* With three links a phone has no room for the mark: the first link leads to the same place. */
+@container (max-width: 23rem) { .bar-row:has(.bar-links a:nth-child(3)) > .bar-home { display: none; } }
+/* Very narrow, or large text on a phone: what does not fit goes to a second line. */
+@container (max-width: 21.25rem) { .bar-home { display: none; } .bar-row, .bar-links { flex-wrap: wrap; } }

@@ -1,0 +1,10 @@
+# The page loads its own files, Apple's CloudKit JS and YouTube's player, and talks to iCloud.
+# The two hashes are the styles that mu-ui/tokens.js and mu-ui/semantics.js write;
+# tests/mu-ui.test.js checks them. The host of the files in iCloud is the one that Apple's
+# answers name; it was not tried against a real library yet.
+# YouTube refuses to play for a page that hides where it is, so the referrer keeps the origin.
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self' https://cdn.apple-cloudkit.com https://www.youtube.com; style-src 'self' 'sha256-+vbodmdn1S3xkDAU1nyZGjD+DpgUeJqmIwOLH52GASQ=' 'sha256-989dCKwidHvpxznGeoKqlbNvK7r0IfI/CHdgyXD8AbM='; img-src 'self' https://i.ytimg.com; media-src 'self' https://*.icloud-content.com; connect-src 'self' https://api.apple-cloudkit.com https://feedbackws.apple-cloudkit.com https://*.icloud-content.com; frame-src https://www.youtube.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Content-Type-Options: nosniff

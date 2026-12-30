@@ -21,7 +21,7 @@ App code, resources, listed dependencies, and shared build configuration follow 
 
 ## Publish from a Mac
 
-Use a clean, full clone with submodules initialized, Xcode 27.2 selected, and
+Use a clean, full clone with submodules initialized, Xcode 27.2 or 27.3 selected, and
 the [local Apple signing credentials](APPSTORE_DEPLOYMENT.md#local-invocation).
 Confirm that the connected Tuist project is private and your account can share previews.
 

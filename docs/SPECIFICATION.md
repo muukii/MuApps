@@ -2,7 +2,7 @@
 
 ## Application startup
 
-- Each app under `apps/ios/` creates its own default container on first launch and restores it on subsequent launches. Windows and native Settings scenes share the same services. Documents and camera galleries remain local to their windows.
+- Each app under `Apps/<App>/ios/` creates its own default container on first launch and restores it on subsequent launches. Windows and native Settings scenes share the same services. Documents and camera galleries remain local to their windows.
 - If the container record cannot be read or services fail to open, the app shows the error and offers **Retry**. Retrying reopens the same storage for all windows.
 - Each container starts with fresh preferences and local storage. Earlier local settings, bookmarks, LUTs, downloads and databases are left in their original locations. Tinycurve and Verse continue to sync with the same CloudKit databases, so cloud records may reappear.
 - Färg Shortcuts use the editor’s LUT library. Tinycurve publishes its default container in the App Group for widgets, App Intents and the Share extension.
@@ -17,12 +17,12 @@
 - **Publish Ad Hoc previews to Tuist** supports manual dispatch on `main` with an optional app name or scheme. Leaving it blank publishes all five previews. Each job runs `mise publish <scheme> --only tuist --yes`. CI uses the Tuist project configured at the repository root and authenticates with GitHub OIDC. See [Ad Hoc distribution](ADHOC_DISTRIBUTION.md) for setup and real-device verification.
 
 ## Tinycurve Home Sync Status
-- Home reveals sync status in `FluidGroup/swiftui-list-support`'s `PullingControl` area when pulled down. It shows process-wide iCloud activity separately from selected-Vault upload waiting state, without asserting cross-device convergence. The detailed interaction and refresh boundary are recorded in `apps/ios/Journal/docs/SPECIFICATION.md`.
+- Home reveals sync status in `FluidGroup/swiftui-list-support`'s `PullingControl` area when pulled down. It shows process-wide iCloud activity separately from selected-Vault upload waiting state, without asserting cross-device convergence. The detailed interaction and refresh boundary are recorded in `Apps/Journal/ios/docs/SPECIFICATION.md`.
 
 ## Tinycurve Capture Availability
 
-- Journaling Suggestions capture is removed from the composer, onboarding, Quick Capture modes, and app dependencies/entitlements. Existing saved Suggestion entries and drafts retain their payload, media, display, and sync compatibility. See `apps/ios/Journal/docs/SPECIFICATION.md` for the current capture contract.
-- Share review and posting keep one copy of equivalent HTTP(S) URLs, comparing scheme/host case, default ports, and empty root paths while retaining the first original URL. Paths, queries, and fragments that identify different destinations remain separate. See `apps/ios/Journal/docs/SPECIFICATION.md` for the comparison boundary.
+- Journaling Suggestions capture is removed from the composer, onboarding, Quick Capture modes, and app dependencies/entitlements. Existing saved Suggestion entries and drafts retain their payload, media, display, and sync compatibility. See `Apps/Journal/ios/docs/SPECIFICATION.md` for the current capture contract.
+- Share review and posting keep one copy of equivalent HTTP(S) URLs, comparing scheme/host case, default ports, and empty root paths while retaining the first original URL. Paths, queries, and fragments that identify different destinations remain separate. See `Apps/Journal/ios/docs/SPECIFICATION.md` for the comparison boundary.
 
 ## App Store Connect Deployment
 - On a Mac, `mise publish [app-or-scheme]` accepts one catalog name or scheme, including Färg/Farg and Journal/Tinycurve. A selected app publishes to its supported destinations. Unknown or ambiguous names and unsupported explicit destinations fail before signing. Actions uses `mise publish <app> --only asc --yes` for full-platform uploads. With no app specified, `mise publish` confirms once before publishing all Ad Hoc previews to Tuist and uploading all catalog apps to App Store Connect. `--only tuist|asc` limits the destination; `--dry-run` lists the targets offline. All Ad Hoc exports must succeed before a combined run uploads anything. Failures during upload are reported without skipping later apps.
@@ -38,7 +38,7 @@
 - Before signing, entitlement placeholders are resolved from each target's effective build settings for the selected configuration and platform. Missing settings, unresolved placeholders, and invalid APNs environment values stop the deployment. The signed archive must retain every resolved entitlement before upload can begin; distribution-profile processing and installed-build Push delivery require separate verification.
 
 ## Local Build Coverage
-- Local workspace generation and both CI distribution paths use Xcode 27.2. App deployment targets are unchanged.
+- Local workspace generation accepts Xcode 27.2 and 27.3. Both CI distribution paths use Xcode 27.2. App deployment targets are unchanged.
 - `mise test` is the canonical local verification command. It installs Tuist dependencies, generates the workspace, builds the generated `MuApps-Workspace` scheme for testing, and runs every workspace unit-test bundle on an iOS Simulator.
 - Tinycurve UI tests are not executed by the basic local gate by default; `MUAPPS_TEST_SKIP_UI_TESTS=false` executes them. The Simulator destination and xcresult path are also overridable through environment variables.
 - Active experiments are AudioTimelinePlayground, CodexPet, ColorPlayground, HearAugment, HelloWorld, SafariReactor, and TabLab.
@@ -169,7 +169,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 
 ### macOS command line
 
-- The optional [verse client](../apps/ios/Verse/CLI/AGENTS.md) creates a private folder with `verse init`. Settings → Command Line → Connect CLI Folder… grants local writers access to read and modify the active library, including cross-device deletion. Verse remembers this folder per library and environment until Disconnect. No network listener or separate iCloud login is required.
+- The optional [verse client](../Apps/Verse/ios/CLI/AGENTS.md) creates a private folder with `verse init`. Settings → Command Line → Connect CLI Folder… grants local writers access to read and modify the active library, including cross-device deletion. Verse remembers this folder per library and environment until Disconnect. No network listener or separate iCloud login is required.
 - The app serializes requests. Unclaimed requests expire after 30 seconds. The client returns JSON for listing, title and subtitle search, playlist creation and membership, item renaming, Study imports, batch changes and iCloud status. A single-item deletion requires explicit confirmation and is excluded from batch operations.
 - Study imports pair M4A with SRT and group by level and optionally speaker. Repeated clip IDs reuse items, preserving edited subtitles. Dry runs validate without library writes. A runtime failure can leave completed changes in place. Sync with --wait reports success only when the transport is available and both queues are empty.
 
@@ -194,6 +194,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
   - Importing a single file opens it in the local player; importing multiple files stays on the Home list
   - Files that fail validation or copying are skipped; one alert lists each failed file name with its reason while the remaining files still import
   - Show dedicated waveform artwork for audio-only files
+  - When iCloud replaces an open import, stop the old session and open the updated file, even at the same path. The old A–B points are cleared. Receiving the same bytes again keeps the current session.
 - Local playback when a video has been downloaded (feature-flagged)
 - Background audio for local media (downloaded videos and imported audio/video files) on iPhone and iPad:
   - Audio continues when the app moves to the background or the screen is locked
@@ -214,7 +215,8 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
   - Auto-pauses at each subtitle cue end
   - Outline play/pause icons in step mode, filled icons in normal mode
 - Loop control:
-  - Loop entire video, or A-B section if repeat points are set
+  - With looping on, play through the last sample before returning to the beginning at the selected speed. Pausing or seeking near the end does not start another pass.
+  - With both A and B set, return to A at B, including when B is the media end. Resume if looping is on, or stay paused at A if it is off. Local playback uses B as its playback end time.
 - A-B repeat:
   - Set A/B from subtitle menu or repeat setup UI
   - Ring slider controls for precise A/B times (0.25-second steps)
@@ -224,6 +226,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
   - Auto-saves position every 30 seconds during playback
   - Saves when app goes to background
   - Saves when leaving the player screen
+  - Saving the position of an import preserves its recorded duration. The player can supply a duration if the import has none.
 
 ### 2. Subtitles
 
@@ -234,6 +237,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - While a known transcript or imported original is awaiting its iCloud asset, the player shows a waiting state instead of generating replacement content
 - Auto-generate subtitles on load with on-device transcription when enabled and no suitable cached subtitles exist; a transcript that has been manually chunk-edited is never replaced automatically
 - On-device transcription (SpeechAnalyzer) can enhance cached/imported subtitles with word timing data
+- Before automatically transcribing an import, Verse checks for incoming iCloud changes and reads the transcript again. A result for an older media file or transcript is discarded if either changes during transcription.
 - Manual subtitle import from files (SRT and WebVTT)
 
 #### 2.2 Display
@@ -348,7 +352,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - Local storage (SwiftData)
 - List display: thumbnail, title, author (when available), relative time
 - Playback progress bar: red bar on thumbnail bottom showing watch progress
-- Last played time tracking: automatically updated whenever playback position is saved
+- Last played time updates on progress saves after playback. Opening a paused item leaves recency unchanged. Playback within the first five seconds counts toward recency and preserves the previous resume point.
 - Sort options (via menu in top-left toolbar):
   - **Manual**: drag & drop custom ordering in edit mode
   - **Last Played**: sorted by most recently played videos (videos never played fall back to date added)
@@ -405,17 +409,32 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - Shareable session transcript
 - Session history with detail view and export
 
+### 9. Web App (Trial)
+- A trial page under `Apps/Verse/web` shows the same library in a web browser. It is not deployed, and it has not been run against a real iCloud account yet; this section is provisional until it has
+- The page reads the library with Apple's CloudKit JS after sign-in with the Apple Account of the app. It needs an API token of the container in its `config.js`; without one it shows a sample library that is not kept
+- **History** lists the videos in the app's three orders (**Manual**, **Last Played**, **Date Added**; the choice is kept in that browser) with a thumbnail, title, author, age, and a bar for how far the video was played. A search field in the top bar filters by title and author
+- The side list holds **History** and every playlist, most recently changed first. A playlist shows its videos in the app's order. The page cannot add, remove, or reorder videos or playlists
+- The player uses YouTube's own embedded player for YouTube videos and the original file in iCloud for imported audio and video. It starts paused at the saved position
+- Controls: previous line, back 3 seconds, play/pause, forward 3 seconds, next line, a position bar, a speed button that steps through 0.5x to 2x, **Loop** (on by default), **Repeat This** for the current line, and **Bookmark**. Space toggles playback; the left and right arrow keys move 3 seconds
+- **Subtitles** shows the transcript from iCloud. The spoken line is highlighted and kept in the middle until the reader scrolls; **Follow** returns to it. A click on a line seeks to it. Lines with word timing light up word by word. **Search Subtitles** underlines the matching lines and shows "N Matches"; Return goes to the next match
+- **Bookmarks** lists the bookmarks of the video with their time; a click seeks, and a remove button deletes one
+- By default the page only reads. With writing turned on in `config.js` it saves the playback position (every 30 seconds while it moves, and when the video or the page is left; never in the first 5 seconds) and bookmarks, in the records and with the names that the app uses. It writes nothing for a video that is no longer in the library
+- When iCloud ends the sign-in, or a sign-in does not finish, the page returns to the sign-in screen and says so. When the app deleted the video that is open, the next sync returns to the list. A file that cannot be loaded, and a place that cannot be saved, are named below the player
+- A video without a transcript shows "No Subtitles". The page cannot transcribe, translate, explain, download, import, or edit subtitles
+- The controls use the web components and values of mu-ui in the light or dark appearance of the system, with one blue accent
+
 ## Screen Layout
 
 ### Home (HomeView)
 - Empty state with "Try Demo Video" (shown only when both history and playlists are empty)
+- **Recently Played** appears first on iOS and Mac when playback records exist. A horizontal carousel shows the ten most recently played items, newest first, independently of History sorting. Each card shows a thumbnail or media icon, available progress, title and relative play time. Tap or click to open the player. The carousel hides during iOS editing.
 - "Playlists" section: horizontal shelf of playlist cards plus a "New Playlist" card
 - "History" section: list with thumbnails, metadata, and playback progress bars (hidden while history is empty)
 - Toolbar: Sort menu (Manual/Last Played/Date Added), Edit, Settings; Edit mode replaces Settings with Select All / Deselect All
 - Bottom bar: Add Media menu (Browse YouTube / Paste YouTube URL / Import Audio or Video); Edit mode replaces it with the selected count, Add to Playlist, and batch Delete actions
 - On Mac, the window toolbar holds the Sort and Add Media menus; Settings opens from the app menu (⌘,), and there is no Edit button or bottom bar
 - On Mac, the playback control panel sits 12 pt above the window's bottom edge and its buttons are drawn as plain glyphs, as on iOS
-- On wide iPad windows, Playlists and History are centered in a readable column (760 pt); on Mac the list spans the window
+- On wide iPad windows, Recently Played, Playlists and History are centered in a readable column (760 pt); on Mac the list spans the window
 - Navigation uses a single stack on all devices; selecting a history item pushes the player, selecting a playlist card pushes the playlist (no split view / detail pane)
 - Edit mode: History rows use selection controls with no leading minus icons; Manual sort additionally shows drag handles
 - Context menu: selection-aware Add to Playlist (one History row or the current multi-selection), Delete Playlist (playlist cards)
@@ -487,6 +506,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - Imported Files URLs are used only while copying; persistent playback uses the app-managed copy
 - Dropped files are staged as a temporary copy, copied into the versioned library's Media directory like Files imports, and the staged copy is then removed; the original file is never modified
 - Subtitle import/export via Files
+- The trial web page (`Apps/Verse/web`) reads the same zone through CloudKit Web Services. It keeps no copy of the library; a sign-in is remembered by CloudKit JS in a cookie of the page for up to two weeks. It never replaces a whole record, so fields and assets that it does not send stay as they are
 - Provisioning must enable this container, CloudKit and Push Notifications for the Verse bundle on both platforms. Production schema deployment, signed device-to-device transfers, account changes, background pushes, quotas, and large-media behavior require live Apple-account verification before shipping
 
 ## Limitations
@@ -704,9 +724,10 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
 - The sheet has two heights and is resized by dragging. It opens low.
   - **Low**: only the light timer.
   - **Raised**: also the choices of light and frame.
-- One gear button, **Settings**, sits in the navigation bar at the top trailing
-  corner. It forms and dissolves in place as the sheet comes and goes, and does not
-  move or resize the light. While it is away, the light can be tapped up to the top.
+- Two round buttons, **Share** and the gear **Settings**, sit in the navigation bar at
+  the top trailing corner. They form and dissolve in place as the sheet comes and goes,
+  and do not move or resize the light. While they are away, the light can be tapped up
+  to the top.
 - While the sheet is resized, each row fades in as it is uncovered and fades out
   as it is covered. The pictures of the light stay complete until they are gone.
 - Both heights follow the content, including at larger text sizes. When the
@@ -817,6 +838,58 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
 - The ruler of the hours and the **Screen Brightness** slider blur in and out in place.
 - They hide when the display is tapped, when the sheet is dragged down, or
   without use after 6 seconds when low and 15 seconds when raised.
+
+### Poster
+- **Share** opens the **Poster** sheet over the controls. It makes a poster of the light
+  at the moment of the tap: the time shown, also one chosen on the ruler, and the chosen
+  **Light**, **Border** or **Sides**. The poster stands still while the sheet is open.
+  It has the pattern on the screen, also when the ruler shows another day.
+  The frame does not apply, because each layout has its own.
+- Twelve layouts are chosen from a row of small pictures of the poster itself, which
+  scrolls sideways where they do not all fit and opens at the chosen one. They have black
+  type on a sheet of warm gray paper:
+  - **Plate** (the default): the light as a print with wide margins, the time above it.
+  - **Corner**: the light runs off the lower right corner, its left edge in line with the
+    time.
+  - **Band**: the light from side to side, between two rows of small type.
+  - **Hour**: a narrow slot of light hanging from the top. It stands further to the right
+    the later the time, which is written under it.
+  - **Disc**: the light in one large circle low on the sheet, the sun's height or the
+    moon's lit share as its title, and small type in the other three corners.
+  - **Half**: half a circle of light cut from the right side, with the number of the day in
+    large. Its paper takes on a little of the light's color.
+  - **Horizon**: the time across the whole width, standing on a light that fills the
+    lower part of the sheet, and the five colors of the light as swatches.
+  - **Window**: the light seen only through the digits of the time, the hour above the
+    minutes, with the swatches below.
+  - **Spine**: the time reads upwards along a slab of light as tall as the sheet, with the
+    swatches in the lower left corner.
+  - **Slit**: the 24 hours of the day as narrow slits side by side. The hour of the moment
+    is opened wide, and the type stands below it, in line with its left edge until noon
+    and with its right edge after.
+  - **Day**: the 24 hours of the day as circles from the top of the sheet to the bottom,
+    with the moment on top of them.
+  - **Quarters**: the 24 hours in four rows of six. The row and the column of the moment
+    are opened, and the other hours are folded around it.
+- Type at the right margin is set flush right. Small type has one size on all layouts and
+  keeps a sentence on one line where it fits.
+- Choosing another layout or switching the grain dissolves the poster into the new one
+  once, without the paper flashing in between.
+- **Grain** lays a fine, colorless grain over the light, never over the paper or the
+  type. It is on at first. The layout and the grain are remembered on the device.
+- The time is always written in 24 hours and the date in English. **No.** is the day of
+  the year. A poster never names the place, and its file carries no location.
+- The app's light rises above standard white; a poster stays within standard dynamic
+  range. It takes the light as it looks on an HDR display and compresses only its
+  highlights, all three colors alike, so the glow where blue meets gold stays bright
+  and keeps its hue.
+- The share button at the top trailing corner opens the system's share sheet with a JPEG
+  of 2100 × 2940 pixels in Display P3, named after the app, the date and the time.
+  Saving it to Photos asks for permission to add, never to read. The poster is drawn on
+  the device.
+- In landscape the choices stand beside the poster. The names of the layouts stop growing
+  at the largest standard text size and show larger when held down.
+- VoiceOver reads the time, the date and the sun's height or the moon's lit share.
 
 ### Light Timer
 - The raised controls offer 15-minute, 30-minute, and one-hour sessions.
