@@ -239,17 +239,25 @@ container's previous export results.
   supports it. If the writer rejects HEVC for the camera format, the shutter
   reports that the clip couldn't be recorded. The UI stays portrait, but
   each clip records the horizon-level orientation the phone is held in.
-- The live preview fits the recorded frame inside a 9:16 area. A menu above
-  the shutter starts at **Original** each time the camera opens. It switches
-  between the native camera preview, a **Rec.709** view assist, and individual
-  **Look LUTs**. The active choice appears on the menu button. The choice
-  affects monitoring only. Changing it never bakes a grade into the movie.
+- The live preview fits the recorded frame inside a 9:16 area. The **LUT
+  Preview** control above the shutter shows the current choice. Tap it to expand
+  or collapse a horizontal strip with **Original** (native camera preview),
+  **Rec.709** (view assist), and the library's **Look LUTs**. Each time the
+  strip opens, it uses one ungraded camera still for comparison. If a still
+  is unavailable, the names remain selectable. Tapping a choice updates the
+  live view and moves the white outline and checkmark without closing the
+  strip. A reminder says **Recordings keep their original color.**
+- The first visit starts at **Original**. Färg remembers the last selection
+  on this device across camera sessions and app launches. A Look is restored
+  by library ID using the current recording profile. If it has been deleted,
+  moved out of Looks, or can no longer be rendered, Färg clears the saved
+  selection, returns to **Original**, and shows an alert.
 - Rec.709 and Look previews use the recorded profile as Video Input and
   the editor's DaVinci Wide Gamut / Intermediate pipeline with neutral
   adjustments. Rec.709 applies no Look. A Look uses its editor Input and
   Output boundaries, including numeric delivery for unmanaged outputs.
   Unmanaged Looks carry a warning. Unsupported and Needs Review entries are
-  disabled. A missing LUT or rendering error restores Original and shows an alert.
+  disabled. A live rendering error also resets the preview and shows an alert.
 - The graded preview consumes only the latest available frame at up to 30 fps
   on the editor's Full HD or smaller canvas. Frames the display misses are
   discarded independently of recording. The camera applies no temporal
