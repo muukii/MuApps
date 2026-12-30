@@ -1038,6 +1038,7 @@ private struct EditorLayout: View {
   @State var hasAppeared: Bool = false
   @State private var effectTabBarHeight: CGFloat = 0
   @State private var lowerPanelHeight: CGFloat = 0
+  @State private var filmstripHeight: CGFloat = 0
   @State private var lookNavigation = LookSelectorNavigation()
 
   let preview: VideoPreviewModel
@@ -1066,76 +1067,83 @@ private struct EditorLayout: View {
         placement: placement
       )
 
-      EditorRegionLayout(
+      let panelSize = panelSize(
+        in: container.size,
         placement: placement,
-        isPanelExpanded: showsLookList
-      ) {
-        EditorVideoPlayer(model: preview)
-          .frame(
-            minWidth: 0,
-            maxWidth: .infinity,
-            minHeight: 0,
-            maxHeight: .infinity,
-            alignment: .top
-          )
-          .padding(4)
-          .editorRegion(.video)
+        showsLookList: showsLookList
+      )
 
-        if showsFilmstrip(placement: placement, showsLookList: showsLookList) {
-          VideoBatchStripView(
-            contentPadding: 12,
-            clips: clips,
-            selectedClipID: selectedClipID,
-            onSelectClip: onSelectClip,
-            onRemoveClip: onRemoveClip,
-            onSelectPhotos: onSelectPhotos,
-            onSelectFiles: onSelectFiles
-          )
-          .padding(.bottom, filmstripBottomPadding(placement: placement))
-          .transition(.opacity)
-          .editorRegion(.filmstrip)
+      placement.layout {
+        VStack(spacing: 0) {
+          EditorVideoPlayer(model: preview)
+            .frame(
+              minWidth: 0,
+              maxWidth: .infinity,
+              minHeight: 0,
+              maxHeight: .infinity,
+              alignment: .top
+            )
+            .padding(4)
+
+          if showsFilmstrip(placement: placement, showsLookList: showsLookList) {
+            VideoBatchStripView(
+              contentPadding: 12,
+              clips: clips,
+              selectedClipID: selectedClipID,
+              onSelectClip: onSelectClip,
+              onRemoveClip: onRemoveClip,
+              onSelectPhotos: onSelectPhotos,
+              onSelectFiles: onSelectFiles
+            )
+            .padding(.bottom, filmstripBottomPadding(placement: placement))
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { newHeight in
+              filmstripHeight = newHeight
+            }
+            .transition(.opacity)
+          }
         }
 
-        GeometryReader { proxy in
-          EditorLowerPanel(
-            contentHeight: $lowerPanelHeight,
-            selectedClipID: selectedClipID,
-            lutPreviewSource: lutPreviewSource,
-            whiteBalance: whiteBalance,
-            exposure: exposure,
-            toneCurve: toneCurve,
-            colorMixer: colorMixer,
-            motionBlur: motionBlur,
-            grain: grain,
-            selectedEffect: selectedEffect,
+        EditorLowerPanel(
+          contentHeight: $lowerPanelHeight,
+          selectedClipID: selectedClipID,
+          lutPreviewSource: lutPreviewSource,
+          whiteBalance: whiteBalance,
+          exposure: exposure,
+          toneCurve: toneCurve,
+          colorMixer: colorMixer,
+          motionBlur: motionBlur,
+          grain: grain,
+          selectedEffect: selectedEffect,
+          placement: placement,
+          lookNavigation: $lookNavigation,
+          onOpenLUTLibrary: onOpenLUTLibrary,
+          onSelectClip: onSelectClip,
+          onRemoveClip: onRemoveClip,
+          onSelectPhotos: onSelectPhotos,
+          onSelectFiles: onSelectFiles
+        )
+        .frame(
+          height: panelContentHeight(
+            maximum: max(panelSize.height - 8, 1),
             placement: placement,
-            lookNavigation: $lookNavigation,
-            onOpenLUTLibrary: onOpenLUTLibrary,
-            onSelectClip: onSelectClip,
-            onRemoveClip: onRemoveClip,
-            onSelectPhotos: onSelectPhotos,
-            onSelectFiles: onSelectFiles
-          )
-          .frame(
-            height: panelHeight(
-              maximum: max(proxy.size.height - 8, 1),
-              placement: placement,
-              showsLookList: showsLookList
-            ),
-            alignment: .top
-          )
-          .background(
-            Rectangle()
-              .foregroundStyle(.background.secondary)
-          )
-          .clipShape(
-            ConcentricRectangle()
-          )
-          .containerShape(.rect(cornerRadius: 30))
-          .padding(4)
-          .frame(maxHeight: .infinity, alignment: .bottom)
-        }
-        .editorRegion(.panel)
+            showsLookList: showsLookList
+          ),
+          alignment: .top
+        )
+        .background(
+          Rectangle()
+            .foregroundStyle(.background.secondary)
+        )
+        .clipShape(
+          ConcentricRectangle()
+        )
+        .containerShape(.rect(cornerRadius: 30))
+        .padding(4)
+        .frame(
+          width: panelSize.width,
+          height: panelSize.height,
+          alignment: .bottom
+        )
       }
       .animation(.smooth, value: placement)
       .onChange(of: placement) {
@@ -1198,9 +1206,35 @@ private struct EditorLayout: View {
     }
   }
 
+  /// The space reserved for the panel. The video takes what remains.
+  private func panelSize(
+    in size: CGSize,
+    placement: EditorPanelPlacement,
+    showsLookList: Bool
+  ) -> CGSize {
+    switch placement {
+    case .below:
+      if showsLookList {
+        // Keeps the video in view above the list on every window height.
+        return CGSize(width: size.width, height: min(416, size.height * 0.6))
+      }
+      // The video and the panel share what the filmstrip leaves.
+      let available = max(size.height - filmstripHeight, 0)
+      return CGSize(
+        width: size.width,
+        height: max(min(available / 2, available - 128), 0)
+      )
+    case .beside:
+      return CGSize(
+        width: min(max(size.width * 0.475, 320), 440),
+        height: size.height
+      )
+    }
+  }
+
   /// Short controls shrink a panel below the video. Beside it, the panel keeps
   /// the full height so it does not jump between tabs.
-  private func panelHeight(
+  private func panelContentHeight(
     maximum: CGFloat,
     placement: EditorPanelPlacement,
     showsLookList: Bool
