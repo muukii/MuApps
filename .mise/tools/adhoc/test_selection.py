@@ -24,8 +24,8 @@ def workflow_jobs(name):
 class SelectionTests(unittest.TestCase):
   def test_adhoc_selection_uses_scheme_names_and_includes_ota_only_dependencies(self):
     for path, expected in (
-      ("apps/ios/VoiceRecorder/Sources/Recorder.swift", ["VoiceRecorder"]),
-      ("apps/ios/Journal/Project.swift", ["Tinycurve"]),
+      ("Apps/VoiceRecorder/ios/Sources/Recorder.swift", ["VoiceRecorder"]),
+      ("Apps/Journal/ios/Project.swift", ["Tinycurve"]),
       ("Shared/ChatGPTPlan/Model.swift", ["Verse"]),
       ("Shared/MuAppRuntime/AppRuntime.swift", ADHOC_SCHEMES),
       ("Shared/MuDesignSystem/Colors.swift", ["Farg", "VoiceRecorder"]),
@@ -39,8 +39,8 @@ class SelectionTests(unittest.TestCase):
       (".mise/tools/adhoc/test_export.py", []),
       (".mise/tasks/deploy", []),
       ("Experiments/HelloWorld/Project.swift", []),
-      ("apps/ios/VoiceRecorder/Tests/RecorderTests.swift", []),
-      ("apps/ios/Journal/docs/SPECIFICATION.md", []),
+      ("Apps/VoiceRecorder/ios/Tests/RecorderTests.swift", []),
+      ("Apps/Journal/ios/docs/SPECIFICATION.md", []),
     ):
       with self.subTest(path=path):
         self.assertEqual(changed_apps.select_apps(changed_apps.adhoc_catalog(CATALOG), [path]), expected)
@@ -108,7 +108,7 @@ class WorkflowTests(PushDiffFixture):
   def test_missing_shared_scheme_fails_only_the_ota_selector(self):
     catalog = {**CATALOG, "apps": [app for app in CATALOG["apps"] if app["scheme"] != "Farg"]}
     (self.root / ".mise/appstore-apps.json").write_text(json.dumps(catalog))
-    (self.root / "apps/ios/Verse/Sources/App.swift").unlink()
+    (self.root / "Apps/Verse/ios/Sources/App.swift").unlink()
     after = self.commit()
     ota = self.cli(self.before, after, "--adhoc")
     self.assertNotEqual(ota.returncode, 0)
@@ -118,7 +118,7 @@ class WorkflowTests(PushDiffFixture):
     self.assertEqual(json.loads(asc.stdout), ["Verse"])
 
   def test_adhoc_workflow_selects_complete_push_without_adding_voice_recorder_to_asc(self):
-    source = self.root / "apps/ios/VoiceRecorder/Sources/Recorder.swift"
+    source = self.root / "Apps/VoiceRecorder/ios/Sources/Recorder.swift"
     source.parent.mkdir(parents=True)
     source.touch()
     self.commit()
@@ -166,7 +166,7 @@ class WorkflowTests(PushDiffFixture):
     self.assertEqual(output, "")
 
   def test_queued_previews_and_retries_skip_only_superseded_or_removed_schemes(self):
-    (self.root / "apps/ios/Farg/Sources/App.swift").unlink()
+    (self.root / "Apps/Farg/ios/Sources/App.swift").unlink()
     schemes = json.loads((self.root / SCHEMES_PATH).read_text())
     del schemes["VoiceRecorder"]
     (self.root / SCHEMES_PATH).write_text(json.dumps(schemes))

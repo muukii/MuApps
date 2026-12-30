@@ -13,7 +13,7 @@ specifications and how to record verification before closing an issue.
 ## Project Overview
 
 `MuApps` is a Tuist-managed monorepo. Release-targeted applications live under
-`apps/`, grouped by platform (`apps/ios`, `apps/android`, `apps/web`). Executable proofs of concept and archived experiments live under
+`Apps/`, grouped by app and then platform (`Apps/<App>/ios`, `Apps/<App>/android`, `Apps/<App>/web`). Executable proofs of concept and archived experiments live under
 `Experiments/`, and cross-app modules live under `Shared/`. See
 `docs/REPOSITORY_STRUCTURE.md` for the classification and migration contract.
 
@@ -25,18 +25,18 @@ Tuist.swift                  # Tuist config
 Tuist/
   Package.swift              # Shared external SPM dependencies (all apps)
   ProjectDescriptionHelpers/ # Shared Project.swift helpers (AppConstants, settings)
-apps/                        # Release-targeted applications, by platform
-  ios/                       # Apple platform apps (iOS and macOS), built with Tuist
-    Verse/                   # Main app
+Apps/                        # Release-targeted applications
+  Verse/
+    ios/                     # Tuist project
       Project.swift
-      Sources/               # Swift sources (incl. YouTubeSubtitle.entitlements)
-      Components/            # App-local Components framework target
+      Sources/
+      Components/
       Info.plist
       xcconfig/Version.xcconfig
-  android/                   # Android apps (created with the first one)
-  web/                       # Web apps
-    AmbientLight/            # Dusklit for the web
-    Verse/                   # Verse for the web (trial, not deployed)
+    web/                     # Trial, not deployed
+  AmbientLight/
+    ios/
+    web/                     # Dusklit for the web
 Experiments/                 # Active PoCs, labs, scaffolds, and archives
   HelloWorld/                # Scaffold app — copy this to bootstrap a new app
     Project.swift
@@ -109,7 +109,7 @@ open MuApps.xcworkspace
 
 ## Adding a New App
 
-1. Copy `Experiments/HelloWorld/` to `apps/ios/<NewApp>/`, rename sources, and change
+1. Copy `Experiments/HelloWorld/` to `Apps/<NewApp>/ios/`, rename sources, and change
    `../../Shared` to `../../../Shared` in its `Project.swift`.
 2. Update `bundleId` and `name` in its `Project.swift`.
 3. Add the new directory to `Workspace.swift`'s `projects` array.
@@ -169,7 +169,7 @@ value/function libraries can stay static.
 - Uses SwiftUI as the UI framework
 - Target platforms: iOS (see `DeploymentTargets.app` in helpers)
 - Dependencies are managed via Swift Package Manager through Tuist
-- Each project owns its feature sources under `apps/ios/<App>/` or
+- Each project owns its feature sources under `Apps/<App>/ios/` or
   `Experiments/<Experiment>/`; reusable interaction components live in
   `Shared/MuComponents`, while shared visual tokens live in
   `Shared/MuDesignSystem`
