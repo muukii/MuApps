@@ -8,12 +8,14 @@ nonisolated struct SkyPull {
   let place: SIMD2<Double>
   /// How much of its way there the border has come, from 0 to 1.
   let strength: Double
+  /// How far the light behind the border trails the place, in points.
+  var trail = SIMD2<Double>.zero
 }
 
 /// The fingers on the light, and how far the border has come to each of them.
 ///
 /// The light is thick: the border sets off late, trails behind a finger that
-/// moves, and takes its time to go back. `SkyLightView` reads this in every frame,
+/// moves, and takes its time to go back. The light behind the border trails even more. `SkyLightView` reads this in every frame,
 /// so nothing has to observe it.
 final class SkyFingers {
 
@@ -26,10 +28,13 @@ final class SkyFingers {
     var isHeld = true
     var x: SpringFollower
     var y: SpringFollower
+    var trailingX: SpringFollower
+    var trailingY: SpringFollower
     var strength: SpringFollower
   }
 
   private static let coming = Spring(duration: 1.7)
+  private static let trailing = Spring(duration: 3.6)
   private static let going = Spring(duration: 3.4, bounce: -0.4)
 
   private var fingers: [Finger] = []
@@ -44,11 +49,15 @@ final class SkyFingers {
       if let place = newPlaces.removeValue(forKey: finger.id) {
         fingers[index].x.follow(place.x, at: date)
         fingers[index].y.follow(place.y, at: date)
+        fingers[index].trailingX.follow(place.x, at: date)
+        fingers[index].trailingY.follow(place.y, at: date)
       } else {
         // The border stops following, instead of going on to where the finger left.
         fingers[index].isHeld = false
         fingers[index].x.runOut(at: date)
         fingers[index].y.runOut(at: date)
+        fingers[index].trailingX.follow(fingers[index].x.target, at: date)
+        fingers[index].trailingY.follow(fingers[index].y.target, at: date)
         fingers[index].strength.follow(0, with: Self.going, at: date)
       }
     }
@@ -63,6 +72,8 @@ final class SkyFingers {
           id: id,
           x: SpringFollower(value: place.x, spring: Self.coming),
           y: SpringFollower(value: place.y, spring: Self.coming),
+          trailingX: SpringFollower(value: place.x, spring: Self.trailing),
+          trailingY: SpringFollower(value: place.y, spring: Self.trailing),
           strength: strength
         )
       )
@@ -74,9 +85,11 @@ final class SkyFingers {
     fingers.compactMap { finger in
       let strength = finger.strength.value(at: date)
       guard Self.isSeen(strength) else { return nil }
+      let place = SIMD2(finger.x.value(at: date), finger.y.value(at: date))
       return SkyPull(
-        place: SIMD2(finger.x.value(at: date), finger.y.value(at: date)),
-        strength: strength
+        place: place,
+        strength: strength,
+        trail: SIMD2(finger.trailingX.value(at: date), finger.trailingY.value(at: date)) - place
       )
     }
   }

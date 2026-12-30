@@ -732,8 +732,12 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
 - When the finger leaves, the border stops following and takes about five seconds to
   go back to its own sway, without overshooting. Touching the light again meanwhile
   never makes it jump.
-- The light is only pulled and never stirred, so it makes no swirls.
-- Several fingers pull at the same time, each for itself.
+- Light and shadow behave like two liquids that do not mix. What comes to the finger
+  is a round head, and on a longer way it hangs on a narrower neck. Its border gets
+  sharper than that of the light at rest, so the colors do not run into each other.
+- While the finger moves sideways, the neck trails behind the head and bends. It
+  catches up when the finger rests. There are no swirls.
+- Several fingers pull at the same time. Heads that meet join into one.
 - It works in both lights and frames, with the controls shown or hidden, and also
   with **Reduce Motion** on, because the light then moves only with the finger.
 - A touch is either a tap or a pull. Shorter than a third of a second, it shows or

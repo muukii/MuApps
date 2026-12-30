@@ -136,7 +136,7 @@ final class SkyClock {
 nonisolated struct SpringFollower {
 
   private var spring: Spring
-  private var target: Double
+  private(set) var target: Double
   private var startValue: Double
   private var startVelocity = 0.0
   private var startDate = Date.distantPast

@@ -50,6 +50,14 @@ void SkyLightRender(
   uint32_t grainSeed
 );
 
+/// Turns the palette's colors into the lights that the shader blends. They are the
+/// same for every pixel.
+///
+/// @param stops Fifteen values: five Oklab colors, from the shadow to the source.
+/// @param exposure How many times the brightest light is raised.
+/// @param lights Receives fifteen values in linear Display P3.
+void SkyLightColors(const float *_Nonnull stops, float exposure, float *_Nonnull lights);
+
 /// Finds the border between light and shadow that a finger at `place` reaches
 /// for: straight toward the light from the shadow, and straight away from it from
 /// the light. While the finger and the border move smoothly, the result does too.

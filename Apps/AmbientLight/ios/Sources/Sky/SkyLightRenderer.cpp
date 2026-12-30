@@ -90,6 +90,15 @@ inline uint8_t byte(float value) {
 
 }  // namespace
 
+void SkyLightColors(const float *stops, float exposure, float *lights) {
+  for (int i = 0; i < 15; i += 3) {
+    simd_float3 light = skyStopLight(simd_make_float3(stops[i], stops[i + 1], stops[i + 2]), exposure);
+    lights[i] = light.x;
+    lights[i + 1] = light.y;
+    lights[i + 2] = light.z;
+  }
+}
+
 void SkyLightRender(
   uint8_t *pixels,
   size_t width,
@@ -119,6 +128,11 @@ void SkyLightRender(
   // Measured in points, so a small preview shows the grain of the large print.
   size_t grainCell = size_t(std::fmax(1.0f, std::round(displayScale * 0.7f)));
 
+  float values[15];
+  SkyLightColors(stops, exposure, values);
+  // A block cannot capture an array.
+  const float *lights = values;
+
   dispatch_apply(height, DISPATCH_APPLY_AUTO, ^(size_t row) {
     uint8_t *pixel = pixels + row * bytesPerRow;
     size_t y = top + row;
@@ -126,7 +140,7 @@ void SkyLightRender(
       simd_float2 position = simd_make_float2(x + 0.5f, y + 0.5f) / displayScale;
       simd_float3 color = scene(
         position, size, displayScale, time, day, pattern, sun, moon, moonPresence, borderSpread,
-        isCapsule ? 1.0f : 0.0f, stops, nullptr, 0, exposure);
+        isCapsule ? 1.0f : 0.0f, lights);
       if (exposure > 1.0f) {
         // The scene's own noise shrinks together with its highlights.
         color = skyDither(inStandardRange(color, exposure), position * displayScale);

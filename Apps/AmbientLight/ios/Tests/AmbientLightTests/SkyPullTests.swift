@@ -49,6 +49,21 @@ struct SkyPullTests {
     #expect(previous > 99)
   }
 
+  @Test func lightBehindTheBorderTrailsEvenMore() throws {
+    let fingers = SkyFingers()
+    for frame in 0...60 {
+      fingers.follow(["finger": [3 * Double(frame), 0]], at: start + Double(frame) / 60)
+    }
+    let moving = try #require(fingers.pulls(at: start + 1).first)
+    #expect(moving.trail.x < -20 && abs(moving.trail.y) < 0.001)
+    // It catches up while the finger rests, and also after it has left.
+    let resting = try #require(fingers.pulls(at: start + 8).first)
+    #expect(abs(resting.trail.x) < 1)
+    fingers.follow([:], at: start + 1)
+    let left = try #require(fingers.pulls(at: start + 5).first)
+    #expect(abs(left.trail.x) < 5)
+  }
+
   @Test func borderStopsFollowingAFingerThatLeaves() throws {
     let fingers = SkyFingers()
     // The finger leaves at full speed, after 300 points to the right and up.

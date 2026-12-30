@@ -26,10 +26,11 @@ nonisolated enum SkyLightForm: String, CaseIterable, Identifiable {
     }
   }
 
-  var shaderFunction: ShaderFunction {
+  /// Calculates the field of the light, which `skyLight` colors.
+  var fieldFunction: ShaderFunction {
     switch self {
-    case .edge: ShaderLibrary.skyLightEdge
-    case .sides: ShaderLibrary.skyLightSides
+    case .edge: ShaderLibrary.skyFieldEdge
+    case .sides: ShaderLibrary.skyFieldSides
     }
   }
 }

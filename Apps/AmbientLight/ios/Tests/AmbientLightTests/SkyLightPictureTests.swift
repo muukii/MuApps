@@ -58,7 +58,7 @@ struct SkyLightPictureTests {
   func matchesTheShader(form: SkyLightForm, time: String) throws {
     let date = try Date(time, strategy: .iso8601)
     let sky = SkyEphemeris(date: date, coordinate: tokyo)
-    let size = CGSize(width: 64, height: 48)
+    let size = CGSize(width: 160, height: 120)
 
     for day in 0..<60 {
       let pattern = SkyPattern(date: date.addingTimeInterval(Double(day) * 86_400), timeZone: .gmt)
@@ -72,6 +72,24 @@ struct SkyLightPictureTests {
       try #require(drawn.count == shaded.count)
       #expect(vDSP.maximumMagnitude(vDSP.subtract(drawn, shaded)) <= 2)
     }
+  }
+
+  /// On a whole display, where the shader calculates the field for few cells only.
+  @Test(arguments: SkyLightForm.allCases, ["2026-12-27T03:00:00Z", "2026-12-27T07:20:00Z", "2026-12-27T14:00:00Z"])
+  func matchesTheShaderOnAWholeDisplay(form: SkyLightForm, time: String) throws {
+    let date = try Date(time, strategy: .iso8601)
+    let sky = SkyEphemeris(date: date, coordinate: tokyo)
+    let pattern = SkyPattern(date: date, timeZone: .gmt)
+    let size = CGSize(width: 402, height: 874)
+    let picture = try #require(
+      SkyLightPicture.draw(
+        form: form, sky: sky, coordinate: tokyo, pattern: pattern, size: size, scale: 1
+      )
+    )
+    let drawn = try steps(of: picture)
+    let shaded = try shade(form: form, sky: sky, pattern: pattern, size: size)
+    try #require(drawn.count == shaded.count)
+    #expect(vDSP.maximumMagnitude(vDSP.subtract(drawn, shaded)) <= 2)
   }
 
   /// A pattern gives way to the next one while neither can be seen.
@@ -135,16 +153,16 @@ struct SkyLightPictureTests {
         let way = distanceToBorder(from: finger.place, in: calm)
         let rest = distanceToBorder(from: finger.place, in: pulled)
         if way > 15 {
-          #expect(rest < 0.75 * way)
+          #expect(rest < 0.85 * way)
         }
         // A distant border comes only part of the way.
         if way > 50 {
-          #expect(rest > 0.3 * way)
+          #expect(rest > 0.25 * way)
         }
 
-        // The colors run into each other, but the light never tears.
-        #expect(steepestStep(in: pulled) <= 1.5 * steepestStep(in: calm))
-        #expect(steepestStep(in: twice) <= 1.5 * steepestStep(in: calm))
+        // The border gets sharper, but the light never tears.
+        #expect(steepestStep(in: pulled) <= 6 * steepestStep(in: calm))
+        #expect(steepestStep(in: twice) <= 6 * steepestStep(in: calm))
 
         // The border hardly moves at first. Two fingers at one place pull like one,
         // and none comes before another.
