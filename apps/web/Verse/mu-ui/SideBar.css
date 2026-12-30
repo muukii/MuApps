@@ -1,0 +1,7 @@
+.side { display: grid; gap: var(--s24); } .side-list { margin: 0; padding: 0; list-style: none; }
+.side.across .side-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr)); }
+.side-title { margin: 0; padding: 0 var(--s12) var(--s4); font: var(--small); color: var(--color-text); font-weight: 600; }
+.side-link { display: flex; align-items: center; min-height: var(--h-compact); padding: var(--s4) var(--s12); font: var(--small); color: var(--color-text-secondary); text-decoration: none; }
+.side-link[aria-current] { background: var(--color-emphasis-soft); color: var(--color-emphasis-text); } @media (hover: hover) { .side-link:not([aria-current]):hover { color: var(--color-text); } }
+.side-link:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+@media (pointer: coarse) { .side-link { min-height: var(--h-large); } }

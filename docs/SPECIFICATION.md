@@ -410,6 +410,20 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - Shareable session transcript
 - Session history with detail view and export
 
+### 9. Web App (Trial)
+- A trial page under `apps/web/Verse` shows the same library in a web browser. It is not deployed, and it has not been run against a real iCloud account yet; this section is provisional until it has
+- The page reads the library with Apple's CloudKit JS after sign-in with the Apple Account of the app. It needs an API token of the container in its `config.js`; without one it shows a sample library that is not kept
+- **History** lists the videos in the app's three orders (**Manual**, **Last Played**, **Date Added**; the choice is kept in that browser) with a thumbnail, title, author, age, and a bar for how far the video was played. A search field in the top bar filters by title and author
+- The side list holds **History** and every playlist, most recently changed first. A playlist shows its videos in the app's order. The page cannot add, remove, or reorder videos or playlists
+- The player uses YouTube's own embedded player for YouTube videos and the original file in iCloud for imported audio and video. It starts paused at the saved position
+- Controls: previous line, back 3 seconds, play/pause, forward 3 seconds, next line, a position bar, a speed button that steps through 0.5x to 2x, **Loop** (on by default), **Repeat This** for the current line, and **Bookmark**. Space toggles playback; the left and right arrow keys move 3 seconds
+- **Subtitles** shows the transcript from iCloud. The spoken line is highlighted and kept in the middle until the reader scrolls; **Follow** returns to it. A click on a line seeks to it. Lines with word timing light up word by word. **Search Subtitles** underlines the matching lines and shows "N Matches"; Return goes to the next match
+- **Bookmarks** lists the bookmarks of the video with their time; a click seeks, and a remove button deletes one
+- By default the page only reads. With writing turned on in `config.js` it saves the playback position (every 30 seconds while it moves, and when the video or the page is left; never in the first 5 seconds) and bookmarks, in the records and with the names that the app uses. It writes nothing for a video that is no longer in the library
+- When iCloud ends the sign-in, or a sign-in does not finish, the page returns to the sign-in screen and says so. When the app deleted the video that is open, the next sync returns to the list. A file that cannot be loaded, and a place that cannot be saved, are named below the player
+- A video without a transcript shows "No Subtitles". The page cannot transcribe, translate, explain, download, import, or edit subtitles
+- The controls use the web components and values of mu-ui in the light or dark appearance of the system, with one blue accent
+
 ## Screen Layout
 
 ### Home (HomeView)
@@ -493,6 +507,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - Imported Files URLs are used only while copying; persistent playback uses the app-managed copy
 - Dropped files are staged as a temporary copy, copied into the versioned library's Media directory like Files imports, and the staged copy is then removed; the original file is never modified
 - Subtitle import/export via Files
+- The trial web page (`apps/web/Verse`) reads the same zone through CloudKit Web Services. It keeps no copy of the library; a sign-in is remembered by CloudKit JS in a cookie of the page for up to two weeks. It never replaces a whole record, so fields and assets that it does not send stay as they are
 - Provisioning must enable this container, CloudKit and Push Notifications for the Verse bundle on both platforms. Production schema deployment, signed device-to-device transfers, account changes, background pushes, quotas, and large-media behavior require live Apple-account verification before shipping
 
 ## Limitations

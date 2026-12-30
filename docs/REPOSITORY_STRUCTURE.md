@@ -33,6 +33,7 @@ Current release-targeted projects in `apps/ios/`:
 Current release-targeted projects in `apps/web/`:
 
 - `AmbientLight` (product name: Dusklit)
+- `Verse` (a trial that is not deployed; whether it will be released is not decided)
 
 ### App-local targets
 

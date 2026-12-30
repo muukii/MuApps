@@ -1,0 +1,8 @@
+{
+  // Cloudflare serves this folder as it is. There is no Worker script.
+  "name": "verse-web",
+  "compatibility_date": "2026-12-29",
+  "assets": { "directory": "." },
+  "workers_dev": true,
+  "preview_urls": false
+}

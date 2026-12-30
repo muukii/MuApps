@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Verse</title>
+<meta name="description" content="Your Verse library on the web: videos and audio with subtitles that follow them.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="text-scale" content="scale">
+<!-- Empty, it tells UI SDK to add its styles in a way that the content security policy allows. -->
+<meta property="csp-nonce" content="">
+<!-- The first two write the values that the styles below use. -->
+<script src="mu-ui/tokens.js"></script>
+<script src="mu-ui/semantics.js"></script>
+<link rel="stylesheet" href="mu-ui/ActionButton.css">
+<link rel="stylesheet" href="mu-ui/SearchField.css">
+<link rel="stylesheet" href="mu-ui/SegmentedControl.css">
+<link rel="stylesheet" href="mu-ui/TopBar.css">
+<link rel="stylesheet" href="mu-ui/SideBar.css">
+<link rel="stylesheet" href="styles.css">
+<script defer src="mu-ui/properties.js"></script>
+<script defer src="mu-ui/ui-sdk.js"></script>
+<script defer src="mu-ui/DesignPlayground.js"></script>
+<script defer src="mu-ui/page-motion.js"></script>
+<script defer src="mu-ui/ActionButton.js"></script>
+<script defer src="mu-ui/SearchField.js"></script>
+<script defer src="mu-ui/SegmentedControl.js"></script>
+<script defer src="mu-ui/TopBar.js"></script>
+<script defer src="mu-ui/SideBar.js"></script>
+</head>
+<body>
+
+<header id="top"></header>
+
+<div id="frame">
+  <aside id="side" data-scrolls></aside>
+
+  <main>
+    <p id="notice" data-corner="14" hidden></p>
+
+    <section id="welcome" class="empty" hidden>
+      <h1>Verse</h1>
+      <p id="welcome-text"></p>
+      <!-- CloudKit JS draws Apple's sign-in button here. -->
+      <div id="apple-sign-in-button"></div>
+      <span id="show-sample"></span>
+    </section>
+
+    <section id="library" aria-labelledby="library-title" hidden>
+      <header class="heading">
+        <div>
+          <h1 id="library-title"></h1>
+          <p id="library-count" class="note"></p>
+        </div>
+        <span id="sort"></span>
+      </header>
+      <ul id="videos"></ul>
+      <div id="library-empty" class="empty" hidden>
+        <h2></h2>
+        <p></p>
+      </div>
+    </section>
+
+    <section id="player" aria-labelledby="player-title" hidden>
+      <header class="heading">
+        <span id="leave"></span>
+        <div>
+          <h1 id="player-title"></h1>
+          <p id="player-author" class="note"></p>
+        </div>
+      </header>
+
+      <div class="player-body">
+        <div class="watch">
+          <div id="stage" data-corner="14"></div>
+          <p id="stage-note" class="note" role="status" data-corner="14" hidden></p>
+          <div id="seek" role="slider" tabindex="0" aria-label="Position" aria-valuemin="0" data-corner="capsule">
+            <i data-corner="capsule"></i>
+          </div>
+          <p class="times note"><span id="time-now"></span><span id="repeat-note"></span><span id="time-length"></span></p>
+          <div id="controls" role="group" aria-label="Playback">
+            <span id="previous-line"></span>
+            <span id="back"></span>
+            <span id="play"></span>
+            <span id="forward"></span>
+            <span id="next-line"></span>
+          </div>
+          <div id="options" role="group" aria-label="Options">
+            <span id="rate"></span>
+            <span id="loop"></span>
+            <span id="repeat"></span>
+            <span id="bookmark"></span>
+          </div>
+        </div>
+
+        <div class="read">
+          <div class="read-head">
+            <span id="read-mode"></span>
+            <span id="line-search"></span>
+          </div>
+          <p id="match-count" class="note" role="status" hidden></p>
+          <ol id="lines" aria-label="Subtitles"></ol>
+          <ul id="bookmarks" aria-label="Bookmarks" hidden></ul>
+          <div id="read-empty" class="empty" hidden>
+            <h2></h2>
+            <p></p>
+          </div>
+          <span id="follow"></span>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<noscript><p class="empty">Verse needs JavaScript to read your library.</p></noscript>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
