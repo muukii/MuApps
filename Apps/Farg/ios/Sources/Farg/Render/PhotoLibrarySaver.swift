@@ -5,7 +5,7 @@
 import Foundation
 import Photos
 
-/// Saves an exported video file into the user's photo library.
+/// Saves a movie or a camera still into the user's photo library.
 ///
 /// Photos executes its authorization and change callbacks on framework-owned
 /// queues. This utility owns no UI state, so keeping it nonisolated prevents
@@ -16,26 +16,28 @@ nonisolated enum PhotoLibrarySaver {
   enum SaveError: LocalizedError {
     case notAuthorized
     var errorDescription: String? {
-      "Färg isn't allowed to add videos to your photo library."
+      "Färg isn't allowed to add photos or videos to your photo library."
     }
   }
 
   static func save(videoAt url: URL) async throws {
-    let status = await requestAddAuthorization()
-    guard status == .authorized || status == .limited else {
-      throw SaveError.notAuthorized
-    }
+    try await authorize()
     try await PHPhotoLibrary.shared().performChanges {
-      let request = PHAssetCreationRequest.forAsset()
-      request.addResource(with: .video, fileURL: url, options: nil)
+      PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: url, options: nil)
     }
   }
 
-  private static func requestAddAuthorization() async -> PHAuthorizationStatus {
-    await withCheckedContinuation { continuation in
-      PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
-        continuation.resume(returning: status)
-      }
+  static func savePhoto(jpeg: Data) async throws {
+    try await authorize()
+    try await PHPhotoLibrary.shared().performChanges {
+      PHAssetCreationRequest.forAsset().addResource(with: .photo, data: jpeg, options: nil)
+    }
+  }
+
+  private static func authorize() async throws {
+    let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+    guard status == .authorized || status == .limited else {
+      throw SaveError.notAuthorized
     }
   }
 }

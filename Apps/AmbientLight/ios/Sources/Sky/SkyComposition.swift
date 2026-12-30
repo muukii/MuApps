@@ -33,6 +33,16 @@ nonisolated struct SkyComposition: Equatable, Sendable {
 
   let palette: SkyPalette
 
+  /// The sun as the shader takes it: direction, fill and height.
+  var sun: SIMD4<Float> {
+    SIMD4(lowHalf: sunDirection, highHalf: SIMD2(sunFill, sunHeight))
+  }
+
+  /// The moon as the shader takes it: direction, fill and fullness.
+  var moon: SIMD4<Float> {
+    SIMD4(lowHalf: moonDirection, highHalf: SIMD2(moonFill, moonFullness))
+  }
+
   init(sky: SkyEphemeris, coordinate: GeographicCoordinate, size: CGSize) {
     let sunAltitude = sky.sun.altitude
     // A low moon shines amber, which would turn the blue of a dawn gray. So the

@@ -332,6 +332,8 @@ struct SkyCompositionTests {
     let half = try composition("2026-12-30T19:00:00Z")
     #expect(half.moonFullness == 0)
     #expect(abs(half.moonFill - 0.5) < 0.01)
+    // The light takes both in this order.
+    #expect(half.moon.z == half.moonFill && half.moon.w == half.moonFullness)
   }
 }
 

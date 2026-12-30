@@ -28,7 +28,16 @@ nonisolated enum PosterStyle: String, CaseIterable, Identifiable {
   /// The hours in four rows of six, opened at the moment.
   case quarters
 
-  static let storageKey = "posterStyle"
+  private static let storageKey = "posterStyle"
+
+  /// The one chosen last.
+  static var saved: PosterStyle {
+    UserDefaults.standard.string(forKey: storageKey).flatMap(PosterStyle.init) ?? .plate
+  }
+
+  func save() {
+    UserDefaults.standard.set(rawValue, forKey: Self.storageKey)
+  }
 
   var id: Self { self }
 

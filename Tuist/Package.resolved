@@ -1,5 +1,5 @@
 {
-  "originHash" : "fe997c483506e93fb0234988246a5c7118bb71e47a8d4d8f7a1c61d0d71f48ed",
+  "originHash" : "4ea233ac52f5f970b9d91c5938a16a9f9411c6dacff4480b973cba56098e64e3",
   "pins" : [
     {
       "identity" : "alamofire",
@@ -295,8 +295,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/FluidGroup/swiftui-scroll-edge-effect.git",
       "state" : {
-        "revision" : "99281f53ffed68930bd092340a4e454019bbede7",
-        "version" : "0.5.0"
+        "revision" : "e3e888cf9e1ed792ea0ae12d942077e996e6db80",
+        "version" : "0.6.0"
       }
     },
     {

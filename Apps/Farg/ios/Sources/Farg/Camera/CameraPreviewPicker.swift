@@ -7,6 +7,7 @@ import SwiftUI
 
 struct CameraPreviewPicker: View {
   let camera: VideoCameraProxy
+  let mode: CameraCaptureMode
   let library: LUTLibrary
   let selection: CameraPreviewSelection
   let onSelect: (CameraPreviewSelection) -> Void
@@ -42,7 +43,7 @@ struct CameraPreviewPicker: View {
       }
       .buttonStyle(.plain)
       .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
-      .accessibilityHint("Changes the preview only. Recordings keep their original color.")
+      .accessibilityHint(Text(saveHint))
 
       if isExpanded {
         CameraPreviewStrip(
@@ -53,7 +54,7 @@ struct CameraPreviewPicker: View {
         )
         .id(camera.profile)
         .transition(.opacity)
-        Text("Recordings keep their original color.")
+        Text(saveHint)
           .font(.caption2)
           .foregroundStyle(.white.opacity(0.8))
           .multilineTextAlignment(.center)
@@ -65,6 +66,16 @@ struct CameraPreviewPicker: View {
     .foregroundStyle(.white)
     .background(.black.opacity(0.52), in: .rect(cornerRadius: 22))
     .glassEffect(.regular, in: .rect(cornerRadius: 22))
+  }
+
+  private var saveHint: LocalizedStringResource {
+    switch mode {
+    case .video:
+      if case .look = selection { return "Saves the original and a video with this Look." }
+      return "Saves only the original video."
+    case .photo:
+      return "Saves one video frame with the selected preview."
+    }
   }
 
   private var selectedLook: LUT? {
@@ -227,7 +238,7 @@ private extension LUT {
   VideoCamera { camera in
     VideoCameraPreview(camera)
       .overlay(alignment: .bottom) {
-        CameraPreviewPicker(camera: camera, library: library, selection: selection) {
+        CameraPreviewPicker(camera: camera, mode: .video, library: library, selection: selection) {
           selection = $0
         }
         .padding()

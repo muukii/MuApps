@@ -245,7 +245,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - List of cues with timestamps
 - The player toolbar's caption button switches between Hide Subtitles (filled caption bubble) and Show Subtitles (outlined caption bubble). Subtitles are shown when opening a player.
 - Hiding the reader makes room for the video or audio artwork and reveals the player if it was collapsed. Playback, subtitle-based controls, search, and bookmarks still work. Showing the reader again follows the current cue if tracking is enabled.
-- Top and bottom edge fades mask scrollable subtitle content when more content is available offscreen
+- Subtitles fade out over a short distance just outside the top and bottom of the list, so the fades never cover a cue inside it
 - Current cue highlight
 - Word-level highlight when timing data is available (transcription)
 
@@ -411,7 +411,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - Session history with detail view and export
 
 ### 9. Web App (Trial)
-- A trial page under `Apps/Verse/web` shows the same library in a web browser. It is not deployed, and it has not been run against a real iCloud account yet; this section is provisional until it has
+- A trial page under `Apps/Verse/web` shows the same library in a web browser. It is deployed as a trial at `https://verse-web.mu-2bd.workers.dev`, reading the production library. Sign-in, subtitles, and imported files were checked there with one real iCloud account. Writing was not, so the lines about it are provisional. An account with Advanced Data Protection cannot sign in: Apple refuses it in its own sign-in window
 - The page reads the library with Apple's CloudKit JS after sign-in with the Apple Account of the app. It needs an API token of the container in its `config.js`; without one it shows a sample library that is not kept
 - **History** lists the videos in the app's three orders (**Manual**, **Last Played**, **Date Added**; the choice is kept in that browser) with a thumbnail, title, author, age, and a bar for how far the video was played. A search field in the top bar filters by title and author
 - The side list holds **History** and every playlist, most recently changed first. A playlist shows its videos in the app's order. The page cannot add, remove, or reorder videos or playlists
@@ -704,24 +704,54 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
   whitish glow and not in gray.
 - **Night**: the light dims after sunset so that it stays gentle in a dark room.
 - **Motion**: the edge of the shadow bends and sways slowly in place, and its
-  softness varies. It never travels across the frame.
+  softness varies. On its own it never travels across the frame.
 - Over that slow motion, the borders between colors flow like a thick liquid:
   broad lobes swell out of the light and draw back over about seven seconds, and
   what lies farther from the light follows later. The flow is irregular and does
   not visibly repeat. Only the borders move; the even parts of the light and its
   brightness stay still.
+- The light rests while Dusklit is in the background. While only something of the
+  system lies over it, such as Control Center, it goes on moving.
 - **Another pattern every day**: the date decides how the light bends, sways and
   flows, so no day looks like the one before it, and no pattern ever returns. A day
   keeps its pattern through every launch, in the widget, and while the ruler shows
   another time. In the two minutes before midnight the edge calms down, and in the
   two minutes after it unfolds into the pattern of the new day.
-- With **Reduce Motion** on, the sway, bending and flow stop; only the real change of
-  the sky remains, and that of the pattern at midnight.
+- With **Reduce Motion** on, the sway, bending and flow stop. Without a finger on the
+  light, only the real change of the sky remains, and that of the pattern at midnight.
 - Sun positions are accurate to about 0.05° and moon positions to about 0.5°.
+
+### Pulling the Light
+- A finger that stays on the light calls the border between light and shadow to
+  itself. To a finger in the shadow the border comes over from the light, and to a
+  finger in the light it comes over from the shadow.
+- The border is slow, like a thick liquid. It sets off a third of a second after the
+  touch and arrives after about a second and a half. It trails a moving finger by
+  about half a second and never runs past it. The farther away it is, the less it
+  gives way, so a distant border comes only part of the way.
+- When the finger leaves, the border stops following and takes about five seconds to
+  go back to its own sway, without overshooting. Touching the light again meanwhile
+  never makes it jump.
+- Light and shadow behave like two liquids that do not mix. What comes to the finger
+  is a round head, and the light around it comes along like a wide skirt. The border
+  gets sharper than that of the light at rest, so the colors do not run into each other.
+- While the finger moves sideways, the light behind the head trails it and bends. It
+  catches up when the finger rests. There are no swirls.
+- Several fingers pull at the same time. Heads that meet join into one.
+- It works in both lights and frames, with the controls shown or hidden, and also
+  with **Reduce Motion** on, because the light then moves only with the finger.
+- A touch is either a tap or a pull. Shorter than a third of a second, it shows or
+  hides the controls and leaves the light still. A longer one pulls the light and
+  leaves the controls alone. Only when it slides down onto the sheet of the controls,
+  the sheet goes along with it.
+- Where there is hardly a border, as under a full moon, there is hardly anything to
+  pull.
+- Before **Continue** in the introduction, fingers do not move the light.
+- The widget, the posters and the web app show the light as it is without a finger.
 
 ### Controls
 - The controls are one system sheet in Liquid Glass, so the colors of the light
-  show through it. The light behind is never dimmed and can still be tapped.
+  show through it. The light behind is never dimmed and can still be tapped and pulled.
 - The sheet has two heights and is resized by dragging. It opens low.
   - **Low**: only the light timer.
   - **Raised**: also the choices of light and frame.

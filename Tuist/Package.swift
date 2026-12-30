@@ -111,8 +111,7 @@ let package = Package(
     .package(url: "https://github.com/FluidGroup/swiftui-object-edge", from: "1.0.0"),
     .package(url: "https://github.com/FluidGroup/swiftui-gaussian-linear-gradient.git", from: "0.2.0"),
     .package(url: "https://github.com/FluidGroup/swiftui-backdrop-blur", from: "1.0.0"),
-    // Verse uses the threshold and animation parameters removed in 0.6.
-    .package(url: "https://github.com/FluidGroup/swiftui-scroll-edge-effect.git", .upToNextMinor(from: "0.5.0")),
+    .package(url: "https://github.com/FluidGroup/swiftui-scroll-edge-effect.git", .upToNextMinor(from: "0.6.0")),
     .package(url: "https://github.com/FluidGroup/swiftui-ring-slider", from: "0.2.0"),
     .package(url: "https://github.com/FluidGroup/swiftui-async-multiplex-image", from: "1.0.0"),
     .package(url: "https://github.com/FluidGroup/swiftui-support.git", from: "0.13.0"),

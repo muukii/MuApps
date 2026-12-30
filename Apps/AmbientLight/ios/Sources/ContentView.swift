@@ -24,8 +24,11 @@ struct ContentView: View {
   @State private var interfaceHideTask: Task<Void, Never>?
   @State private var isLightRisen = false
   @State private var clock = SkyClock()
+  @State private var fingers = SkyFingers()
 
   private var observerLocation: ObserverLocation { appContainer.observerLocation }
+
+  private var isLightTouchable: Bool { hasSeenLightIntroduction && !lightTimer.isExpired }
 
   /// The part of the light that the widget shows too.
   private var sharedSky: SharedSky {
@@ -46,23 +49,34 @@ struct ContentView: View {
             .ignoresSafeArea()
             // Reaches under the navigation bar, where the light itself has no frame.
             .gesture(
-              TapGesture().onEnded {
-                if isInterfaceVisible {
-                  hideInterface()
-                } else {
-                  revealInterface()
+              // A finger that stays pulls the light and leaves the controls alone.
+              LongPressGesture(
+                minimumDuration: SkyFingers.holdDuration, maximumDistance: .infinity
+              )
+              .exclusively(
+                before: TapGesture().onEnded {
+                  if isInterfaceVisible {
+                    hideInterface()
+                  } else {
+                    revealInterface()
+                  }
                 }
-              },
-              isEnabled: hasSeenLightIntroduction && !lightTimer.isExpired
+              ),
+              isEnabled: isLightTouchable
+            )
+            .modifier(
+              SkyPullGesture(
+                fingers: fingers, displaySize: display.size, isEnabled: isLightTouchable)
             )
 
           SkyLightView(
             form: lightForm,
             lightFrame: lightFrame,
             clock: clock,
+            fingers: fingers,
             coordinate: observerLocation.coordinate,
             display: display,
-            isActive: !lightTimer.isExpired && scenePhase == .active,
+            isActive: !lightTimer.isExpired && scenePhase != .background,
             passage: dayPassage,
             headroomShare: introductionStep == nil ? 1 : 0
           )
@@ -252,7 +266,7 @@ struct ContentView: View {
   }
 
   private func revealInterface() {
-    guard hasSeenLightIntroduction, !lightTimer.isExpired else { return }
+    guard isLightTouchable else { return }
 
     showIntroduction(nil)
     isInterfaceVisible = true

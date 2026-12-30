@@ -58,7 +58,7 @@ struct SkyLightPictureTests {
   func matchesTheShader(form: SkyLightForm, time: String) throws {
     let date = try Date(time, strategy: .iso8601)
     let sky = SkyEphemeris(date: date, coordinate: tokyo)
-    let size = CGSize(width: 64, height: 48)
+    let size = CGSize(width: 160, height: 120)
 
     for day in 0..<60 {
       let pattern = SkyPattern(date: date.addingTimeInterval(Double(day) * 86_400), timeZone: .gmt)
@@ -72,6 +72,24 @@ struct SkyLightPictureTests {
       try #require(drawn.count == shaded.count)
       #expect(vDSP.maximumMagnitude(vDSP.subtract(drawn, shaded)) <= 2)
     }
+  }
+
+  /// On a whole display, where the shader calculates the field for few cells only.
+  @Test(arguments: SkyLightForm.allCases, ["2026-12-27T03:00:00Z", "2026-12-27T07:20:00Z", "2026-12-27T14:00:00Z"])
+  func matchesTheShaderOnAWholeDisplay(form: SkyLightForm, time: String) throws {
+    let date = try Date(time, strategy: .iso8601)
+    let sky = SkyEphemeris(date: date, coordinate: tokyo)
+    let pattern = SkyPattern(date: date, timeZone: .gmt)
+    let size = CGSize(width: 402, height: 874)
+    let picture = try #require(
+      SkyLightPicture.draw(
+        form: form, sky: sky, coordinate: tokyo, pattern: pattern, size: size, scale: 1
+      )
+    )
+    let drawn = try steps(of: picture)
+    let shaded = try shade(form: form, sky: sky, pattern: pattern, size: size)
+    try #require(drawn.count == shaded.count)
+    #expect(vDSP.maximumMagnitude(vDSP.subtract(drawn, shaded)) <= 2)
   }
 
   /// A pattern gives way to the next one while neither can be seen.
@@ -112,9 +130,118 @@ struct SkyLightPictureTests {
     }
   }
 
+  /// In the morning, at sunset and by moonlight.
+  @Test(
+    arguments: SkyLightForm.allCases,
+    ["2026-12-27T00:30:00Z", "2026-12-27T07:20:00Z", "2027-02-15T09:15:00Z"]
+  )
+  func bringsTheBorderToFingers(form: SkyLightForm, time: String) throws {
+    let date = try Date(time, strategy: .iso8601)
+    let sky = SkyEphemeris(date: date, coordinate: tokyo)
+    let pattern = SkyPattern(date: date, timeZone: .gmt)
+    func light(_ pulls: [SkyPull]) throws -> [Float] {
+      try shade(form: form, sky: sky, pattern: pattern, size: displaySize, pulls: pulls)
+    }
+    let calm = try light([])
+
+    for y in stride(from: -40.0, through: 40, by: 20) {
+      for x in stride(from: -16.0, through: 16, by: 16) {
+        let finger = SkyPull(place: [x, y], strength: 1)
+        let second = SkyPull(place: [-x, y / 2 - 10], strength: 1)
+        let pulled = try light([finger])
+        let twice = try light([finger, second])
+        let way = distanceToBorder(from: finger.place, in: calm)
+        let rest = distanceToBorder(from: finger.place, in: pulled)
+        if way > 15 {
+          #expect(rest < 0.85 * way)
+        }
+        // A distant border comes only part of the way.
+        if way > 50 {
+          #expect(rest > 0.25 * way)
+        }
+
+        // The border gets sharper, but the light never tears.
+        #expect(steepestStep(in: pulled) <= 4 * steepestStep(in: calm))
+        #expect(steepestStep(in: twice) <= 4 * steepestStep(in: calm))
+
+        // The border hardly moves at first. Two fingers at one place pull like one,
+        // and none comes before another.
+        let first = try light([SkyPull(place: finger.place, strength: 0.002)])
+        #expect(largestDifference(between: first, and: calm) < 5)
+        #expect(try largestDifference(between: light([finger, finger]), and: pulled) < 2)
+        #expect(try largestDifference(between: light([second, finger]), and: twice) < 2)
+      }
+    }
+  }
+
+  /// The border neither jumps nor comes in steps while a finger moves evenly.
+  ///
+  /// On the way of the first three fingers, a bend of the border comes into the
+  /// line toward the light. The fourth leaves the border slowly, and the last
+  /// crosses it quickly.
+  @Test(arguments: [
+    (SkyLightForm.edge, "2027-02-22T16:15:00Z", SIMD2(-20.0, 46), SIMD2(20.0, -46)),
+    (SkyLightForm.edge, "2027-02-22T16:15:00Z", SIMD2(-16.0, 46), SIMD2(-16.0, -46)),
+    (SkyLightForm.sides, "2027-01-19T19:30:00Z", SIMD2(-16.0, 46), SIMD2(-16.0, -46)),
+    (SkyLightForm.edge, "2027-01-07T06:15:00Z", SIMD2(7.0, -12), SIMD2(-6.0, -37)),
+    (SkyLightForm.sides, "2026-12-27T07:20:00Z", SIMD2(-16.0, 40), SIMD2(16.0, -40)),
+  ])
+  func movesTheBorderEvenly(
+    form: SkyLightForm, time: String, start: SIMD2<Double>, end: SIMD2<Double>
+  ) throws {
+    let date = try Date(time, strategy: .iso8601)
+    let sky = SkyEphemeris(date: date, coordinate: tokyo)
+    let pictures = try (0...90).map { step in
+      try shade(
+        form: form,
+        sky: sky,
+        pattern: SkyPattern(date: date, timeZone: .gmt),
+        size: displaySize,
+        pulls: [SkyPull(place: start + (end - start) * Double(step) / 90, strength: 1)]
+      )
+    }
+    let changes = zip(pictures, pictures.dropFirst()).map(largestDifference)
+    for first in 0...(changes.count - 12) {
+      let nearby = changes[first..<(first + 12)]
+      #expect(nearby.max()! <= 2 * nearby.min()! + 2)
+    }
+  }
+
+  /// About an eighth of an iPhone's display.
+  private let displaySize = CGSize(width: 48, height: 104)
+
+  /// How far `place` is from the nearest light that differs from its own, in points.
+  private func distanceToBorder(from place: SIMD2<Double>, in picture: [Float]) -> Double {
+    let width = Int(displaySize.width)
+    let greens = stride(from: 1, to: picture.count, by: 4).map { picture[$0] }
+    let middle = (greens.min()! + greens.max()!) / 2
+    let column = Int(displaySize.width / 2 + place.x)
+    let row = Int(displaySize.height / 2 - place.y)
+    let isLit = greens[row * width + column] > middle
+    return greens.indices
+      .filter { (greens[$0] > middle) != isLit }
+      .map { hypot(Double($0 % width - column), Double($0 / width - row)) }
+      .min() ?? .infinity
+  }
+
+  private func largestDifference(between picture: [Float], and other: [Float]) -> Float {
+    vDSP.maximumMagnitude(vDSP.subtract(picture, other))
+  }
+
+  /// The largest difference between two pixels next to each other.
+  private func steepestStep(in picture: [Float]) -> Float {
+    let row = Int(displaySize.width) * 4
+    return picture.indices.map { index in
+      max(
+        index % row < 4 ? 0 : abs(picture[index] - picture[index - 4]),
+        index < row ? 0 : abs(picture[index] - picture[index - row])
+      )
+    }.max()!
+  }
+
   /// The light as the shader draws it in the app.
   private func shade(
-    form: SkyLightForm, sky: SkyEphemeris, pattern: SkyPattern, size: CGSize
+    form: SkyLightForm, sky: SkyEphemeris, pattern: SkyPattern, size: CGSize, pulls: [SkyPull] = []
   ) throws -> [Float] {
     let renderer = ImageRenderer(
       content: SkyLightSurface(
@@ -124,7 +251,8 @@ struct SkyLightPictureTests {
         pattern: pattern,
         size: size,
         motionTime: 0,
-        exposure: 1
+        exposure: 1,
+        pulls: pulls
       )
     )
     renderer.isOpaque = true

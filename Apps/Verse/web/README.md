@@ -5,8 +5,9 @@ with Apple's [CloudKit JS](https://developer.apple.com/documentation/cloudkitjs)
 with subtitles that follow the video. It is a static page without a build step. The controls
 use the web part of [mu-ui](https://github.com/muukii/mu-ui), copied into `mu-ui/`.
 
-It is not deployed, and it was not run against a real iCloud account yet. See
-"What was not tried yet".
+It is a trial at <https://verse-web.mu-2bd.workers.dev>, with `production` and without writing.
+Sign-in, the subtitles and imported files work there with a real iCloud account. See "What was not
+tried yet" for the rest.
 
 ## Run it
 
@@ -22,15 +23,36 @@ spoken file with subtitles, and the demo video of the app. Changes to the sample
 1. Open [CloudKit Console](https://icloud.developer.apple.com/dashboard), choose the container
    `iCloud.app.muukii.verse`, then **Tokens & Keys** and **New API Token**. Choose
    **postMessage** for the sign-in callback, not URL Redirect: the page only hears the
-   sign-in window through a message. Allow the origin of the page (`http://localhost:8428`
-   for the command above). A token belongs to one environment.
+   sign-in window through a message. Allow the origin `https://localhost:8428`. CloudKit
+   Console takes no `http` origin, and iCloud answers `AUTHENTICATION_FAILED` to a page from an
+   origin that is not allowed. A new token gets the same answer for some minutes, from some of
+   Apple's servers and not from others. A token belongs to one environment.
 2. Put the token into `apiToken` in `config.js`. It is not a secret: every page that uses
    CloudKit JS shows its token. The allowed origins are what protects it.
 3. Set `environment`. A Debug build of the app keeps its library in `development`, a release
    build in `production`.
-4. Reload, and sign in with the Apple Account of the app. A sign-in lasts half an hour, or two
-   weeks with "Keep me signed in". CloudKit JS keeps it in a cookie of the page, which scripts
-   can read and which the browser also sends to the host of the page.
+4. Serve the page over HTTPS. Make a certificate once, in the folder `.tmp` that Git ignores:
+
+   ```bash
+   mkdir -p .tmp && openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost" -keyout .tmp/localhost-key.pem -out .tmp/localhost-cert.pem
+   ```
+
+   Then, with Python 3.14 or later:
+
+   ```bash
+   python3 -m http.server 8428 --bind localhost --directory Apps/Verse/web --tls-cert .tmp/localhost-cert.pem --tls-key .tmp/localhost-key.pem
+   ```
+
+5. Open `https://localhost:8428`. The browser warns once, because nobody else signed the
+   certificate: continue to the page. Sign in with the Apple Account of the app. A sign-in
+   lasts half an hour, or two weeks with "Keep me signed in". CloudKit JS keeps it in a cookie
+   of the page, which scripts can read and which the browser also sends to the host of the page.
+
+An account with **Advanced Data Protection** cannot sign in. Apple's window takes the password and
+then says "Authentication Error. This action could not be completed." With the protection turned
+off, the same account could sign in (2026-12-30). [Others saw the
+same](https://github.com/brightdigit/MistKit/issues/486). The page cannot change this: the refusal
+comes from Apple, before the page hears anything.
 
 The page only reads. With `writesToICloud: true` it also saves the place in a video and the
 bookmarks. Try that in `development` first, in this order:
@@ -110,9 +132,9 @@ the player. They do not reach iCloud or YouTube.
 
 ## Deploy it
 
-It was not deployed yet. Cloudflare Workers can serve this folder without a script, as it does
-for `../AmbientLight`: `wrangler.jsonc` names the Worker, `_headers` sets the response headers,
-and `.assetsignore` keeps the tests out. Try the page with your own library on `localhost`
+The site is <https://verse-web.mu-2bd.workers.dev>. Cloudflare Workers serves this folder without
+a script, as it does for `../../AmbientLight/web`: `wrangler.jsonc` names the Worker, `_headers`
+sets the response headers, and `.assetsignore` keeps the tests out. Try the page with your own library on `localhost`
 first. `_headers` allows the hosts that this page is believed to need, and the command in
 "Run it" does not send it, so a host that is missing there shows only after a deploy.
 
@@ -125,10 +147,10 @@ first. `_headers` allows the hosts that this page is believed to need, and the c
 2. Add the address that the command prints to the allowed origins of the API token in
    CloudKit Console.
 3. Open the page with the developer tools open. A line that names the Content Security Policy
-   means that `_headers` misses a host. Add it there and deploy again. The host of the files
-   in iCloud is the likely one: read it in the Network panel on `localhost` before the deploy.
-4. Check that the sample file can be read in parts, which Safari needs to play it. The answer
-   must be `206`:
+   means that `_headers` misses a host. Add it there and deploy again.
+4. Check that the sample file can be read in parts, which Safari needs to play it. `206` means
+   that it can. On 2026-12-30 the site answered `200`, the whole file, so the sample may not play
+   in Safari:
 
    ```bash
    curl -s -o /dev/null -w '%{http_code}\n' -H 'Range: bytes=0-99' https://<the address>/sample/how-verse-works.mp3
@@ -136,11 +158,11 @@ first. `_headers` allows the hosts that this page is believed to need, and the c
 
 The deploy sends the files as they are on your disk, so the token in `config.js` goes with
 them. This repository is public: a token that you commit is public too. That is how CloudKit
-JS is meant to be used, but allow only your own origins for it.
+JS is meant to be used, but allow only your own origins for it. The `config.js` in the repository
+has no token: a deploy from a clean checkout replaces the site with the sample library.
 
-Keep `environment: "development"` on a public address until the page is meant for everyone.
-Apple opens the development environment only to the members of the developer team, so nobody
-else can sign in there. With `"production"` every person who uses the app can. Each of them
+The site uses `"production"`, so every person who uses the app can sign in. Apple opens the
+development environment only to the members of the developer team. Each person
 sees only their own library. Sign out before you change `environment`: the kept sign-in is
 for the container, not for the environment.
 
@@ -148,14 +170,12 @@ Nothing deploys on its own after a merge.
 
 ## What was not tried yet
 
-Everything about the real services. The page was only run with the sample library, with a
-stand-in for YouTube's player, and with a stand-in for CloudKit JS.
+On the site, one person with one account signed in, saw subtitles and played an imported file, so
+`_headers` allows the host of the files in iCloud. The rest was only checked with the sample
+library, with a stand-in for YouTube's player, and with a stand-in for CloudKit JS.
 
-- Sign-in with a real API token, also for an account with Advanced Data Protection.
 - Whether iCloud takes the types that the page sends with each field, and which error it
   gives for a record that exists already.
-- The host of the files in iCloud, which `_headers` has to allow, and whether it lets a page
-  of another origin download from it. The subtitles and imported files depend on it.
 - Whether iCloud answers a save with the whole record. The page reads the record again when it
   does not.
 - What iCloud answers for a kept sign-in that it no longer takes. The page handles
