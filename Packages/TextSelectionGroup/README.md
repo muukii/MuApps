@@ -43,3 +43,5 @@ macOS では親がドラッグ開始時に TextKit の選択用データソー�
 `TextSelectionGroup(selectsWordOnTap: true, onSelectionChanged: ..., actions: ...)` で、iOS の単語タップと長押しドラッグ、macOS のダブルクリックを有効にできる。選択の有無が変わると `onSelectionChanged` が呼ばれる。
 
 `SelectableText(value, tag: 42)` のように整数の識別子を付けると、その項目内の選択に対して `actions` に識別子、元の文字列、項目内の UTF-16 範囲が渡る。`TextSelectionAction` の配列を返すと編集メニューに追加される。複数項目をまたぐときは項目固有の操作を表示しない。
+
+複数項目をまたぐ操作は `spanningActions` で指定できる。選択した文字列と、選択に含まれる項目の全文が、それぞれ項目間の改行を保って渡される。

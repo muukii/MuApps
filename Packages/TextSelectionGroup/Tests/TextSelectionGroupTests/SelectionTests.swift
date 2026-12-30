@@ -114,3 +114,14 @@ import UIKit
   #expect(parts.localSelection(3..<3) == nil)
   #expect(parts.localSelection(3..<8) == nil)
 }
+
+@Test func spanningSelectionPreservesPartialEndsAndContext() throws {
+  let parts = ["before", "a🎧", "中央", "end", "after"].map {
+    Fragment(id: UUID(), string: $0, rows: [])
+  }
+  let span = try #require(parts.spanningSelection(8..<16))
+  #expect(span.text == "🎧\n中央\nen")
+  #expect(span.context == "a🎧\n中央\nend")
+  #expect(parts.spanningSelection(7..<10) == nil)
+  #expect(parts.spanningSelection(8..<99) == nil)
+}

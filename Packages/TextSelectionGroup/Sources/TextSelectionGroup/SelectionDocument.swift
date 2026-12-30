@@ -98,4 +98,32 @@ extension Array where Element == Fragment {
     }
     return nil
   }
+
+  /// Return the selected substring and the full items it intersects, in display order.
+  func spanningSelection(_ range: Range<Int>) -> (text: String, context: String)? {
+    guard !range.isEmpty, range.lowerBound >= 0 else { return nil }
+    var offset = 0
+    var start: Int?
+    var lines: [String] = []
+    for part in self {
+      let end = offset + part.string.utf16.count
+      if range.lowerBound < end {
+        if start == nil {
+          guard range.lowerBound >= offset else { return nil }
+          start = offset
+        }
+        lines.append(part.string)
+        if range.upperBound <= end {
+          guard lines.count > 1, let start else { return nil }
+          let context = lines.joined(separator: "\n")
+          let text = context as NSString
+          let local = NSRange(location: range.lowerBound - start, length: range.count)
+          let selected = text.substring(with: text.rangeOfComposedCharacterSequences(for: local))
+          return (selected, context)
+        }
+      }
+      offset = end + 1
+    }
+    return nil
+  }
 }

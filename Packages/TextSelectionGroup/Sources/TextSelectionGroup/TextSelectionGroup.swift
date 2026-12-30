@@ -53,6 +53,7 @@ public struct TextSelectionGroup<Content: View>: View {
 
   private let selectsWordOnTap: Bool
   private let onSelectionChanged: ((Bool) -> Void)?
+  private let spanningActions: ((String, String) -> [TextSelectionAction])?
   private let actions: ((Int, String, Range<Int>) -> [TextSelectionAction])?
 
   /// Actions receive the tag, original string and local UTF-16 range of one SelectableText.
@@ -60,17 +61,22 @@ public struct TextSelectionGroup<Content: View>: View {
     selectsWordOnTap: Bool = false,
     onSelectionChanged: ((Bool) -> Void)? = nil,
     actions: ((Int, String, Range<Int>) -> [TextSelectionAction])? = nil,
+    spanningActions: ((String, String) -> [TextSelectionAction])? = nil,
     @ViewBuilder content: () -> Content
   ) {
     self.selectsWordOnTap = selectsWordOnTap
     self.onSelectionChanged = onSelectionChanged
     self.actions = actions
+    self.spanningActions = spanningActions
     self.content = content()
   }
 
   private func menuActions(_ range: Range<Int>) -> [TextSelectionAction] {
-    guard let actions, let item = fragments.localSelection(range) else { return [] }
-    return actions(item.tag, item.text, item.range)
+    if let actions, let item = fragments.localSelection(range) {
+      return actions(item.tag, item.text, item.range)
+    }
+    guard let spanningActions, let span = fragments.spanningSelection(range) else { return [] }
+    return spanningActions(span.text, span.context)
   }
 
   #if os(macOS)
@@ -202,7 +208,7 @@ public struct TextSelectionGroup<Content: View>: View {
         onSelectionChanged?(!empty)
       }
       .contextMenu {
-        if !selection.isEmpty, actions != nil {
+        if !selection.isEmpty, actions != nil || spanningActions != nil {
           ForEach(menuActions(selection), id: \.title) { item in
             Button(item.title, systemImage: item.systemImage) { item.perform() }
           }

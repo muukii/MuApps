@@ -197,10 +197,14 @@ private struct SubtitleScrollContent: View {
         onAction(.split(cueID: id, selection: .init(utf16Range: snapped.location..<NSMaxRange(snapped))))
       })
     }
-    actions.append(TextSelectionAction("Ask ChatGPT", systemImage: "sparkle.magnifyingglass") {
-      onAction(.askChatGPTSelection(text: String(text[indices]), context: cue.decodedText))
-    })
+    actions.append(askChatGPT(text: String(text[indices]), context: cue.decodedText))
     return actions
+  }
+
+  private func askChatGPT(text: String, context: String) -> TextSelectionAction {
+    TextSelectionAction("Ask ChatGPT", systemImage: "sparkle.magnifyingglass") {
+      onAction(.askChatGPTSelection(text: text, context: context))
+    }
   }
 
   var body: some View {
@@ -210,7 +214,8 @@ private struct SubtitleScrollContent: View {
       TextSelectionGroup(
         selectsWordOnTap: true,
         onSelectionChanged: onSelectionChanged,
-        actions: actions
+        actions: actions,
+        spanningActions: { text, context in [askChatGPT(text: text, context: context)] }
       ) {
         VStack(spacing: 0) {
           ForEach(cues.enumerated(), id: \.element.id) { index, cue in
