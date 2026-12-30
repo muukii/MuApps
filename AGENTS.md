@@ -33,7 +33,7 @@ Apps/                        # Release-targeted applications
       Components/
       Info.plist
       xcconfig/Version.xcconfig
-    web/                     # Trial, not deployed
+    web/                     # Trial
   AmbientLight/
     ios/
     web/                     # Dusklit for the web
