@@ -76,52 +76,99 @@ nonisolated enum PosterStyle: String, CaseIterable, Identifiable {
   }
 }
 
+// MARK: - Type
+
+nonisolated extension PosterStyle {
+
+  /// The margins of all layouts.
+  private static let margin: CGFloat = 40
+  /// The distance between the light and the type above or below it.
+  private static let gap: CGFloat = 28
+  /// The second and the third of the four columns between the margins.
+  private static let columns: (second: CGFloat, third: CGFloat) = (206, 372)
+
+  /// The time across the measure, not taller than the light can bear.
+  private func timeline(on canvas: PosterCanvas, width: CGFloat) -> PosterCanvas.Headline {
+    let area = canvas.format.area(margin: Self.margin)
+    return canvas.headline(
+      [canvas.moment.time], in: CGSize(width: width, height: area.height * 0.38), tallest: 250)
+  }
+
+  /// The hour over the minutes.
+  private func stack(
+    on canvas: PosterCanvas, in box: CGSize, tallest: CGFloat
+  ) -> PosterCanvas.Headline {
+    let pairs = canvas.moment.time.split(separator: ":").map(String.init)
+    return canvas.headline(pairs, in: box, tallest: tallest)
+  }
+
+  /// One row of small type in the columns of the sheet, on the baseline of its second line.
+  private func drawFacts(on canvas: PosterCanvas, baseline y: CGFloat, hasSwatches: Bool = false) {
+    let moment = canvas.moment
+    let area = canvas.format.area(margin: Self.margin)
+
+    canvas.drawText(["Dusklit", moment.edition], x: area.minX, y: y, from: .baseline)
+    canvas.drawText([moment.day, moment.year], x: Self.columns.second, y: y, from: .baseline)
+    canvas.drawText(
+      canvas.lines(moment.summary, within: 168), x: Self.columns.third, y: y, from: .baseline)
+    if hasSwatches {
+      canvas.drawSwatches(
+        x: area.maxX - PosterCanvas.swatchesWidth, y: y - canvas.factsHeight)
+    }
+  }
+}
+
 // MARK: - Prints
 
 nonisolated extension PosterStyle {
 
   private func drawPlate(on canvas: PosterCanvas) throws {
-    let moment = canvas.moment
-    let area = canvas.format.area(margin: 56)
+    let area = canvas.format.area(margin: Self.margin)
+    let time = timeline(on: canvas, width: area.width)
 
-    canvas.drawText([moment.time], .large, x: area.minX, y: area.minY)
-    canvas.drawText(
-      [moment.dayAndYear, moment.summary], x: area.maxX, y: area.minY, aligned: .right)
-    try canvas.drawLight(in: area.inset(top: 140, bottom: 84))
-    canvas.drawText(["Dusklit"], x: area.minX, y: area.maxY, from: .baseline)
-    canvas.drawText(
-      [moment.edition], x: area.maxX, y: area.maxY, from: .baseline, aligned: .right)
+    canvas.draw(time, x: area.minX, y: area.minY)
+    try canvas.drawLight(
+      in: area.inset(
+        top: time.size.height + Self.gap, bottom: canvas.factsHeight + Self.gap))
+    drawFacts(on: canvas, baseline: area.maxY)
   }
 
   private func drawCorner(on canvas: PosterCanvas) throws {
     let moment = canvas.moment
     let sheet = canvas.format.size
-    let area = canvas.format.area(margin: 56)
-    let x: CGFloat = 288
-    let top = area.minY + 140
+    let area = canvas.format.area(margin: Self.margin)
+    let x = Self.columns.second
+    let time = timeline(on: canvas, width: area.maxX - x)
+    let top = area.minY + time.size.height + Self.gap
 
-    canvas.drawText(["Dusklit", moment.edition], x: area.minX, y: area.minY)
-    canvas.drawText([moment.time], .large, x: x, y: area.minY)
+    canvas.draw(time, x: x, y: area.minY)
     try canvas.drawLight(
       in: CGRect(x: x, y: top, width: sheet.width - x, height: sheet.height - top))
-    canvas.drawText(
-      [moment.dayAndYear] + canvas.lines(moment.summary, within: 200),
-      x: area.minX, y: area.maxY, from: .baseline
-    )
+    canvas.drawText(["Dusklit", moment.edition], x: area.minX, y: area.minY)
+    drawFromFoot(
+      [canvas.lines(moment.summary, within: 142), [moment.day, moment.year]],
+      on: canvas, baseline: area.maxY)
+  }
+
+  /// Groups of small type at the left margin, from the lowest up.
+  private func drawFromFoot(_ groups: [[String]], on canvas: PosterCanvas, baseline: CGFloat) {
+    var y = baseline
+    for lines in groups {
+      canvas.drawText(lines, x: Self.margin, y: y, from: .baseline)
+      y -= canvas.typeface.small.leading * CGFloat(lines.count) + 12
+    }
   }
 
   private func drawBand(on canvas: PosterCanvas) throws {
-    let moment = canvas.moment
-    let area = canvas.format.area(margin: 56)
+    let area = canvas.format.area(margin: Self.margin)
+    let time = timeline(on: canvas, width: area.width)
 
-    canvas.drawText(["Dusklit"], x: area.minX, y: area.minY)
-    canvas.drawText([moment.edition], x: area.maxX, y: area.minY, aligned: .right)
+    drawFacts(on: canvas, baseline: area.minY + canvas.factsHeight)
     try canvas.drawLight(
-      in: area.inset(top: 130, bottom: 154).insetBy(dx: -area.minX, dy: 0))
-    canvas.drawText(
-      [moment.time, moment.dayAndYear], x: area.minX, y: area.maxY, from: .baseline)
-    canvas.drawText(
-      [moment.summary], x: area.maxX, y: area.maxY, from: .baseline, aligned: .right)
+      in: area.inset(
+        top: canvas.factsHeight + Self.gap, bottom: time.size.height + Self.gap
+      ).insetBy(dx: -area.minX, dy: 0))
+    canvas.draw(time, x: area.minX, y: area.maxY, from: .baseline)
   }
 }
 
@@ -130,34 +177,40 @@ nonisolated extension PosterStyle {
 nonisolated extension PosterStyle {
 
   private func drawHour(on canvas: PosterCanvas) throws {
-    let moment = canvas.moment
-    let area = canvas.format.area(margin: 40)
-    let width: CGFloat = 140
+    let area = canvas.format.area(margin: Self.margin)
+    let width: CGFloat = 142
+    let time = stack(on: canvas, in: CGSize(width: width, height: 360), tallest: 168)
     let slot = CGRect(
-      x: (area.minX + (area.width - width) * moment.dayProgress).rounded(), y: 0,
-      width: width, height: area.maxY - 160
+      x: (area.minX + (area.width - width) * canvas.moment.dayProgress).rounded(), y: 0,
+      width: width,
+      height: area.maxY - canvas.factsHeight - Self.gap - time.size.height - 18
     )
 
     // The light is wider than the slot, so its waves stay long.
     try canvas.drawLight(
       in: slot.insetBy(dx: -70, dy: 0), outline: .shape(CGPath(rect: slot, transform: nil)))
-    canvas.drawText([moment.time], .medium, x: slot.midX, y: slot.maxY + 20, aligned: .center)
-    canvas.drawText(
-      [moment.dayAndYear, moment.summary], x: area.minX, y: area.maxY, from: .baseline)
-    canvas.drawText(
-      [moment.edition, "Dusklit"], x: area.maxX, y: area.maxY, from: .baseline, aligned: .right)
+    canvas.draw(time, x: slot.minX, y: slot.maxY + 18)
+    drawFacts(on: canvas, baseline: area.maxY)
   }
 
   private func drawDisc(on canvas: PosterCanvas) throws {
     let moment = canvas.moment
-    let area = canvas.format.area(margin: 40)
+    let area = canvas.format.area(margin: Self.margin)
+    let circle = area.inset(top: area.height - area.width, bottom: 0)
 
+    canvas.draw(
+      canvas.headline(
+        moment.summaryLines,
+        in: CGSize(width: area.width, height: circle.minY - area.minY - 16),
+        tallest: 92
+      ),
+      x: area.minX, y: area.minY
+    )
+    try canvas.drawLight(in: circle, outline: .circle)
+    // One fact in each corner that the circle leaves.
+    canvas.drawText([moment.time], x: area.minX, y: circle.minY + 12)
     canvas.drawText(
-      canvas.lines(moment.summary, .medium, within: 380), .medium, x: area.minX, y: area.minY)
-    canvas.drawText(
-      [moment.time, moment.dayAndYear], x: area.maxX, y: area.minY, aligned: .right)
-    try canvas.drawLight(
-      in: area.inset(top: area.height - area.width, bottom: 0), outline: .circle)
+      [moment.day, moment.year], x: area.maxX, y: circle.minY + 12, aligned: .right)
     canvas.drawText(["Dusklit"], x: area.minX, y: area.maxY, from: .baseline)
     canvas.drawText(
       [moment.edition], x: area.maxX, y: area.maxY, from: .baseline, aligned: .right)
@@ -165,21 +218,44 @@ nonisolated extension PosterStyle {
 
   private func drawHalf(on canvas: PosterCanvas) throws {
     let moment = canvas.moment
-    let area = canvas.format.area(margin: 40)
+    let area = canvas.format.area(margin: Self.margin)
     let edge = canvas.format.size.width
     // The other half would lie beside the sheet.
     let circle = CGRect(
       x: edge - area.height / 2, y: area.minY, width: area.height, height: area.height)
+
+    // The number grows until its lower right corner comes close to the circle, which
+    // leaves less room the further down it reaches.
+    let distance = circle.height / 2 + Self.gap
+    func number(height: CGFloat) -> PosterCanvas.Headline {
+      let rise = circle.height / 2 - height
+      let room = edge - (distance * distance - rise * rise).squareRoot() - area.minX
+      return canvas.headline(
+        [moment.dayNumber], in: CGSize(width: room, height: height), tallest: height)
+    }
+    var fitting: CGFloat = 40
+    var tooTall: CGFloat = 260
+    while tooTall - fitting > 3 {
+      let middle = (fitting + tooTall) / 2
+      if number(height: middle).size.height > middle - 1 {
+        fitting = middle
+      } else {
+        tooTall = middle
+      }
+    }
+    let day = number(height: fitting)
 
     canvas.tintPaper()
     try canvas.drawLight(
       in: circle.divided(atDistance: circle.width / 2, from: .minXEdge).slice,
       outline: .shape(CGPath(ellipseIn: circle, transform: nil))
     )
-    canvas.drawText([moment.dayNumber], .large, x: area.minX, y: area.minY)
-    canvas.drawText([moment.dayAndYear], x: area.minX, y: area.minY + 86)
+    canvas.draw(day, x: area.minX, y: area.minY)
     canvas.drawText(
-      [moment.time, moment.summary, "Dusklit"], x: area.minX, y: area.maxY, from: .baseline)
+      [moment.day, moment.year], x: area.minX, y: area.minY + day.size.height + Self.gap)
+    drawFromFoot(
+      [["Dusklit"], [moment.time] + canvas.lines(moment.summary, within: 168)],
+      on: canvas, baseline: area.maxY)
   }
 }
 
@@ -189,26 +265,21 @@ nonisolated extension PosterStyle {
 
   private func drawHorizon(on canvas: PosterCanvas) throws {
     let sheet = canvas.format.size
-    let area = canvas.format.area(margin: 40)
-    let horizon = area.minY + 310
+    let area = canvas.format.area(margin: Self.margin)
+    let time = timeline(on: canvas, width: area.width)
+    let top = area.minY + canvas.factsHeight + Self.gap
+    let horizon = top + time.size.height
 
-    drawFacts(on: canvas, y: area.minY)
-    canvas.fill(
-      canvas.digits(
-        canvas.moment.time,
-        in: CGRect(x: area.minX, y: horizon - 150, width: area.width, height: 150),
-        weight: 800
-      ),
-      with: PosterCanvas.ink
-    )
+    drawFacts(on: canvas, baseline: area.minY + canvas.factsHeight, hasSwatches: true)
+    canvas.draw(time, x: area.minX, y: top)
+    // Drawn last: round digits set a little below the horizon.
     try canvas.drawLight(
       in: CGRect(x: 0, y: horizon, width: sheet.width, height: sheet.height - horizon))
   }
 
   private func drawWindow(on canvas: PosterCanvas) throws {
-    let area = canvas.format.area(margin: 40)
-    let facts = area.maxY - Self.factsHeight
-    let window = area.inset(top: 0, bottom: area.maxY - facts + 40)
+    let area = canvas.format.area(margin: Self.margin)
+    let window = area.inset(top: 0, bottom: canvas.factsHeight + 40)
     let gap: CGFloat = 20
     let height = (window.height - gap) / 2
     let digits = CGMutablePath()
@@ -220,50 +291,41 @@ nonisolated extension PosterStyle {
             x: window.minX, y: window.minY + (height + gap) * CGFloat(index),
             width: window.width, height: height
           ),
-          weight: 1_000,
-          spacing: .even(gap)
+          gap: gap
         )
       )
     }
 
     // Round digits reach a little beyond the flat ones.
     try canvas.drawLight(in: window.insetBy(dx: -10, dy: -10), outline: .shape(digits))
-    drawFacts(on: canvas, y: facts)
-  }
-
-  /// From the capitals of the first line to the baseline of the second.
-  private static let factsHeight: CGFloat = 38
-
-  /// One row of small type in the four columns of the sheet.
-  private func drawFacts(on canvas: PosterCanvas, y: CGFloat) {
-    let moment = canvas.moment
-
-    let area = canvas.format.area(margin: 40)
-
-    canvas.drawText(["Dusklit", moment.edition], x: area.minX, y: y)
-    canvas.drawText([moment.day, moment.year], x: 206, y: y)
-    canvas.drawText(canvas.lines(moment.summary, within: 160), x: 372, y: y)
-    canvas.drawSwatches(x: area.maxX - PosterCanvas.swatchesWidth, y: y)
+    drawFacts(on: canvas, baseline: area.maxY, hasSwatches: true)
   }
 
   private func drawSpine(on canvas: PosterCanvas) throws {
     let moment = canvas.moment
     let sheet = canvas.format.size
-    let area = canvas.format.area(margin: 40)
-    let facts = area.maxY - 200
-    let length = facts - 80 - area.minY
-    let digits = canvas.digits(
-      moment.time, in: CGRect(x: 0, y: 0, width: length, height: 146), weight: 500)
+    let area = canvas.format.area(margin: Self.margin)
+    let small = canvas.typeface.small
+    // Under the time stand the swatches and three facts of two lines each.
+    let factsHeight = 26 + small.leading * 5 + small.capHeight + 24
+    let length = area.height - factsHeight - Self.gap
+    let time = canvas.headline(
+      [moment.time], in: CGSize(width: length, height: 230), tallest: 230)
     // A quarter turn, so that the time reads upwards.
     var climb = CGAffineTransform(a: 0, b: -1, c: 1, d: 0, tx: area.minX, ty: area.minY + length)
+    let digits = time.path(x: 0, y: 0).copy(using: &climb)!
+    let edge = max(digits.boundingBoxOfPath.maxX + Self.gap, 226)
 
-    canvas.fill(digits.copy(using: &climb)!, with: PosterCanvas.ink)
-    canvas.drawText(["Dusklit", moment.edition], x: area.minX, y: facts)
-    canvas.drawText([moment.day, moment.year], x: area.minX, y: facts + 62)
-    canvas.drawText(canvas.lines(moment.summary, within: 160), x: area.minX, y: facts + 124)
-    canvas.drawSwatches(x: area.minX, y: facts + 186)
+    canvas.fill(digits, with: PosterCanvas.ink)
     try canvas.drawLight(
-      in: CGRect(x: 226, y: 0, width: sheet.width - 226, height: sheet.height))
+      in: CGRect(x: edge, y: 0, width: sheet.width - edge, height: sheet.height))
+    drawFromFoot(
+      [
+        canvas.lines(moment.summary, within: 168), [moment.day, moment.year],
+        ["Dusklit", moment.edition],
+      ],
+      on: canvas, baseline: area.maxY - 26)
+    canvas.drawSwatches(x: area.minX, y: area.maxY - 14)
   }
 }
 
@@ -272,41 +334,54 @@ nonisolated extension PosterStyle {
 nonisolated extension PosterStyle {
 
   private func drawSlit(on canvas: PosterCanvas) throws {
-    let moment = canvas.moment
-    let (dates, current) = moment.hours
-    let area = canvas.format.area(margin: 56)
-    let field = area.inset(top: 0, bottom: 192)
-    let columns = Folds(count: 24, open: current, folded: 12, length: field.width)
+    try drawHours(on: canvas, columns: 24, foldedWidth: 12, rows: 1, foldedHeight: 0)
+  }
+
+  private func drawQuarters(on canvas: PosterCanvas) throws {
+    try drawHours(on: canvas, columns: 6, foldedWidth: 44, rows: 4, foldedHeight: 60)
+  }
+
+  /// All hours of the day folded around the moment, and the time as wide as its opening.
+  private func drawHours(
+    on canvas: PosterCanvas, columns: Int, foldedWidth: CGFloat, rows: Int, foldedHeight: CGFloat
+  ) throws {
+    let (dates, current) = canvas.moment.hours
+    let area = canvas.format.area(margin: Self.margin)
+    let columns = Folds(
+      count: columns, open: current % columns, folded: foldedWidth, length: area.width)
+    let opening = columns[columns.open]
+    let time = canvas.headline(
+      [canvas.moment.time],
+      in: CGSize(width: opening.upperBound - opening.lowerBound, height: 180),
+      tallest: 180
+    )
+    let field = area.inset(
+      top: 0, bottom: canvas.factsHeight + time.size.height + 2 * Self.gap)
+    let rows = Folds(
+      count: rows, open: current / columns.count, folded: foldedHeight, length: field.height)
 
     for (hour, date) in dates.enumerated() {
-      let column = columns[hour]
-      let slit = CGRect(
-        x: field.minX + column.lowerBound, y: field.minY,
-        width: column.upperBound - column.lowerBound, height: field.height
+      // Only the moment is cut free.
+      let isMoment = hour == current
+      let (row, column) = hour.quotientAndRemainder(dividingBy: columns.count)
+      let x = isMoment ? columns[column] : columns.uncut(column)
+      let y = isMoment ? rows[row] : rows.uncut(row)
+      let pane = CGRect(
+        x: field.minX + x.lowerBound, y: field.minY + y.lowerBound,
+        width: x.upperBound - x.lowerBound, height: y.upperBound - y.lowerBound
       )
       try canvas.drawLight(
-        at: date, in: field, outline: .shape(CGPath(rect: slit, transform: nil)))
+        at: date, in: field, outline: .shape(CGPath(rect: pane, transform: nil)))
     }
 
-    // The type moves with the hour, and holds on to the side of it that is closer to
-    // the edge of the sheet. The name takes the other side.
-    let opening = columns[current]
-    let isMorning = current < 12
-    let x = field.minX + (isMorning ? opening.lowerBound : opening.upperBound)
-    let side: PosterCanvas.HorizontalEdge = isMorning ? .left : .right
-    canvas.drawText([moment.time], .large, x: x, y: field.maxY + 35, aligned: side)
-    canvas.drawText(
-      [moment.dayAndYear, moment.summary], x: x, y: area.maxY, from: .baseline, aligned: side)
-    canvas.drawText(
-      ["Dusklit"], x: isMorning ? area.maxX : area.minX, y: area.maxY, from: .baseline,
-      aligned: isMorning ? .right : .left
-    )
+    canvas.draw(time, x: field.minX + opening.lowerBound, y: field.maxY + Self.gap)
+    drawFacts(on: canvas, baseline: area.maxY)
   }
 
   private func drawDay(on canvas: PosterCanvas) throws {
     let moment = canvas.moment
     let (dates, current) = moment.hours
-    let area = canvas.format.area(margin: 56)
+    let area = canvas.format.area(margin: Self.margin)
     let diameter: CGFloat = 430
     // From the top of the sheet to the bottom.
     let step = (area.height - diameter) / 23
@@ -337,36 +412,15 @@ nonisolated extension PosterStyle {
     )
     try canvas.drawLight(in: circle(current), outline: .circle)
 
-    canvas.drawText([moment.dayAndYear], x: area.minX, y: area.minY)
-    canvas.drawText([moment.time], .medium, x: area.minX, y: circle(current).midY - 18)
-    canvas.drawText(["Dusklit"], x: area.minX, y: area.maxY, from: .baseline)
-  }
-
-  private func drawQuarters(on canvas: PosterCanvas) throws {
-    let moment = canvas.moment
-    let (dates, current) = moment.hours
-    let area = canvas.format.area(margin: 56)
-    let field = area.inset(top: 0, bottom: 88)
-    let columns = Folds(count: 6, open: current % 6, folded: 44, length: field.width)
-    let rows = Folds(count: 4, open: current / 6, folded: 60, length: field.height)
-
-    for (hour, date) in dates.enumerated() {
-      // Only the moment is cut free.
-      let isMoment = hour == current
-      let column = isMoment ? columns[hour % 6] : columns.uncut(hour % 6)
-      let row = isMoment ? rows[hour / 6] : rows.uncut(hour / 6)
-      let pane = CGRect(
-        x: field.minX + column.lowerBound, y: field.minY + row.lowerBound,
-        width: column.upperBound - column.lowerBound, height: row.upperBound - row.lowerBound
-      )
-      try canvas.drawLight(
-        at: date, in: field, outline: .shape(CGPath(rect: pane, transform: nil)))
-    }
-
-    canvas.drawText(
-      [moment.time, moment.dayAndYear], x: area.minX, y: area.maxY, from: .baseline)
-    canvas.drawText(
-      [moment.summary, "Dusklit"], x: area.maxX, y: area.maxY, from: .baseline, aligned: .right)
+    let time = stack(
+      on: canvas, in: CGSize(width: area.width - diameter - 24, height: 330), tallest: 150)
+    // Beside the moment, but never into the small type above and below.
+    let free = area.insetBy(dx: 0, dy: canvas.factsHeight + Self.gap)
+    let y = min(
+      max(circle(current).midY - time.size.height / 2, free.minY), free.maxY - time.size.height)
+    canvas.draw(time, x: area.minX, y: y)
+    canvas.drawText([moment.day, moment.year], x: area.minX, y: area.minY)
+    canvas.drawText(["Dusklit", moment.edition], x: area.minX, y: area.maxY, from: .baseline)
   }
 }
 
