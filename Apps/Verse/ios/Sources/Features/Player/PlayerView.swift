@@ -98,6 +98,7 @@ private struct PlayerSession: View {
   // Playback position state
   @State private var savePositionTask: Task<Void, Never>?
   @State private var hasRestoredPosition: Bool = false
+  @State private var hasUnsavedPlayback = false
 
   @State private var bottomHeight: CGFloat = 0
 
@@ -398,6 +399,9 @@ private struct PlayerSession: View {
         Button("OK", role: .cancel) {}
       } message: {
         Text(subtitleEditErrorMessage)
+      }
+      .onChange(of: model.isPlaying) {
+        hasUnsavedPlayback = true
       }
       .onDisappear {
         // Save playback position before leaving
@@ -866,13 +870,18 @@ private struct PlayerSession: View {
   private func savePlaybackPosition() {
     let position = model.currentTime.value
     let duration = model.duration
-    // Only save if position is meaningful (more than 5 seconds)
-    guard position > 5, isCurrentPlayback else { return }
-    try? historyService.content.updatePlaybackPosition(
-      videoID: videoID,
-      position: position,
-      duration: duration > 0 ? duration : nil
-    )
+    guard isCurrentPlayback, hasUnsavedPlayback || model.isPlaying else { return }
+    // A short loop counts as a play without replacing a useful resume point.
+    do {
+      try historyService.content.updatePlaybackPosition(
+        videoID: videoID,
+        position: position > 5 ? position : videoItem.lastPlaybackPosition,
+        duration: duration > 0 ? duration : nil
+      )
+      hasUnsavedPlayback = false
+    } catch {
+      hasUnsavedPlayback = true
+    }
   }
 
   /// Restore saved playback position when video loads (without auto-playing)
