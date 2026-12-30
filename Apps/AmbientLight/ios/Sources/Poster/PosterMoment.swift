@@ -84,6 +84,21 @@ nonisolated extension PosterMoment {
     return String(localized: SkyMoment(sky: sky).summary(sky: sky, locale: Self.locale))
   }
 
+  /// The same in two lines, broken where the sentence takes a breath: before it says where
+  /// the sun stands, or what the moon does.
+  var summaryLines: [String] {
+    let summary = summary
+    for word in [" below ", " above ", " is "] {
+      if let range = summary.range(of: word) {
+        return [
+          String(summary[..<range.lowerBound]),
+          String(summary[summary.index(after: range.lowerBound)...]),
+        ]
+      }
+    }
+    return [summary]
+  }
+
   /// The app speaks English, and the numbers on a poster keep to it in every region.
   private static let locale = Locale(identifier: "en_GB")
 

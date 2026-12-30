@@ -883,16 +883,17 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
 - Twelve layouts lie side by side as large posters, each over its name. Swiping, or a tap
   on a neighbor at the edge, chooses the one in the middle, and the sheet opens at the
   last one chosen. They have black type on a sheet of warm gray paper:
-  - **Plate** (the default): the light as a print with wide margins, the time above it.
+  - **Plate** (the default): the time across the whole width, above the light as a print
+    inside the margins.
   - **Corner**: the light runs off the lower right corner, its left edge in line with the
-    time.
-  - **Band**: the light from side to side, between two rows of small type.
+    time above it.
+  - **Band**: the light from side to side, between a row of small type and the time.
   - **Hour**: a narrow slot of light hanging from the top. It stands further to the right
-    the later the time, which is written under it.
+    the later the time, which is written under it, the hour above the minutes.
   - **Disc**: the light in one large circle low on the sheet, the sun's height or the
-    moon's lit share as its title, and small type in the other three corners.
-  - **Half**: half a circle of light cut from the right side, with the number of the day in
-    large. Its paper takes on a little of the light's color.
+    moon's lit share as its title, and small type in the four corners around the circle.
+  - **Half**: half a circle of light cut from the right side, with the number of the day as
+    large as the circle leaves room for. Its paper takes on a little of the light's color.
   - **Horizon**: the time across the whole width, standing on a light that fills the
     lower part of the sheet, and the five colors of the light as swatches.
   - **Window**: the light seen only through the digits of the time, the hour above the
@@ -900,19 +901,29 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
   - **Spine**: the time reads upwards along a slab of light as tall as the sheet, with the
     swatches in the lower left corner.
   - **Slit**: the 24 hours of the day as narrow slits side by side. The hour of the moment
-    is opened wide, and the type stands below it, in line with its left edge until noon
-    and with its right edge after.
+    is opened wide, and the time stands below it, as wide as the opening.
   - **Day**: the 24 hours of the day as circles from the top of the sheet to the bottom,
-    with the moment on top of them.
+    with the moment on top of them and the time beside it, the hour above the minutes.
   - **Quarters**: the 24 hours in four rows of six. The row and the column of the moment
-    are opened, and the other hours are folded around it.
-- Type at the right margin is set flush right. Small type has one size on all layouts and
-  keeps a sentence on one line where it fits.
-- Switching the format or the grain dissolves each poster into the new one once, without
-  the paper flashing in between, while the sheet takes its new shape.
+    are opened, the other hours are folded around it, and the time stands below the
+    opening, as wide as it is.
+- Like the faces of a watch, each layout can be set in one of three typefaces, all of them
+  San Francisco: **Expanded** (wide and calm), **Compressed** (tall and heavy) and **Thin**
+  (hairlines). The three buttons below the poster show the hour of the moment in each of
+  them and set the layout in the middle; the other layouts keep theirs. At first Plate,
+  Band, Hour, Horizon, Window and Spine are Compressed, Disc, Half and Day are Thin, and
+  Corner, Slit and Quarters are Expanded.
+- Large type takes its size from the layout: it fills its measure by getting wider or
+  narrower, never by opening the space between the digits, so a time like 11:11 may end
+  short of the margin. Only in Window do narrow digits move apart to the corners.
+- Small type has one size per typeface. The day, the date and the sentence about the sun
+  or the moon stand in the same columns, in two lines each, on every layout that has them
+  in a row. Type at the right margin is set flush right.
+- Switching the typeface, the format or the grain dissolves each poster that changes into
+  the new one once, without the paper flashing in between.
 - The **Grain** button lays a fine, colorless grain over the light, never over the paper
-  or the type. It is on at first. The layout, the format and the grain are remembered on
-  the device.
+  or the type. It is on at first. The layout, the typeface of each layout, the format and
+  the grain are remembered on the device.
 - The time is always written in 24 hours and the date in English. **No.** is the day of
   the year. A poster never names the place, and its file carries no location.
 - The app's light rises above standard white; a poster stays within standard dynamic

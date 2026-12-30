@@ -1,6 +1,5 @@
 import CoreGraphics
-import CoreText
-import UIKit
+import Foundation
 
 /// The sheet of a poster while it is drawn, measured in points from its top left corner.
 ///
@@ -19,13 +18,20 @@ nonisolated struct PosterCanvas {
 
   let moment: PosterMoment
   let format: PosterFormat
+  let typeface: PosterTypeface
   let hasGrain: Bool
 
   private let scale: CGFloat
   private let context: CGContext
 
   /// - Parameter scale: The pixels of the picture for each point.
-  init?(moment: PosterMoment, format: PosterFormat, hasGrain: Bool, scale: CGFloat) {
+  init?(
+    moment: PosterMoment,
+    format: PosterFormat,
+    typeface: PosterTypeface,
+    hasGrain: Bool,
+    scale: CGFloat
+  ) {
     guard
       let context = CGContext(
         data: nil,
@@ -39,6 +45,7 @@ nonisolated struct PosterCanvas {
     else { return nil }
     self.moment = moment
     self.format = format
+    self.typeface = typeface
     self.hasGrain = hasGrain
     self.scale = scale
     self.context = context
@@ -165,22 +172,6 @@ nonisolated struct PosterCanvas {
 
   // MARK: - Type
 
-  /// The three sizes of type on the posters.
-  struct TypeSize {
-
-    let size: CGFloat
-    let leading: CGFloat
-    let tracking: CGFloat
-
-    static let large = TypeSize(size: 88, leading: 96, tracking: -3)
-    static let medium = TypeSize(size: 52, leading: 58, tracking: -1.2)
-    static let small = TypeSize(size: 20, leading: 24, tracking: 0)
-
-    fileprivate var font: UIFont {
-      .systemFont(ofSize: size, weight: .medium)
-    }
-  }
-
   enum VerticalEdge {
     /// The top of the capitals and digits of the first line.
     case capitals
@@ -190,133 +181,186 @@ nonisolated struct PosterCanvas {
 
   enum HorizontalEdge {
     case left
-    case center
     case right
   }
 
-  /// Sets lines whose ink, rather than their boxes, stands at `x` and `y`.
+  /// The height of two lines of small type, from the capitals of the first to the baseline
+  /// of the second.
+  var factsHeight: CGFloat {
+    typeface.small.leading + typeface.small.capHeight
+  }
+
+  /// Sets lines of small type whose ink, rather than their boxes, stands at `x` and `y`.
   func drawText(
     _ lines: [String],
-    _ type: TypeSize = .small,
     x: CGFloat,
     y: CGFloat,
     from edge: VerticalEdge = .capitals,
     aligned alignment: HorizontalEdge = .left
   ) {
-    let firstBaseline =
-      switch edge {
-      case .capitals: y + type.font.capHeight
-      case .baseline: y - type.leading * CGFloat(lines.count - 1)
+    let path = Self.path(lines, typeface.small, x: x, y: y, from: edge, aligned: alignment)
+    fill(path, with: Self.ink)
+  }
+
+  /// Breaks a sentence of small type into as few lines as fit `width`, as even as its words
+  /// allow.
+  func lines(_ text: String, within width: CGFloat) -> [String] {
+    let words = text.split(separator: " ")
+    // Each bit is a gap between two words, and tells whether the line breaks there.
+    let candidates = (0..<(1 << (words.count - 1))).map { breaks in
+      words.indices.dropFirst().reduce(into: [String(words[0])]) { lines, index in
+        if breaks >> (index - 1) & 1 == 1 {
+          lines.append(String(words[index]))
+        } else {
+          lines[lines.count - 1] += " " + words[index]
+        }
+      }
+    }
+    let measured = candidates.map { lines in
+      let widest = lines.map { typeface.small.path($0).boundingBoxOfPath.width }.max() ?? 0
+      return (lines: lines, width: widest)
+    }
+    let fitting = measured.filter { $0.width <= width }
+      .min { ($0.lines.count, $0.width) < ($1.lines.count, $1.width) }
+    return (fitting ?? measured.min { $0.width < $1.width })?.lines ?? [text]
+  }
+
+  /// Large type that has taken its size from the layout.
+  struct Headline {
+
+    let lines: [String]
+    let face: PosterFace
+    /// The size of its ink, where round digits reach a little beyond the flat ones.
+    let size: CGSize
+
+    func path(x: CGFloat, y: CGFloat, from edge: VerticalEdge = .capitals) -> CGPath {
+      PosterCanvas.path(lines, face, x: x, y: y, from: edge, aligned: .left)
+    }
+  }
+
+  func draw(_ headline: Headline, x: CGFloat, y: CGFloat, from edge: VerticalEdge = .capitals) {
+    fill(headline.path(x: x, y: y, from: edge), with: Self.ink)
+  }
+
+  /// The largest type in which `lines` fit the box, with digits no taller than `tallest`.
+  ///
+  /// The spacing is never opened to fill the measure. The font's width axis does that as
+  /// far as the typeface goes, and what is still too narrow stays short: 11:11 reads as
+  /// one time, not as four strokes.
+  func headline(_ lines: [String], in box: CGSize, tallest: CGFloat) -> Headline {
+    let isSentence = lines.contains { $0.contains(where: \.isLetter) }
+
+    func extent(_ lines: [String], _ face: PosterFace) -> CGSize {
+      CGSize(
+        width: lines.map { face.path($0).boundingBoxOfPath.width }.max() ?? 0,
+        height: face.capHeight + face.leading * CGFloat(lines.count - 1)
+      )
+    }
+
+    let tallest =
+      if isSentence {
+        tallest
+      } else {
+        // Ones may grow a little beyond zeros, not to twice their size.
+        min(
+          tallest,
+          1.25 * typeface.display.capHeight * box.width
+            / extent(lines.map { $0.replacing(/\d/, with: "0") }, typeface.display).width
+        )
       }
 
-    context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+    func fitted(width: CGFloat) -> PosterFace {
+      var face = typeface.display
+      face.width = width
+      if !isSentence {
+        // Digits have nothing below the baseline, and stand closer than words.
+        face.leading = face.capHeight + 14
+      }
+      // The letters change a little with their size, so one step does not get there.
+      for _ in 0..<4 {
+        let size = extent(lines, face)
+        face = face.scaled(
+          by: min(box.width / size.width, box.height / size.height, tallest / face.capHeight))
+      }
+      return face
+    }
+    func headline(_ face: PosterFace) -> Headline {
+      Headline(lines: lines, face: face, size: extent(lines, face))
+    }
+
+    let own = headline(fitted(width: typeface.display.width))
+    if !isSentence, own.size.width > box.width - 0.5 {
+      return own
+    }
+    // As tall as the narrowest letters get, and then as wide as they can be at that height.
+    var face = fitted(width: typeface.displayWidths.lowerBound)
+    var tooWide = typeface.displayWidths.upperBound
+    let height = face.capHeight
+    while tooWide - face.width > 2 {
+      let wider = fitted(width: (face.width + tooWide) / 2)
+      if wider.capHeight > height - 0.5 {
+        face = wider
+      } else {
+        tooWide = wider.width
+      }
+    }
+    return headline(face)
+  }
+
+  private static func path(
+    _ lines: [String],
+    _ face: PosterFace,
+    x: CGFloat,
+    y: CGFloat,
+    from edge: VerticalEdge,
+    aligned alignment: HorizontalEdge
+  ) -> CGPath {
+    let firstBaseline =
+      switch edge {
+      case .capitals: y + face.capHeight
+      case .baseline: y - face.leading * CGFloat(lines.count - 1)
+      }
+    let path = CGMutablePath()
     for (index, text) in lines.enumerated() {
-      let line = Self.line(text, type)
-      let ink = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+      let line = face.path(text)
+      let ink = line.boundingBoxOfPath
       let bearing =
         switch alignment {
         case .left: ink.minX
-        case .center: ink.midX
         case .right: ink.maxX
         }
-      context.textPosition = CGPoint(
-        x: x - bearing,
-        y: firstBaseline + type.leading * CGFloat(index)
+      path.addPath(
+        line,
+        transform: CGAffineTransform(
+          a: 1, b: 0, c: 0, d: -1,
+          tx: x - bearing, ty: firstBaseline + face.leading * CGFloat(index)
+        )
       )
-      CTLineDraw(line, context)
     }
+    return path
   }
 
-  /// Breaks a sentence that is wider than `width` into two lines, as even as its words allow.
-  func lines(_ text: String, _ type: TypeSize = .small, within width: CGFloat) -> [String] {
-    func measure(_ text: String) -> CGFloat {
-      CTLineGetTypographicBounds(Self.line(text, type), nil, nil, nil)
-    }
-    guard measure(text) > width else { return [text] }
-
-    let words = text.split(separator: " ")
-    let candidates = words.indices.dropFirst().map { index in
-      [words[..<index], words[index...]].map { $0.joined(separator: " ") }
-    }
-    func widest(_ lines: [String]) -> CGFloat {
-      lines.map(measure).max() ?? 0
-    }
-    return candidates.min { widest($0) < widest($1) } ?? [text]
-  }
-
-  private static func line(_ text: String, _ type: TypeSize) -> CTLine {
-    CTLineCreateWithAttributedString(
-      NSAttributedString(
-        string: text,
-        attributes: [
-          .font: type.font,
-          .tracking: type.tracking,
-          NSAttributedString.Key(kCTForegroundColorAttributeName as String): ink,
-        ]
-      )
-    )
-  }
-
-  enum DigitSpacing {
-    /// As the font spaces them.
-    case natural
-    /// The same distance between the ink of all neighbors.
-    case even(CGFloat)
-  }
-
-  /// Digits that fill `rect` from side to side and stand on its lower edge.
+  /// Two digits that fill `rect` from side to side, `gap` apart.
   ///
-  /// Every time gets the same height and the same measure. The font's width axis
-  /// makes up the difference, so 06:55 is set a little narrower than 17:10. A line of
-  /// ones is still short at the font's widest, and is spread.
-  func digits(
-    _ text: String,
-    in rect: CGRect,
-    weight: CGFloat,
-    spacing: DigitSpacing = .natural
-  ) -> CGPath {
-    let base = UIFont.systemFont(ofSize: 1_000) as CTFont
+  /// Every pair gets the same height and the same measure. The font's width axis makes up
+  /// the difference. A pair of ones is still short at the font's widest, and moves apart:
+  /// here the digits are the frame of the light and have to reach its corners.
+  func digits(_ text: String, in rect: CGRect, gap: CGFloat) -> CGPath {
 
     func set(width: CGFloat, spread: CGFloat = 0) -> CGPath {
-      // The tags spell "wght", "wdth" and "opsz".
-      let axes: [Int: CGFloat] = [0x7767_6874: weight, 0x7764_7468: width, 0x6f70_737a: 96]
-      let descriptor = CTFontDescriptorCreateWithAttributes(
-        [kCTFontVariationAttribute: axes] as CFDictionary)
-      let font = CTFontCreateCopyWithAttributes(base, 1_000, nil, descriptor)
-
-      func glyph(_ character: Character) -> (path: CGPath, advance: CGFloat) {
-        var unit = Array(String(character).utf16)
-        var glyph = CGGlyph()
-        var advance = CGSize.zero
-        CTFontGetGlyphsForCharacters(font, &unit, &glyph, 1)
-        CTFontGetAdvancesForGlyphs(font, .horizontal, &glyph, &advance, 1)
-        return (CTFontCreatePathForGlyph(font, glyph, nil) ?? CGMutablePath(), advance.width)
-      }
-
-      // The top of a 1 is flat, so it tells the height of the digits.
-      let height = glyph("1").path.boundingBoxOfPath.height
-      let scale = rect.height / height
+      let face = PosterFace(
+        size: 1_000, leading: 0, weight: typeface.windowWeight, width: width, tracking: 0)
+      let scale = rect.height / face.capHeight
       let line = CGMutablePath()
       var x: CGFloat = 0
       for character in text {
-        let (path, advance) = glyph(character)
-        let ink = path.boundingBoxOfPath
-        // The colon is drawn for lowercase; between digits it stands in the middle.
-        let lift = character == ":" ? height / 2 - ink.midY : 0
-        switch spacing {
-        case .natural:
-          line.addPath(path, transform: CGAffineTransform(translationX: x, y: lift))
-          x += advance + spread / scale
-        case .even(let gap):
-          line.addPath(path, transform: CGAffineTransform(translationX: x - ink.minX, y: lift))
-          x += ink.width + (gap + spread) / scale
-        }
+        let digit = face.path(String(character))
+        let ink = digit.boundingBoxOfPath
+        line.addPath(digit, transform: CGAffineTransform(translationX: x - ink.minX, y: 0))
+        x += ink.width + (gap + spread) / scale
       }
-      let ink = line.boundingBoxOfPath
       var place = CGAffineTransform(
-        a: scale, b: 0, c: 0, d: -scale,
-        tx: rect.minX - ink.minX * scale, ty: rect.maxY
-      )
+        a: scale, b: 0, c: 0, d: -scale, tx: rect.minX, ty: rect.maxY)
       return line.copy(using: &place)!
     }
 

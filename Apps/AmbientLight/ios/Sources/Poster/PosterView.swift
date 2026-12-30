@@ -8,6 +8,9 @@ struct PosterView: View {
   /// Not in `AppStorage`, unlike the other choices: the carousel writes it while it scrolls,
   /// and it would come back from there as a new position, which ends the scroll with a jump.
   @State private var style = PosterStyle.saved
+  /// Like the faces of a watch, each layout keeps its own.
+  @State private var typefaces = Dictionary(
+    uniqueKeysWithValues: PosterStyle.allCases.map { ($0, PosterTypeface.saved(for: $0)) })
   @AppStorage(PosterFormat.storageKey) private var format = PosterFormat.story
   @AppStorage("posterHasGrain") private var hasGrain = true
 
@@ -15,12 +18,12 @@ struct PosterView: View {
 
   /// The latest finished drawing of each layout. The one before it stays until a choice is
   /// drawn, which is too short a wait to show anything in between.
-  @State private var drawings: [PosterStyle: CGImage] = [:]
+  @State private var prints: [PosterStyle: Print] = [:]
 
-  /// What all layouts are drawn again for.
-  private struct Print: Equatable {
-    let format: PosterFormat
-    let hasGrain: Bool
+  /// A poster with its drawing.
+  private struct Print {
+    let poster: Poster
+    let image: CGImage
   }
 
   var body: some View {
@@ -34,8 +37,22 @@ struct PosterView: View {
 
         layout {
           PosterCarousel(
-            style: $style, format: format, drawings: drawings, description: description)
-          PosterOptions(format: $format, hasGrain: $hasGrain, isWide: isWide)
+            style: $style, format: format, drawings: prints.mapValues(\.image),
+            description: description)
+
+          let options = isWide
+            ? AnyLayout(HStackLayout(spacing: 0))
+            : AnyLayout(VStackLayout(spacing: 16))
+          options {
+            PosterTypefaces(typeface: typeface, sample: sample, isWide: isWide)
+            PosterOptions(format: $format, hasGrain: $hasGrain, isWide: isWide)
+          }
+          // Three equal columns in both rows, or two columns as wide as their names.
+          .frame(maxWidth: 360)
+          .fixedSize(horizontal: isWide, vertical: false)
+          .padding(.horizontal, isWide ? 24 : 16)
+          // Larger names would take the place of the poster. Held down, each one shows larger.
+          .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
         .padding(.top, 8)
         .padding(.bottom, 16)
@@ -54,7 +71,7 @@ struct PosterView: View {
             item: poster(style),
             preview: SharePreview(
               "Dusklit",
-              image: drawings[style].map { Image(decorative: $0, scale: 1) }
+              image: prints[style].map { Image(decorative: $0.image, scale: 1) }
                 ?? Image(systemName: "photo")
             )
           )
@@ -66,36 +83,62 @@ struct PosterView: View {
     .onChange(of: style) {
       style.save()
     }
-    .task(id: Print(format: format, hasGrain: hasGrain)) {
+    .task(id: posters) {
       await draw()
     }
   }
 
-  private func poster(_ style: PosterStyle) -> Poster {
-    Poster(moment: moment, style: style, format: format, hasGrain: hasGrain)
+  /// The typeface of the layout in the middle.
+  private var typeface: Binding<PosterTypeface> {
+    Binding {
+      typefaces[style]!
+    } set: { typeface in
+      typefaces[style] = typeface
+      typeface.save(for: style)
+    }
   }
 
-  /// Draws all layouts, from the chosen one outwards.
+  private func poster(_ style: PosterStyle) -> Poster {
+    Poster(
+      moment: moment, style: style, format: format, typeface: typefaces[style]!,
+      hasGrain: hasGrain
+    )
+  }
+
+  private var posters: [Poster] {
+    PosterStyle.allCases.map(poster)
+  }
+
+  /// Draws the layouts that have changed, from the chosen one outwards.
   private func draw() async {
     let chosen = PosterStyle.allCases.firstIndex(of: style)!
     func distance(_ index: Int) -> Int { abs(index - chosen) }
     let order = PosterStyle.allCases.indices.sorted { distance($0) < distance($1) }
 
     // Those in sight change together.
-    var inSight: [PosterStyle: CGImage] = [:]
+    var inSight: [PosterStyle: Print] = [:]
     for index in order {
-      let style = PosterStyle.allCases[index]
-      // A failure leaves the drawing before it, and a cancellation is followed by the next.
-      let image = try? await poster(style).image(scale: 1.25)
-      guard !Task.isCancelled else { return }
-      if distance(index) <= 1 {
-        inSight[style] = image
-      } else {
-        drawings.merge(inSight) { $1 }
+      if distance(index) > 1, !inSight.isEmpty {
+        prints.merge(inSight) { $1 }
         inSight = [:]
-        drawings[style] = image ?? drawings[style]
+      }
+      let poster = poster(PosterStyle.allCases[index])
+      guard prints[poster.style]?.poster != poster else { continue }
+      // A failure leaves the drawing before it, and a cancellation is followed by the next.
+      let image = try? await poster.image(scale: 1.25)
+      guard !Task.isCancelled else { return }
+      guard let image else { continue }
+      if distance(index) <= 1 {
+        inSight[poster.style] = Print(poster: poster, image: image)
+      } else {
+        prints[poster.style] = Print(poster: poster, image: image)
       }
     }
+  }
+
+  /// The hour of the moment, to show the typefaces with.
+  private var sample: String {
+    String(moment.time.prefix(2))
   }
 
   private var description: String {
@@ -117,33 +160,40 @@ private struct PosterCarousel: View {
       // neighbors stay in sight on either side.
       let width = min(geometry.size.width * 0.74, geometry.size.height * 0.66)
 
-      ScrollView(.horizontal) {
-        LazyHStack(spacing: 20) {
-          ForEach(PosterStyle.allCases) { option in
-            PosterPage(
-              title: option.title,
-              description: description,
-              drawing: drawings[option],
-              format: format,
-              isChosen: option == style
-            ) {
-              withAnimation(.snappy) { style = option }
+      ScrollViewReader { proxy in
+        ScrollView(.horizontal) {
+          LazyHStack(spacing: 20) {
+            ForEach(PosterStyle.allCases) { option in
+              PosterPage(
+                title: option.title,
+                description: description,
+                drawing: drawings[option],
+                format: format,
+                isChosen: option == style
+              ) {
+                withAnimation(.snappy) { style = option }
+              }
+              .frame(width: width)
+              .scrollTransition(.interactive, axis: .horizontal) { page, phase in
+                page.scaleEffect(1 - 0.1 * abs(phase.value))
+              }
+              .accessibilityIdentifier("poster.style.\(option.rawValue)")
             }
-            .frame(width: width)
-            .scrollTransition(.interactive, axis: .horizontal) { page, phase in
-              page.scaleEffect(1 - 0.1 * abs(phase.value))
-            }
-            .accessibilityIdentifier("poster.style.\(option.rawValue)")
           }
+          .scrollTargetLayout()
+          .accessibilityElement(children: .contain)
+          .accessibilityLabel("Layout")
         }
-        .scrollTargetLayout()
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Layout")
+        .safeAreaPadding(.horizontal, (geometry.size.width - width) / 2)
+        .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
+        .scrollPosition(id: Binding(get: { style }, set: { style = $0 ?? style }))
+        .scrollIndicators(.hidden)
+        // Pages of another width leave a different one in the middle, for example after a
+        // turn of the phone, while the buttons still change the chosen one.
+        .onChange(of: width) {
+          proxy.scrollTo(style, anchor: .center)
+        }
       }
-      .safeAreaPadding(.horizontal, (geometry.size.width - width) / 2)
-      .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
-      .scrollPosition(id: Binding(get: { style }, set: { style = $0 ?? style }))
-      .scrollIndicators(.hidden)
     }
   }
 }
@@ -224,7 +274,48 @@ private struct DissolveTransition: Transition {
   }
 }
 
-/// Chooses the format of the poster and whether it has a grain.
+/// Chooses the typeface of the layout in the middle.
+private struct PosterTypefaces: View {
+
+  @Binding var typeface: PosterTypeface
+  let sample: String
+  let isWide: Bool
+
+  var body: some View {
+    let layout = isWide
+      ? AnyLayout(VStackLayout(spacing: 12))
+      : AnyLayout(HStackLayout(spacing: 8))
+
+    layout {
+      ForEach(PosterTypeface.allCases) { option in
+        PosterOptionButton(title: option.title, isChosen: option == typeface) {
+          typeface = option
+        } icon: {
+          Text(sample)
+            .font(option.sampleFont)
+            .accessibilityHidden(true)
+        }
+        .accessibilityIdentifier("poster.typeface.\(option.rawValue)")
+      }
+    }
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel("Typeface")
+  }
+}
+
+extension PosterTypeface {
+
+  /// Close to the type of the posters, at the size of a button.
+  fileprivate var sampleFont: Font {
+    switch self {
+    case .expanded: .system(size: 18, weight: .medium).width(.expanded)
+    case .compressed: .system(size: 26, weight: .heavy).width(.compressed)
+    case .thin: .system(size: 24, weight: .thin)
+    }
+  }
+}
+
+/// Chooses the format of all posters and whether they have a grain.
 private struct PosterOptions: View {
 
   @Binding var format: PosterFormat
@@ -234,7 +325,7 @@ private struct PosterOptions: View {
   var body: some View {
     let layout = isWide
       ? AnyLayout(VStackLayout(spacing: 12))
-      : AnyLayout(HStackLayout(spacing: 12))
+      : AnyLayout(HStackLayout(spacing: 8))
 
     layout {
       ForEach(PosterFormat.allCases) { option in
@@ -249,21 +340,21 @@ private struct PosterOptions: View {
         .accessibilityIdentifier("poster.format.\(option.rawValue)")
       }
 
-      Divider()
-        .frame(width: isWide ? 44 : nil, height: isWide ? nil : 44)
-        .padding(isWide ? .vertical : .horizontal, 4)
-
       PosterOptionButton(title: "Grain", isChosen: hasGrain) {
         hasGrain.toggle()
       } icon: {
         Image(systemName: "aqi.medium")
           .font(.system(size: 22, weight: .medium))
       }
+      // Between the buttons, so that it takes no part in the columns.
+      .overlay(alignment: isWide ? .top : .leading) {
+        Rectangle()
+          .fill(.separator)
+          .frame(width: isWide ? 44 : 1, height: isWide ? 1 : 44)
+          .offset(x: isWide ? 0 : -4, y: isWide ? -6 : 0)
+      }
       .accessibilityIdentifier("poster.grain")
     }
-    .padding(.horizontal, 24)
-    // Larger names would take the place of the poster. Held down, each one shows larger.
-    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
   }
 }
 
@@ -291,7 +382,7 @@ private struct PosterOptionButton<Icon: View>: View {
           .font(.footnote.weight(.medium))
           .fixedSize()
       }
-      .frame(minWidth: 60)
+      .frame(minWidth: 72, maxWidth: .infinity)
       .contentShape(.rect)
     }
     .buttonStyle(LookButtonStyle())

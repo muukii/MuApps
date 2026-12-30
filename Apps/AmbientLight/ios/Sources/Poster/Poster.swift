@@ -12,6 +12,7 @@ nonisolated struct Poster: Equatable, Sendable {
   let moment: PosterMoment
   let style: PosterStyle
   let format: PosterFormat
+  let typeface: PosterTypeface
   let hasGrain: Bool
 
   /// - Parameter scale: The pixels for each point of the poster's format.
@@ -19,7 +20,7 @@ nonisolated struct Poster: Equatable, Sendable {
   func image(scale: CGFloat) async throws -> CGImage {
     guard
       let canvas = PosterCanvas(
-        moment: moment, format: format, hasGrain: hasGrain, scale: scale)
+        moment: moment, format: format, typeface: typeface, hasGrain: hasGrain, scale: scale)
     else {
       throw DrawingError()
     }
