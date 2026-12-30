@@ -6,11 +6,12 @@ import Camera
 import CoreImage
 import CoreMedia
 import CoreVideo
+import FargMotionBlur
 import ImageIO
 @preconcurrency import MetalKit
 import SwiftUI
 
-/// A display-only grade for the current camera configuration. A nil Look
+/// The grade shared by the live preview and captured media. A nil Look
 /// gives a managed Rec.709 preview using the editor's default conversion.
 @MainActor
 struct CameraMonitor {
@@ -18,6 +19,12 @@ struct CameraMonitor {
   private let renderer: FargFrameRenderer
 
   var look: LUT? { recipe.colorGradePipeline.lookLUT }
+
+  /// Rec.709 is a viewing aid. Only an authored Look adds a second movie.
+  var movieRecipe: FargVideoRenderRecipe? {
+    guard look != nil else { return nil }
+    return FargVideoRenderRecipe(frame: recipe, motionBlur: .disabled)
+  }
 
   init(profile: VideoRecordingProfile, lookID: LUT.ID?, library: LUTLibrary) throws {
     let look = try lookID.map { id in
@@ -99,15 +106,14 @@ struct CameraMonitorView: UIViewRepresentable {
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
     func draw(in view: MTKView) {
-      guard let monitor, let frame = output?.takeLatestFrame(),
-        let destination = monitor.recipe.outputColorSpace
-      else { return }
+      guard let monitor, let frame = output?.takeLatestFrame() else { return }
       do {
         let image = try monitor.image(
           from: frame.pixelBuffer,
           orientation: frame.orientation,
           time: frame.presentationTime
         )
+        let destination = monitor.recipe.outputColorSpace ?? .rec709
         try surface.present(image, in: view, colorSpace: destination.coreMediaDeliveryColorSpace)
       } catch {
         isPaused = true

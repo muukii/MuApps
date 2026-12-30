@@ -30,8 +30,8 @@ container's previous export results.
 - Färg does not collect or transmit personal data. It has no account system,
   developer-operated server, analytics, advertising, or tracking.
 - Videos and LUTs explicitly selected through Photos, Files, or Shortcuts, and
-  clips recorded with Färg's camera, are processed on device. Photos and Files
-  source movies are not copied into Färg's container; app-owned Shortcut
+  clips and photos captured with Färg's camera, are processed on device.
+  Photos and Files source movies stay in place. App-owned Shortcut
   inputs, camera working copies, and rendered outputs remain inside the local
   app container or cache.
 - The Settings screen's **Privacy Policy** row opens the published policy in
@@ -246,7 +246,9 @@ container's previous export results.
   strip opens, it uses one ungraded camera still for comparison. If a still
   is unavailable, the names remain selectable. Tapping a choice updates the
   live view and moves the white outline and checkmark without closing the
-  strip. A reminder says **Recordings keep their original color.**
+  strip. The strip explains which assets the current mode and selection save.
+  Mode and preview selection are locked while recording, finishing a clip,
+  or saving a photo.
 - The first visit starts at **Original**. Färg remembers the last selection
   on this device across camera sessions and app launches. A Look is restored
   by library ID using the current recording profile. If it has been deleted,
@@ -264,25 +266,43 @@ container's previous export results.
   editing effects.
 - The top capsule shows the recording encoding (**Apple Log 2**, **Apple Log**,
   or **Standard**) and switches to a red elapsed-time counter while recording.
-- Recording runs only while the shutter is held. Touching down starts a clip,
+- The segmented control above the shutter starts in **Video**. Switching to
+  **Photo** keeps the video session, framing and selected preview. Tap the
+  white shutter or release Camera Control or a volume button to save a single
+  JPEG to Photos at video-frame resolution. The image uses the latest oriented
+  camera buffer before preview downsampling, without interface overlays.
+  Original keeps ungraded values (including flat Log), Rec.709 uses the view
+  assist, and a Look bakes in its grade. No movie or editor clip is created.
+  While saving, the shutter shows a spinner and ignores more presses. Success
+  shows **Photo saved** for the first photo and a count for subsequent photos.
+  An unavailable frame or failed save shows an alert.
+- In **Video**, recording runs only while the red shutter is held. Touching down starts a clip,
   and lifting the finger stops it; a system-cancelled touch, such as leaving
   the app, also stops it. Camera Control and the volume buttons behave the same
   way: holding records and releasing stops. Each hold becomes one separate clip.
   Releasing before 0.5 seconds discards the recording as an accidental tap.
   While a released clip is finishing, new presses are ignored. VoiceOver exposes
   the shutter as a **Record** button whose activation starts or stops a clip.
-- **Hold to record** appears above the shutter until the first clip exists. The
+- In **Video**, **Hold to record** appears above the shutter until the first clip exists. The
   leading thumbnail shows the latest clip and the number of clips recorded in
   this camera session.
 - Every finished clip is immediately saved to Photos as an original, ungraded
   movie, using add-only Photos access when no broader access exists. If saving
   fails, the camera reports it once per camera session and the clip remains
   available to edit.
+- With a **Look LUT**, after saving the original Färg automatically renders a
+  second HEVC movie using that clip's preview grade at source display resolution
+  with the original timing and audio, if present. **Saving Look video…** appears
+  during this work. Changing Looks for the next clip cannot change that render.
+  Original and Rec.709 save only the original movie. A failed Look export or
+  import leaves the original intact. The camera reports the failure, or
+  the home screen receives it if the camera has already closed.
 - The trailing **Edit Clips** action closes the camera and opens all clips
   recorded in that camera session, in recording order, as one new editor batch.
-  It and the close control are disabled while a clip is recording or
-  finishing. **Edit Clips** also stays disabled until every finished clip has
-  joined the batch. Closing the camera without editing keeps the Photos copies.
+  It and the close control are disabled during a photo save and while a clip
+  is recording or finishing. **Edit Clips** stays disabled until every clip has
+  joined the batch. Only originals enter the batch and clip count. Closing
+  the camera or opening the editor does not cancel a pending Look save.
 - Camera clips start with their recorded profile as **Video Input** (Apple Log
   2 / Apple Wide Gamut or Apple Log / BT.2020; As Recorded for standard color),
   because Färg authored the recording. The Look active when **Edit Clips**
@@ -291,7 +311,7 @@ container's previous export results.
   strategy in all three cases. Information names their source **Camera**.
 - Each clip is edited from an app-cache working copy rather than the Photos
   asset. That copy is deleted once the editor, every export that reads it, and
-  its Photos save have released it.
+  its Photos saves have released it.
 - Closing the camera restores Färg's mixed-playback audio session.
 
 ## Shortcuts
