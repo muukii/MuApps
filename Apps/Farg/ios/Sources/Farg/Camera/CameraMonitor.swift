@@ -28,16 +28,21 @@ struct CameraMonitor {
     }
     recipe = try FargFrameRenderRecipe(
       input: profile.videoInputColorSpace,
-      plan: ColorGradePipelinePlan(
-        inputConversionMode: .daVinciWideGamutIntermediate,
-        baseLUT: nil,
-        lookLUT: look
-      ),
+      plan: Self.plan(for: look),
       library: library
     )
     renderer = FargFrameRenderer(
       outputColorSpace: recipe.outputColorSpace?.coreMediaDeliveryColorSpace,
       deliveryMode: recipe.colorGradePipeline.deliveryMode
+    )
+  }
+
+  /// Use the same input strategy for the live view and the picker's stills.
+  static func plan(for look: LUT?) throws -> ColorGradePipelinePlan {
+    try ColorGradePipelinePlan(
+      inputConversionMode: .daVinciWideGamutIntermediate,
+      baseLUT: nil,
+      lookLUT: look
     )
   }
 
@@ -109,5 +114,70 @@ struct CameraMonitorView: UIViewRepresentable {
         onFailure?(error)
       }
     }
+  }
+}
+
+/// Subscribe only long enough to get one ungraded frame. Every visible candidate
+/// then renders from the same bounded still, independently of live monitoring.
+struct CameraPreviewStill: UIViewRepresentable {
+  let camera: VideoCameraProxy
+  let onCapture: (LUTPreviewSourceImage) -> Void
+
+  final class Surface: UIView {
+    var capture: Task<Void, Never>?
+  }
+
+  func makeUIView(context: Context) -> Surface {
+    let surface = Surface()
+    surface.isUserInteractionEnabled = false
+    guard let output = camera.makePreviewOutput(for: surface.layer) else { return surface }
+    let input = camera.profile.videoInputColorSpace
+    surface.capture = Task { [onCapture] in
+      for _ in 0..<30 {
+        do {
+          try await Task.sleep(for: .milliseconds(34))
+        } catch {
+          return
+        }
+        guard let frame = output.takeLatestFrame() else { continue }
+        let source = CIImage(
+          cvPixelBuffer: frame.pixelBuffer,
+          options: input == nil ? [:] : [.colorSpace: NSNull()]
+        ).oriented(frame.orientation)
+        if let still = await Self.makeStill(source, input: input), !Task.isCancelled {
+          onCapture(still)
+        }
+        return
+      }
+    }
+    return surface
+  }
+
+  func updateUIView(_ surface: Surface, context: Context) {}
+
+  static func dismantleUIView(_ surface: Surface, coordinator: Void) {
+    surface.capture?.cancel()
+  }
+
+  @concurrent
+  static func makeStill(
+    _ source: CIImage, input: ColorSpaceDescriptor?
+  ) async -> LUTPreviewSourceImage? {
+    let longestEdge = max(source.extent.width, source.extent.height)
+    let scale = min(1, CGFloat(LUTPreviewSourceImage.maximumPixelSize) / longestEdge)
+    let scaled = source.transformed(by: .init(scaleX: scale, y: scale))
+    let bounds = CGRect(
+      x: 0, y: 0, width: scaled.extent.width.rounded(), height: scaled.extent.height.rounded()
+    )
+    let colorSpace = FargVideoOutputColorSpace.rec709.coreMediaDeliveryColorSpace
+    // Keep Log code values intact for the thumbnail renderer's input transform.
+    guard let prepared = try? FargCIContext.prepareForMaterialization(
+      scaled, deliveryMode: input == nil ? .colorManaged : .unmanagedNumeric,
+      destinationColorSpace: colorSpace
+    ), let image = FargCIContext.shared.createCGImage(
+      prepared, from: bounds,
+      format: .RGBA8, colorSpace: colorSpace, deferred: false
+    ) else { return nil }
+    return LUTPreviewSourceImage(id: UUID().uuidString, image: image, inputColorSpace: input)
   }
 }

@@ -17,6 +17,13 @@ struct CameraRecording: Identifiable {
   var id: VideoClip.ID { clip.id }
 }
 
+/// Original uses the native preview. Rec.709 has an active monitor but no Look.
+enum CameraPreviewSelection: Codable, Hashable {
+  case original
+  case rec709
+  case look(LUT.ID)
+}
+
 /// Drives Färg's hold-to-record camera.
 ///
 /// Recording runs only while the shutter is held, and each hold becomes one
@@ -29,7 +36,53 @@ final class CameraCaptureModel {
   /// Nil keeps the native camera preview and releases the custom frame reader.
   private(set) var monitor: CameraMonitor?
 
-  func startMonitoring(profile: VideoRecordingProfile, lookID: LUT.ID?, library: LUTLibrary) {
+  private let defaults: UserDefaults
+  private static let selectionKey = "camera.previewSelection"
+
+  init(defaults: UserDefaults = .standard) {
+    self.defaults = defaults
+  }
+
+  var previewSelection: CameraPreviewSelection {
+    guard let monitor else { return .original }
+    if let look = monitor.look { return .look(look.id) }
+    return .rec709
+  }
+
+  /// Resolve the saved ID against the current library and recording profile.
+  func restorePreview(profile: VideoRecordingProfile, library: LUTLibrary) {
+    guard let data = defaults.data(forKey: Self.selectionKey),
+      let selection = try? JSONDecoder().decode(CameraPreviewSelection.self, from: data)
+    else {
+      monitor = nil
+      return
+    }
+    applyPreview(selection, profile: profile, library: library)
+  }
+
+  func selectPreview(
+    _ selection: CameraPreviewSelection, profile: VideoRecordingProfile, library: LUTLibrary
+  ) {
+    guard selection != previewSelection else { return }
+    applyPreview(selection, profile: profile, library: library)
+    if monitor != nil {
+      defaults.set(try? JSONEncoder().encode(selection), forKey: Self.selectionKey)
+    }
+  }
+
+  private func applyPreview(
+    _ selection: CameraPreviewSelection, profile: VideoRecordingProfile, library: LUTLibrary
+  ) {
+    let lookID: LUT.ID?
+    switch selection {
+    case .original:
+      stopMonitoring()
+      return
+    case .rec709:
+      lookID = nil
+    case .look(let id):
+      lookID = id
+    }
     do {
       monitor = try CameraMonitor(profile: profile, lookID: lookID, library: library)
     } catch {
@@ -39,6 +92,7 @@ final class CameraCaptureModel {
 
   func stopMonitoring(error: (any Error)? = nil) {
     monitor = nil
+    defaults.removeObject(forKey: Self.selectionKey)
     if let error { alertMessage = error.localizedDescription }
   }
 

@@ -1097,19 +1097,83 @@ struct LUTInputRecipeTests {
   }
 
   @Test
-  func cameraMonitorFallsBackToOriginalIfTheLookDisappears() throws {
+  func cameraPickerBoundsTheStillAndPreservesLogCodeValues() async throws {
+    let source = CIImage(
+      cvPixelBuffer: try Self.makeCameraLogBuffer(width: 640, height: 360),
+      options: [.colorSpace: NSNull()]
+    )
+    let input = ColorSpaceDescriptor.Apple.appleLog2WideGamut
+    let result = await CameraPreviewStill.makeStill(source, input: input)
+    let still = try #require(result)
+    #expect(still.inputColorSpace == input)
+    #expect(still.image.width == LUTPreviewSourceImage.maximumPixelSize)
+    #expect(still.image.height == 169)
+    // The left gray patch is 320 in 10-bit video range (64...940).
+    let patch = try #require(still.image.cropping(to: CGRect(x: 70, y: 80, width: 4, height: 4)))
+    let pixel = Self.unmanagedRGBA8CenterPixel(in: patch)
+    #expect(abs(Int(pixel.red) - 75) <= 2)
+  }
+
+  @Test
+  func cameraRestoresTheLastPreviewForTheCurrentProfile() throws {
     let fixture = LUTLibraryTestFixture()
-    defer { fixture.removeFiles() }
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer {
+      defaults.removePersistentDomain(forName: suite)
+      fixture.removeFiles()
+    }
+    let library = fixture.library
     let lut = try fixture.importIdentity()
-    let camera = CameraCaptureModel()
-    camera.startMonitoring(profile: .appleLog2, lookID: lut.id, library: fixture.library)
-    #expect(camera.monitor?.look?.id == lut.id)
-    camera.startMonitoring(profile: .standard, lookID: nil, library: fixture.library)
-    #expect(camera.monitor?.recipe.outputColorSpace == .rec709)
-    #expect(camera.monitor?.recipe.feature.cameraLogDecode == nil)
-    camera.startMonitoring(profile: .standard, lookID: "missing", library: fixture.library)
+
+    func reopen() -> CameraCaptureModel {
+      let camera = CameraCaptureModel(defaults: defaults)
+      camera.restorePreview(profile: .appleLog2, library: library)
+      return camera
+    }
+
+    let camera = reopen()
     #expect(camera.monitor == nil)
-    #expect(camera.alertMessage != nil)
+    camera.selectPreview(.look(lut.id), profile: .standard, library: library)
+    let graded = reopen()
+    #expect(graded.monitor?.look?.id == lut.id)
+    #expect(graded.monitor?.recipe.lutInputColorSpace == .Apple.appleLog2WideGamut)
+    graded.selectPreview(.rec709, profile: .standard, library: library)
+    #expect(graded.monitor?.recipe.outputColorSpace == .rec709)
+    #expect(graded.monitor?.recipe.feature.cameraLogDecode == nil)
+    let assisted = reopen()
+    #expect(assisted.previewSelection == .rec709)
+    assisted.selectPreview(.original, profile: .standard, library: library)
+    #expect(reopen().monitor == nil)
+  }
+
+  @Test(arguments: [true, false])
+  func cameraForgetsADeletedOrMovedLook(deleted: Bool) throws {
+    let fixture = LUTLibraryTestFixture()
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer {
+      defaults.removePersistentDomain(forName: suite)
+      fixture.removeFiles()
+    }
+    let lut = try fixture.importIdentity()
+    let camera = CameraCaptureModel(defaults: defaults)
+    camera.selectPreview(.look(lut.id), profile: .appleLog2, library: fixture.library)
+    #expect(camera.monitor?.look?.id == lut.id)
+    if deleted {
+      try fixture.library.delete(lut)
+    } else {
+      try fixture.library.move(lut, to: .base)
+    }
+
+    let reopened = CameraCaptureModel(defaults: defaults)
+    reopened.restorePreview(profile: .standard, library: fixture.library)
+    #expect(reopened.monitor == nil)
+    #expect(reopened.alertMessage != nil)
+    let next = CameraCaptureModel(defaults: defaults)
+    next.restorePreview(profile: .standard, library: fixture.library)
+    #expect(next.monitor == nil)
+    #expect(next.alertMessage == nil)
   }
 
   @Test(arguments: ColorSpaceDescriptor.lutInputOptions)
@@ -1343,11 +1407,11 @@ struct LUTInputRecipeTests {
 
   /// Two gray patches in the video-range, high-bit-aligned format used by
   /// the Log camera. The unequal halves also expose a reversed rotation.
-  private static func makeCameraLogBuffer() throws -> CVPixelBuffer {
+  private static func makeCameraLogBuffer(width: Int = 64, height: Int = 36) throws -> CVPixelBuffer {
     var storage: CVPixelBuffer?
     let attributes = [kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary] as CFDictionary
     let status = CVPixelBufferCreate(
-      nil, 64, 36, kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, attributes, &storage
+      nil, width, height, kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, attributes, &storage
     )
     let buffer = try #require(storage, "10-bit buffer allocation failed: \(status)")
     try #require(CVPixelBufferLockBaseAddress(buffer, []) == kCVReturnSuccess)
@@ -1357,8 +1421,8 @@ struct LUTInputRecipeTests {
       let stride = CVPixelBufferGetBytesPerRowOfPlane(buffer, plane)
       for row in 0..<CVPixelBufferGetHeightOfPlane(buffer, plane) {
         let words = base.advanced(by: row * stride).assumingMemoryBound(to: UInt16.self)
-        for x in 0..<64 {
-          let code: UInt16 = plane == 0 && x < 32 ? 320 : 512
+        for x in 0..<width {
+          let code: UInt16 = plane == 0 && x < width / 2 ? 320 : 512
           words[x] = code << 6
         }
       }
