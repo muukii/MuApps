@@ -11,26 +11,15 @@ struct VideoItemCell: View {
   var downloadManager: DownloadManager?
   var showTimestamp: Bool = false
 
-  private let thumbnailSize = CGSize(width: 120, height: 68)
-  private let cornerRadius: CGFloat = 8
-
   /// Download progress from DownloadManager
   private var downloadProgress: DownloadProgress? {
     guard video.isYouTubeSource else { return nil }
     return downloadManager?.downloadProgress(for: video.videoID)
   }
 
-  /// Playback progress (0.0 to 1.0) for progress bar display
-  private var playbackProgress: Double? {
-    guard let position = video.lastPlaybackPosition,
-          let duration = video.duration,
-          duration > 0 else { return nil }
-    return min(max(position / duration, 0), 1)
-  }
-
   var body: some View {
     HStack(spacing: 12) {
-      thumbnailView
+      VideoThumbnail(video: video)
         .overlay(alignment: .bottomTrailing) {
           if featureFlags.isDownloadFeatureEnabled, downloadManager != nil {
             downloadStatusBadge
@@ -67,54 +56,6 @@ struct VideoItemCell: View {
     }
     .contentShape(Rectangle())
     .modifier(MatchedTransitionModifier(id: video.videoID, namespace: namespace))
-  }
-
-  // MARK: - Thumbnail View
-
-  @ViewBuilder
-  private var thumbnailView: some View {
-    if let thumbnailURLString = video.thumbnailURL,
-       let thumbnailURL = URL(string: thumbnailURLString) {
-      RemoteThumbnailImage(url: thumbnailURL)
-      .frame(width: thumbnailSize.width, height: thumbnailSize.height)
-      .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
-      .overlay(alignment: .bottom) {
-        playbackProgressBar
-      }
-    } else {
-      Rectangle()
-        .fill(Color.gray.opacity(0.3))
-        .frame(width: thumbnailSize.width, height: thumbnailSize.height)
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
-        .overlay {
-          Image(systemName: placeholderSystemImage)
-            .foregroundStyle(.white)
-            .font(.title)
-        }
-        .overlay(alignment: .bottom) {
-          playbackProgressBar
-        }
-    }
-  }
-
-  // MARK: - Playback Progress Bar
-
-  @ViewBuilder
-  private var playbackProgressBar: some View {
-    if let progress = playbackProgress {
-      GeometryReader { geometry in
-        Rectangle()
-          .fill(Color.red)
-          .frame(width: geometry.size.width * progress, height: 3)
-      }
-      .frame(height: 3)
-      .clipShape(
-        UnevenRoundedRectangle(
-          bottomLeadingRadius: cornerRadius,
-          bottomTrailingRadius: progress >= 0.99 ? cornerRadius : 0
-        )
-      )
-    }
   }
 
   // MARK: - Download Status Badge
@@ -198,10 +139,6 @@ struct VideoItemCell: View {
 
   // MARK: - Helpers
 
-  private var placeholderSystemImage: String {
-    video.isAudioOnly ? "waveform" : "play.rectangle"
-  }
-
   private func formatDate(_ date: Date) -> String {
     let formatter = RelativeDateTimeFormatter()
     formatter.unitsStyle = .abbreviated
@@ -240,5 +177,71 @@ private struct CircularProgressView: View {
         .rotationEffect(.degrees(-90))
         .animation(.linear(duration: 0.3), value: progress)
     }
+  }
+}
+
+struct VideoThumbnail: View {
+  let video: VideoItem
+  var thumbnailSize = CGSize(width: 120, height: 68)
+  private let cornerRadius: CGFloat = 8
+
+  /// Playback progress (0.0 to 1.0) for progress bar display
+  private var playbackProgress: Double? {
+    guard let position = video.lastPlaybackPosition,
+          let duration = video.duration,
+          duration > 0 else { return nil }
+    return min(max(position / duration, 0), 1)
+  }
+
+  // MARK: - Thumbnail View
+
+  @ViewBuilder
+  var body: some View {
+    if let thumbnailURLString = video.thumbnailURL,
+       let thumbnailURL = URL(string: thumbnailURLString) {
+      RemoteThumbnailImage(url: thumbnailURL)
+      .frame(width: thumbnailSize.width, height: thumbnailSize.height)
+      .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+      .overlay(alignment: .bottom) {
+        playbackProgressBar
+      }
+    } else {
+      Rectangle()
+        .fill(Color.gray.opacity(0.3))
+        .frame(width: thumbnailSize.width, height: thumbnailSize.height)
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+        .overlay {
+          Image(systemName: placeholderSystemImage)
+            .foregroundStyle(.white)
+            .font(.title)
+        }
+        .overlay(alignment: .bottom) {
+          playbackProgressBar
+        }
+    }
+  }
+
+  // MARK: - Playback Progress Bar
+
+  @ViewBuilder
+  private var playbackProgressBar: some View {
+    if let progress = playbackProgress {
+      GeometryReader { geometry in
+        Rectangle()
+          .fill(Color.red)
+          .frame(width: geometry.size.width * progress, height: 3)
+      }
+      .frame(height: 3)
+      .clipShape(
+        UnevenRoundedRectangle(
+          bottomLeadingRadius: cornerRadius,
+          bottomTrailingRadius: progress >= 0.99 ? cornerRadius : 0
+        )
+      )
+    }
+  }
+
+  private var placeholderSystemImage: String {
+    video.isAudioOnly ? "waveform" : "play.rectangle"
   }
 }

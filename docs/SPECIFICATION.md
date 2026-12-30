@@ -353,7 +353,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - Local storage (SwiftData)
 - List display: thumbnail, title, author (when available), relative time
 - Playback progress bar: red bar on thumbnail bottom showing watch progress
-- Last played time tracking: automatically updated whenever playback position is saved
+- Last played time updates on progress saves after playback. Opening a paused item leaves recency unchanged. Playback within the first five seconds counts toward recency and preserves the previous resume point.
 - Sort options (via menu in top-left toolbar):
   - **Manual**: drag & drop custom ordering in edit mode
   - **Last Played**: sorted by most recently played videos (videos never played fall back to date added)
@@ -428,13 +428,14 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 
 ### Home (HomeView)
 - Empty state with "Try Demo Video" (shown only when both history and playlists are empty)
+- **Recently Played** appears first on iOS and Mac when playback records exist. A horizontal carousel shows the ten most recently played items, newest first, independently of History sorting. Each card shows a thumbnail or media icon, available progress, title and relative play time. Tap or click to open the player. The carousel hides during iOS editing.
 - "Playlists" section: horizontal shelf of playlist cards plus a "New Playlist" card
 - "History" section: list with thumbnails, metadata, and playback progress bars (hidden while history is empty)
 - Toolbar: Sort menu (Manual/Last Played/Date Added), Edit, Settings; Edit mode replaces Settings with Select All / Deselect All
 - Bottom bar: Add Media menu (Browse YouTube / Paste YouTube URL / Import Audio or Video); Edit mode replaces it with the selected count, Add to Playlist, and batch Delete actions
 - On Mac, the window toolbar holds the Sort and Add Media menus; Settings opens from the app menu (⌘,), and there is no Edit button or bottom bar
 - On Mac, the playback control panel sits 12 pt above the window's bottom edge and its buttons are drawn as plain glyphs, as on iOS
-- On wide iPad windows, Playlists and History are centered in a readable column (760 pt); on Mac the list spans the window
+- On wide iPad windows, Recently Played, Playlists and History are centered in a readable column (760 pt); on Mac the list spans the window
 - Navigation uses a single stack on all devices; selecting a history item pushes the player, selecting a playlist card pushes the playlist (no split view / detail pane)
 - Edit mode: History rows use selection controls with no leading minus icons; Manual sort additionally shows drag handles
 - Context menu: selection-aware Add to Playlist (one History row or the current multi-selection), Delete Playlist (playlist cards)

@@ -70,6 +70,8 @@ struct HomeView: View {
   private static let readableListWidth: CGFloat = 760
 
   @Namespace private var namespace
+  @Namespace private var recentNamespace
+  @State private var recentSource: VideoItem.TypedID?
 
   // TODO: Consider moving sorting to SwiftData layer for better performance with large datasets.
   // Current implementation sorts in-memory which may impact performance as history grows.
@@ -196,6 +198,9 @@ struct HomeView: View {
         isEditing = false
       }
     }
+    .onChange(of: selectedVideoItemID) { _, selection in
+      if selection == nil { recentSource = nil }
+    }
     .onChange(of: isEditing) { _, isEditing in
       guard !isEditing else { return }
       selectedHistoryItemIDs.removeAll()
@@ -308,6 +313,9 @@ struct HomeView: View {
       .contentShape(.rect)
     } else {
       List(selection: $selectedHistoryItemIDs) {
+        if !isEditing {
+          recentlyPlayedSection
+        }
         playlistsSection
 
         if !history.isEmpty {
@@ -392,6 +400,41 @@ struct HomeView: View {
   private var readableListMargin: CGFloat? {
     let margin = (listWidth - Self.readableListWidth) / 2
     return margin > 20 ? margin : nil
+  }
+
+  @ViewBuilder
+  private var recentlyPlayedSection: some View {
+    let recent = RecentlyPlayed.items(in: allHistory)
+    if let newest = recent.first {
+      Section {
+        ScrollView(.horizontal) {
+          HStack(alignment: .top, spacing: 12) {
+            ForEach(recent) { item in
+              Button {
+                selectedVideoItemID = item.typedID
+                recentSource = item.typedID
+              } label: {
+                RecentlyPlayedCard(item: item)
+              }
+              .buttonStyle(.plain)
+              .matchedTransitionSource(id: item.videoID, in: recentNamespace)
+            }
+          }
+          .scrollTargetLayout()
+          .padding(.vertical, 4)
+        }
+        .contentMargins(.horizontal, 16, for: .scrollContent)
+        .scrollTargetBehavior(.viewAligned)
+        .scrollIndicators(.hidden)
+        .id(newest.id)
+        .listRowInsets(EdgeInsets())
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+      } header: {
+        Text("Recently Played")
+          .padding(.leading, 4)
+      }
+    }
   }
 
   private var playlistsSection: some View {
@@ -690,7 +733,10 @@ struct HomeView: View {
     PlayerView(videoItem: videoItem)
       .id(videoItem.videoID.rawValue)
       #if os(iOS)
-      .navigationTransition(.zoom(sourceID: videoItem.videoID, in: namespace))
+      .navigationTransition(.zoom(
+        sourceID: videoItem.videoID,
+        in: recentSource == videoItem.typedID ? recentNamespace : namespace
+      ))
       #endif
   }
   
@@ -823,6 +869,39 @@ extension HistorySortOption {
     case .lastPlayed, .dateAdded:
       false
     }
+  }
+}
+
+enum RecentlyPlayed {
+  static func items(in history: [VideoItem]) -> [VideoItem] {
+    history.compactMap { item in
+      item.lastPlayedTime.map { (item, $0) }
+    }
+    .sorted { $0.1 > $1.1 }
+    .prefix(10)
+    .map { $0.0 }
+  }
+}
+
+private struct RecentlyPlayedCard: View {
+  let item: VideoItem
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 5) {
+      VideoThumbnail(video: item, thumbnailSize: CGSize(width: 160, height: 90))
+      Text(item.title ?? item.videoID.rawValue)
+        .font(.subheadline.weight(.semibold))
+        .multilineTextAlignment(.leading)
+        .lineLimit(2, reservesSpace: true)
+      if let date = item.lastPlayedTime {
+        Text(date, format: .relative(presentation: .named, unitsStyle: .abbreviated))
+          .font(.caption)
+          .foregroundStyle(.secondary)
+      }
+    }
+    .frame(width: 160, alignment: .leading)
+    .contentShape(.rect)
+    .accessibilityElement(children: .combine)
   }
 }
 
