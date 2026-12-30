@@ -1,0 +1,110 @@
+name: Distribute to TestFlight
+run-name: TestFlight — ${{ inputs.app }}${{ inputs.build && format(' / {0} {1} ({2})', inputs.platform, inputs.version, inputs.build) || '' }} / dry-run=${{ inputs.dry-run }}
+
+on:
+  workflow_call:
+    inputs:
+      app:
+        required: true
+        type: string
+      builds:
+        description: JSON object that maps each uploaded platform to its version and build
+        required: true
+        type: string
+      dry-run:
+        default: true
+        type: boolean
+    secrets:
+      ASC_TEAM_KEY_ID:
+        required: true
+      ASC_TEAM_ISSUER_ID:
+        required: true
+      ASC_TEAM_KEY_CONTENT:
+        required: true
+  workflow_dispatch:
+    inputs:
+      app:
+        description: App whose uploaded build to distribute (Journal is Tinycurve)
+        required: true
+        type: choice
+        options:
+          - Verse
+          - Journal
+          - AmbientLight
+          - Färg
+      platform:
+        required: true
+        default: iOS
+        type: choice
+        options:
+          - iOS
+          - macOS
+      version:
+        description: Version of the uploaded build, such as 1.2.0
+        required: true
+        type: string
+      build:
+        description: Build number, such as 34
+        required: true
+        type: string
+      dry-run:
+        description: Check the build and groups without adding testers or submitting for beta review
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  distribute:
+    concurrency:
+      group: testflight-${{ inputs.app }}
+      cancel-in-progress: false
+    # Waiting for Apple's processing does not need a macOS runner.
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      APP: ${{ inputs.app }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .mise
+          persist-credentials: false
+
+      - name: Check for external groups
+        id: groups
+        run: |
+          set -euo pipefail
+          enabled="$(jq --arg app "$APP" 'any(.apps[]; .name == $app and (.testflight_external_groups // []) != [])' .mise/appstore-apps.json)"
+          printf 'enabled=%s\n' "$enabled" >> "$GITHUB_OUTPUT"
+          if [[ "$enabled" != true ]]; then
+            echo "$APP has no external TestFlight group in .mise/appstore-apps.json. Nothing was distributed." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: jdx/mise-action@v3
+        if: steps.groups.outputs.enabled == 'true'
+        with:
+          install_args: github:rorkai/App-Store-Connect-CLI
+
+      - name: Distribute to external groups
+        if: steps.groups.outputs.enabled == 'true'
+        env:
+          BUILDS: ${{ inputs.builds }}
+          PLATFORM: ${{ inputs.platform }}
+          VERSION: ${{ inputs.version }}
+          BUILD: ${{ inputs.build }}
+          DRY_RUN: ${{ inputs.dry-run }}
+          MUAPPS_ASC_KEY_ID: ${{ secrets.ASC_TEAM_KEY_ID }}
+          MUAPPS_ASC_ISSUER_ID: ${{ secrets.ASC_TEAM_ISSUER_ID }}
+          MUAPPS_ASC_PRIVATE_KEY: ${{ secrets.ASC_TEAM_KEY_CONTENT }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$BUILDS" ]]; then
+            BUILDS="$(jq -cn '{($ENV.PLATFORM): {version: $ENV.VERSION, build: $ENV.BUILD}}')"
+          fi
+          args=("$APP" --builds "$BUILDS")
+          if [[ "$DRY_RUN" != false ]]; then
+            args+=(--dry-run)
+          fi
+          bash .mise/tools/deploy/distribute.sh "${args[@]}"

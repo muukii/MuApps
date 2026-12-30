@@ -7,6 +7,7 @@
       "bundle_id": "app.muukii.verse",
       "project_path": "Apps/Verse/ios/Project.swift",
       "platforms": ["iOS", "macOS"],
+      "testflight_external_groups": ["Externals"],
       "dependency_paths": ["Shared/MuAppRuntime", "Shared/MuComponents", "Shared/ChatGPTPlan", "submodules/swift-state-graph"]
     },
     {
@@ -15,6 +16,7 @@
       "bundle_id": "app.muukii.journal",
       "project_path": "Apps/Journal/ios/Project.swift",
       "platforms": ["iOS", "macOS"],
+      "testflight_external_groups": ["External"],
       "dependency_paths": ["Shared/MuAppRuntime", "submodules/Brightroom", "submodules/swiftui-snap-dragging-modifier"]
     },
     {
@@ -24,6 +26,7 @@
       "project_path": "Apps/AmbientLight/ios/Project.swift",
       "next_version": "3.0",
       "platforms": ["iOS"],
+      "testflight_external_groups": ["External"],
       "dependency_paths": ["Shared/MuAppRuntime"]
     },
     {
@@ -32,6 +35,7 @@
       "bundle_id": "app.muukii.farg",
       "project_path": "Apps/Farg/ios/Project.swift",
       "platforms": ["iOS"],
+      "testflight_external_groups": ["External"],
       "dependency_paths": [
         "Shared/MuAppRuntime",
         "Shared/MuComponents",

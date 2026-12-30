@@ -76,15 +76,20 @@ def resources(response):
   return data
 
 
-def plan(bundle_id, platforms, next_version=None):
-  if next_version is not None and not (isinstance(next_version, str) and VERSION.fullmatch(next_version)):
-    raise ValueError("The catalog's next_version is invalid")
+def resolve_app(bundle_id):
   apps = resources(asc_json("apps", "list", "--bundle-id", bundle_id, "--paginate"))
   if len(apps) != 1 or apps[0].get("attributes", {}).get("bundleId") != bundle_id:
     raise ValueError("Expected exactly one App Store Connect app matching the catalog bundle ID")
   app_id = apps[0].get("id", "")
   if not isinstance(app_id, str) or not re.fullmatch(r"[0-9]+", app_id):
     raise ValueError("App Store Connect app ID must be numeric")
+  return app_id
+
+
+def plan(bundle_id, platforms, next_version=None):
+  if next_version is not None and not (isinstance(next_version, str) and VERSION.fullmatch(next_version)):
+    raise ValueError("The catalog's next_version is invalid")
+  app_id = resolve_app(bundle_id)
 
   selected = {}
   for platform in platforms:
