@@ -28,6 +28,17 @@ Japanese app localization. Both descriptions disclose the interface language.
 > version. Build 19 is the first one uploaded as 2.0. The App Review Notes were
 > saved to 2.0 the same day, and its review contact is filled in.
 
+> **3.0, on 2026-12-31:** version 2.0 is on the App Store. Version `3.0` (iPhone and
+> iPad) exists in App Store Connect, and build 25 is uploaded. The store text and the
+> App Review Notes in `en/` and `ja/` are rewritten for 3.0 but not saved there yet.
+> The poster section of the privacy policy is not published yet. Nothing has been
+> submitted for review.
+>
+> **Apple TV joins 3.0:** its text is in `app-store-tvos.md`, in `en/` and `ja/`. The deploy
+> catalog now lists tvOS, so the next upload creates the tvOS version 3.0 and sends its
+> first build. None is uploaded yet. The Apple TV section of the privacy policy has to be
+> published too, and its full text entered as the Apple TV privacy policy.
+
 ## Existing App Store Connect record
 
 Verified in App Store Connect on 2026-09-27.

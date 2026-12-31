@@ -39,6 +39,7 @@ on:
         options:
           - iOS
           - macOS
+          - tvOS
       version:
         description: Version of the uploaded build, such as 1.2.0
         required: true

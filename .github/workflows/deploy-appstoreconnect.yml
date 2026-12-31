@@ -32,7 +32,7 @@ on:
           - AmbientLight
           - Färg
       platform:
-        description: Configured platforms to upload (macOS is available for Verse and Journal)
+        description: Configured platforms to upload (macOS for Verse and Journal, tvOS for AmbientLight)
         required: true
         default: all
         type: choice
@@ -40,6 +40,7 @@ on:
           - all
           - iOS
           - macOS
+          - tvOS
       dry-run:
         description: Preview ASC versions and build numbers without creating versions, archiving, or uploading
         required: true

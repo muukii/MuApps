@@ -175,7 +175,9 @@ class DeployTests(unittest.TestCase):
     }
     self.env.update(CREDENTIALS, FIXTURE_ROOT=str(self.root), PATH=f"{self.bin}:{os.environ['PATH']}")
     self.responses = {}
-    for platform, version, build in (("IOS", "7.8.9", "42"), ("MAC_OS", "8.2.0", "81")):
+    for platform, version, build in (
+      ("IOS", "7.8.9", "42"), ("MAC_OS", "8.2.0", "81"), ("TV_OS", "3.0", "5")
+    ):
       self.responses["versions_" + platform] = {
         "data": [
           {
@@ -539,7 +541,7 @@ class DeployTests(unittest.TestCase):
       ("Tinycurve", "iOS, macOS"),
       ("Farg", "iOS"),
       ("Färg", "iOS"),
-      ("AmbientLight", "iOS"),
+      ("AmbientLight", "iOS, tvOS"),
     ):
       with self.subTest(app=app):
         result = self.run_deploy(app, "--dry-run")
