@@ -1,7 +1,7 @@
 import Foundation
 
 /// A place on Earth, in degrees. North and east are positive.
-nonisolated struct GeographicCoordinate: Equatable, Sendable {
+nonisolated struct GeographicCoordinate: Equatable, Codable, Sendable {
   var latitude: Double
   var longitude: Double
 

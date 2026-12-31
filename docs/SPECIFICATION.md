@@ -954,6 +954,37 @@ The light is the same on all of them. What surrounds it is described for iPhone 
   screen, any open sheet closes, and Dusklit releases its idle-timer override so the device can sleep.
   Tapping **Light off** wakes the light and restores normal keep-awake behavior.
 
+### Weather
+- iPhone and iPad can show the next 24 hours of weather on the light. It is off until
+  **Show Weather** is turned on in the settings. It never changes the light itself.
+- **What it shows**: the temperature now in large, light digits with the condition
+  beside it, and below them one white line that follows the temperature from now, at the
+  dot on its left, for 24 hours. The line leaves out small ups and downs; the numbers are
+  the forecast's own. The highest and the lowest temperature stand at the line where
+  there is room.
+- Rain hangs from the line as short strokes and snow as dots, longer the more falls in
+  that hour. Less than 0.1 mm in an hour is left out. Open circles mark sunrise and
+  sunset. Under the line stand only the times of **Now**, the first rain or snow, sunrise
+  and sunset; one that would touch another is left out.
+- It lies at the lower leading corner, at most 420 points wide, with the Apple Weather
+  mark in the lower trailing corner. The text and the line are always white. At night
+  they dim to 80%. Small text is faint over a bright morning.
+- It appears once the controls are hidden, and gives way to them, to the introduction
+  and to the resting screen of the timer.
+- While the ruler shows a later time, the line starts there and **Now** becomes that
+  time. For an earlier time there is no weather.
+- Temperatures use the unit the person has chosen for the system, and times its clock.
+  Text grows with the system's text size, less far on a phone on its side. VoiceOver reads
+  the temperature, the condition, the range of the day and the first rain or snow, and for
+  a later start also its time.
+- **Source**: Apple Weather, asked once an hour while the light is on, for the place
+  rounded to 0.1°. The last forecast is stored on the device and shown at once at the next
+  launch. Without a connection it stays for up to 12 hours, then the weather disappears.
+- Without a known place there is no weather, since an estimate could be far away. Nor is
+  there any after a permission for one time has ended, until location is allowed again.
+  Turning the weather or location off erases the stored forecast.
+- The Apple TV version, the web version, the widget and posters show no weather.
+
 ### Widget
 - **Sky Light** shows the light of the sky right now on the Home Screen, in the
   small, medium and large sizes. It fills the widget to its edges and carries no
@@ -977,13 +1008,17 @@ The light is the same on all of them. What surrounds it is described for iPhone 
 ### Settings
 - The gear button opens the **Settings** sheet over the controls. It shows the
   map of the place in use, the sun's height or the moon's lit share, how location
-  is used, **Privacy Policy** and **Contact Support**.
+  is used, **Show Weather**, **Weather Data Sources**, **Privacy Policy** and
+  **Contact Support**.
+- **Show Weather** says that Apple receives the approximate location for it, or, without
+  a known place, that the weather needs one. **Weather Data Sources** opens Apple's page
+  about where its weather comes from.
 - The controls stay while the settings are open.
 - The privacy link opens the app's published policy; the support action opens
   an email addressed to the public support contact. No message is sent automatically.
 - Opening the settings preserves the running timer. **Done** or
   dismissing the sheet returns to the light controls.
-- Preferences, including the chosen light, and the approximate place are stored on the device using UserDefaults. The app bundles a
+- Preferences, including the chosen light, and the approximate place are stored on the device using UserDefaults, and the last weather forecast in the app's caches. The app bundles a
   privacy manifest declaring this use, no tracking, and no collected data.
 
 ### Apple TV

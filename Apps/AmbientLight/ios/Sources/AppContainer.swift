@@ -13,6 +13,7 @@ final class AppContainer {
   let defaults: UserDefaults
   let screenBrightness: ScreenBrightness
   let observerLocation: ObserverLocation
+  let weatherReport = WeatherReport()
 
   init(defaults: UserDefaults = .standard) {
     self.defaults = defaults

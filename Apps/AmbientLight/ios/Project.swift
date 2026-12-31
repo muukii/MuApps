@@ -64,6 +64,12 @@ let phoneOnlySources = [
   "Poster/PosterView.swift",
   "ScreenBrightness.swift",
   "TimeRuler.swift",
+  "Weather/WeatherCurve.swift",
+  "Weather/WeatherForecast.swift",
+  "Weather/WeatherKitForecast.swift",
+  "Weather/WeatherLine.swift",
+  "Weather/WeatherOverlay.swift",
+  "Weather/WeatherReport.swift",
 ]
 let televisionOnlySources = [
   "TV/AmbientLightTVApp.swift",
@@ -86,9 +92,9 @@ func folder(
 }
 
 /// Shared by the app and its widget. The name also stands in `SharedSky`.
-let ambientLightEntitlements: Entitlements = .dictionary([
+let sharedSkyEntitlements: [String: Plist.Value] = [
   "com.apple.security.application-groups": ["group.app.muukii.ambientlight"]
-])
+]
 
 /// `SkyLightRenderer.cpp` draws the widget's pictures on the CPU.
 let skyLightRendererSettings: SettingsDictionary = [
@@ -127,7 +133,9 @@ let project = Project(
           televisionOnly: televisionOnlySources
         )
       ],
-      entitlements: ambientLightEntitlements,
+      entitlements: .dictionary(
+        sharedSkyEntitlements.merging(["com.apple.developer.weatherkit": true]) { $1 }
+      ),
       dependencies: [
         // Forgets its settings, or refuses to open, once files of its container are
         // lost. An Apple TV promises to keep nothing but `UserDefaults`, which is enough
@@ -178,7 +186,7 @@ let project = Project(
         "Sources/Sky/SkyPattern.swift",
       ],
       buildableFolders: ["Widget"],
-      entitlements: ambientLightEntitlements,
+      entitlements: .dictionary(sharedSkyEntitlements),
       settings: .settings(
         base: .base.merging([
           "APPLICATION_EXTENSION_API_ONLY": "YES",
@@ -200,7 +208,7 @@ let project = Project(
       buildableFolders: [
         folder(
           "Tests/AmbientLightTests",
-          phoneOnly: ["PosterTests.swift", "ScreenBrightnessTests.swift"]
+          phoneOnly: ["PosterTests.swift", "ScreenBrightnessTests.swift", "WeatherTests.swift"]
         )
       ],
       dependencies: [
