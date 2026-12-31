@@ -536,6 +536,35 @@ struct RulerScaleTests {
     #expect(RulerScale.shift(at: -200) == -SkyClock.reach)
     #expect(RulerScale.shift(at: RulerScale.length + 200) == SkyClock.reach)
   }
+
+  /// The present is seven minutes past a quarter of an hour.
+  @Test(arguments: [
+    (RulerScale.StepDirection.later, 0.0, 480.0),
+    (.later, 480, 1_380),
+    (.earlier, 0, -420),
+    (.earlier, -420, -1_320),
+    // The present is a step of its own on the way back.
+    (.earlier, 480, 0),
+    (.later, -420, 0),
+    // The clock ran on since the last step, or the ruler rests a pixel short of a mark.
+    (.earlier, 483, 0),
+    (.earlier, -417, -1_320),
+    (.later, 469, 1_380),
+    (.later, -431, 0),
+  ])
+  func stepsGoToTheQuartersOfTheClock(
+    direction: RulerScale.StepDirection, shift: TimeInterval, expected: TimeInterval
+  ) throws {
+    let present = try Date("2026-07-01T12:07:00Z", strategy: .iso8601)
+    #expect(abs(RulerScale.step(direction, from: shift, present: present) - expected) < 0.001)
+  }
+
+  /// Twenty seconds past a quarter, that mark and the present look the same.
+  @Test func stepsDoNotStopTwiceAtThePresent() throws {
+    let present = try Date("2026-07-01T12:15:20Z", strategy: .iso8601)
+    #expect(RulerScale.step(.earlier, from: 880, present: present) == 0)
+    #expect(RulerScale.step(.earlier, from: 0, present: present) == -920)
+  }
 }
 
 struct ObserverLocationTests {

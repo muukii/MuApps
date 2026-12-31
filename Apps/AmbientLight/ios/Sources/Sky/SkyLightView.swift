@@ -6,7 +6,8 @@ struct SkyLightView: View, Animatable {
   let form: SkyLightForm
   let lightFrame: SkyLightFrame
   let clock: SkyClock
-  let fingers: SkyFingers
+  /// Stays empty where no finger reaches the light.
+  var fingers = SkyFingers()
   let coordinate: GeographicCoordinate
   let display: LightDisplay
   let isActive: Bool
@@ -61,7 +62,7 @@ struct SkyLightView: View, Animatable {
       .animation(.smooth(duration: 0.8), value: lightFrame)
       .animation(.smooth(duration: 0.8), value: passage)
       .ignoresSafeArea()
-      #if DEBUG
+      #if DEBUG && os(iOS)
       .overlay(alignment: .top) {
         if HDRReferencePatch.isEnabled {
           HDRReferencePatch()

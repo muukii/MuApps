@@ -10,7 +10,8 @@ Usage: mise test [-- <xcodebuild test arguments>]
 
 Runs the generated MuApps workspace's complete unit-test gate. The workspace
 scheme builds every release app and active experiment for testing, then runs
-all unit-test bundles. Tinycurve UI tests are not executed by default.
+all unit-test bundles. Tinycurve UI tests are not executed by default. Dusklit
+is also compiled for Apple TV, which that scheme does not cover.
 
 Environment overrides:
   MUAPPS_TEST_DESTINATION         xcodebuild destination
@@ -67,5 +68,14 @@ fi
 
 set -o pipefail
 xcodebuild "${xcodebuild_arguments[@]}" "$@" | xcbeautify
+
+# A new source file joins every platform of its target unless the manifest filters it.
+xcodebuild build \
+  -workspace MuApps.xcworkspace \
+  -scheme AmbientLight \
+  -configuration Debug \
+  -destination 'generic/platform=tvOS' \
+  -skipMacroValidation \
+  CODE_SIGNING_ALLOWED=NO | xcbeautify
 
 printf 'MuApps test gate passed. Result bundle: %s\n' "$result_bundle_path"

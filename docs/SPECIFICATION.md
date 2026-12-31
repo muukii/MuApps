@@ -40,7 +40,7 @@
 
 ## Local Build Coverage
 - Local workspace generation accepts Xcode 27.2 and 27.3. Both CI distribution paths use Xcode 27.2. App deployment targets are unchanged.
-- `mise test` is the canonical local verification command. It installs Tuist dependencies, generates the workspace, builds the generated `MuApps-Workspace` scheme for testing, and runs every workspace unit-test bundle on an iOS Simulator.
+- `mise test` is the canonical local verification command. It installs Tuist dependencies, generates the workspace, builds the generated `MuApps-Workspace` scheme for testing, and runs every workspace unit-test bundle on an iOS Simulator. It then compiles Dusklit for Apple TV.
 - Tinycurve UI tests are not executed by the basic local gate by default; `MUAPPS_TEST_SKIP_UI_TESTS=false` executes them. The Simulator destination and xcresult path are also overridable through environment variables.
 - Active experiments are AudioTimelinePlayground, CodexPet, ColorPlayground, HearAugment, HelloWorld, SafariReactor, and TabLab.
 - Experiments are not included in App Store Connect deployment.
@@ -650,7 +650,9 @@ VoiceRecorder is a simple SwiftUI utility app for continuously streaming the sel
 
 ## Overview
 
-AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, that turns the device screen into the light of the sky above the observer right now. It shows no picture of the sun, the moon or a landscape, only the direction, amount and color of their light.
+AmbientLight is a SwiftUI app for iPhone, iPad and Apple TV, displayed to users as Dusklit, that turns the screen into the light of the sky above the observer right now. It shows no picture of the sun, the moon or a landscape, only the direction, amount and color of their light.
+
+The light is the same on all of them. What surrounds it is described for iPhone and iPad first; **Apple TV** has a section of its own.
 
 ## Core Features
 
@@ -978,6 +980,52 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
 - Preferences, including the chosen light, and the approximate place are stored on the device using UserDefaults. The app bundles a
   privacy manifest declaring this use, no tracking, and no collected data.
 
+### Apple TV
+- The same app on an Apple TV shows the same light: the sky, the colors, the pattern of
+  the day, the motion, HDR, **Border** and **Sides**, **Full Screen** and **Capsule**.
+  It requires tvOS 26.1 and is used with the remote. It has run in the simulator, where
+  every screen was used with the buttons of the remote, but not on an Apple TV yet. The
+  lines about HDR and about swipes on the remote are provisional until then.
+- There is no **Screen Brightness** slider, because an app cannot change the brightness
+  of a television. There is no poster, no widget and no pulling of the light.
+- **Showing the controls**: they appear at launch. While only the light is on, a click,
+  a swipe or Play/Pause brings them up. Back hides them, and so do 10 seconds without
+  use. Back on the light alone leaves the app. The controls stay while the ruler moves,
+  while the settings are open and with VoiceOver on.
+- **Time**: a horizontal ruler of the hours runs along the lower part of the display and
+  has the focus first, marked by a white outline. Later is to the right. A swipe moves
+  the hours under the fixed white line and coasts. The arrows of the remote step to the
+  next quarter of an hour on the clock, and move on evenly while one is held. The present
+  is a step of its own. The range, the way the light trails behind and VoiceOver's
+  30-minute steps are those of the iPhone. After a swipe the ruler also comes to rest on
+  the present when it stops close to it.
+- The time stands above the ruler, with **Yesterday** or **Tomorrow** when it is not
+  today. While the light shows another time, a **Now** button beside it glides back to
+  the present. When Back hides the ruler during a step or on its way to the present, the
+  light still gets there. A ruler that coasts after a swipe stops where it is once it has
+  faded out.
+- **Below the ruler**: **Timer** and its choices, or the remaining time and **Stop
+  Timer**; then **Light** and **Frame**, which each name the option in use and go on to
+  the other one with a click; then the gear. The light itself changes behind them, so
+  there are no small pictures.
+- **Timer**: at the end the display turns black and says **Light off** and **Click to
+  wake**. The words fade away after 8 seconds, and come back for as long when the app is
+  opened again. A click or Play/Pause wakes the light; a swipe does not. Until the timer
+  ends the light keeps the screen saver and sleep away. From then on the Apple TV follows
+  its own settings, which may start the screen saver.
+- **Introduction**: the last day passes as on iPhone, and a click skips to the present.
+  The label of the work follows with a **Continue** button, which brings up the location
+  prompt. Then **Click the remote for time and timer** stays for up to 12 seconds, or
+  with VoiceOver on until it is used. Daylight stays within SDR white until it leaves.
+- **Settings** fill the display: the map, the sky and how location is used, **Allow
+  Location in Settings** when it is off, the privacy policy as a code to scan with a
+  phone, and the address of the support. An Apple TV opens neither web pages nor mail.
+  **Done** returns to the controls. When the timer ends, the settings close.
+- The chosen light and frame, the approximate place and whether the introduction was
+  seen are stored on the Apple TV. They are not shared with an iPhone.
+- The app icon has two layers of the same evening light. While the icon is moved with
+  the thumb, the light glides over the shadow. The Top Shelf shows a wide picture of it.
+
 ### Web App
 - The same light also runs in a web browser, as a page without an account or an
   installation, at <https://dusklit.mu-2bd.workers.dev>. Cloudflare Workers serves it. It
@@ -1009,9 +1057,10 @@ AmbientLight is a SwiftUI iPhone and iPad app, displayed to users as Dusklit, th
 - A browser without WebGL 2 shows a message instead of the light.
 
 ## Platform and Integrations
-- Target platforms: iPhone and iPad, with native full-screen layouts on both, and web
-  browsers with WebGL 2.
-- Minimum deployment target follows the MuApps shared iOS app target.
+- Target platforms: iPhone, iPad and Apple TV, with native full-screen layouts on each,
+  and web browsers with WebGL 2.
+- Minimum deployment target follows the MuApps shared iOS app target on iPhone and iPad,
+  and is tvOS 26.1 on Apple TV.
 - Bundle identifier: `app.muukii.ambientlight`.
 - User-facing display name: Dusklit.
 - The app icon is the app's own light: a sunset with the light at the lower

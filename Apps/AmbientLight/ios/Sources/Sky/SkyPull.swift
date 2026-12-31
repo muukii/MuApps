@@ -99,6 +99,8 @@ final class SkyFingers {
   }
 }
 
+// The remote of an Apple TV reports no places on the display.
+#if os(iOS)
 /// Lets the fingers on a view pull the light, which is centered on a display of
 /// `displaySize`.
 struct SkyPullGesture: ViewModifier {
@@ -140,3 +142,4 @@ struct SkyPullGesture: ViewModifier {
     return Dictionary(uniqueKeysWithValues: pairs)
   }
 }
+#endif

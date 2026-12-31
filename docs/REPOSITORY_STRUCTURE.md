@@ -4,7 +4,7 @@ MuApps separates projects by release intent, and release-targeted apps by app na
 the repository contract; it is not only a visual grouping.
 
 ```text
-Apps/<App>/ios/      Release-targeted Apple platform applications (iOS and macOS)
+Apps/<App>/ios/      Release-targeted Apple platform applications (iOS, macOS and tvOS)
 Apps/<App>/android/  Release-targeted Android applications
 Apps/<App>/web/      Release-targeted web applications
 Experiments/         Active PoCs, labs, scaffolds, and archived experiments
@@ -23,7 +23,7 @@ and `Experiments/`.
 
 Current release-targeted projects in `Apps/<App>/ios/`:
 
-- `AmbientLight`
+- `AmbientLight` (product name: Dusklit; its Apple TV version is not distributed yet)
 - `BrightroomApp` (product name: Brightroom)
 - `Farg`
 - `Fil`
