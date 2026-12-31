@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import Testing
+import UIKit
 
 @testable import AmbientLight
 
@@ -249,6 +250,20 @@ struct PosterTests {
     #expect(properties[kCGImagePropertyProfileName] as? String == "Display P3")
     #expect(properties[kCGImagePropertyGPSDictionary] == nil)
     #expect(CGImageSourceCopyAuxiliaryDataInfoAtIndex(source, 0, kCGImageAuxiliaryDataTypeHDRGainMap) == nil)
+  }
+
+  @MainActor
+  @Test func leavesTheStoryWhereInstagramLooksForIt() async throws {
+    let jpeg = try await poster(
+      try moment("2026-12-29T16:42:00+09:00"), .disc, .story, hasGrain: true
+    ).jpegData()
+    InstagramStory.place(background: jpeg)
+    defer { UIPasteboard.general.items = [] }
+
+    #expect(UIPasteboard.general.numberOfItems == 1)
+    #expect(
+      UIPasteboard.general.data(
+        forPasteboardType: "com.instagram.sharedSticker.backgroundImage") == jpeg)
   }
 
   /// The light of two places some seventeen kilometers apart is alike, so only a printed
