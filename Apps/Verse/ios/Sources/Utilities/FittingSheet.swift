@@ -91,50 +91,6 @@ struct SheetSupportModifier<SheetContent: View, Item: Identifiable>:
   }
 }
 
-private struct _SizingLayout: Layout {
-
-  func sizeThatFits(
-    proposal: ProposedViewSize,
-    subviews: Subviews,
-    cache: inout ()
-  ) -> CGSize {
-
-    var currentSize: CGSize = .zero
-
-    for subview in subviews {
-      let subviewSize = subview.sizeThatFits(proposal)
-      currentSize.width = max(currentSize.width, subviewSize.width)
-      currentSize.height = max(currentSize.height, subviewSize.height)
-    }
-
-    print(currentSize)
-
-    return currentSize
-  }
-
-  func placeSubviews(
-    in bounds: CGRect,
-    proposal: ProposedViewSize,
-    subviews: Subviews,
-    cache: inout ()
-  ) {
-
-    for subview in subviews {
-      let subviewSize = subview.sizeThatFits(proposal)
-      let origin = CGPoint(
-        x: bounds.minX + (bounds.width - subviewSize.width) / 2,
-        y: bounds.minY + (bounds.height - subviewSize.height) / 2
-      )
-      subview.place(
-        at: origin,
-        proposal: ProposedViewSize(subviewSize)
-      )
-    }
-
-  }
-
-}
-
 extension View {
 
   func map<Projected: View>(
