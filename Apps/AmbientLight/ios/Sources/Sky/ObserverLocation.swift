@@ -53,6 +53,19 @@ final class ObserverLocation: NSObject {
     }
   }
 
+  /// Whether the place may be sent to a service right now. After "Allow Once" has ended
+  /// the last place still serves the sky, but it does not leave the device.
+  var isAuthorized: Bool {
+    #if DEBUG
+    if SkyClock.debugCoordinate != nil { return true }
+    #endif
+    return switch authorizationStatus {
+    case .authorizedAlways, .authorizedWhenInUse: true
+    case .notDetermined, .denied, .restricted: false
+    @unknown default: false
+    }
+  }
+
   /// Asks for permission the first time, and refreshes the place afterwards.
   func update() {
     #if DEBUG
