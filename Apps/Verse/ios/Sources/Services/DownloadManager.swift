@@ -308,13 +308,6 @@ final class DownloadManager: Sendable {
     }
   }
 
-  /// Resume a paused download.
-  /// - Note: Currently not implemented. Paused downloads need to be restarted.
-  func resumeDownload(itemID: TypedIdentifier<VideoItem>) {
-    // TODO: Implement resume functionality
-    // For now, this is a no-op as the download system doesn't support pause/resume yet
-  }
-
   /// Get download progress for a specific video ID.
   func downloadProgress(for videoID: YouTubeContentID) -> DownloadProgress? {
     activeDownloads.values.first { $0.videoID == videoID }
