@@ -131,17 +131,4 @@ enum YouTubeStreamService {
       }
     }
   }
-
-  /// Convenience method to fetch and select a stream in one call.
-  /// - Parameters:
-  ///   - videoID: YouTube video ID
-  ///   - strategy: Selection strategy
-  /// - Returns: Selected stream
-  static func fetchAndSelect(
-    videoID: YouTubeContentID,
-    strategy: StreamSelectionStrategy
-  ) async throws -> YouTubeKit.Stream? {
-    let streams = try await fetchStreams(videoID: videoID)
-    return selectStream(from: streams, strategy: strategy)
-  }
 }
