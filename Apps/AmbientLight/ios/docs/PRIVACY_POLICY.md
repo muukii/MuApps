@@ -42,6 +42,19 @@ and set a new date.
 > practices. If you save it to Photos, Dusklit asks only for permission to add pictures
 > and cannot see your library.
 
+## Not published yet: Apple TV
+
+The page speaks of an iPhone or iPad. Before the Apple TV version is released, here and on
+the page together, change the first sentence under "App data" to "on your iPhone, iPad or
+Apple TV", add this section after "Settings on your device", and set a new date.
+
+> ## Dusklit on Apple TV
+>
+> The Apple TV version handles your data in the same way and keeps it on the Apple TV. It
+> does not change the brightness of your television. It opens neither web pages nor
+> mail: it shows the address of this policy as a code, which your phone opens, and the
+> support address as text.
+
 ---
 
 # Privacy Policy - Dusklit

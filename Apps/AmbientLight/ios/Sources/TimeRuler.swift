@@ -120,24 +120,6 @@ extension VerticalAlignment {
   fileprivate static let shownTime = VerticalAlignment(ShownTime.self)
 }
 
-/// How the ruler's length stands for time. Later is lower, as in a calendar.
-nonisolated enum RulerScale {
-
-  static let pointsPerHour: CGFloat = 48
-
-  /// The scrollable length, from the earliest to the latest shift.
-  static let length = CGFloat(2 * SkyClock.reach / 3_600) * pointsPerHour
-
-  static func offset(for shift: TimeInterval) -> CGFloat {
-    CGFloat((shift + SkyClock.reach) / 3_600) * pointsPerHour
-  }
-
-  static func shift(at offset: CGFloat) -> TimeInterval {
-    let shift = TimeInterval(offset / pointsPerHour) * 3_600 - SkyClock.reach
-    return min(max(shift, -SkyClock.reach), SkyClock.reach)
-  }
-}
-
 /// Lets the ruler come to rest on the present when it stops close to it.
 private struct PresentSnapping: ScrollTargetBehavior {
 
@@ -205,7 +187,7 @@ private struct TimeLabel: View {
 
   var body: some View {
     HStack(spacing: 6) {
-      if let day {
+      if let day = calendar.dayName(of: skyDate, present: present) {
         Text(day)
           .foregroundStyle(.secondary)
       }
@@ -219,16 +201,6 @@ private struct TimeLabel: View {
     .glassEffect(.regular, in: .capsule)
     // The ruler already speaks the time.
     .accessibilityHidden(true)
-  }
-
-  private var day: LocalizedStringResource? {
-    if calendar.isDate(skyDate, inSameDayAs: present) {
-      nil
-    } else if skyDate < present {
-      "Yesterday"
-    } else {
-      "Tomorrow"
-    }
   }
 }
 

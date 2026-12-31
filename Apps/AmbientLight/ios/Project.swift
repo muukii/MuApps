@@ -14,6 +14,8 @@ let ambientLightInfoPlist: InfoPlist = .extendingDefault(with: [
     "Dusklit adds the posters you choose to save to your photos.",
   "UIApplicationSupportsIndirectInputEvents": true,
   "UILaunchScreen": .dictionary([:]),
+  // Tuist writes armv7, which no Apple TV has. Device builds for iPhone always said arm64.
+  "UIRequiredDeviceCapabilities": .array(["arm64"]),
   "UIStatusBarHidden": true,
   "UISupportedInterfaceOrientations": .array([
     "UIInterfaceOrientationPortrait",
@@ -28,6 +30,58 @@ let ambientLightInfoPlist: InfoPlist = .extendingDefault(with: [
   ]),
   "UIUserInterfaceStyle": "Dark",
 ])
+
+/// One target and not two, so that they share a bundle identifier and are one app on the
+/// App Store.
+let ambientLightDestinations: Destinations = [.iPhone, .iPad, .appleTv]
+let ambientLightDeploymentTargets: DeploymentTargets = .multiplatform(
+  iOS: DeploymentTargets.app.iOS,
+  tvOS: "26.1"
+)
+
+/// The light in `Sources/Sky` is shared. Only the screens around it differ, since one
+/// is touched and the other is used with a remote. Xcode filters single files, not
+/// folders, so a new file for one of the two belongs in its list.
+let phoneOnlySources = [
+  "AmbientLight.icon",
+  "AmbientLightApp.swift",
+  "AppContainer.swift",
+  "BrightnessSlider.swift",
+  "ContentView.swift",
+  "HDRColorTestView.swift",
+  "HDRProbe.swift",
+  "LightControls.swift",
+  "LightIntroductionView.swift",
+  "LightSettingsView.swift",
+  "Poster/Poster.swift",
+  "Poster/PosterCanvas.swift",
+  "Poster/PosterFormat.swift",
+  "Poster/PosterMoment.swift",
+  "Poster/PosterStyle.swift",
+  "Poster/PosterTypeface.swift",
+  "Poster/PosterView.swift",
+  "ScreenBrightness.swift",
+  "TimeRuler.swift",
+]
+let televisionOnlySources = [
+  "TV/AmbientLightTVApp.swift",
+  "TV/TVContentView.swift",
+  "TV/TVControls.swift",
+  "TV/TVIntroductionView.swift",
+  "TV/TVSettingsView.swift",
+  "TV/TVTimeRuler.swift",
+]
+
+func folder(
+  _ path: Path,
+  phoneOnly: [String],
+  televisionOnly: [String] = []
+) -> BuildableFolder {
+  var filters: [String: Set<PlatformFilter>] = [:]
+  for file in phoneOnly { filters[file] = [.ios] }
+  for file in televisionOnly { filters[file] = [.tvos] }
+  return .folder(path, exceptions: .exceptions([.exception(platformFilters: filters)]))
+}
 
 /// Shared by the app and its widget. The name also stands in `SharedSky`.
 let ambientLightEntitlements: Entitlements = .dictionary([
@@ -59,23 +113,34 @@ let project = Project(
   targets: [
     .target(
       name: "AmbientLight",
-      destinations: .app,
+      destinations: ambientLightDestinations,
       product: .app,
       bundleId: "app.muukii.ambientlight",
-      deploymentTargets: .app,
+      deploymentTargets: ambientLightDeploymentTargets,
       infoPlist: ambientLightInfoPlist,
-      buildableFolders: ["Sources"],
+      buildableFolders: [
+        folder(
+          "Sources",
+          phoneOnly: phoneOnlySources,
+          televisionOnly: televisionOnlySources
+        )
+      ],
       entitlements: ambientLightEntitlements,
       dependencies: [
-        .project(target: "MuAppRuntime", path: "../../../Shared"),
-        .target(name: "CalmLightWidget"),
-        .external(name: "BackdropBlur"),
-        .external(name: "GaussianLinearGradient"),
+        // Forgets its settings, or refuses to open, once files of its container are
+        // lost. An Apple TV promises to keep nothing but `UserDefaults`, which is enough
+        // for this app.
+        .project(target: "MuAppRuntime", path: "../../../Shared", condition: .when([.ios])),
+        .target(name: "CalmLightWidget", condition: .when([.ios])),
+        .external(name: "BackdropBlur", condition: .when([.ios])),
+        .external(name: "GaussianLinearGradient", condition: .when([.ios])),
       ],
       settings: .settings(
         base: .appTarget.merging([
           "ASSETCATALOG_COMPILER_APPICON_NAME": "AmbientLight",
           "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": "AccentColor",
+          // Tuist asks for a launch image once a target has Apple TV, also on iPhone.
+          "ASSETCATALOG_COMPILER_LAUNCHIMAGE_NAME": "",
           "MTL_FAST_MATH": "YES",
         ]).merging(skyLightRendererSettings),
         configurations: [
@@ -125,12 +190,17 @@ let project = Project(
     ),
     .target(
       name: "AmbientLightTests",
-      destinations: .app,
+      destinations: ambientLightDestinations,
       product: .unitTests,
       bundleId: "app.muukii.ambientlight.tests",
-      deploymentTargets: .app,
+      deploymentTargets: ambientLightDeploymentTargets,
       infoPlist: .default,
-      buildableFolders: ["Tests/AmbientLightTests"],
+      buildableFolders: [
+        folder(
+          "Tests/AmbientLightTests",
+          phoneOnly: ["PosterTests.swift", "ScreenBrightnessTests.swift"]
+        )
+      ],
       dependencies: [
         .target(name: "AmbientLight")
       ],

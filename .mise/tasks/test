@@ -10,7 +10,8 @@ Usage: mise test [-- <xcodebuild test arguments>]
 
 Runs the generated MuApps workspace's complete unit-test gate. The workspace
 scheme builds every release app and active experiment for testing, then runs
-all unit-test bundles. Tinycurve UI tests are not executed by default.
+all unit-test bundles. Tinycurve UI tests are not executed by default. Dusklit
+is also compiled for Apple TV, which that scheme does not cover.
 
 Environment overrides:
   MUAPPS_TEST_DESTINATION         xcodebuild destination
@@ -65,7 +66,28 @@ if [[ "${MUAPPS_TEST_SKIP_UI_TESTS:-true}" != "false" ]]; then
   xcodebuild_arguments+=("-skip-testing:TinycurveUITests")
 fi
 
-set -o pipefail
-xcodebuild "${xcodebuild_arguments[@]}" "$@" | xcbeautify
+# Each part runs even if the other fails, so that one run reports both.
+test_status=0
+xcodebuild "${xcodebuild_arguments[@]}" "$@" | xcbeautify || test_status=$?
+
+# A new source file joins every platform of its target unless the manifest filters it.
+television_status=0
+xcodebuild build \
+  -workspace MuApps.xcworkspace \
+  -scheme AmbientLight \
+  -configuration Debug \
+  -destination 'generic/platform=tvOS' \
+  -skipMacroValidation \
+  CODE_SIGNING_ALLOWED=NO | xcbeautify || television_status=$?
+
+if ((test_status != 0)); then
+  printf 'The unit-test gate failed. Result bundle: %s\n' "$result_bundle_path" >&2
+fi
+if ((television_status != 0)); then
+  printf 'Dusklit does not build for Apple TV.\n' >&2
+fi
+if ((test_status != 0 || television_status != 0)); then
+  exit $((test_status != 0 ? test_status : television_status))
+fi
 
 printf 'MuApps test gate passed. Result bundle: %s\n' "$result_bundle_path"

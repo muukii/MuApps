@@ -138,6 +138,7 @@ struct SkyLightSurface: View {
   }
 }
 
+#if os(iOS)
 #Preview("A Day in Tokyo") {
   @Previewable @State var hour = 16.4
   @Previewable @State var form = SkyLightForm.edge
@@ -180,3 +181,4 @@ struct SkyLightSurface: View {
     .padding(40)
   }
 }
+#endif

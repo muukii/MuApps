@@ -64,7 +64,7 @@ private final class HeadroomView: UIView {
 
     guard let window else { return }
 
-    #if DEBUG
+    #if DEBUG && os(iOS)
     HDRProbe.start(in: window)
     #endif
 
