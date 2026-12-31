@@ -3,24 +3,7 @@ import MuColor
 import NextGrowingTextViewSwiftUI
 import SwiftUI
 
-/// Native sheet shell for editing a text card from the composer.
-///
-/// Text edits bind directly to the draft, so the sheet has no commit or cancel
-/// boundary; dismissing it only closes the editor surface.
-struct PostDraftTextEditorSheet: View {
-
-  @Bindable var card: CardEditDraft
-
-  var body: some View {
-    NavigationStack {
-      PostDraftTextEditorContent(text: $card.text)
-        .navigationTitle("Text")
-        .appInlineNavigationTitle()
-    }
-  }
-}
-
-/// Large-form text input shared by the text sheet and draft detail editor.
+/// Large-form text input for the draft detail editor.
 struct PostDraftTextEditorContent: View {
 
   /// Body text for the draft card.

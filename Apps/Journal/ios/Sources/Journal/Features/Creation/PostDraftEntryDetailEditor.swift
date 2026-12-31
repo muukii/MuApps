@@ -248,25 +248,6 @@ private struct PostDraftBauhausDetailEditor: View {
   }
 }
 
-/// Small confirmation chip shown after a capture writes back to the draft.
-private struct DraftCapturedBanner: View {
-
-  let title: LocalizedStringResource
-  let systemImage: String
-
-  var body: some View {
-    Label {
-      Text(title)
-    } icon: {
-      Image(systemName: systemImage)
-    }
-    .font(.footnote.weight(.semibold))
-    .padding(.horizontal, 12)
-    .padding(.vertical, 8)
-    .background(.ultraThinMaterial, in: Capsule())
-  }
-}
-
 extension Card.Kind {
 
   /// Navigation title for the selected kind editor.
