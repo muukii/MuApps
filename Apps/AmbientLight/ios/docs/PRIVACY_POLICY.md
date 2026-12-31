@@ -40,7 +40,8 @@ preferences, and set a new date.
 > share of the moon, which may hint at the region you are in. You decide whether to share
 > it, and with whom; the app or service you choose handles it under its own privacy
 > practices. If you save it to Photos, Dusklit asks only for permission to add pictures
-> and cannot see your library.
+> and cannot see your library. If you use the Instagram button, Dusklit places the poster on
+> your device's pasteboard for Instagram to pick up, where it expires after five minutes.
 
 ## Not published yet: Apple TV
 
@@ -57,9 +58,8 @@ Apple TV", add this section after "Settings on your device", and set a new date.
 
 ## Not published yet: the weather
 
-The page does not cover the weather. It is planned for version 4.0, but every build made
-from `main` since 2026-12-31 contains it, also one numbered 3.0. Before the first of them
-is released on the App Store, add this section after "Location", here and on the page together, change "It is
+The page does not cover the weather. It comes with version 3.0 on iPhone and iPad.
+Before that version is released, add this section after "Location", here and on the page together, change "It is
 not sent to the developer." there to "It is never sent to the developer.", add "Whether you
 turned on the weather" to the list of preferences, and set a new date.
 

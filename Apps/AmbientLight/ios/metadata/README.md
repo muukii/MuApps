@@ -29,9 +29,10 @@ Japanese app localization. Both descriptions disclose the interface language.
 > saved to 2.0 the same day, and its review contact is filled in.
 
 > **3.0, on 2026-12-31:** version 2.0 is on the App Store. Version `3.0` (iPhone and
-> iPad) exists in App Store Connect, and build 25 is uploaded. The store text and the
+> iPad) exists in App Store Connect, and build 26, which has the
+> weather and the Instagram button, is uploaded. The store text and the
 > App Review Notes in `en/` and `ja/` are rewritten for 3.0 but not saved there yet.
-> The poster section of the privacy policy is not published yet. Nothing has been
+> The poster and weather sections of the privacy policy are not published yet. Nothing has been
 > submitted for review.
 >
 > **Apple TV joins 3.0:** its text is in `app-store-tvos.md`, in `en/` and `ja/`. The deploy
@@ -174,7 +175,8 @@ verification.
 - HDR rendering depends on the display.
 - The Sky Light widget comes in small, medium and large. It aims for a new light
   every ten minutes, which iOS may delay.
-- Approximate location is optional, used on the device, and stored only there.
+- Approximate location is optional and stored only on the device. It leaves the device only
+  for Apple Weather, while the weather is on (off by default), and for the map.
   Apple Maps provides the map in Settings.
 - No account, in-app purchase, ads, or analytics SDK.
 
@@ -246,7 +248,10 @@ and that localization is verified.
 
 ## Privacy and export declarations
 
-The source supports a proposed **Data Not Collected** answer for the app. Check
+The source supports a proposed **Data Not Collected** answer for the app. Apple Weather
+does not change this: Apple's [App privacy details](https://developer.apple.com/app-store/app-privacy-details/)
+say "You are not responsible for disclosing data collected by Apple" (read on 2026-12-31;
+the page does not name WeatherKit), and the developer receives nothing. Check
 the final packaged app and dependency/privacy report before saving the answer.
 The local preferences use UserDefaults; its privacy manifest reason is
 `NSPrivacyAccessedAPICategoryUserDefaults` / `CA92.1` for app-private settings.

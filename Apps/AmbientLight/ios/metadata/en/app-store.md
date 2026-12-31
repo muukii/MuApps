@@ -7,8 +7,8 @@ and saved to version 2.0 (formerly numbered 1.1) that day. The App Review Notes 
 to the same version on 2026-12-29, after the introduction changed.
 Version 2.0 was released on 2026-12-30.
 
-Rewritten on 2026-12-31 for version 3.0 (iPhone and iPad): posters, pulling the light, and the
-evening in blue and gold. Not saved to App Store Connect yet, and not submitted for review.
+Rewritten on 2026-12-31 for version 3.0 (iPhone and iPad), build 26 or later: posters, pulling
+the light, the evening in blue and gold, the weather and the Instagram button. Not saved to App Store Connect yet, and not submitted for review.
 The Apple TV version has [its own text](app-store-tvos.md). The app interface is currently English-only. Field values are
 inside code blocks; headings and notes are not part of the values.
 
@@ -70,7 +70,10 @@ TOUCH THE LIGHT
 MAKE A POSTER
 • Turn the light of the moment into a poster with the date and the time.
 • Twelve layouts and three styles of type, sized for Instagram Stories and posts.
-• Posters never name your place. Share them, or save them to Photos.
+• Posters never name your place. Share them, save them to Photos, or open them straight in an Instagram story.
+
+THE WEATHER, IF YOU LIKE
+• Turn on Show Weather in Settings to see the next 24 hours as one line over the light, with rain, snow, sunrise and sunset.
 
 SET IT DOWN
 • The controls disappear and leave only the light. Tap to bring them back.
@@ -81,7 +84,7 @@ ON YOUR HOME SCREEN
 • The Sky Light widget shows the light of the sky in three sizes, with a new light about every ten minutes.
 
 YOUR LOCATION
-With your permission, Dusklit uses your approximate location to find the sun and the moon. The calculation happens on your device, and the place is stored only there. The small map in Settings is provided by Apple Maps. Without location access, Dusklit estimates your sky from your time zone.
+With your permission, Dusklit uses your approximate location to find the sun and the moon. The calculation happens on your device, and the place is stored only there. The small map in Settings is provided by Apple Maps. If you turn on the weather, Apple receives your approximate location to provide the forecast. Without location access, Dusklit estimates your sky from your time zone and shows no weather.
 
 HDR on supported displays. No account required. The app interface is in English.
 ```
@@ -93,7 +96,8 @@ Limit: 4,000 characters. For version 3.0, after 2.0.
 ```text
 Make a poster of the light, and move it with your finger.
 
-• Posters: turn the light of the moment into a picture with the date and the time. Twelve layouts and three styles of type, sized for Instagram Stories and posts.
+• Posters: turn the light of the moment into a picture with the date and the time. Twelve layouts and three styles of type, sized for Instagram Stories and posts. A Story poster opens straight in Instagram.
+• Weather: turn it on in Settings to see the next 24 hours as one line over the light.
 • Touch the light: rest a finger on the screen, and the border between light and shadow slowly flows toward it.
 • New evenings: gold lies over blue and sinks through orange to red. Colors now mix the way light does.
 • Drawing the light takes less work, so it is easier on your device.
@@ -109,8 +113,8 @@ https://muukii.craft.me/QsAqRHnuZRwvOW
 
 ## Privacy Policy URL
 
-Existing App Store Connect value. The public page still lacks the section on posters
-that 3.0 needs; see [the draft](../../docs/PRIVACY_POLICY.md).
+Existing App Store Connect value. The public page still lacks the sections on posters,
+the weather and Apple TV that 3.0 needs; see [the draft](../../docs/PRIVACY_POLICY.md).
 
 ```text
 https://muukii.craft.me/QsAqRHnuZRwvOW
@@ -138,9 +142,10 @@ Dusklit is an ambient display app for iPhone and iPad. It shows the light of the
 4. Drag the sheet up for the choices of light. Under Light choose Border or Sides. Under Frame choose Full Screen or Capsule.
 5. Choose a timer of 15 minutes, 30 minutes, or one hour. Stop Timer ends it early. When it expires, a black resting screen covers the light and the device can sleep. Tap Light off to resume.
 6. New in 3.0: touch and hold the light. After a moment the border between light and shadow flows toward the finger, and it drifts back when released. A night without a moon has hardly any border, so choose a daytime or evening hour on the ruler first.
-7. New in 3.0: tap Share at the top right to make a poster. Swipe to choose one of twelve layouts, choose the type, Story or Post, and Grain below, then tap the share button to open the system share sheet. Saving to Photos asks only for permission to add. The poster is drawn on the device and holds no location.
-8. Tap the gear at the top right for Settings: the map, the state of the sun or the moon, the location explanation, Privacy Policy, and Contact Support.
-9. Add the Sky Light widget from the Home Screen's widget gallery (small, medium, or large). It shows the light of the sky now and opens the app when tapped.
+7. New in 3.0: tap Share at the top right to make a poster. Swipe to choose one of twelve layouts, choose the type, Story or Post, and Grain below, then tap the share button to open the system share sheet. Saving to Photos asks only for permission to add. The poster is drawn on the device and holds no location. On a device with Instagram, the Instagram button opens a Story poster in Instagram's story editor; nothing is posted until the user does so there.
+8. New in 3.0: in Settings, turn on Show Weather and tap Done. Once the controls hide, the next 24 hours of weather appear over the light. It is off by default and needs location. While it is on, the approximate location is sent to Apple Weather. Weather Data Sources in Settings opens Apple's attribution page.
+9. Tap the gear at the top right for Settings: the map, the state of the sun or the moon, the location explanation, Privacy Policy, and Contact Support.
+10. Add the Sky Light widget from the Home Screen's widget gallery (small, medium, or large). It shows the light of the sky now and opens the app when tapped.
 
 The light depends on the local time, so it looks different by day and by night. The ruler shows any time of day during the review. A night without a moon is almost dark by design.
 

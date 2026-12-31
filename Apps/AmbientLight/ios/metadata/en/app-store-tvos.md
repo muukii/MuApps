@@ -71,5 +71,5 @@ Dusklit for Apple TV shows the light of the sky above the user at this moment, c
 
 The light depends on the local time, so it looks different by day and by night. The ruler shows any time of day during the review. A night without a moon is almost dark by design.
 
-Posters, the widget, the screen brightness slider and touching the light are for iPhone and iPad only.
+Posters, the weather, the widget, the screen brightness slider and touching the light are for iPhone and iPad only.
 ```
