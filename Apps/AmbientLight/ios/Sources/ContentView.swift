@@ -38,6 +38,12 @@ struct ContentView: View {
     return observerLocation.coordinate
   }
 
+  /// Whether the weather or location was turned off. After "Allow Once" has ended the
+  /// place is still known, so its stored weather waits for the next permission.
+  private var isWeatherUnwanted: Bool {
+    !isWeatherWanted || observerLocation.isEstimated
+  }
+
   /// The weather to write on the light. It gives way to the controls and the
   /// introduction.
   private var forecast: WeatherForecast? {
@@ -225,14 +231,12 @@ struct ContentView: View {
     .task(
       id: WeatherWatch(
         place: weatherPlace,
+        isUnwanted: isWeatherUnwanted,
         isActive: scenePhase == .active && !lightTimer.isExpired
       )
     ) {
-      guard let place = weatherPlace else {
-        appContainer.weatherReport.forget()
-        return
-      }
-      guard scenePhase == .active, !lightTimer.isExpired else { return }
+      if isWeatherUnwanted { appContainer.weatherReport.forget() }
+      guard let place = weatherPlace, scenePhase == .active, !lightTimer.isExpired else { return }
       await appContainer.weatherReport.follow(place) { clock.present() }
     }
     .onChange(of: observerLocation.coordinate, initial: true) { _, coordinate in
@@ -343,6 +347,7 @@ struct ContentView: View {
 /// What decides whether the weather is asked for, and where.
 private struct WeatherWatch: Equatable {
   let place: GeographicCoordinate?
+  let isUnwanted: Bool
   let isActive: Bool
 }
 
