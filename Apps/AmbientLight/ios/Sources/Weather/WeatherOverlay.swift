@@ -11,7 +11,8 @@ struct WeatherOverlay: View {
 
   var body: some View {
     TimelineView(.everyMinute) { context in
-      if let day = WeatherDay(
+      // A stored forecast can reach back into the past, which has no weather here.
+      if clock.shift > 0 || !clock.isShifted, let day = WeatherDay(
         forecast: forecast,
         start: clock.skyDate(at: context.date),
         coordinate: coordinate

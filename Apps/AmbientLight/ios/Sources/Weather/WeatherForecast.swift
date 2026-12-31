@@ -39,8 +39,10 @@ nonisolated struct WeatherDay: Equatable, Sendable {
   let condition: String
   /// In degrees Celsius, at `start` and after each of the 24 hours.
   let temperatures: [Double]
-  /// What falls in the hour that each temperature belongs to.
+  /// What falls in each hour of the forecast, from the one that `start` lies in.
   let precipitation: [WeatherForecast.Precipitation?]
+  /// When the first of these hours began.
+  private let firstHour: Date
   /// When the sun rises or sets, in hours after `start`.
   let horizonCrossings: [Double]
 
@@ -58,12 +60,23 @@ nonisolated struct WeatherDay: Equatable, Sendable {
     let index = Int(offset)
     let share = offset - Double(index)
     self.start = start
+    firstHour = hours[index].date
     condition = hours[index].condition
     temperatures = (index...index + Self.hourCount).map {
       hours[$0].temperature * (1 - share) + hours[$0 + 1].temperature * share
     }
     precipitation = hours[index...index + Self.hourCount].map(\.precipitation)
     horizonCrossings = Self.horizonCrossings(from: start, coordinate: coordinate)
+  }
+
+  /// When the hour of `precipitation[index]` begins.
+  func precipitationDate(at index: Int) -> Date {
+    firstHour.addingTimeInterval(Double(index) * 3_600)
+  }
+
+  /// The same in hours after `start`. What is already falling begins with the line.
+  func precipitationHour(at index: Int) -> Double {
+    max(0, precipitationDate(at: index).timeIntervalSince(start) / 3_600)
   }
 
   private static func horizonCrossings(

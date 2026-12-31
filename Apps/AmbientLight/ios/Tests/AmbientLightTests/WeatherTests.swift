@@ -42,6 +42,17 @@ struct WeatherDayTests {
     #expect(abs(day.temperatures[24] - 29.25) < 1e-9)
   }
 
+  @Test func rainKeepsItsOwnHours() throws {
+    let day = try #require(
+      day(
+        forecast(precipitation: { [10, 12].contains($0) ? .init(kind: .rain, amount: 1) : nil }),
+        startingAfter: 10 + 2.0 / 3))
+    #expect(day.precipitation.indices.filter { day.precipitation[$0] != nil } == [0, 2])
+    #expect(day.precipitationHour(at: 0) == 0)
+    #expect(abs(day.precipitationHour(at: 2) - 4.0 / 3) < 1e-9)
+    #expect(day.precipitationDate(at: 2) == midnight.addingTimeInterval(12 * 3_600))
+  }
+
   @Test func disappearsWithoutAWholeDayOfData() {
     #expect(day(forecast(), startingAfter: -0.1) == nil)
     #expect(day(forecast(), startingAfter: 46.5) != nil)

@@ -969,11 +969,13 @@ The light is the same on all of them. What surrounds it is described for iPhone 
   time. For an earlier time there is no weather.
 - Temperatures use the unit the person has chosen for the system, and times its clock.
   Text grows with the system's text size, less far on a phone on its side. VoiceOver reads
-  the temperature, the condition, the range of the day and the first rain or snow.
+  the temperature, the condition, the range of the day and the first rain or snow, and for
+  a later start also its time.
 - **Source**: Apple Weather, asked once an hour while the light is on, for the place
   rounded to 0.1°. The last forecast is stored on the device and shown at once at the next
   launch. Without a connection it stays for up to 12 hours, then the weather disappears.
-- Without a known place there is no weather, since an estimate could be far away.
+- Without a known place there is no weather, since an estimate could be far away. Nor is
+  there any after a permission for one time has ended, until location is allowed again.
   Turning the weather or location off erases the stored forecast.
 - The Apple TV version, the web version, the widget and posters show no weather.
 

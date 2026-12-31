@@ -40,7 +40,7 @@ struct WeatherLine: View {
     .foregroundStyle(.white)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("Weather")
-    .accessibilityValue(day.spokenSummary)
+    .accessibilityValue(day.spokenSummary(startsNow: startsNow))
   }
 }
 
@@ -146,9 +146,9 @@ private struct WeatherDrawing: View {
     }
     context.fill(circle(at: curve.point(at: 0), radius: 4), with: .foreground)
 
-    for (hour, precipitation) in day.precipitation.enumerated() {
+    for (index, precipitation) in day.precipitation.enumerated() {
       guard let precipitation, precipitation.amount > 0 else { continue }
-      let point = curve.point(at: Double(hour))
+      let point = curve.point(at: day.precipitationHour(at: index))
       let start = point.y + 9
 
       switch precipitation.kind {
@@ -160,7 +160,7 @@ private struct WeatherDrawing: View {
         context.stroke(path, with: .foreground, style: stroke)
       case .snow:
         // Every other hour hangs lower, so the flakes do not line up in rows.
-        let shift: CGFloat = hour.isMultiple(of: 2) ? 0 : 4
+        let shift: CGFloat = index.isMultiple(of: 2) ? 0 : 4
         for flake in 0..<max(1, Int((precipitation.strength * 4).rounded())) {
           let y = start + shift + CGFloat(flake) * 8
           context.fill(circle(at: CGPoint(x: point.x, y: y), radius: 1.6), with: .foreground)
@@ -185,11 +185,9 @@ private struct EventLabels: View {
       Text(startsNow ? "Now" : name(of: day.start))
         .eventLabel(hour: 0)
 
-      if let hour = day.precipitation.firstIndex(where: { $0 != nil }), hour > 0 {
-        let date = calendar.dateInterval(
-          of: .hour, for: day.start.addingTimeInterval(Double(hour) * 3_600))!.start
-        Text(name(of: date))
-          .eventLabel(hour: Double(hour))
+      if let index = day.precipitation.firstIndex(where: { $0 != nil }), index > 0 {
+        Text(name(of: day.precipitationDate(at: index)))
+          .eventLabel(hour: day.precipitationHour(at: index))
       }
 
       ForEach(day.horizonCrossings, id: \.self) { hour in
@@ -278,10 +276,13 @@ extension Double {
 
 extension WeatherDay {
 
-  fileprivate var spokenSummary: String {
+  fileprivate func spokenSummary(startsNow: Bool) -> String {
+    let time = Date.FormatStyle.dateTime.hour().minute()
+    let state = "\(temperatures[0].formattedTemperature), \(condition)"
+    let range = "Between \(low.formattedTemperature) and \(high.formattedTemperature)"
     var parts = [
-      "\(temperatures[0].formattedTemperature), \(condition)",
-      "Between \(low.formattedTemperature) and \(high.formattedTemperature) in the next 24 hours",
+      startsNow ? state : "At \(start.formatted(time)): \(state)",
+      "\(range) in the \(startsNow ? "next 24 hours" : "24 hours from then")",
     ]
     if let first = precipitation.firstIndex(where: { $0 != nil }), let falling = precipitation[first] {
       let name =
@@ -289,9 +290,10 @@ extension WeatherDay {
         case .rain: "Rain"
         case .snow: "Snow"
         }
-      let time = start.addingTimeInterval(Double(first) * 3_600)
-        .formatted(.dateTime.hour())
-      parts.append(first == 0 ? "\(name) now" : "\(name) from \(time)")
+      parts.append(
+        first == 0
+          ? "\(name) \(startsNow ? "now" : "at that time")"
+          : "\(name) from \(precipitationDate(at: first).formatted(time))")
     }
     return parts.joined(separator: ". ")
   }

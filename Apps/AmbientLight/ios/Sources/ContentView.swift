@@ -33,7 +33,9 @@ struct ContentView: View {
 
   /// The place whose weather is wanted. A place that is only a guess has none.
   private var weatherPlace: GeographicCoordinate? {
-    isWeatherWanted && !observerLocation.isEstimated ? observerLocation.coordinate : nil
+    guard isWeatherWanted, observerLocation.isAuthorized, !observerLocation.isEstimated
+    else { return nil }
+    return observerLocation.coordinate
   }
 
   /// The weather to write on the light. It gives way to the controls and the
