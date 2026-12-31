@@ -470,17 +470,6 @@ final class PlayerModel {
     return cues.first(where: { $0.startTime > currentTime.value })?.startTime
   }
 
-  /// Returns the start time of the current subtitle cue.
-  /// - Returns: Start time of the current cue, or nil if no matching cue
-  func currentSubtitleTime() -> Double? {
-    guard !cues.isEmpty else { return nil }
-
-    // Find the cue that contains current time
-    return cues.first(where: {
-      $0.startTime <= currentTime.value && currentTime.value < $0.endTime
-    })?.startTime
-  }
-
   /// Returns the start time for skip-backward behavior (Type B).
   /// Always goes to the PREVIOUS subtitle (one step back from current).
   /// Uses the same currentCueIndex() logic for consistency.
@@ -489,13 +478,6 @@ final class PlayerModel {
   func previousSubtitleTimeSkip() -> Double? {
     guard let currentIndex = currentCueIndex(), currentIndex > 0 else { return nil }
     return cues[currentIndex - 1].startTime
-  }
-
-  /// Returns the start time of the next subtitle cue (skip mode).
-  /// Same behavior as nextSubtitleTime() - always goes to next cue.
-  /// - Returns: Start time of the next cue, or nil if at the end
-  func nextSubtitleTimeSkip() -> Double? {
-    return nextSubtitleTime()
   }
 
   // MARK: - Controller Lifecycle
@@ -740,13 +722,6 @@ final class PlayerModel {
     }
   }
 
-  /// Seeks to the next subtitle (skip mode)
-  func seekToNextSubtitleSkip() {
-    if let nextTime = nextSubtitleTimeSkip() {
-      seek(to: nextTime)
-    }
-  }
-
   /// Seeks backward based on the specified mode
   func backward(how mode: BackwardSeekMode) {
     switch mode {
@@ -813,45 +788,6 @@ final class PlayerModel {
   }
 
   // MARK: - Source Switching
-
-  /// Switches playback source between YouTube and local
-  func switchPlaybackSource(to source: PlaybackSource) {
-    guard source != playbackSource else { return }
-
-    // Cancel existing tracking task
-    trackingTask?.cancel()
-    cancelPendingSliderSeek()
-
-    // Stop current player before switching
-    if let currentController = controller {
-      Task {
-        await currentController.pause()
-      }
-    }
-
-    // Create new controller based on source
-    switch source {
-    case .youtube:
-      // Need videoID for this - caller should ensure this is valid
-      // For now, we'll log an error if localFileURL is used to infer videoID
-      break
-    case .local:
-      guard let fileURL = localFileURL else { return }
-      controller = .local(LocalVideoPlayerController(url: fileURL))
-    }
-
-    playbackSource = source
-
-    switch source {
-    case .youtube:
-      nowPlayingSession.end()
-    case .local:
-      startLocalPlaybackSession()
-    }
-
-    // Start new time tracking
-    startTrackingTime()
-  }
 
   /// Switches to YouTube playback with the given video ID
   func switchToYouTube(videoID: String) {
