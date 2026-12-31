@@ -55,6 +55,23 @@ Apple TV", add this section after "Settings on your device", and set a new date.
 > mail: it shows the address of this policy as a code, which your phone opens, and the
 > support address as text.
 
+## Not published yet: the weather
+
+The page does not cover the weather. It is planned for version 4.0, but every build made
+from `main` since 2026-12-31 contains it, also one numbered 3.0. Before the first of them
+is released on the App Store, add this section after "Location", here and on the page together, change "It is
+not sent to the developer." there to "It is never sent to the developer.", add "Whether you
+turned on the weather" to the list of preferences, and set a new date.
+
+> ## Weather
+>
+> The weather is off until you turn it on in the settings. While it is on, Dusklit asks
+> Apple Weather about once an hour for the forecast at your approximate location, rounded
+> to a tenth of a degree. Apple handles the request under
+> [its privacy policy](https://www.apple.com/legal/privacy/). The app keeps the last
+> forecast and the rounded location it belongs to on your device. It erases both, the next
+> time it runs, once you turn off the weather or location.
+
 ---
 
 # Privacy Policy - Dusklit

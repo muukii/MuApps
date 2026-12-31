@@ -7,6 +7,7 @@ struct ContentView: View {
     false
   @AppStorage(SkyLightForm.storageKey) private var lightForm = SkyLightForm.edge
   @AppStorage(SkyLightFrame.storageKey) private var lightFrame = SkyLightFrame.fullScreen
+  @AppStorage(WeatherReport.storageKey) private var isWeatherWanted = false
 
   @Environment(AppContainer.self) private var appContainer
   @Environment(\.scenePhase) private var scenePhase
@@ -29,6 +30,24 @@ struct ContentView: View {
   private var observerLocation: ObserverLocation { appContainer.observerLocation }
 
   private var isLightTouchable: Bool { hasSeenLightIntroduction && !lightTimer.isExpired }
+
+  /// The place whose weather is wanted. A place that is only a guess has none.
+  private var weatherPlace: GeographicCoordinate? {
+    isWeatherWanted && !observerLocation.isEstimated ? observerLocation.coordinate : nil
+  }
+
+  /// The weather to write on the light. It gives way to the controls and the
+  /// introduction.
+  private var forecast: WeatherForecast? {
+    guard !isInterfaceVisible, isLightRisen, introductionStep == nil, !lightTimer.isExpired
+    else { return nil }
+    #if DEBUG
+    if let sample = SampleWeather.launchChoice { return sample.forecast(from: clock.present()) }
+    #endif
+    return weatherPlace.flatMap {
+      appContainer.weatherReport.forecast(for: $0, at: clock.present())
+    }
+  }
 
   /// The part of the light that the widget shows too.
   private var sharedSky: SharedSky {
@@ -82,6 +101,22 @@ struct ContentView: View {
           )
           .opacity(isLightRisen ? 1 : 0)
           .allowsHitTesting(false)
+
+          let forecast = forecast
+          ZStack {
+            if let forecast {
+              WeatherOverlay(
+                forecast: forecast,
+                clock: clock,
+                coordinate: observerLocation.coordinate,
+                display: display
+              )
+              .transition(.opacity)
+            }
+          }
+          .ignoresSafeArea()
+          .allowsHitTesting(false)
+          .animation(.smooth, value: forecast != nil)
 
           if lightTimer.isExpired {
             LightRestView(onWake: lightTimer.wake)
@@ -184,6 +219,19 @@ struct ContentView: View {
         presentedScreen = nil
         hideInterface()
       }
+    }
+    .task(
+      id: WeatherWatch(
+        place: weatherPlace,
+        isActive: scenePhase == .active && !lightTimer.isExpired
+      )
+    ) {
+      guard let place = weatherPlace else {
+        appContainer.weatherReport.forget()
+        return
+      }
+      guard scenePhase == .active, !lightTimer.isExpired else { return }
+      await appContainer.weatherReport.follow(place) { clock.present() }
     }
     .onChange(of: observerLocation.coordinate, initial: true) { _, coordinate in
       clock.coordinate = coordinate
@@ -288,6 +336,12 @@ struct ContentView: View {
       }
     }
   }
+}
+
+/// What decides whether the weather is asked for, and where.
+private struct WeatherWatch: Equatable {
+  let place: GeographicCoordinate?
+  let isActive: Bool
 }
 
 /// Blurs in and out in place. `blurReplace` also scales, which would move the

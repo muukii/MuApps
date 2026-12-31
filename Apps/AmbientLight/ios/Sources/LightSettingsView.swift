@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The settings that are not part of adjusting the light: the place its sky is
-/// seen from, how location is used, and the privacy policy and support.
+/// seen from, how location is used, its weather, and the privacy policy and support.
 ///
 /// The policy and contact match the app's existing public privacy page. Opening
 /// this sheet leaves the running timer unchanged.
@@ -12,6 +12,8 @@ struct LightSettingsView: View {
   let coordinate: GeographicCoordinate
   let isLocationDenied: Bool
   let isLocationEstimated: Bool
+
+  @AppStorage(WeatherReport.storageKey) private var isWeatherWanted = false
 
   @Environment(\.dismiss) private var dismiss
   @Environment(\.openURL) private var openURL
@@ -50,6 +52,21 @@ struct LightSettingsView: View {
             Text("Location is off, so the sky is estimated from your time zone. Sunrise, sunset and the moon may be off.")
           } else {
             Text("Dusklit uses your approximate location to follow the sky above you. The calculation happens on this device. The map is loaded from Apple.")
+          }
+        }
+
+        Section {
+          Toggle("Show Weather", isOn: $isWeatherWanted)
+            // The white tint of the app would hide the white knob.
+            .tint(.green)
+          Link("Weather Data Sources", destination: WeatherReport.dataSources)
+        } header: {
+          Text("Weather")
+        } footer: {
+          if isLocationEstimated {
+            Text("The weather needs your location, which is not known.")
+          } else {
+            Text("Draws the next 24 hours on the light while the controls are hidden. The weather comes from Apple, which receives your approximate location for it.")
           }
         }
 
