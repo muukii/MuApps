@@ -103,6 +103,11 @@ let package = Package(
     ),
 
     // UI components
+    // The shared design system: colors, type, spacing, corners, and buttons.
+    .package(
+      url: "https://github.com/muukii/mu-ui",
+      revision: "87e730713148ef81f3d42b17759e70da1993b822"
+    ),
     .package(url: "https://github.com/FluidGroup/swiftui-object-edge", from: "1.0.0"),
     .package(url: "https://github.com/FluidGroup/swiftui-gaussian-linear-gradient.git", from: "0.2.0"),
     .package(url: "https://github.com/FluidGroup/swiftui-backdrop-blur", from: "1.0.0"),

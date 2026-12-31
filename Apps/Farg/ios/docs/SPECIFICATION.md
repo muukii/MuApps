@@ -178,8 +178,11 @@ container's previous export results.
 - The editing surface follows the system Light or Dark appearance and uses
   semantic background, primary, and secondary styles to express hierarchy.
   The video stage remains neutral black around the fitted movie.
-- In compact layouts, editing controls sit below the video. On wider portrait
-  layouts, the controls move to a trailing inspector beside the video.
+- Editing controls sit below the video. When the editor is wider than it is tall
+  and at least 640 points wide, as on an open or half-open iPhone Duo, they move
+  to a full-height panel at the trailing side. The video and the **Videos**
+  filmstrip then share the leading side, and the bottom tab bar stays in place.
+  Folding or unfolding keeps the current video, playback, and tab.
 - The editor orders its regions as video player, **Videos** filmstrip, then
   editing controls. **Videos** stays outside the editing controls' vertical
   scroll view while its own filmstrip remains horizontally scrollable.
@@ -670,14 +673,40 @@ container's previous export results.
 - In each editor LUT selector, linked folders appear as navigable folder items
   alongside **No Base** or **No Look** and individually imported LUTs. Opening a folder shows
   its direct LUTs and child folders, rebuilding the open level from the latest
-  synchronized hierarchy when its contents change. The selector's Back control
-  returns to the parent directory without flattening the Files hierarchy.
+  synchronized hierarchy when its contents change. The Base selector's Back
+  control returns to the parent directory without flattening the Files hierarchy.
+- The Look selector shows the current folder as a path in its header, such as
+  **Look > Film Pack > Day**. Touching an ancestor returns to it, so there is no
+  Back control. When the path does not fit, the hidden levels become **…**, which
+  leads one level up.
+  - **No Look** stays fixed at the leading edge. Child folders come first in the
+    scrolling row, then the folder's own LUTs. Names use up to two lines.
+  - A folder shows previews of its first four selectable LUTs, including LUTs in
+    its child folders, and its LUT count. A folder that contains the selected
+    Look shows that LUT's name instead of the count.
+  - Look opens in the selected LUT's folder with that LUT in view. Selecting
+    **No Look** keeps the current folder open. If the open folder disappears from
+    Files, the selector shows its nearest remaining parent.
+  - **Show all LUTs** expands the panel into a scrolling grid of the current
+    folder and everything below it, with one section per folder. The filmstrip
+    is hidden while the video stays visible above the grid. **Close list** returns
+    to the selected LUT's folder, or to the current folder with **No Look**.
+  - Beside the video, Look always shows this grid, together with the filmstrip
+    and without the two list buttons. It opens with the whole library, scrolled
+    to the selected LUT. Folding returns to the row in that LUT's folder.
+  - In the grid, touching a subfolder's section title narrows the grid to that
+    folder. The path in the header leads back.
+  - The info button explains what Look does and what **Unmanaged** means.
+  - With no Look LUTs, the selector explains how to add them and offers **Open
+    LUT Library**, which opens Settings.
+  - The row and grid use the width and height available, so the same selector
+    works on iPhone and on iPhone Duo closed, half open, and open.
 - The editor keeps each currently selected Base or Look visible when the
   selection changes, including selections supplied by Shortcuts or linked
   folders.
 - Unmanaged LUTs stay visible and selectable in each hierarchy, carry an
-  **Unmanaged** or **Unmanaged Handoff** subtitle and orange warning badge, and
-  render without inferred transforms. Needs Review and unsupported managed
+  **Unmanaged** or **Unmanaged Handoff** subtitle, and render without inferred
+  transforms. Base LUTs also carry an orange warning badge. Needs Review and unsupported managed
   Input or Output LUTs remain disabled. A supported non-Rec.709 Output is enabled
   and carries a **Final Rec.709 Transform** subtitle. If sync invalidates a
   selected Base or Look, only that selection is cleared; recipe creation also
@@ -687,7 +716,8 @@ container's previous export results.
 - Touching and holding any LUT tile in the editor opens a context menu for that
   exact LUT. Its action manages an Unmanaged contract, reviews changed bytes,
   changes an unsupported boundary, or edits a Ready contract by presenting the
-  existing Input/Output editor without leaving Editor. Needs Review and
+  existing Input/Output editor without leaving Editor. In the Look selector, the
+  menu also shows a larger preview and the LUT's full name. Needs Review and
   unsupported LUTs remain unavailable for selection while this context action
   stays available.
   Saving refreshes the tile from the library's current digest-bound contract;

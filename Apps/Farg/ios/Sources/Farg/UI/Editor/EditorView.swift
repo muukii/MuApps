@@ -236,6 +236,7 @@ struct EditorView: View {
       motionBlur: viewModel.$motionBlur,
       grain: viewModel.$grain,
       selectedEffect: $selectedEffect,
+      onOpenLUTLibrary: { isSettingsPresented = true },
       onSelectClip: viewModel.selectClip,
       onRemoveClip: removeClip,
       onSelectPhotos: { isPhotosPickerPresented = true },
@@ -830,37 +831,38 @@ private struct EditorLookLUTBindingView: View {
   let exposure: ExposureAdjustment
   let toneCurve: ToneCurveFeature.Curves
   let colorMixer: ColorMixerFeature.Bands
+  let alwaysShowsList: Bool
+  @Binding var navigation: LookSelectorNavigation
+  let onOpenLibrary: @MainActor @Sendable () -> Void
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Text("Look LUT")
-        .font(.caption.weight(.semibold))
-        .tracking(0.8)
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, contentPadding)
-
-      LUTStripView(
-        role: .look,
+    LookSelectorView(
+      library: viewModel.library,
+      previewContext: LookPreviewContext(
+        library: viewModel.library,
+        source: source,
         inputConversionMode: viewModel.inputConversionMode,
         selectedBaseLUT: viewModel.selectedBaseLUTID.flatMap {
           viewModel.library.lut(id: $0)
         },
-        library: viewModel.library,
-        source: source,
         whiteBalance: whiteBalance,
         exposure: exposure,
         toneCurve: toneCurve,
         colorMixer: colorMixer,
-        videoInputNode: videoInputNode,
-        selectedLUTID: viewModel.$selectedLookLUTID
-      )
-    }
+        lutInputColorSpace: lutInputColorSpace
+      ),
+      contentPadding: contentPadding,
+      selectedLUTID: viewModel.$selectedLookLUTID,
+      alwaysShowsList: alwaysShowsList,
+      navigation: $navigation,
+      onOpenLibrary: onOpenLibrary
+    )
   }
 
-  private var videoInputNode: Stored<ColorSpaceDescriptor?>? {
+  private var lutInputColorSpace: ColorSpaceDescriptor? {
     switch viewModel.inputConversionMode {
     case .daVinciWideGamutIntermediate:
-      return viewModel.selectedClip?.lutInputColorSpaceNode
+      return viewModel.selectedClip?.lutInputColorSpaceNode.wrappedValue
     case .noConversion, .baseLUT:
       return nil
     }
@@ -1031,9 +1033,13 @@ private struct EditorLUTSourceInputWarning: View {
 /// Places the selected preview above or beside the shared batch inspector.
 private struct EditorLayout: View {
 
+  @Environment(EditorViewModel.self) private var viewModel
+
   @State var hasAppeared: Bool = false
   @State private var effectTabBarHeight: CGFloat = 0
   @State private var lowerPanelHeight: CGFloat = 0
+  @State private var filmstripHeight: CGFloat = 0
+  @State private var lookNavigation = LookSelectorNavigation()
 
   let preview: VideoPreviewModel
   let lutPreviewSource: LUTPreviewSourceImage?
@@ -1047,40 +1053,55 @@ private struct EditorLayout: View {
   let motionBlur: Stored<MotionBlurSettings>
   let grain: Stored<FilmGrainSettings>
   @Binding var selectedEffect: EditorEffectTab
+  let onOpenLUTLibrary: @MainActor @Sendable () -> Void
   let onSelectClip: @MainActor @Sendable (VideoClip.ID) -> Void
   let onRemoveClip: @MainActor @Sendable (VideoClip.ID) -> Void
   let onSelectPhotos: @MainActor @Sendable () -> Void
   let onSelectFiles: @MainActor @Sendable () -> Void
 
   var body: some View {
-    VStack(spacing: 0) {
-
-      EditorVideoPlayer(model: preview)
-        .frame(
-          minWidth: 0,
-          maxWidth: .infinity,
-          minHeight: 120,
-          maxHeight: .infinity,
-          alignment: .top
-        )
-        .padding(4)
-      //        .aspectRatio(.init(width: 4, height: 5), contentMode: .fit)
-      //        .fixedSize(horizontal: false, vertical: true)
-
-      VideoBatchStripView(
-        contentPadding: 12,
-        clips: clips,
-        selectedClipID: selectedClipID,
-        onSelectClip: onSelectClip,
-        onRemoveClip: onRemoveClip,
-        onSelectPhotos: onSelectPhotos,
-        onSelectFiles: onSelectFiles
+    GeometryReader { container in
+      let placement = EditorPanelPlacement(size: container.size)
+      let showsLookList = lookNavigation.showsList(
+        in: selectedEffect,
+        placement: placement
       )
 
-      GeometryReader { proxy in
-        let maximumPanelHeight = max(proxy.size.height - 8, 1)
-        let measuredPanelHeight =
-          lowerPanelHeight > 0 ? lowerPanelHeight : maximumPanelHeight
+      let panelSize = panelSize(
+        in: container.size,
+        placement: placement,
+        showsLookList: showsLookList
+      )
+
+      placement.layout {
+        VStack(spacing: 0) {
+          EditorVideoPlayer(model: preview)
+            .frame(
+              minWidth: 0,
+              maxWidth: .infinity,
+              minHeight: 0,
+              maxHeight: .infinity,
+              alignment: .top
+            )
+            .padding(4)
+
+          if showsFilmstrip(placement: placement, showsLookList: showsLookList) {
+            VideoBatchStripView(
+              contentPadding: 12,
+              clips: clips,
+              selectedClipID: selectedClipID,
+              onSelectClip: onSelectClip,
+              onRemoveClip: onRemoveClip,
+              onSelectPhotos: onSelectPhotos,
+              onSelectFiles: onSelectFiles
+            )
+            .padding(.bottom, filmstripBottomPadding(placement: placement))
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { newHeight in
+              filmstripHeight = newHeight
+            }
+            .transition(.opacity)
+          }
+        }
 
         EditorLowerPanel(
           contentHeight: $lowerPanelHeight,
@@ -1093,10 +1114,21 @@ private struct EditorLayout: View {
           motionBlur: motionBlur,
           grain: grain,
           selectedEffect: selectedEffect,
+          placement: placement,
+          lookNavigation: $lookNavigation,
+          onOpenLUTLibrary: onOpenLUTLibrary,
           onSelectClip: onSelectClip,
           onRemoveClip: onRemoveClip,
           onSelectPhotos: onSelectPhotos,
           onSelectFiles: onSelectFiles
+        )
+        .frame(
+          height: panelContentHeight(
+            maximum: max(panelSize.height - 8, 1),
+            placement: placement,
+            showsLookList: showsLookList
+          ),
+          alignment: .top
         )
         .background(
           Rectangle()
@@ -1106,11 +1138,18 @@ private struct EditorLayout: View {
           ConcentricRectangle()
         )
         .containerShape(.rect(cornerRadius: 30))
-        .frame(height: min(measuredPanelHeight, maximumPanelHeight))
         .padding(4)
-        .frame(maxHeight: .infinity, alignment: .bottom)
+        .frame(
+          width: panelSize.width,
+          height: panelSize.height,
+          alignment: .bottom
+        )
       }
-
+      .animation(.smooth, value: placement)
+      .onChange(of: placement) {
+        // Folding swaps the row and the list, so this belongs above both.
+        lookNavigation.collapse(selectedLUTID: viewModel.selectedLookLUTID)
+      }
     }
     .background(
       Rectangle()
@@ -1136,6 +1175,99 @@ private struct EditorLayout: View {
     .onAppear {
       hasAppeared = true
     }
+    .onChange(of: selectedEffect) {
+      // Look always opens at the selected LUT.
+      lookNavigation = LookSelectorNavigation()
+    }
+  }
+
+  /// A list below the video needs the filmstrip's room. Beside it, both fit.
+  private func showsFilmstrip(
+    placement: EditorPanelPlacement,
+    showsLookList: Bool
+  ) -> Bool {
+    switch placement {
+    case .below:
+      return showsLookList == false
+    case .beside:
+      return true
+    }
+  }
+
+  /// Beside the panel, the filmstrip is what meets the rounded bottom edge.
+  private func filmstripBottomPadding(
+    placement: EditorPanelPlacement
+  ) -> CGFloat {
+    switch placement {
+    case .below:
+      return 0
+    case .beside:
+      return 12
+    }
+  }
+
+  /// The space reserved for the panel. The video takes what remains.
+  private func panelSize(
+    in size: CGSize,
+    placement: EditorPanelPlacement,
+    showsLookList: Bool
+  ) -> CGSize {
+    switch placement {
+    case .below:
+      if showsLookList {
+        // Keeps the video in view above the list on every window height.
+        return CGSize(width: size.width, height: min(416, size.height * 0.6))
+      }
+      // The video and the panel share what the filmstrip leaves.
+      let available = max(size.height - filmstripHeight, 0)
+      return CGSize(
+        width: size.width,
+        height: max(min(available / 2, available - 128), 0)
+      )
+    case .beside:
+      return CGSize(
+        width: min(max(size.width * 0.475, 320), 440),
+        height: size.height
+      )
+    }
+  }
+
+  /// Short controls shrink a panel below the video. Beside it, the panel keeps
+  /// the full height so it does not jump between tabs.
+  private func panelContentHeight(
+    maximum: CGFloat,
+    placement: EditorPanelPlacement,
+    showsLookList: Bool
+  ) -> CGFloat {
+    switch placement {
+    case .below:
+      return showsLookList || lowerPanelHeight <= 0
+        ? maximum : min(lowerPanelHeight, maximum)
+    case .beside:
+      return maximum
+    }
+  }
+}
+
+extension LookSelectorNavigation {
+
+  /// Whether the panel shows the scrolling Look list instead of one row.
+  fileprivate func showsList(
+    in effect: EditorEffectTab,
+    placement: EditorPanelPlacement
+  ) -> Bool {
+    switch effect {
+    case .look:
+      switch placement {
+      case .below:
+        return isExpanded
+      case .beside:
+        return true
+      }
+    case .input, .whiteBalance, .exposure, .toneCurve, .colorMixer,
+      .stabilization, .motionBlur, .grain:
+      return false
+    }
   }
 }
 
@@ -1155,6 +1287,9 @@ private struct EditorLowerPanel: View {
   let motionBlur: Stored<MotionBlurSettings>
   let grain: Stored<FilmGrainSettings>
   let selectedEffect: EditorEffectTab
+  let placement: EditorPanelPlacement
+  @Binding var lookNavigation: LookSelectorNavigation
+  let onOpenLUTLibrary: @MainActor @Sendable () -> Void
   let onSelectClip: @MainActor @Sendable (VideoClip.ID) -> Void
   let onRemoveClip: @MainActor @Sendable (VideoClip.ID) -> Void
   let onSelectPhotos: @MainActor @Sendable () -> Void
@@ -1173,6 +1308,9 @@ private struct EditorLowerPanel: View {
       motionBlur: motionBlur,
       grain: grain,
       selectedEffect: selectedEffect,
+      placement: placement,
+      lookNavigation: $lookNavigation,
+      onOpenLUTLibrary: onOpenLUTLibrary,
       onSelectClip: onSelectClip,
       onRemoveClip: onRemoveClip,
       onSelectPhotos: onSelectPhotos,
@@ -1195,30 +1333,77 @@ private struct EditorLowerPanel: View {
     let motionBlur: Stored<MotionBlurSettings>
     let grain: Stored<FilmGrainSettings>
     let selectedEffect: EditorEffectTab
+    let placement: EditorPanelPlacement
+    @Binding var lookNavigation: LookSelectorNavigation
+    let onOpenLUTLibrary: @MainActor @Sendable () -> Void
     let onSelectClip: @MainActor @Sendable (VideoClip.ID) -> Void
     let onRemoveClip: @MainActor @Sendable (VideoClip.ID) -> Void
     let onSelectPhotos: @MainActor @Sendable () -> Void
     let onSelectFiles: @MainActor @Sendable () -> Void
 
     var body: some View {
-      ScrollView {
-        EditorControlContent(
-          contentPadding: contentPadding,
-          selectedEffect: selectedEffect,
-          lutPreviewSource: lutPreviewSource,
-          whiteBalance: whiteBalance,
-          exposure: exposure,
-          toneCurve: toneCurve,
-          colorMixer: colorMixer,
-          motionBlur: motionBlur,
-          grain: grain
-        )
-        .padding(.vertical, 12)
-        .onGeometryChange(for: CGFloat.self, of: \.size.height) { newHeight in
-          contentHeight = newHeight
+      if lookNavigation.showsList(in: selectedEffect, placement: placement) {
+        // The list scrolls on its own below a header that stays in place.
+        lookSelector
+          .padding(.top, 8)
+          .transition(.opacity)
+      } else {
+        ScrollView {
+          EditorControlContent(
+            contentPadding: contentPadding,
+            selectedEffect: selectedEffect,
+            lutPreviewSource: lutPreviewSource,
+            whiteBalance: whiteBalance,
+            exposure: exposure,
+            toneCurve: toneCurve,
+            colorMixer: colorMixer,
+            motionBlur: motionBlur,
+            grain: grain,
+            lookSelector: lookSelector
+          )
+          .padding(.top, topPadding)
+          .padding(.bottom, 12)
+          .onGeometryChange(for: CGFloat.self, of: \.size.height) { newHeight in
+            contentHeight = newHeight
+          }
         }
+        .scrollBounceBehavior(.basedOnSize)
+        .transition(.opacity)
       }
-      .scrollBounceBehavior(.basedOnSize)
+    }
+
+    /// Look's 44-point header row carries part of its own top spacing.
+    private var topPadding: CGFloat {
+      switch selectedEffect {
+      case .look:
+        return 8
+      case .input, .whiteBalance, .exposure, .toneCurve, .colorMixer,
+        .stabilization, .motionBlur, .grain:
+        return 12
+      }
+    }
+
+    private var alwaysShowsLookList: Bool {
+      switch placement {
+      case .below:
+        return false
+      case .beside:
+        return true
+      }
+    }
+
+    private var lookSelector: EditorLookLUTBindingView {
+      EditorLookLUTBindingView(
+        contentPadding: contentPadding,
+        source: lutPreviewSource,
+        whiteBalance: whiteBalance.wrappedValue,
+        exposure: exposure.wrappedValue,
+        toneCurve: toneCurve.wrappedValue.curves,
+        colorMixer: colorMixer.wrappedValue,
+        alwaysShowsList: alwaysShowsLookList,
+        navigation: $lookNavigation,
+        onOpenLibrary: onOpenLUTLibrary
+      )
     }
   }
 
@@ -1234,6 +1419,7 @@ private struct EditorLowerPanel: View {
     let colorMixer: Stored<ColorMixerFeature.Bands>
     let motionBlur: Stored<MotionBlurSettings>
     let grain: Stored<FilmGrainSettings>
+    let lookSelector: EditorLookLUTBindingView
 
     var body: some View {
       ZStack(alignment: .topLeading) {
@@ -1250,15 +1436,8 @@ private struct EditorLowerPanel: View {
           .transition(.opacity)
 
         case .look:
-          EditorLookLUTBindingView(
-            contentPadding: contentPadding,
-            source: lutPreviewSource,
-            whiteBalance: whiteBalance.wrappedValue,
-            exposure: exposure.wrappedValue,
-            toneCurve: toneCurve.wrappedValue.curves,
-            colorMixer: colorMixer.wrappedValue
-          )
-          .transition(.opacity)
+          lookSelector
+            .transition(.opacity)
 
         case .whiteBalance:
           EditorWhiteBalanceControls(whiteBalance: whiteBalance.binding)
