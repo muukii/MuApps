@@ -40,7 +40,7 @@
 
 ## Local Build Coverage
 - Local workspace generation accepts Xcode 27.2 and 27.3. Both CI distribution paths use Xcode 27.2. App deployment targets are unchanged.
-- `mise test` is the canonical local verification command. It installs Tuist dependencies, generates the workspace, builds the generated `MuApps-Workspace` scheme for testing, and runs every workspace unit-test bundle on an iOS Simulator. It then compiles Dusklit for Apple TV.
+- `mise test` is the canonical local verification command. It installs Tuist dependencies, generates the workspace, builds the generated `MuApps-Workspace` scheme for testing, and runs every workspace unit-test bundle on an iOS Simulator. It then compiles Dusklit for Apple TV, also when a test has failed, and passes only if both succeed.
 - Tinycurve UI tests are not executed by the basic local gate by default; `MUAPPS_TEST_SKIP_UI_TESTS=false` executes them. The Simulator destination and xcresult path are also overridable through environment variables.
 - Active experiments are AudioTimelinePlayground, CodexPet, ColorPlayground, HearAugment, HelloWorld, SafariReactor, and TabLab.
 - Experiments are not included in App Store Connect deployment.
