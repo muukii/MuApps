@@ -936,6 +936,12 @@ The light is the same on all of them. What surrounds it is described for iPhone 
   of 2160 × 3840 (Story) or 2160 × 2700 pixels (Post) in Display P3, named after the app,
   the date and the time. Saving it to Photos asks for permission to add, never to read.
   The poster is drawn on the device.
+- On a device with Instagram, an **Instagram** button beside the share button opens
+  Instagram's story editor with the poster, the same JPEG, as the background. It works for
+  **Story** and is dimmed for **Post**. The poster travels over the pasteboard, in place of
+  what was copied before; it stays on the device and expires after 5 minutes. iOS may ask
+  whether Instagram may paste from Dusklit. Nothing is posted until the person does so in
+  Instagram.
 - In landscape the buttons stand beside the posters. The names of the layouts and
   the buttons stop growing at the largest standard text size and show larger when held
   down.

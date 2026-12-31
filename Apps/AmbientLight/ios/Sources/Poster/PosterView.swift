@@ -15,6 +15,10 @@ struct PosterView: View {
   @AppStorage("posterHasGrain") private var hasGrain = true
 
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.openURL) private var openURL
+
+  @State private var hasInstagram = InstagramStory.isAvailable
+  @State private var isOpeningInstagram = false
 
   /// The latest finished drawing of each layout. The one before it stays until a choice is
   /// drawn, which is too short a wait to show anything in between.
@@ -64,6 +68,16 @@ struct PosterView: View {
         ToolbarItem(placement: .cancellationAction) {
           Button("Close", systemImage: "xmark") {
             dismiss()
+          }
+        }
+        if hasInstagram {
+          ToolbarItem(placement: .topBarTrailing) {
+            Button("Instagram") {
+              openInstagram()
+            }
+            .disabled(!canOpenInstagram)
+            .accessibilityHint("Opens the poster as a new story")
+            .accessibilityIdentifier("poster.instagram")
           }
         }
         ToolbarItem(placement: .confirmationAction) {
@@ -133,6 +147,25 @@ struct PosterView: View {
       } else {
         prints[poster.style] = Print(poster: poster, image: image)
       }
+    }
+  }
+
+  private var canOpenInstagram: Bool {
+    switch format {
+    case .story: !isOpeningInstagram
+    // Instagram documents no way to open a new post with a picture.
+    case .post: false
+    }
+  }
+
+  private func openInstagram() {
+    let poster = poster(style)
+    isOpeningInstagram = true
+    Task {
+      defer { isOpeningInstagram = false }
+      guard let jpeg = try? await poster.jpegData() else { return }
+      InstagramStory.place(background: jpeg)
+      openURL(InstagramStory.url)
     }
   }
 

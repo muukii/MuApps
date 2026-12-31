@@ -7,6 +7,7 @@ let ambientLightInfoPlist: InfoPlist = .extendingDefault(with: [
   "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)",
   "ITSAppUsesNonExemptEncryption": false,
   "LSApplicationCategoryType": "public.app-category.lifestyle",
+  "LSApplicationQueriesSchemes": .array(["instagram-stories"]),
   "NSLocationDefaultAccuracyReduced": true,
   "NSLocationWhenInUseUsageDescription":
     "Dusklit follows the light of the sky above you, and shows the area on a small map.",
@@ -53,6 +54,7 @@ let phoneOnlySources = [
   "LightControls.swift",
   "LightIntroductionView.swift",
   "LightSettingsView.swift",
+  "Poster/InstagramStory.swift",
   "Poster/Poster.swift",
   "Poster/PosterCanvas.swift",
   "Poster/PosterFormat.swift",
