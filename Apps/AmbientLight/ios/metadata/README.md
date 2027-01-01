@@ -28,6 +28,19 @@ Japanese app localization. Both descriptions disclose the interface language.
 > version. Build 19 is the first one uploaded as 2.0. The App Review Notes were
 > saved to 2.0 the same day, and its review contact is filled in.
 
+> **3.0, on 2026-12-31:** version 2.0 is on the App Store. Version `3.0` (iPhone and
+> iPad) exists in App Store Connect, and build 26, which has the
+> weather and the Instagram button, is uploaded. The store text and the
+> App Review Notes in `en/` and `ja/` are rewritten for 3.0 but not saved there yet.
+> The privacy policy for 3.0, with posters, the weather and
+> Apple TV, was published on 2027-01-01. Nothing has been
+> submitted for review.
+>
+> **Apple TV joins 3.0:** its text is in `app-store-tvos.md`, in `en/` and `ja/`. The deploy
+> catalog now lists tvOS, so the next upload creates the tvOS version 3.0 and sends its
+> first build. None is uploaded yet. The full text of the
+> privacy policy has to be entered as the Apple TV privacy policy.
+
 ## Existing App Store Connect record
 
 Verified in App Store Connect on 2026-09-27.
@@ -163,7 +176,8 @@ verification.
 - HDR rendering depends on the display.
 - The Sky Light widget comes in small, medium and large. It aims for a new light
   every ten minutes, which iOS may delay.
-- Approximate location is optional, used on the device, and stored only there.
+- Approximate location is optional and stored only on the device. It leaves the device only
+  for Apple Weather, while the weather is on (off by default), and for the map.
   Apple Maps provides the map in Settings.
 - No account, in-app purchase, ads, or analytics SDK.
 
@@ -235,7 +249,10 @@ and that localization is verified.
 
 ## Privacy and export declarations
 
-The source supports a proposed **Data Not Collected** answer for the app. Check
+The source supports a proposed **Data Not Collected** answer for the app. Apple Weather
+does not change this: Apple's [App privacy details](https://developer.apple.com/app-store/app-privacy-details/)
+say "You are not responsible for disclosing data collected by Apple" (read on 2026-12-31;
+the page does not name WeatherKit), and the developer receives nothing. Check
 the final packaged app and dependency/privacy report before saving the answer.
 The local preferences use UserDefaults; its privacy manifest reason is
 `NSPrivacyAccessedAPICategoryUserDefaults` / `CA92.1` for app-private settings.
@@ -244,7 +261,7 @@ Confirm `PrivacyInfo.xcprivacy` is bundled in the release archive.
 `ITSAppUsesNonExemptEncryption = false` is already specified in the project.
 It matches the inspected app source; verify the key in the archived plist.
 
-The public policy is up to date as of 2026-12-29. Its URL is used in App Store
+The public policy is up to date as of 2027-01-01. Its URL is used in App Store
 Connect and by the app's Settings.
 
 ## Field limits

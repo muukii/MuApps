@@ -6,7 +6,7 @@ set -euo pipefail
 
 print_usage() {
   cat <<'EOF'
-Usage: mise deploy <app> [--platform <iOS|macOS>] [--dry-run] [--allow-dirty] [--yes]
+Usage: mise deploy <app> [--platform <iOS|macOS|tvOS>] [--dry-run] [--allow-dirty] [--yes]
 
 Uploads every configured platform for one explicitly selected app to App Store
 Connect. Valid app names, schemes, and platforms come from
@@ -14,7 +14,7 @@ Connect. Valid app names, schemes, and platforms come from
 "all" deployment.
 
 Options:
-  --platform     Upload only one configured platform (iOS or macOS)
+  --platform     Upload only one configured platform (iOS, macOS or tvOS)
   --dry-run      Preview ASC versions/build numbers without creating, archiving, or uploading
   --allow-dirty  Permit a real deploy from a dirty Git worktree
   --yes          Skip the interactive upload confirmation
@@ -55,14 +55,14 @@ while (($# > 0)); do
       ;;
     --platform)
       shift
-      (($# > 0)) || fail "--platform requires iOS or macOS."
+      (($# > 0)) || fail "--platform requires iOS, macOS or tvOS."
       [[ -z "$requested_platform" ]] || fail "Specify --platform at most once."
       requested_platform="$1"
       ;;
     --platform=*)
       [[ -z "$requested_platform" ]] || fail "Specify --platform at most once."
       requested_platform="${1#*=}"
-      [[ -n "$requested_platform" ]] || fail "--platform requires iOS or macOS."
+      [[ -n "$requested_platform" ]] || fail "--platform requires iOS, macOS or tvOS."
       ;;
     --allow-dirty)
       is_dirty_allowed=true
@@ -133,10 +133,10 @@ configuration="${MUAPPS_DEPLOY_CONFIGURATION:-Release}"
 if ! deployment_platforms_json="$(jq -ce '
   .platforms
   | select(type == "array" and length > 0)
-  | select(all(.[]; type == "string" and (. == "iOS" or . == "macOS")))
+  | select(all(.[]; type == "string" and (. == "iOS" or . == "macOS" or . == "tvOS")))
   | select(length == (unique | length))
 ' <<<"$app_config")"; then
-  fail "${distribution_name} must configure a non-empty, duplicate-free platforms list containing only iOS or macOS."
+  fail "${distribution_name} must configure a non-empty, duplicate-free platforms list containing only iOS, macOS or tvOS."
 fi
 
 if [[ -n "$requested_platform" ]]; then

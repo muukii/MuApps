@@ -102,7 +102,8 @@ and choose **Run workflow**:
 
 1. Choose the branch and one app: Verse, Journal (Tinycurve), AmbientLight, or Färg.
 2. Leave **platform** at `all`, or select one configured platform. For Verse and
-   Journal, `all` deploys both iOS and native macOS builds.
+   Journal, `all` deploys both iOS and native macOS builds. For AmbientLight it
+   deploys iOS and tvOS builds.
 3. Run with **dry-run** checked first. This contacts Apple to resolve the app,
    select its preparing or next version, and obtain the next build number. It
    reports any version that would be created without changing App Store Connect,
@@ -163,7 +164,7 @@ Both dry-run and real deployment start with a read-only ASC plan:
 
 1. Resolve exactly one ASC app by the catalog's main application `bundle_id` using
    `asc apps list --bundle-id ... --paginate --output json`.
-2. For each requested platform (`IOS` or `MAC_OS`), use
+2. For each requested platform (`IOS`, `MAC_OS` or `TV_OS`), use
    `asc versions list --app ... --platform ... --paginate --output json`.
    Reuse the single **Prepare for Submission** version when present. Otherwise,
    select the highest numeric version on that platform and increment its last

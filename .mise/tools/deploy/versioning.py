@@ -10,7 +10,7 @@ import subprocess
 import sys
 
 
-PLATFORMS = {"iOS": "IOS", "macOS": "MAC_OS"}
+PLATFORMS = {"iOS": "IOS", "macOS": "MAC_OS", "tvOS": "TV_OS"}
 VERSION = re.compile(r"[0-9]+(?:\.[0-9]+){0,2}")
 # While one version is on its way to the store, ASC refuses to create another.
 IN_FLIGHT_STATES = {
