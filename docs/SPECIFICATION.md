@@ -42,9 +42,19 @@
 - Local workspace generation accepts Xcode 27.2 and 27.3. Both CI distribution paths use Xcode 27.2. App deployment targets are unchanged.
 - `mise test` is the canonical local verification command. It installs Tuist dependencies, generates the workspace, builds the generated `MuApps-Workspace` scheme for testing, and runs every workspace unit-test bundle on an iOS Simulator. It then compiles Dusklit for Apple TV, also when a test has failed, and passes only if both succeed.
 - Tinycurve UI tests are not executed by the basic local gate by default; `MUAPPS_TEST_SKIP_UI_TESTS=false` executes them. The Simulator destination and xcresult path are also overridable through environment variables.
-- Active experiments are AudioTimelinePlayground, CodexPet, ColorPlayground, HearAugment, HelloWorld, SafariReactor, and TabLab.
+- Active experiments include AudioTimelinePlayground, ChatGPTPlanDemo, CodexPet, ColorPlayground, HearAugment, HelloWorld, SafariReactor, and TabLab.
 - Experiments are not included in App Store Connect deployment.
 - Archived experiments remain under `Experiments/` but are omitted from the root workspace.
+
+---
+
+# ChatGPT Plan Demo - Experiment Specification
+
+- On iPhone, iPad and Mac, edit **Prompt** or choose **Examples**. **Instructions** is optional. **Review Request** opens the shared ChatGPT sheet and is disabled for a blank prompt.
+- On Mac, press **⌘Return** to review the request. **Continue with ChatGPT** opens the default browser. Keep the sheet open while signing in, then return to the demo to choose a model.
+- Review the text and connect a ChatGPT account. Choose an available model and tap **Send** to submit the request using that account's plan. **Cancel** stops an active request. **Done** returns to the editor with the draft intact.
+- **Request details** shows the requested model, the detected response format and any token counts returned by OpenAI. Switching accounts clears the previous response and details.
+- Demo credentials are stored separately from Verse. The demo is a local experiment outside release distribution.
 
 ---
 
@@ -260,6 +270,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 #### 2.4 Subtitle Actions
 - Use the row menu for Translate, Bookmark and Ask ChatGPT. By default, Ask ChatGPT opens the default browser with the explanation prompt pre-filled in a temporary chat (surrounding cues included as context).
 - On iOS and macOS, including Release builds, enable **Settings → ChatGPT → Explain Subtitles in Verse** to open the explanation sheet from the player's Ask ChatGPT actions. The sheet previews the target and context, connects a ChatGPT account, and offers the account's available models. **Explain** sends the subtitle and context to OpenAI and streams the answer in the sheet using the selected account's ChatGPT plan. **Cancel** stops an active request. **Open in ChatGPT** opens the existing temporary chat. **Sign Out** clears the selected account's local authorization and attempts to revoke it with OpenAI.
+  - If OpenAI returns the complete answer at once, Verse displays it in the same sheet without resending the request. If the stream ends before OpenAI confirms completion, Verse warns that any partial answer is unconfirmed.
   - On iOS, sign-in opens a Safari view over the explanation sheet. Safari's **Done** cancels sign-in. Verse dismisses the Safari view when the sign-in attempt finishes.
   - ChatGPT account selection and sign-in status update in every open explanation sheet. Switching accounts or losing plan access clears the previous answer and model list.
   - If a refreshed ID token is rejected, the account offers **Sign In Again**. If the signing key is unavailable, Verse retries verification on the next request.
