@@ -3,6 +3,7 @@ import Foundation
 import Testing
 
 @testable import Farg
+@testable import FargMedia
 
 /// Verifies the built-in display chart and imported Camera Log metadata contract.
 @Suite("LUT preview samples")

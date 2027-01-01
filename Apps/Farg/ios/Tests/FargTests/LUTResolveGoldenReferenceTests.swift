@@ -7,6 +7,7 @@ import ImageIO
 import Testing
 
 @testable import Farg
+@testable import FargMedia
 
 /// Compares Färg's production LUT renderer with a frame rendered by DaVinci Resolve.
 ///

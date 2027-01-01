@@ -3,6 +3,7 @@
 //
 
 import BrightroomParametric
+import FargMedia
 import MuUI
 import StateGraph
 import SwiftUI

@@ -1,6 +1,7 @@
 import Foundation
 
 @testable import Farg
+@testable import FargMedia
 
 /// A private library and synthetic identity LUT, independent of shipped assets.
 @MainActor

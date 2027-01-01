@@ -5,6 +5,7 @@
 import AVFoundation
 import CoreImage
 import CoreVideo
+import FargMedia
 import Foundation
 @preconcurrency import MetalKit
 import QuartzCore
@@ -380,26 +381,5 @@ final class VideoPreviewRenderer {
     guard sourceColorInfo.isHDR else { return nil }
     return CGColorSpace(name: CGColorSpace.coreMedia709)
       ?? CGColorSpaceCreateDeviceRGB()
-  }
-}
-
-/// Errors surfaced by Farg's app-owned Preview presentation path.
-enum VideoPreviewRendererError: LocalizedError, Equatable, Sendable {
-  case missingVideoTrack
-  case invalidFrameSize(CGSize)
-  case cannotCreateMetalDevice
-  case cannotCreateMetalCommand
-
-  var errorDescription: String? {
-    switch self {
-    case .missingVideoTrack:
-      return "Färg couldn't find a video track for Preview."
-    case .invalidFrameSize(let size):
-      return "Färg received an invalid Preview frame size (\(size.width)×\(size.height))."
-    case .cannotCreateMetalDevice:
-      return "Färg couldn't start the Preview renderer."
-    case .cannotCreateMetalCommand:
-      return "Färg couldn't draw the next Preview frame."
-    }
   }
 }

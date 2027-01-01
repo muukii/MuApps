@@ -2,6 +2,7 @@ import BrightroomParametric
 import Testing
 
 @testable import Farg
+@testable import FargMedia
 
 @Suite("Color Mixer preview cache")
 struct ColorMixerPreviewRegressionTests {

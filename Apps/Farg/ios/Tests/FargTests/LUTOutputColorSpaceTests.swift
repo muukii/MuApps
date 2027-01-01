@@ -6,6 +6,7 @@ import FargMotionBlur
 import Testing
 
 @testable import Farg
+@testable import FargMedia
 
 /// Verifies the color contract carried by a render recipe independently of
 /// AVFoundation's decoder and encoder negotiation.

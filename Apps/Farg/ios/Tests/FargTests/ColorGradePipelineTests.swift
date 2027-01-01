@@ -4,6 +4,7 @@ import Foundation
 import Testing
 
 @testable import Farg
+@testable import FargMedia
 
 @Suite("Fixed Base and Look pipeline")
 struct ColorGradePipelineTests {

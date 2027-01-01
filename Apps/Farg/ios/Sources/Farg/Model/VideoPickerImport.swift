@@ -3,6 +3,7 @@
 //
 
 @preconcurrency import AVFoundation
+import FargMedia
 import Photos
 import PhotosUI
 import SwiftUI

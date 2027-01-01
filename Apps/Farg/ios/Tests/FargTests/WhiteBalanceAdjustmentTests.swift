@@ -4,6 +4,7 @@ import CoreImage
 import Testing
 
 @testable import Farg
+@testable import FargMedia
 
 @Suite("White Balance adjustment")
 struct WhiteBalanceAdjustmentTests {

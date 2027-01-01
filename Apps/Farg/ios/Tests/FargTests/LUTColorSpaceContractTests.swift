@@ -2,6 +2,7 @@ import Foundation
 import Testing
 
 @testable import Farg
+@testable import FargMedia
 
 @Suite("LUT color-space contracts")
 struct LUTColorSpaceContractTests {

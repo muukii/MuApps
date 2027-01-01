@@ -4,6 +4,7 @@ import Testing
 import ToneCurveUI
 
 @testable import Farg
+@testable import FargMedia
 
 @Suite("Exposure adjustment")
 struct ExposureAdjustmentTests {

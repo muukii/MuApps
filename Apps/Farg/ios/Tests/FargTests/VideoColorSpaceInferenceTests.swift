@@ -4,6 +4,7 @@ import CoreVideo
 import Testing
 
 @testable import Farg
+@testable import FargMedia
 
 /// Verifies conservative conversion from movie color tags to catalog identity.
 @Suite("Video color-space inference")

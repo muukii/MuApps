@@ -7,6 +7,7 @@ import Foundation
 import Testing
 
 @testable import Farg
+@testable import FargMedia
 
 @Suite("Background export resource policy")
 struct VideoExportBackgroundResourceDecisionTests {

@@ -10,6 +10,8 @@ import Testing
 import ToneCurveUI
 
 @testable import Farg
+@testable import FargCamera
+@testable import FargMedia
 
 /// Manufacturer white-paper vectors and Blackmagic Design's DWG/Intermediate
 /// reference values. Expected numbers are fixed independently of production

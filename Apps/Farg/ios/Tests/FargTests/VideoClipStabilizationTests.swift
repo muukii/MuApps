@@ -10,6 +10,7 @@ import StateGraph
 import Testing
 
 @testable import Farg
+@testable import FargMedia
 
 @Suite("Per-clip stabilization state")
 @MainActor

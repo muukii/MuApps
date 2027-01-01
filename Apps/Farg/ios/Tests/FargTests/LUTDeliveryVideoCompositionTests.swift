@@ -8,6 +8,7 @@ import Testing
 import UIKit
 
 @testable import Farg
+@testable import FargMedia
 @testable import FargMotionBlur
 
 #if targetEnvironment(simulator)

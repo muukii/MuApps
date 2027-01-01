@@ -4,6 +4,7 @@
 
 import BackgroundTasks
 import ContinuedTaskManager
+import FargMedia
 import FargMotionBlur
 import Foundation
 import OSLog

@@ -4,6 +4,7 @@ import StateGraph
 import Testing
 
 @testable import Farg
+@testable import FargMedia
 
 @Suite("Independent Base and Look LUT collections")
 @MainActor

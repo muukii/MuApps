@@ -6,6 +6,7 @@ import Testing
 import ToneCurveUI
 
 @testable import Farg
+@testable import FargMedia
 
 @Suite("Editor color-grade session state")
 @MainActor

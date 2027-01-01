@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Hiroshi Kimura(Muukii) <muukii.app@gmail.com>
 //
 
+import FargMedia
 import SwiftUI
 
 /// Edits the color-space contract for one app-owned LUT copy.

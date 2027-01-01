@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Hiroshi Kimura(Muukii) <muukii.app@gmail.com>
 //
 
+import FargMedia
 import Foundation
 
 /// A user-authorized Files directory that can supply LUTs across app launches.
@@ -149,18 +150,6 @@ struct LUTFolderNode: Identifiable, Hashable, Sendable {
 private struct LUTFolderTreeEntry {
   var components: [String]
   var lut: LUT
-}
-
-/// Lightweight metadata used to decide whether a linked LUT changed.
-///
-/// Size and modification time avoid reading every LUT during routine scans.
-/// The file is parsed again before a detected change is applied.
-nonisolated struct LUTFileFingerprint: Hashable, Codable, Sendable {
-
-  /// The file size reported by its File Provider.
-  var byteCount: Int64
-  /// The provider-reported content modification date.
-  var modificationDate: Date?
 }
 
 /// A supported LUT discovered below a linked directory.
