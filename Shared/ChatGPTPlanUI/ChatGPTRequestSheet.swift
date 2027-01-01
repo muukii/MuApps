@@ -7,7 +7,7 @@ import ChatGPTPlan
 import SwiftUI
 
 /// Present one request in a sheet. The host supplies its own preview and builds the input only on Send.
-public struct ChatGPTRequestSheet<Preview: View>: View {
+public struct ChatGPTRequestSheet<Preview: View, Response: View>: View {
   private let chatGPT: ChatGPTPlanSession
   private let title: String
   private let instructions: String?
@@ -18,6 +18,8 @@ public struct ChatGPTRequestSheet<Preview: View>: View {
   private let openInChatGPT: (@MainActor @Sendable () -> URL?)?
   private let showsDiagnostics: Bool
   private let preview: Preview
+  private let response: (String, Bool) -> Response
+  private let sendSystemImage: String?
 
   private enum Action {
     case signIn(accountID: String?, consent: Bool)
@@ -59,10 +61,14 @@ public struct ChatGPTRequestSheet<Preview: View>: View {
     input: @escaping @MainActor @Sendable () throws -> String,
     disclosure: String,
     sendTitle: String = "Send",
+    sendSystemImage: String? = nil,
     resendTitle: String = "Send Again",
     openInChatGPT: (@MainActor @Sendable () -> URL?)? = nil,
     showsDiagnostics: Bool = false,
-    @ViewBuilder preview: () -> Preview
+    @ViewBuilder preview: () -> Preview,
+    @ViewBuilder response: @escaping (String, Bool) -> Response = { output, _ in
+      Text(verbatim: output).textSelection(.enabled)
+    }
   ) {
     self.chatGPT = session
     self.title = title
@@ -74,45 +80,45 @@ public struct ChatGPTRequestSheet<Preview: View>: View {
     self.openInChatGPT = openInChatGPT
     self.showsDiagnostics = showsDiagnostics
     self.preview = preview()
+    self.response = response
+    self.sendSystemImage = sendSystemImage
+  }
+
+  @Environment(\.colorScheme) private var colorScheme
+
+  private var isBusy: Bool { operation != nil || modelLoad != nil }
+
+  private var isStreaming: Bool {
+    if case .send = operation?.action { return true }
+    return false
   }
 
   public var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      Text(title)
-        .font(.headline)
-      scrollContent
-      Divider()
-      accountControls
-        .disabled(operation != nil || modelLoad != nil || accounts == nil)
-      if let message {
-        HStack {
-          Text(message)
-            .font(.callout)
-            .foregroundStyle(.secondary)
-          if accounts == nil {
-            Button("Retry") {
-              self.message = nil
-              accountLoadAttempt += 1
-            }
+    VStack(spacing: 0) {
+      header
+      ScrollView {
+        VStack(alignment: .leading, spacing: 24) {
+          preview
+          if let diagnostics {
+            RequestDetails(diagnostics: diagnostics)
+          }
+          if output.isEmpty {
+            privacyNotice
+          } else {
+            response(output, isStreaming)
           }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 24)
       }
-      ViewThatFits(in: .horizontal) {
-        HStack {
-          externalChatButton
-          Spacer()
-          requestControls
-        }
-        VStack(alignment: .trailing) {
-          requestControls
-          externalChatButton
-        }
-      }
-      .frame(maxWidth: .infinity, alignment: .trailing)
+      Divider()
+      footer
     }
-    .padding(20)
+    // mu-ui ground and surface, with native adaptive text and control colors.
+    .background(Color(white: colorScheme == .dark ? 0.067 : 0.957))
     #if os(macOS)
-      .frame(minWidth: 500, idealWidth: 560, minHeight: 360, idealHeight: 440)
+      .frame(minWidth: 460, idealWidth: 560, minHeight: 360, idealHeight: 520)
     #else
       .background { SignInBrowser.PresentationAnchor(browser: signInBrowser).frame(width: 0, height: 0) }
     #endif
@@ -125,111 +131,179 @@ public struct ChatGPTRequestSheet<Preview: View>: View {
     .task(id: accountLoadAttempt) { await observeAccounts() }
   }
 
+  private var header: some View {
+    HStack(spacing: 12) {
+      Text(title)
+        .font(.headline)
+        .accessibilityAddTraits(.isHeader)
+      Spacer(minLength: 0)
+      if let accounts, !accounts.saved.isEmpty {
+        Menu {
+          Picker("ChatGPT account", selection: Binding(
+            get: { accounts.selectedID },
+            set: { if let id = $0, id != accounts.selectedID { start(.select(id)) } }
+          )) {
+            ForEach(accounts.saved) { account in
+              Text(account.label).tag(Optional(account.id))
+            }
+          }
+          .pickerStyle(.inline)
+          Divider()
+          Button("Add Account", systemImage: "person.badge.plus") {
+            start(.signIn(accountID: nil, consent: false))
+          }
+          if let account = accounts.selected, account.signedIn || account.requiresSignIn {
+            Button("Sign Out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+              start(.signOut(account.id))
+            }
+          }
+        } label: {
+          Label("ChatGPT account", systemImage: "person.crop.circle")
+        }
+        .menuIndicator(.hidden)
+        .accessibilityValue(accounts.selected?.label ?? "")
+        .help(accounts.selected?.label ?? "ChatGPT account")
+        .disabled(isBusy)
+      }
+      Button("Done", systemImage: "xmark") { dismiss() }
+        .keyboardShortcut(.cancelAction)
+        .help("Done")
+    }
+    .labelStyle(.iconOnly)
+    .buttonStyle(.bordered)
+    .buttonBorderShape(.circle)
+    .controlSize(.large)
+    .padding(16)
+  }
+
+  private var privacyNotice: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Text(disclosure + " Your ChatGPT plan limits apply.")
+        .foregroundStyle(.secondary)
+      Link("OpenAI Privacy Policy", destination: URL(string: "https://openai.com/policies/privacy-policy/")!)
+    }
+    .font(.callout)
+    .padding(.horizontal, 4)
+  }
+
+  private var footer: some View {
+    VStack(spacing: 12) {
+      if let message {
+        Label(message, systemImage: "info.circle")
+          .font(.callout)
+          .foregroundStyle(.secondary)
+          .frame(maxWidth: .infinity, alignment: .leading)
+      }
+      if !models.isEmpty {
+        HStack {
+          Text("Model").foregroundStyle(.secondary)
+          Spacer()
+          Picker("Model", selection: $modelID) {
+            ForEach(models) { model in
+              Text(model.displayName).tag(Optional(model.id))
+            }
+          }
+          .labelsHidden()
+          .pickerStyle(.menu)
+          .disabled(isBusy)
+        }
+        .font(.callout)
+      }
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: 16) {
+          externalChatButton
+            .fixedSize(horizontal: true, vertical: false)
+          Spacer(minLength: 0)
+          requestControls
+            .fixedSize(horizontal: true, vertical: false)
+        }
+        VStack(spacing: 12) {
+          requestControls
+          externalChatButton
+        }
+      }
+    }
+    .padding(16)
+  }
+
   @ViewBuilder
   private var externalChatButton: some View {
     if let openInChatGPT {
-      Button("Open in ChatGPT") {
+      Button("Open in ChatGPT", systemImage: "arrow.up.right.square") {
         if let url = openInChatGPT() { openURL(url) }
       }
-      .disabled(operation != nil || modelLoad != nil)
+      .buttonStyle(.borderless)
+      .font(.callout)
+      .disabled(isBusy)
     }
   }
 
   @ViewBuilder
   private var requestControls: some View {
-    if let operation {
-      ProgressView().controlSize(.small)
-      switch operation.action {
-      case .signIn, .send:
-        Button("Cancel") { cancelOperation() }
-      case .select, .signOut:
-        EmptyView()
-      }
-    } else if modelLoad != nil {
-      ProgressView().controlSize(.small)
-      Button("Cancel") {
-        modelLoad = nil
-        message = "Canceled."
-      }
-    }
-    Button("Done") { dismiss() }
-    Button(output.isEmpty ? sendTitle : resendTitle) {
-      if let account = accounts?.selected, account.canInfer, let modelID {
-        start(.send(accountID: account.id, modelID: modelID))
-      }
-    }
-    .buttonStyle(.borderedProminent)
-    .disabled(modelID == nil || operation != nil || modelLoad != nil)
-  }
-
-  private var scrollContent: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 12) {
-        preview
-        if let diagnostics {
-          RequestDetails(diagnostics: diagnostics)
-        }
-        if output.isEmpty {
-          Text(disclosure + " The request uses your ChatGPT plan and its limits.")
-            .foregroundStyle(.secondary)
-          Link("OpenAI Privacy Policy", destination: URL(string: "https://openai.com/policies/privacy-policy/")!)
+    if isBusy {
+      HStack(spacing: 12) {
+        ProgressView().controlSize(.small)
+        if let operation {
+          switch operation.action {
+          case .signIn, .send:
+            Button("Cancel") { cancelOperation() }
+          case .select, .signOut:
+            EmptyView()
+          }
         } else {
-          Divider()
-          Text(verbatim: output)
-            .textSelection(.enabled)
-        }
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-    }
-  }
-
-  private var accountControls: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      let saved = accounts?.saved ?? []
-      if !saved.isEmpty {
-        Picker("ChatGPT account", selection: Binding(
-          get: { accounts?.selectedID },
-          set: { if let id = $0, id != accounts?.selectedID { start(.select(id)) } }
-        )) {
-          ForEach(saved) { account in
-            Text(account.label).tag(Optional(account.id))
+          Button("Cancel") {
+            modelLoad = nil
+            message = "Canceled."
           }
         }
       }
-      ViewThatFits(in: .horizontal) {
-        HStack { accountActions }
-        VStack(alignment: .leading) { accountActions }
-      }
-      if !models.isEmpty {
-        Picker("Model", selection: $modelID) {
-          ForEach(models) { model in
-            Text(model.displayName).tag(Optional(model.id))
-          }
-        }
-      }
+      .buttonStyle(.bordered)
+      .buttonBorderShape(.capsule)
+      .controlSize(.large)
+    } else {
+      primaryAction
+        .buttonStyle(.borderedProminent)
+        .buttonBorderShape(.capsule)
+        .controlSize(.large)
     }
   }
 
   @ViewBuilder
-  private var accountActions: some View {
-    let account = accounts?.selected
-    if let account, account.signedIn || account.requiresSignIn {
-      Button("Sign Out") { start(.signOut(account.id)) }
-      if account.requiresSignIn {
+  private var primaryAction: some View {
+    if let accounts {
+      let account = accounts.selected
+      if let account, account.requiresSignIn {
         Button("Sign In Again") { start(.signIn(accountID: account.id, consent: false)) }
-      } else if !account.canInfer {
-        Button("Enable ChatGPT Plan Usage") { start(.signIn(accountID: account.id, consent: true)) }
-      } else if models.isEmpty {
-        Button("Reload Models") {
-          message = nil
-          modelLoad = .init(accountID: account.id)
+      } else if let account, account.signedIn {
+        if !account.canInfer {
+          Button("Enable ChatGPT Plan Usage") { start(.signIn(accountID: account.id, consent: true)) }
+        } else if let modelID {
+          let label = output.isEmpty ? sendTitle : resendTitle
+          Button {
+            start(.send(accountID: account.id, modelID: modelID))
+          } label: {
+            if let sendSystemImage {
+              Label(label, systemImage: sendSystemImage)
+            } else {
+              Text(label)
+            }
+          }
+        } else {
+          Button("Reload Models") {
+            message = nil
+            modelLoad = .init(accountID: account.id)
+          }
         }
+      } else {
+        Button("Continue with ChatGPT") { start(.signIn(accountID: account?.id, consent: false)) }
+      }
+    } else if message != nil {
+      Button("Retry") {
+        message = nil
+        accountLoadAttempt += 1
       }
     } else {
-      Button("Continue with ChatGPT") { start(.signIn(accountID: account?.id, consent: false)) }
-    }
-    if accounts?.saved.isEmpty == false {
-      Button("Add Account") { start(.signIn(accountID: nil, consent: false)) }
+      ProgressView().controlSize(.small)
     }
   }
 
