@@ -173,7 +173,7 @@ Both dry-run and real deployment start with a read-only ASC plan:
    Ambiguous preparing versions, API errors, or malformed output stop **all**
    requested platforms before any build/upload.
 
-   An app in the catalog can name its `next_version` (AmbientLight: `3.0`). Without a
+   An app in the catalog can name its `next_version` (AmbientLight: `3.1`). Without a
    preparing version, it replaces the incremented number until App Store Connect has
    that version or a higher one. ASC refuses to create a version while another one is
    waiting for review, in review, or pending release. An app with a `next_version`
