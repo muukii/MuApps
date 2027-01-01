@@ -113,8 +113,8 @@ https://muukii.craft.me/QsAqRHnuZRwvOW
 
 ## Privacy Policy URL
 
-既存のApp Store Connect設定値です。公開ページには、3.0に必要なポスター、天気、Apple TVの節がまだありません
-（[原稿](../../docs/PRIVACY_POLICY.md)）。
+既存のApp Store Connect設定値です。公開ページは2027-01-01に3.0の内容へ更新済みです
+（[本文](../../docs/PRIVACY_POLICY.md)）。
 
 ```text
 https://muukii.craft.me/QsAqRHnuZRwvOW

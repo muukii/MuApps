@@ -113,8 +113,8 @@ https://muukii.craft.me/QsAqRHnuZRwvOW
 
 ## Privacy Policy URL
 
-Existing App Store Connect value. The public page still lacks the sections on posters,
-the weather and Apple TV that 3.0 needs; see [the draft](../../docs/PRIVACY_POLICY.md).
+Existing App Store Connect value. The public page covers 3.0 since 2027-01-01;
+see [its text](../../docs/PRIVACY_POLICY.md).
 
 ```text
 https://muukii.craft.me/QsAqRHnuZRwvOW

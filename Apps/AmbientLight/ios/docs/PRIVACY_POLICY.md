@@ -2,7 +2,7 @@
 
 ## Publication status
 
-Published on 2026-12-29 at the page linked from App Store Connect and the app:
+Published on 2027-01-01, for version 3.0, at the page linked from App Store Connect and the app:
 
 <https://muukii.craft.me/QsAqRHnuZRwvOW>
 
@@ -26,63 +26,17 @@ location, here and on the page together, and set a new date.
 > technical details of your browser when the page loads, and handles them under
 > [its privacy policy](https://www.cloudflare.com/privacypolicy/).
 
-## Not published yet: posters
-
-The page does not cover posters, which come with version 3.0. Before that version is
-released, add this section after "Settings on your device", here and on the page
-together, add "The layout, typeface, format and grain you chose for posters" to the list of
-preferences, and set a new date.
-
-> ## Posters
->
-> When you make a poster of the light, Dusklit draws it on your device. The file holds
-> no location. The poster shows the date, the time, and the height of the sun or the lit
-> share of the moon, which may hint at the region you are in. You decide whether to share
-> it, and with whom; the app or service you choose handles it under its own privacy
-> practices. If you save it to Photos, Dusklit asks only for permission to add pictures
-> and cannot see your library. If you use the Instagram button, Dusklit places the poster on
-> your device's pasteboard for Instagram to pick up, where it expires after five minutes.
-
-## Not published yet: Apple TV
-
-The page speaks of an iPhone or iPad. Before the Apple TV version is released, here and on
-the page together, change the first sentence under "App data" to "on your iPhone, iPad or
-Apple TV", add this section after "Settings on your device", and set a new date.
-
-> ## Dusklit on Apple TV
->
-> The Apple TV version handles your data in the same way and keeps it on the Apple TV. It
-> does not change the brightness of your television. It opens neither web pages nor
-> mail: it shows the address of this policy as a code, which your phone opens, and the
-> support address as text.
-
-## Not published yet: the weather
-
-The page does not cover the weather. It comes with version 3.0 on iPhone and iPad.
-Before that version is released, add this section after "Location", here and on the page together, change "It is
-not sent to the developer." there to "It is never sent to the developer.", add "Whether you
-turned on the weather" to the list of preferences, and set a new date.
-
-> ## Weather
->
-> The weather is off until you turn it on in the settings. While it is on, Dusklit asks
-> Apple Weather about once an hour for the forecast at your approximate location, rounded
-> to a tenth of a degree. Apple handles the request under
-> [its privacy policy](https://www.apple.com/legal/privacy/). The app keeps the last
-> forecast and the rounded location it belongs to on your device. It erases both, the next
-> time it runs, once you turn off the weather or location.
-
 ---
 
 # Privacy Policy - Dusklit
 
-Last updated: December 29, 2026
+Last updated: January 1, 2027
 
 Dusklit was called Calm Light before version 2.0. This policy covers both.
 
 ## App data
 
-Dusklit displays the light of the sky on your iPhone or iPad. It does
+Dusklit displays the light of the sky on your iPhone, iPad or Apple TV. It does
 not require an account. The app does not send your location, settings, or app
 usage to the developer. It contains no advertising, tracking, or
 developer-operated analytics.
@@ -93,7 +47,7 @@ With your permission, Dusklit uses your approximate location while the app is
 in use, to calculate where the sun and moon stand above you. The calculation
 happens on your device. The app rounds the location to a tenth of a degree and
 keeps the last one on your device, so it can show the right sky the next time.
-It is not sent to the developer.
+It is never sent to the developer.
 
 When you open the settings, a map shows the area in use. Apple Maps
 provides it, so Apple receives a request for the map of that area and handles it
@@ -109,6 +63,15 @@ location itself, and sends nothing to the developer.
 
 Calm Light does not use your location.
 
+## Weather
+
+The weather is off until you turn it on in the settings. While it is on, Dusklit asks
+Apple Weather about once an hour for the forecast at your approximate location, rounded
+to a tenth of a degree. Apple handles the request under
+[its privacy policy](https://www.apple.com/legal/privacy/). The app keeps the last
+forecast and the rounded location it belongs to on your device. It erases both, the next
+time it runs, once you turn off the weather or location.
+
 ## Settings on your device
 
 Dusklit also stores these preferences locally:
@@ -116,6 +79,8 @@ Dusklit also stores these preferences locally:
 - Whether you have completed the introduction.
 - The form and frame of the light you chose.
 - The screen brightness you chose in the app, if any.
+- Whether you turned on the weather.
+- The layout, typeface, format and grain you chose for posters.
 
 Calm Light stores the scene you chose and whether you have completed the
 introduction.
@@ -124,6 +89,23 @@ Timer state is temporary. Deleting the app removes its saved location and
 preferences. Apple's device backup and restoration features may include or
 restore app settings according to your system settings; Dusklit does not
 operate its own backup service.
+
+## Posters
+
+When you make a poster of the light, Dusklit draws it on your device. The file holds
+no location. The poster shows the date, the time, and the height of the sun or the lit
+share of the moon, which may hint at the region you are in. You decide whether to share
+it, and with whom; the app or service you choose handles it under its own privacy
+practices. If you save it to Photos, Dusklit asks only for permission to add pictures
+and cannot see your library. If you use the Instagram button, Dusklit places the poster on
+your device's pasteboard for Instagram to pick up, where it expires after five minutes.
+
+## Dusklit on Apple TV
+
+The Apple TV version handles your data in the same way and keeps it on the Apple TV. It
+does not change the brightness of your television. It opens neither web pages nor
+mail: it shows the address of this policy as a code, which your phone opens, and the
+support address as text.
 
 ## Privacy links and support
 
