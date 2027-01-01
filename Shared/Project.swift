@@ -76,6 +76,17 @@ let project = Project(
       settings: .settings(base: .frameworkTarget)
     ),
     .target(
+      name: "ChatGPTPlanUI",
+      destinations: [.iPhone, .iPad, .mac],
+      product: .staticFramework,
+      bundleId: "app.muukii.shared.chatgptplanui",
+      deploymentTargets: .multiplatform(iOS: "26.1", macOS: "26.0"),
+      infoPlist: .default,
+      buildableFolders: ["ChatGPTPlanUI"],
+      dependencies: [.target(name: "ChatGPTPlan")],
+      settings: .settings(base: .frameworkTarget)
+    ),
+    .target(
       name: "ChatGPTPlanTests",
       destinations: [.iPhone, .iPad, .mac],
       product: .unitTests,

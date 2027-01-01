@@ -62,6 +62,7 @@ but they do not belong in release distribution configuration.
 Current active experiments:
 
 - `AudioTimelinePlayground`
+- `ChatGPTPlanDemo`
 - `CodexPet`
 - `ColorPlayground`
 - `HearAugment`

@@ -78,7 +78,7 @@ let project = Project(
         .target(name: "VerseLibrary"),
         .external(name: "CloudKitDataStack"),
         .project(target: "MuComponents", path: "../../../Shared"),
-        .project(target: "ChatGPTPlan", path: "../../../Shared"),
+        .project(target: "ChatGPTPlanUI", path: "../../../Shared"),
 
         // External SPM dependencies
         .external(name: "YouTubeKit"),

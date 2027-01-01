@@ -1,4 +1,4 @@
-import ChatGPTPlan
+import ChatGPTPlanUI
 import Containerization
 import MuAppRuntime
 import SwiftData
@@ -90,7 +90,9 @@ final class VerseAppServices: AppInstance {
   let downloads: DownloadManager
   let transcription = TranscriptionService()
   let history: VideoItemService
-  let chatGPT = VerseChatGPTSession()
+  let chatGPT = ChatGPTPlanSession(
+    appName: "Verse", keychainService: "app.muukii.verse.chatgpt-plan"
+  )
   #if os(macOS)
   let commands: VerseCommandInbox
   #endif
@@ -140,21 +142,5 @@ final class VerseAppServices: AppInstance {
 }
 
 extension EnvironmentValues {
-  @Entry var verseChatGPT: VerseChatGPTSession?
-}
-
-@MainActor
-final class VerseChatGPTSession {
-
-  private var session: ChatGPTAccountSession?
-
-  func accountSession() throws -> ChatGPTAccountSession {
-    if let session { return session }
-    let session = try ChatGPTAccountSession(
-      appName: "Verse", keychainService: "app.muukii.verse.chatgpt-plan"
-    )
-    self.session = session
-    return session
-  }
-
+  @Entry var verseChatGPT: ChatGPTPlanSession?
 }
