@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Hiroshi Kimura(Muukii) <muukii.app@gmail.com>
 //
 
+import FargMedia
 import SwiftUI
 
 /// A Farg-owned display-referred chart for comparing LUT color responses.

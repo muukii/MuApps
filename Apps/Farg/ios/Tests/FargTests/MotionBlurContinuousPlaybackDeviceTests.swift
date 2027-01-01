@@ -8,6 +8,7 @@ import QuartzCore
 import Testing
 
 @testable import Farg
+@testable import FargMedia
 
 #if !targetEnvironment(simulator)
 

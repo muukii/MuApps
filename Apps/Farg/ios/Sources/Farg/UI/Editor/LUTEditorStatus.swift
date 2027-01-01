@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Hiroshi Kimura(Muukii) <muukii.app@gmail.com>
 //
 
+import FargMedia
 import Foundation
 
 /// The words that every editor LUT selector uses for a LUT's color-space state.

@@ -5,6 +5,7 @@ import Testing
 import ToneCurveUI
 
 @testable import Farg
+@testable import FargMedia
 
 /// Farg LUT preview identity and reuse with Brightroom curve values.
 @Suite("Tone Curve preview caching", .serialized)

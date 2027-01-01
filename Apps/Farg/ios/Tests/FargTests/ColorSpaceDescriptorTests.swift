@@ -1,6 +1,7 @@
 import Testing
 
 @testable import Farg
+@testable import FargMedia
 
 @Suite("Color-space descriptor catalog")
 struct ColorSpaceDescriptorTests {

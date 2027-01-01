@@ -3,6 +3,7 @@
 //
 
 import BrightroomParametric
+import FargMedia
 import SwiftUI
 
 /// Adjusts one Farg color axis by dragging relative to its current value.

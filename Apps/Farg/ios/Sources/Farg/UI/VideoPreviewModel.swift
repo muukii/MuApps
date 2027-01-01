@@ -3,6 +3,7 @@
 //
 
 import AVFoundation
+import FargMedia
 import FargMotionBlur
 import FargStabilization
 import Foundation

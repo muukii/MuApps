@@ -4,6 +4,7 @@
 
 import AVFoundation
 import BrightroomParametric
+import FargMedia
 import Foundation
 import Observation
 

@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Hiroshi Kimura(Muukii) <muukii.app@gmail.com>
 //
 
+import FargMedia
 import Foundation
 
 /// Ordered, non-blocking diagnostics for the active video and color pipeline.

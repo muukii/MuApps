@@ -3,6 +3,7 @@
 //
 
 import BrightroomParametric
+import FargMedia
 import FargMotionBlur
 import Foundation
 import StateGraph

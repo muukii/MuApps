@@ -9,6 +9,7 @@ import FargStabilization
 import Testing
 
 @testable import Farg
+@testable import FargMedia
 
 @Suite("Farg Stabilization integration")
 struct FargStabilizationIntegrationTests {

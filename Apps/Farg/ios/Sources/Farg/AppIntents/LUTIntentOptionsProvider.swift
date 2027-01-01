@@ -3,6 +3,7 @@
 //
 
 import AppIntents
+import FargMedia
 import MuAppRuntime
 import Foundation
 

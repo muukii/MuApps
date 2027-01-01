@@ -4,6 +4,7 @@ import Foundation
 import Testing
 
 @testable import Farg
+@testable import FargMedia
 
 /// Guards the live Preview boundary where a neutral frame feature becomes
 /// active.

@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Hiroshi Kimura(Muukii) <muukii.app@gmail.com>
 //
 
+import FargMedia
 import FargMotionBlur
 import Photos
 import PhotosUI
@@ -68,7 +69,7 @@ struct RootView: View {
       isPresented: $isShowingCamera,
       onDismiss: presentCameraClipsInEditor
     ) {
-      CameraCaptureView(
+      FargCameraView(
         library: library,
         onEdit: { clips, lookID in
           cameraBatch = (clips, lookID)

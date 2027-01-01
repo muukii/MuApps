@@ -29,6 +29,15 @@ let appInfoPlist: InfoPlist = .extendingDefault(with: [
   ]),
 ])
 
+// The app, its tests and the two frameworks share package-scoped Swift APIs.
+// Mood sees only the public camera entry point.
+let fargPackage: SettingsDictionary = [
+  "OTHER_SWIFT_FLAGS": "$(inherited) -package-name Farg"
+]
+let featureSettings = SettingsDictionary.frameworkTarget.merging(fargPackage).merging([
+  "SWIFT_DEFAULT_ACTOR_ISOLATION": "MainActor"
+])
+
 let project = Project(
   name: "Farg",
   organizationName: AppConstants.organizationName,
@@ -159,6 +168,46 @@ let project = Project(
       )
     ),
     .target(
+      name: "FargMedia",
+      destinations: [.iPhone],
+      product: .framework,
+      bundleId: "app.muukii.farg.Media",
+      deploymentTargets: .app,
+      infoPlist: .default,
+      buildableFolders: ["Sources/FargMedia"],
+      dependencies: [
+        .target(name: "FargMotionBlur"),
+        .target(name: "FargStabilization"),
+        .external(name: "BrightroomParametric"),
+      ],
+      settings: .settings(
+        base: featureSettings.merging([
+          // Both Metal sources contain Core Image kernels.
+          "MTL_COMPILER_FLAGS": "-fcikernel",
+          "MTLLINKER_FLAGS": "-fcikernel",
+        ]),
+        configurations: [.debug(name: "Debug"), .release(name: "Release")]
+      )
+    ),
+    .target(
+      name: "FargCamera",
+      destinations: [.iPhone],
+      product: .framework,
+      bundleId: "app.muukii.farg.Camera",
+      deploymentTargets: .app,
+      infoPlist: .default,
+      buildableFolders: ["Sources/FargCamera"],
+      dependencies: [
+        .target(name: "FargMedia"),
+        .target(name: "FargMotionBlur"),
+        .external(name: "Camera"),
+      ],
+      settings: .settings(
+        base: featureSettings,
+        configurations: [.debug(name: "Debug"), .release(name: "Release")]
+      )
+    ),
+    .target(
       name: "Farg",
       destinations: [.iPhone],
       product: .app,
@@ -176,6 +225,8 @@ let project = Project(
         "com.apple.developer.background-tasks.continued-processing.gpu": true
       ]),
       dependencies: [
+        .target(name: "FargCamera"),
+        .target(name: "FargMedia"),
         .project(target: "MuAppRuntime", path: "../../../Shared"),
         .target(name: "FargMotionBlur"),
         .target(name: "FargStabilization"),
@@ -188,13 +239,8 @@ let project = Project(
         .external(name: "MuUI"),
       ],
       settings: .settings(
-        base: .appTarget.merging([
+        base: .appTarget.merging(fargPackage).merging([
           "ASSETCATALOG_COMPILER_APPICON_NAME": "Icon",
-          // Every Farg Metal entry point is a plain Core Image export. Do not
-          // mix `[[stitchable]]` functions into this flagged library: general
-          // kernels need the Core Image standard library in both phases.
-          "MTL_COMPILER_FLAGS": "-fcikernel",
-          "MTLLINKER_FLAGS": "-fcikernel",
         ]),
         configurations: [
           .debug(name: "Debug", xcconfig: "xcconfig/Version.xcconfig"),
@@ -212,6 +258,8 @@ let project = Project(
       buildableFolders: ["Tests/FargTests"],
       dependencies: [
         .target(name: "Farg"),
+        .target(name: "FargCamera"),
+        .target(name: "FargMedia"),
         .target(name: "FargMotionBlur"),
         .target(name: "FargStabilization"),
         .external(name: "BrightroomParametric"),
@@ -219,6 +267,7 @@ let project = Project(
         .target(name: "ToneCurveUI"),
       ],
       settings: .settings(
+        base: fargPackage,
         configurations: [
           .debug(name: "Debug"),
           .release(name: "Release"),

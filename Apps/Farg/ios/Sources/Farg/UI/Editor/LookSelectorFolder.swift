@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Hiroshi Kimura(Muukii) <muukii.app@gmail.com>
 //
 
+import FargMedia
 import Foundation
 
 /// One level of the Look hierarchy: the root, a linked folder, or a directory

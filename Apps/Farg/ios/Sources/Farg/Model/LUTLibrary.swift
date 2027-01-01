@@ -3,6 +3,7 @@
 //
 
 import BrightroomParametric
+import FargMedia
 import Foundation
 import Observation
 import StateGraph
@@ -19,24 +20,18 @@ fileprivate struct PreparedLinkedLUT: Sendable {
 /// Files, persists a JSON index, synchronizes independently linked folders,
 /// and materializes features.
 @MainActor
-final class LUTLibrary: GraphObject {
+final class LUTLibrary: GraphObject, CameraLookLibrary {
 
   enum LibraryError: LocalizedError {
     case unsupportedType(String)
-    case missingLUT
     case lutContentChanged
-    case colorSpaceContractNotReady(String)
 
     var errorDescription: String? {
       switch self {
       case .unsupportedType(let ext):
         return "Unsupported LUT type: .\(ext). Import a .cube, .png, or .jpg file."
-      case .missingLUT:
-        return "This LUT is no longer in the library."
       case .lutContentChanged:
         return "This LUT changed. Review the new file before saving its color-space contract."
-      case .colorSpaceContractNotReady(let name):
-        return "Set a supported Input and Output for \(name)."
       }
     }
   }
@@ -133,12 +128,10 @@ final class LUTLibrary: GraphObject {
     do {
       let id = UUID().uuidString
       // Build once to validate the file and learn its real name / dimension.
-      let feature = try Self.makeFeature(
-        format: format,
+      let feature = try format.loadFeature(
         url: destination,
         id: id,
-        fallbackName: pickedURL.deletingPathExtension().lastPathComponent,
-        amount: 1
+        name: pickedURL.deletingPathExtension().lastPathComponent
       )
 
       let lut = LUT(
@@ -175,10 +168,6 @@ final class LUTLibrary: GraphObject {
 
   // MARK: - Organization
 
-  func luts(in collection: LUTCollection) -> [LUT] {
-    luts.filter { $0.collection == collection }
-  }
-
   func importedLUTs(in collection: LUTCollection) -> [LUT] {
     importedLUTs.filter { $0.collection == collection }
   }
@@ -190,7 +179,7 @@ final class LUTLibrary: GraphObject {
   /// Moves an independent import without rewriting its bytes, identity, or contract.
   func move(_ lut: LUT, to collection: LUTCollection) throws {
     guard let index = luts.firstIndex(where: { $0.id == lut.id }) else {
-      throw LibraryError.missingLUT
+      throw CameraLookLibraryError.missingLUT
     }
     guard luts[index].canDeleteManually else { return }
     var updatedLUTs = luts
@@ -468,12 +457,10 @@ final class LUTLibrary: GraphObject {
         let metadata: (name: String, dimension: Int)
         do {
           metadata = try autoreleasepool {
-            let feature = try Self.makeFeature(
-              format: format,
+            let feature = try format.loadFeature(
               url: stagedURL,
               id: id,
-              fallbackName: fallbackName,
-              amount: 1
+              name: fallbackName
             )
             return (name: feature.name, dimension: feature.dimension)
           }
@@ -666,10 +653,6 @@ final class LUTLibrary: GraphObject {
     try commit(luts: luts, linkedFolders: updatedFolders)
   }
 
-  func lut(id: String) -> LUT? {
-    luts.first { $0.id == id }
-  }
-
   /// Persists a LUT's independently managed Input and Output boundaries.
   ///
   /// Legacy records acquire their digest lazily only when either boundary is
@@ -681,7 +664,7 @@ final class LUTLibrary: GraphObject {
     outputColorSpaceID: ColorSpaceDescriptor.ID?
   ) throws {
     guard let lut = lut(id: lutID) else {
-      throw LibraryError.missingLUT
+      throw CameraLookLibraryError.missingLUT
     }
     try setColorSpaceContract(
       for: lutID,
@@ -704,7 +687,7 @@ final class LUTLibrary: GraphObject {
     outputColorSpaceID: ColorSpaceDescriptor.ID?
   ) throws {
     guard let index = luts.firstIndex(where: { $0.id == lutID }) else {
-      throw LibraryError.missingLUT
+      throw CameraLookLibraryError.missingLUT
     }
     guard luts[index].contentDigest == expectedContentDigest else {
       throw LibraryError.lutContentChanged
@@ -737,114 +720,16 @@ final class LUTLibrary: GraphObject {
     try commit(luts: updatedLUTs, linkedFolders: linkedFolders)
   }
 
-  /// Resolves only the file metadata needed by the thumbnail renderer.
-  ///
-  /// Unlike `feature(for:)`, this path does not retain every decoded cube in the
-  /// live editing cache. The preview renderer owns a separate cost-limited cache.
-  /// Callers must choose whether an Unmanaged LUT follows Editor compatibility
-  /// or inspects the source's direct pixel values.
-  func previewRecipe(
-    for lut: LUT,
-    unmanagedContractRendering: LUTPreviewUnmanagedContractRendering =
-      .editorCompatibility
-  ) throws -> LUTPreviewRecipe {
-    let renderMode: LUTPreviewRenderMode
-    switch lut.colorSpaceContractStatus {
-    case .unmanaged:
-      renderMode = .unmanaged(unmanagedContractRendering)
-    case .ready(let contract):
-      renderMode = .colorManaged(contract)
-    case .needsReview, .unsupportedInput, .unsupportedOutput:
-      throw LibraryError.colorSpaceContractNotReady(lut.name)
-    }
-    return LUTPreviewRecipe(
-      lut: lut,
-      lutID: lut.id,
-      name: lut.name,
-      format: lut.format,
-      fileURL: resolveURL(lut),
-      renderMode: renderMode
-    )
-  }
-
-  /// Resolves the file-backed payloads required by a fixed color-grade plan.
-  func previewColorGradeRecipe(
-    for plan: ColorGradePipelinePlan
-  ) throws -> LUTPreviewColorGradeRecipe {
-    let baseRecipe: LUTPreviewRecipe?
-    if plan.operations.contains(.applyLUT(.base)), let baseLUT = plan.baseLUT {
-      baseRecipe = try previewRecipe(for: baseLUT)
-    } else {
-      baseRecipe = nil
-    }
-    let lookRecipe: LUTPreviewRecipe?
-    if plan.operations.contains(.applyLUT(.look)), let lookLUT = plan.lookLUT {
-      lookRecipe = try previewRecipe(for: lookLUT)
-    } else {
-      lookRecipe = nil
-    }
-    return LUTPreviewColorGradeRecipe(
-      plan: plan,
-      baseRecipe: baseRecipe,
-      lookRecipe: lookRecipe
-    )
-  }
-
   // MARK: - Feature materialization
 
-  /// Resolves a LUT into a `ColorCubeFeature`, applying `amount` as its
-  /// intensity and the LUT's stable id so equal selections compare equal and
-  /// the CI filter caches.
-  func feature(for lut: LUT, amount: Double = 1) throws -> ColorCubeFeature {
-    let base: ColorCubeFeature
-    if let cached = featureCache[lut.id] {
-      base = cached
-    } else {
-      base = try Self.makeFeature(
-        format: lut.format,
-        url: resolveURL(lut),
-        id: lut.id,
-        fallbackName: lut.name,
-        amount: 1
-      )
-      featureCache[lut.id] = base
-    }
-
-    return ColorCubeFeature(
-      name: base.name,
-      id: lut.id,
-      intensity: amount,
-      dimension: base.dimension,
-      cubeData: base.cubeData
-    )
+  func feature(for lut: LUT) throws -> ColorCubeFeature {
+    if let cached = featureCache[lut.id] { return cached }
+    let feature = try lut.format.loadFeature(url: resolveURL(lut), id: lut.id, name: lut.name)
+    featureCache[lut.id] = feature
+    return feature
   }
 
-  private nonisolated static func makeFeature(
-    format: LUT.Format,
-    url: URL,
-    id: String,
-    fallbackName: String,
-    amount: Double
-  ) throws -> ColorCubeFeature {
-    switch format {
-    case .cube:
-      return try ColorCubeFeature(
-        contentsOfCubeFile: url,
-        name: fallbackName,
-        id: id,
-        intensity: amount
-      )
-    case .image:
-      return try ColorCubeFeature(
-        contentsOfCubeImage: url,
-        name: fallbackName,
-        id: id,
-        intensity: amount
-      )
-    }
-  }
-
-  private func resolveURL(_ lut: LUT) -> URL {
+  func resolveURL(_ lut: LUT) -> URL {
     storageDirectory.appendingPathComponent(lut.storedFileName)
   }
 

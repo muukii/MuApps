@@ -4,6 +4,7 @@
 
 import AVFoundation
 import AppIntents
+import FargMedia
 import MuAppRuntime
 import FargMotionBlur
 import Foundation

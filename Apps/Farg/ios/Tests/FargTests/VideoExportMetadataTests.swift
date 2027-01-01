@@ -5,6 +5,7 @@ import Foundation
 import Testing
 
 @testable import Farg
+@testable import FargMedia
 
 /// Verifies metadata retained by Färg's flattened QuickTime exports.
 @Suite("Video export metadata")

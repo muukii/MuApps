@@ -4,6 +4,7 @@
 
 @preconcurrency import AVFoundation
 import Camera
+import FargMedia
 import Foundation
 import Observation
 import StateGraph
@@ -85,24 +86,7 @@ nonisolated struct VideoSource: Identifiable, Equatable, Sendable {
 
   @concurrent
   func loadThumbnail(size: CGSize) async throws -> CGImage {
-
-    let generator = AVAssetImageGenerator(
-      asset: asset
-    )
-
-    generator.appliesPreferredTrackTransform = true
-    generator.maximumSize = CGSize(
-      width: 216,
-      height: 156
-    )
-
-    generator.dynamicRangePolicy = .forceSDR
-
-    let result = try await generator.image(
-      at: CMTime(seconds: 0.1, preferredTimescale: 600)
-    )
-
-    return result.image
+    try await asset.fargThumbnail(size: size)
   }
 }
 

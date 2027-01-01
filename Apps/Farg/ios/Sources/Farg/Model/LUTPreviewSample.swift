@@ -4,6 +4,7 @@
 
 import CoreGraphics
 import CoreTransferable
+import FargMedia
 import Foundation
 import ImageIO
 import Observation
@@ -64,35 +65,6 @@ nonisolated struct LUTPreviewSample: Identifiable, Codable, Hashable, Sendable {
 
   /// Compatibility spelling retained for the original built-in sample name.
   static let colorTest = technicalColorChart
-}
-
-/// A decoded, orientation-normalized source shared by visible LUT previews.
-struct LUTPreviewSourceImage: Sendable {
-
-  /// The longest pixel edge retained for cell and Settings preview rendering.
-  nonisolated static let maximumPixelSize = 300
-
-  /// Changes whenever a different still should invalidate rendered thumbnails.
-  var id: String
-  /// The source pixels before LUT evaluation, bounded by `maximumPixelSize`.
-  nonisolated(unsafe) var image: CGImage
-  /// An explicit Camera Log override; `nil` leaves that interpretation unknown.
-  var inputColorSpace: ColorSpaceDescriptor?
-
-  /// Creates a preview input and catches oversized producers in debug builds.
-  nonisolated init(
-    id: String,
-    image: CGImage,
-    inputColorSpace: ColorSpaceDescriptor? = nil
-  ) {
-    assert(
-      max(image.width, image.height) <= Self.maximumPixelSize,
-      "LUT preview sources must be pixel-bounded before cell rendering."
-    )
-    self.id = id
-    self.image = image
-    self.inputColorSpace = inputColorSpace
-  }
 }
 
 /// An app-owned image copied from the temporary Photos picker representation.

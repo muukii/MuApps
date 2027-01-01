@@ -5,6 +5,7 @@ import Foundation
 import Testing
 
 @testable import Farg
+@testable import FargMedia
 
 @Suite("Film grain feature")
 struct FilmGrainFeatureTests {

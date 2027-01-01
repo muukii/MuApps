@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Hiroshi Kimura(Muukii) <muukii.app@gmail.com>
 //
 
+import FargMedia
 import SwiftUI
 
 /// Explains Färg's LUT output contract and the matching Resolve delivery setup.

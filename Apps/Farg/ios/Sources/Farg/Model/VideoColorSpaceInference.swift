@@ -5,6 +5,7 @@
 @preconcurrency import AVFoundation
 import CoreMedia
 import CoreVideo
+import FargMedia
 import Foundation
 
 /// Infers a complete catalog color space from explicit movie-track metadata.

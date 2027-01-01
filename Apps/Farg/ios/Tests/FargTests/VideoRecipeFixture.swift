@@ -1,5 +1,6 @@
 import FargMotionBlur
 @testable import Farg
+@testable import FargMedia
 
 extension FargVideoRenderRecipe {
   /// Builds isolated compositor fixtures without a filesystem-backed LUT library.

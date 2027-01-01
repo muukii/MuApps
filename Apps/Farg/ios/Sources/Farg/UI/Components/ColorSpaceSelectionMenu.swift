@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Hiroshi Kimura(Muukii) <muukii.app@gmail.com>
 //
 
+import FargMedia
 import SwiftUI
 
 /// Presents one color-space selector with choices nested under their vendor.

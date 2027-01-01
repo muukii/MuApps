@@ -7,6 +7,7 @@
 
 import AVFoundation
 import Containerization
+import FargMedia
 import MuAppRuntime
 import SwiftUI
 
