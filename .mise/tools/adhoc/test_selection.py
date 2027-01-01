@@ -27,6 +27,8 @@ class SelectionTests(unittest.TestCase):
       ("Apps/VoiceRecorder/ios/Sources/Recorder.swift", ["VoiceRecorder"]),
       ("Apps/Journal/ios/Project.swift", ["Tinycurve"]),
       ("Shared/ChatGPTPlan/Model.swift", ["Verse"]),
+      ("Shared/ChatGPTPlanUI/ChatGPTRequestSheet.swift", ["Verse"]),
+      ("Experiments/ChatGPTPlanDemo/Sources/ContentView.swift", []),
       ("Shared/MuAppRuntime/AppRuntime.swift", ADHOC_SCHEMES),
       ("Shared/MuDesignSystem/Colors.swift", ["Farg", "VoiceRecorder"]),
       ("submodules/Brightroom", ["Tinycurve", "Farg"]),

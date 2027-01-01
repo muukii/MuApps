@@ -36,6 +36,8 @@ class ChangedAppSelectionTests(unittest.TestCase):
     for path, expected in (
       ("Shared/MuComponents/Control.swift", ["Verse", "Färg"]),
       ("Shared/ChatGPTPlan/Model.swift", ["Verse"]),
+      ("Shared/ChatGPTPlanUI/ChatGPTRequestSheet.swift", ["Verse"]),
+      ("Experiments/ChatGPTPlanDemo/Sources/ContentView.swift", []),
       ("Shared/MuDesignSystem/Colors.swift", ["Färg"]),
       ("Shared/MuAppRuntime/AppRuntime.swift", APP_NAMES),
       ("Shared/Project.swift", APP_NAMES),
