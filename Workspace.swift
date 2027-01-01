@@ -9,6 +9,7 @@ let workspace = Workspace(
     "Apps/Farg/ios",
     "Apps/Fil/ios",
     "Apps/Journal/ios",
+    "Apps/Mood/ios",
     "Apps/Verse/ios",
     "Apps/VoiceRecorder/ios",
 

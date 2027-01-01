@@ -1,0 +1,42 @@
+[
+  {
+    "id": "mood.look.a249",
+    "name": "A_249",
+    "file": "A_249.VID_20260804_190714_095.cube",
+    "contract": {
+      "contentDigest": "f1acfe8198a6670c4f8462951bccac64821601a9e7e6a58efc200d1cec9ad2d9",
+      "inputColorSpaceID": "color-space.davinci.wide-gamut.intermediate",
+      "outputColorSpaceID": "color-space.standard.rec-709.gamma-2-4"
+    }
+  },
+  {
+    "id": "mood.look.amber",
+    "name": "Amber",
+    "file": "Amber.cube",
+    "contract": {
+      "contentDigest": "83d9d5f03c662fde91ccc39cd021bd63f9abf4a0aa1cf2c78d39dde4d719fa96",
+      "inputColorSpaceID": "color-space.standard.rec-709.gamma-2-4",
+      "outputColorSpaceID": "color-space.standard.rec-709.gamma-2-4"
+    }
+  },
+  {
+    "id": "mood.look.tide",
+    "name": "Tide",
+    "file": "Tide.cube",
+    "contract": {
+      "contentDigest": "aca8fb1b6e84785d6f27ac57816d70e051401f3512cce801543b1d4dd7929d78",
+      "inputColorSpaceID": "color-space.standard.rec-709.gamma-2-4",
+      "outputColorSpaceID": "color-space.standard.rec-709.gamma-2-4"
+    }
+  },
+  {
+    "id": "mood.look.silver",
+    "name": "Silver",
+    "file": "Silver.cube",
+    "contract": {
+      "contentDigest": "b6f21b11bb3b127cb835358819c9f5c1dc33288a4dd417b16cd276fb4d6622ba",
+      "inputColorSpaceID": "color-space.standard.rec-709.gamma-2-4",
+      "outputColorSpaceID": "color-space.standard.rec-709.gamma-2-4"
+    }
+  }
+]

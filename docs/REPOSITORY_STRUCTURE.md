@@ -28,6 +28,7 @@ Current release-targeted projects in `Apps/<App>/ios/`:
 - `Farg`
 - `Fil`
 - `Journal` (product and scheme name: Tinycurve)
+- `Mood`
 - `Verse`
 - `VoiceRecorder`
 
@@ -41,9 +42,11 @@ Current release-targeted projects in `Apps/<App>/web/`:
 Projects with multiple app-owned targets use SPM-style target roots. Production
 sources live under `Sources/<TargetName>`, and test sources live under
 `Tests/<TestTargetName>`. For example, Farg keeps its application sources in
-`Sources/Farg`, its local Tone Curve modules in `Sources/ToneCurveCore` and
-`Sources/ToneCurveUI`, and their tests in matching target-named folders under
-`Tests/`.
+`Sources/Farg` and its Tone Curve controls in `Sources/ToneCurveUI`.
+
+Farg also owns the `FargCamera` capture screen and the `FargMedia` rendering
+framework under `Apps/Farg/ios/Sources/`. Mood links `FargCamera` from that
+project and supplies its own read-only Looks from `Apps/Mood/ios/Resources/Looks/`.
 
 A web version of an app lives in `Apps/<App>/web`. It belongs to no Swift target, and
 changes there do not start an iOS deployment.

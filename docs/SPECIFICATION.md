@@ -6,6 +6,7 @@
 - If the container record cannot be read or services fail to open, the app shows the error and offers **Retry**. Retrying reopens the same storage for all windows.
 - Each container starts with fresh preferences and local storage. Earlier local settings, bookmarks, LUTs, downloads and databases are left in their original locations. Tinycurve and Verse continue to sync with the same CloudKit databases, so cloud records may reappear.
 - Färg Shortcuts use the editor’s LUT library. Tinycurve publishes its default container in the App Group for widgets, App Intents and the Share extension.
+- [Mood](../Apps/Mood/ios/docs/SPECIFICATION.md) opens directly in the shared Färg camera with its own bundled Looks and preferences. It has an independent iPhone scheme and is outside the automatic distribution catalogs.
 
 ## Distribution Boundary
 - App Store Connect uploads and Ad Hoc OTA installation are independent distribution paths.

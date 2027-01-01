@@ -217,6 +217,10 @@ container's previous export results.
 
 ## Camera
 
+Färg and [Mood](../../../Mood/ios/docs/SPECIFICATION.md) share the camera
+screen. Färg uses its own editable Look library and keeps the original clips
+for **Edit Clips**. Mood's bundled Looks stay in Mood.
+
 - The home navigation bar's **Record with Camera** action opens a full-screen,
   dark, portrait camera using the back wide camera. The camera opens muted on
   first use and remembers the microphone setting between visits. Muted capture requests only camera access,
@@ -1255,15 +1259,20 @@ container's previous export results.
 
 ## Rendering dependency
 
-The application owns product UI, LUT-library persistence, Photos integration,
-and export orchestration. LUT parsing, the ordered single-frame feature graph,
+The application owns the editor, LUT-library persistence, clip batches and
+background export orchestration. The Farg project provides two frameworks for
+both apps. `FargCamera` owns the full capture screen and coordinates saving
+the original and the graded copy. `FargMedia` resolves LUTs from a read-only
+catalog, renders live frames and thumbnails, and exports graded movies.
+Camera saves and editor exports in the same process share one render gate.
+LUT parsing, the ordered single-frame feature graph,
 white-balance evaluation, and explicit presentation-time propagation are
 provided by the `BrightroomParametric` product from the Brightroom git
 submodule. Färg's sibling `FargMotionBlur` framework owns temporal-neighbor
 composition and the VideoToolbox Optical Flow processor. The sibling
 `FargStabilization` framework owns display-oriented source analysis, global-
 camera-path planning, and the plan-to-frame geometry adapter. Neither sibling
-imports the other; the app-level render pipeline supplies a generic pre-temporal
+imports the other. The `FargMedia` render pipeline supplies a generic pre-temporal
 frame hook to combine both in one Preview/Export pass. Preview and Export
   evaluate Stabilization → Motion Blur → strategy-specific source handling →
   White Balance → Exposure → Tone Curve → Color Mixer → DaVinci Intermediate
@@ -1277,6 +1286,6 @@ frame hook to combine both in one Preview/Export pass. Preview and Export
   system compiles the `.metal` sources in `BrightroomColorAdjustmentKernels`;
   Tuist supplies that target's Core Image compiler/linker settings. No compiled
   color-adjustment libraries are committed or compiled at runtime. Film Grain
-  remains a Färg-owned host-defined feature compiled into the app's
-  `default.metallib`. Tone Curve and Color Mixer form the pre-grade adjustment
+  and the input color transforms load their kernels from the `FargMedia`
+  framework's `default.metallib`. Tone Curve and Color Mixer form the pre-grade adjustment
   stage, and Film Grain evaluates last.
