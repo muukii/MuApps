@@ -154,10 +154,11 @@ final class SelectionInput: UIView, UITextInput, UITextInteractionDelegate {
       return false
     }
     if let selection = selectedTextRange, !selection.isEmpty {
-      let handles = SelectionHandles(
-        start: caretRect(for: selection.start), end: caretRect(for: selection.end)
-      )
-      if handles.contains(point) {
+      // UIKit places the handles on these rectangles. A caret at a soft wrap is
+      // on the next line instead.
+      let lines = selectionRects(for: selection).map(\.rect)
+      if let first = lines.first, let last = lines.last,
+        SelectionHandles(firstLine: first, lastLine: last).contains(point) {
         return true
       }
     }
