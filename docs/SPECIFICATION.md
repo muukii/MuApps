@@ -175,6 +175,7 @@ Safari Reactor is an iPhone/iPad container app for a Safari Web Extension that e
 
 Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac that lets users play YouTube videos or imported audio and video files with synced subtitles, navigation tools, and on-device language assistance.
 
+- Verse requires iOS 27 or iPadOS 27 or later on iPhone and iPad, and macOS 26 or later on Mac.
 - On iPhone, the app interface supports portrait orientation only; landscape rotation is not supported.
 - On iPad, the app supports all four orientations and Split View, Slide Over, and Stage Manager window sizes.
 - On Mac, Verse is a native macOS app (not Mac Catalyst or "Designed for iPad") with resizable windows (minimum 480 × 600 pt), menu bar commands, and a Settings window.
@@ -264,12 +265,15 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - Tap timestamp to seek
 - Auto-scroll tracking enabled by default
 - Tracking toggle (arrow-up-left icon):
-  - Auto-disables on manual scroll or text selection
+  - Auto-disables on manual scroll, text selection, or opening a row's swipe actions
   - Tap to re-enable and jump to current cue
 - Jumping from search results or the bookmark list re-enables tracking so the subtitle display follows the new position
 
 #### 2.4 Subtitle Actions
-- Use the row menu for Translate, Bookmark and Ask ChatGPT. By default, Ask ChatGPT opens the default browser with the explanation prompt pre-filled in a temporary chat (surrounding cues included as context).
+- On iPhone and iPad, swipe a subtitle row for quick actions. A full swipe runs the first action on that side. Opening the actions stops auto-tracking so the row stays in place; it stays off until tracking is turned on again.
+  - Leading edge: **Translate** (blue), then **Bookmark** or **Remove Bookmark** (orange)
+  - Trailing edge: **Ask ChatGPT** (purple)
+- The row menu also offers Translate, Bookmark and Ask ChatGPT on every platform. By default, Ask ChatGPT opens the default browser with the explanation prompt pre-filled in a temporary chat (surrounding cues included as context).
 - On iOS and macOS, including Release builds, enable **Settings → ChatGPT → Explain Subtitles in Verse** to open the explanation sheet from the player's Ask ChatGPT actions. The sheet previews the target and context, connects a ChatGPT account, and offers the account's available models. **Explain** sends the subtitle and context to OpenAI and streams the answer in the sheet using the selected account's ChatGPT plan. **Cancel** stops an active request. **Open in ChatGPT** opens the existing temporary chat. **Sign Out** clears the selected account's local authorization and attempts to revoke it with OpenAI.
   - **Ask ChatGPT** shows the selected subtitle on a rounded white or charcoal surface. Expand **Subtitle context** when the surrounding text differs. Before a response arrives, the sheet explains what Verse sends and links to the OpenAI Privacy Policy.
   - The account menu in the header switches accounts and offers **Add Account** and **Sign Out**. The footer keeps the model picker and **Open in ChatGPT** available alongside the current action, such as **Continue with ChatGPT**, **Explain**, **Cancel**, or **Explain Again**. Actions stack on narrow screens.
@@ -287,9 +291,9 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
   - Set as A (start) / B (end)
   - Merge with Previous / Merge with Next under Edit Chunk; the unavailable direction is disabled on the first or last cue
 - Select directly in the playback pane. Row controls, bookmarks and timed highlights stay visible. Playback continues and auto-tracking stops when a selection begins.
-  - On iPhone and iPad, tap a word to select it. Long-press and drag across cues or adjust the selection handles. Tap empty space to clear the selection.
+  - On iPhone and iPad, tap a word to select it. Long-press and drag across cues or adjust the selection handles. Tap empty space or swipe a row to clear the selection.
   - On Mac, drag across cues or double-click a word. Use the context menu or Command-C to copy.
-  - Copy preserves one newline between cues. Selection includes only subtitle text. Rows have no swipe actions.
+  - Copy preserves one newline between cues. Selection includes only subtitle text.
   - Across multiple cues, **Ask ChatGPT** uses the exact selected text including line breaks, with the full intersected cues as context. **Split Here** is unavailable.
   - Within a single cue, **Ask ChatGPT** uses the selected words with the full cue as context. **Split Here** appears for an internal selection and starts the new lower cue at the first selected word. Both actions expand partial words to word boundaries.
 - Chunk edits are persisted with the history item and immediately become the cue sequence used by current-cue tracking, subtitle seeking, Step Mode, search, and export
@@ -308,7 +312,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
   - Delete local video
 
 #### 2.6 Subtitle Bookmarks
-- Use Bookmark or Remove Bookmark in the row menu to toggle a subtitle bookmark
+- Use Bookmark or Remove Bookmark in the row menu, or the leading swipe action on iPhone and iPad, to toggle a subtitle bookmark
 - Bookmarked rows show a small filled bookmark icon on the leading seek area
 - Bookmarks store a snapshot of the cue's text and time range, so they survive transcript regeneration; a row is considered bookmarked when the cue's time range contains the bookmarked range's midpoint (robust to re-transcription shifting cue timings)
 - After a chunk edit, each bookmark follows the resulting cue that contains its prior temporal midpoint; bookmarks that collapse onto the same merged cue are deduplicated
@@ -316,7 +320,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
   - Rows show a timestamp pill and the bookmarked text, sorted by time
   - Tap to seek playback to the cue's start and dismiss the sheet
   - Swipe to delete
-  - Empty state explains how to add bookmarks (row menu on iPhone and iPad; row menu or ⌘D on Mac)
+  - Empty state explains how to add bookmarks (row menu or swipe on iPhone and iPad; row menu or ⌘D on Mac)
 - Bookmarks are stored per video (SwiftData) and deleted together with the history item
 
 #### 2.7 Subtitle Search
@@ -419,7 +423,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - By default, Ask ChatGPT opens a temporary chat in the default browser (or the ChatGPT app via universal link)
 
 ### 8. Live Transcription (Experimental)
-- Real-time microphone transcription (iOS 26+ physical device, or Mac)
+- Real-time microphone transcription (physical iPhone or iPad, or Mac)
 - The display stays awake while recording
 - Text selection shows an "Ask ChatGPT" item in the system edit menu
 - Shareable session transcript
@@ -501,7 +505,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - The last-opened history row uses a tinted rounded highlight
 
 ### Interactions
-- Auto-tracking stops on manual scroll or selection
+- Auto-tracking stops on manual scroll, selection, or a row swipe
 - Context menus for subtitle actions and step mode
 - Sheets use medium/large detents on iOS; on iPad and Mac, list sheets (bookmarks, search, downloads, add to playlist, transcription history) use form size
 - On Mac, the subtitle search and bookmark sheets have a Done button (Escape also closes them), since Mac sheets cannot be swiped away
@@ -529,7 +533,7 @@ Verse (project name: YouTubeSubtitle) is a SwiftUI app for iPhone, iPad, and Mac
 - Channel/author names may be unavailable (metadata limitation)
 - No subtitle language selector yet
 - Download UI disabled in Release builds
-- On-device and live transcription require iOS 26+ physical device, or a Mac
+- On-device and live transcription require a physical iPhone or iPad, or a Mac
 - Explanations require an internet connection. In-app explanations require a connected ChatGPT account with plan access.
 
 ## Future Enhancements

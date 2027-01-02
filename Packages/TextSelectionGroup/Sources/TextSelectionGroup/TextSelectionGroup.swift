@@ -49,22 +49,27 @@ public struct TextSelectionGroup<Content: View>: View {
   @FocusState private var focused: Bool
   #else
   @State private var selectionSession = UUID()
+  @State private var inputReference = SelectionInputReference()
   #endif
 
   private let selectsWordOnTap: Bool
+  private let clearTrigger: Int
   private let onSelectionChanged: ((Bool) -> Void)?
   private let spanningActions: ((String, String) -> [TextSelectionAction])?
   private let actions: ((Int, String, Range<Int>) -> [TextSelectionAction])?
 
   /// Actions receive the tag, original string and local UTF-16 range of one SelectableText.
+  /// The selection clears whenever clearTrigger changes.
   public init(
     selectsWordOnTap: Bool = false,
+    clearTrigger: Int = 0,
     onSelectionChanged: ((Bool) -> Void)? = nil,
     actions: ((Int, String, Range<Int>) -> [TextSelectionAction])? = nil,
     spanningActions: ((String, String) -> [TextSelectionAction])? = nil,
     @ViewBuilder content: () -> Content
   ) {
     self.selectsWordOnTap = selectsWordOnTap
+    self.clearTrigger = clearTrigger
     self.onSelectionChanged = onSelectionChanged
     self.actions = actions
     self.spanningActions = spanningActions
@@ -99,6 +104,15 @@ public struct TextSelectionGroup<Content: View>: View {
 
   #endif
 
+  private func clearSelection() {
+    #if os(macOS)
+    selection = 0..<0
+    #else
+    selectionSession = UUID()
+    onSelectionChanged?(false)
+    #endif
+  }
+
   private var trackedContent: some View {
     content
       // A nested group owns its measurements and coordinate system.
@@ -124,27 +138,39 @@ public struct TextSelectionGroup<Content: View>: View {
         #endif
         fragments = parts
       }
+      .onChange(of: clearTrigger) { clearSelection() }
   }
 
   public var body: some View {
     #if os(iOS)
-    trackedContent.overlay {
-      TouchSelection(
-        document: SelectionDocument(fragments),
-        selectsWordOnTap: selectsWordOnTap,
-        onSelectionChanged: onSelectionChanged,
-        actions: menuActions
-      )
-      .id(selectionSession)
-    }
-    .background {
-      if selectsWordOnTap {
-        Color.clear.contentShape(Rectangle()).onTapGesture {
-          selectionSession = UUID()
-          onSelectionChanged?(false)
+    trackedContent
+      .background {
+        if selectsWordOnTap {
+          Color.clear.contentShape(Rectangle())
         }
       }
-    }
+      .gesture(
+        SpatialTapGesture().onEnded { tap in
+          // The overlay below has the same bounds, so the location applies to it.
+          if let input = inputReference.input, input.containsText(at: tap.location) {
+            input.selectWord(at: tap.location)
+          } else {
+            clearSelection()
+          }
+        },
+        isEnabled: selectsWordOnTap
+      )
+      .gesture(WordPressGesture(reference: inputReference))
+      .overlay {
+        TouchSelection(
+          document: SelectionDocument(fragments),
+          reference: inputReference,
+          selectsWordOnTap: selectsWordOnTap,
+          onSelectionChanged: onSelectionChanged,
+          actions: menuActions
+        )
+        .id(selectionSession)
+      }
     #else
     trackedContent
       .overlay {

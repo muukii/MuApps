@@ -46,7 +46,7 @@ let verseAppDestinations: Destinations = [.iPhone, .iPad, .mac]
 
 /// Minimum OS versions for Verse's iOS and macOS products.
 let verseDeploymentTargets: DeploymentTargets = .multiplatform(
-  iOS: "26.1",
+  iOS: "27.0",
   macOS: "26.0"
 )
 
@@ -162,7 +162,9 @@ let project = Project(
       destinations: [.iPhone],
       product: .unitTests,
       bundleId: "app.muukii.verse.Tests",
-      deploymentTargets: .app,
+      // iPhone only, so it cannot take the multiplatform targets. Must not be
+      // lower than the app it imports.
+      deploymentTargets: .iOS("27.0"),
       infoPlist: .default,
       buildableFolders: ["Tests/VerseTests"],
       dependencies: [

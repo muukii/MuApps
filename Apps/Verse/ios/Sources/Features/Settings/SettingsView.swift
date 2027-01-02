@@ -183,7 +183,7 @@ enum Settings {
       } header: {
         Text("Experimental")
       } footer: {
-        Text("Features under development. Live Transcription requires iOS 26+ and physical device.")
+        Text("Features under development. Live Transcription requires a physical device.")
       }
     }
   }

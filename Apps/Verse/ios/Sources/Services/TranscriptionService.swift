@@ -37,7 +37,7 @@ final class TranscriptionService {
     var errorDescription: String? {
       switch self {
       case .notAvailable:
-        return "Speech transcription is not available on this device. Please use a physical device with iOS 26 or later."
+        return "Speech transcription is not available on this device. Please use a physical device."
       case .unsupportedLocale(let locale):
         return "Language '\(locale.identifier)' is not supported for transcription"
       case .assetInstallationFailed(let error):
