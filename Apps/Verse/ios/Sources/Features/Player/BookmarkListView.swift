@@ -64,7 +64,7 @@ fileprivate struct BookmarkListContent: View {
     #if os(macOS)
     "Bookmark subtitles from a row's menu or with Command-D."
     #else
-    "Bookmark subtitles from a row’s menu."
+    "Bookmark subtitles from a row’s menu or by swiping the row."
     #endif
   }
 

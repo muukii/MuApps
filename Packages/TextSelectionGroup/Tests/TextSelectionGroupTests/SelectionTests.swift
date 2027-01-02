@@ -98,6 +98,24 @@ import UIKit
   let caret = try #require(input.closestPosition(to: CGPoint(x: 29, y: 12)))
   #expect(input.offset(from: input.beginningOfDocument, to: caret) == 3)
 }
+
+@MainActor @Test func hitTestsEndHandleOnTheLineBeforeASoftWrap() throws {
+  let input = SelectionInput(frame: CGRect(x: 0, y: 0, width: 200, height: 200))
+  input.receivesOnlyHandleTouches = true
+  let first = try #require(Row([
+    Glyph(index: 0, end: 1, rect: CGRect(x: 60, y: 100, width: 9, height: 20)),
+    Glyph(index: 1, end: 2, rect: CGRect(x: 69, y: 100, width: 9, height: 20)),
+  ]))
+  let second = try #require(Row([
+    Glyph(index: 2, end: 3, rect: CGRect(x: 60, y: 130, width: 9, height: 20))
+  ]))
+  input.update(SelectionDocument([Fragment(id: nil, string: "abc", rows: [first, second])]))
+  let end = try #require(input.position(from: input.beginningOfDocument, offset: 2))
+  input.selectedTextRange = input.textRange(from: input.beginningOfDocument, to: end)
+
+  #expect(input.point(inside: CGPoint(x: 78, y: 125), with: nil))
+  #expect(!input.point(inside: CGPoint(x: 50, y: 140), with: nil))
+}
 #endif
 
 @Test func localSelectionUsesUTF16AndExcludesSeparators() throws {
@@ -124,4 +142,23 @@ import UIKit
   #expect(span.context == "a🎧\n中央\nend")
   #expect(parts.spanningSelection(7..<10) == nil)
   #expect(parts.spanningSelection(8..<99) == nil)
+}
+
+@Test func handlesLeaveSelectedTextToTheContent() {
+  let word = CGRect(x: 100, y: 100, width: 16, height: 20)
+  let shortWord = SelectionHandles(firstLine: word, lastLine: word)
+  #expect(!shortWord.contains(CGPoint(x: 108, y: 110)))
+  #expect(shortWord.contains(CGPoint(x: 99, y: 110)))
+  #expect(shortWord.contains(CGPoint(x: 117, y: 110)))
+  #expect(shortWord.contains(CGPoint(x: 100, y: 94)))
+  #expect(shortWord.contains(CGPoint(x: 116, y: 126)))
+
+  let acrossLines = SelectionHandles(
+    firstLine: CGRect(x: 100, y: 100, width: 60, height: 20),
+    lastLine: CGRect(x: 0, y: 160, width: 40, height: 20)
+  )
+  #expect(acrossLines.contains(CGPoint(x: 104, y: 110)))
+  #expect(!acrossLines.contains(CGPoint(x: 120, y: 110)))
+  #expect(!acrossLines.contains(CGPoint(x: 20, y: 130)))
+  #expect(acrossLines.contains(CGPoint(x: 40, y: 186)))
 }

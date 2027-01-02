@@ -2,8 +2,15 @@
 import SwiftUI
 import UIKit
 
+/// Lets the word selection gestures reach the selection view that is currently installed.
+@MainActor
+final class SelectionInputReference {
+  weak var input: SelectionInput?
+}
+
 struct TouchSelection: UIViewRepresentable {
   let document: SelectionDocument
+  let reference: SelectionInputReference
 
   let selectsWordOnTap: Bool
   let onSelectionChanged: ((Bool) -> Void)?
@@ -14,11 +21,63 @@ struct TouchSelection: UIViewRepresentable {
   }
 
   func updateUIView(_ uiView: SelectionInput, context: Context) {
-    uiView.wordTap.isEnabled = selectsWordOnTap
-    uiView.wordPress.isEnabled = selectsWordOnTap
+    reference.input = uiView
+    uiView.receivesOnlyHandleTouches = selectsWordOnTap
     uiView.onSelectionChanged = onSelectionChanged
     uiView.actions = actions
     uiView.update(document)
+  }
+}
+
+/// Selects words in the overlaid selection view while a long press drags.
+///
+/// The recognizer belongs to the SwiftUI content rather than to the overlay.
+/// An overlay that is hit first would keep gestures on the content below it,
+/// such as row swipe actions, from starting on text.
+struct WordPressGesture: UIGestureRecognizerRepresentable {
+  let reference: SelectionInputReference
+
+  func makeCoordinator(converter: CoordinateSpaceConverter) -> WordPressGestureDelegate {
+    WordPressGestureDelegate(reference: reference)
+  }
+
+  func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+    let recognizer = UILongPressGestureRecognizer()
+    recognizer.minimumPressDuration = 0.35
+    recognizer.delegate = context.coordinator
+    return recognizer
+  }
+
+  func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+    guard let input = reference.input else { return }
+    let point = recognizer.location(in: input)
+    switch recognizer.state {
+    case .began:
+      input.beginWordSelection(at: point)
+      input.extendWordSelection(to: point)
+    case .changed:
+      input.extendWordSelection(to: point)
+    case .ended:
+      input.extendWordSelection(to: point)
+      input.endWordSelection()
+    case .cancelled, .failed:
+      input.cancelWordSelection()
+    default:
+      break
+    }
+  }
+}
+
+final class WordPressGestureDelegate: NSObject, UIGestureRecognizerDelegate {
+  private let reference: SelectionInputReference
+
+  init(reference: SelectionInputReference) {
+    self.reference = reference
+  }
+
+  func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+    guard let input = reference.input, input.receivesOnlyHandleTouches else { return false }
+    return input.containsText(at: gesture.location(in: input))
   }
 }
 
@@ -95,66 +154,68 @@ final class SelectionInput: UIView, UITextInput, UITextInteractionDelegate {
       return false
     }
     if let selection = selectedTextRange, !selection.isEmpty {
-      for position in [selection.start, selection.end] {
-        if caretRect(for: position).insetBy(dx: -24, dy: -28).contains(point) {
-          return true
-        }
+      // UIKit places the handles on these rectangles. A caret at a soft wrap is
+      // on the next line instead.
+      let lines = selectionRects(for: selection).map(\.rect)
+      if let first = lines.first, let last = lines.last,
+        SelectionHandles(firstLine: first, lastLine: last).contains(point) {
+        return true
       }
     }
-    return rows.contains {
+    return !receivesOnlyHandleTouches && containsText(at: point)
+  }
+
+  func containsText(at point: CGPoint) -> Bool {
+    rows.contains {
       $0.bounds.insetBy(dx: -3, dy: -3).contains(point)
     }
   }
 
+  /// True while gestures on the SwiftUI content handle touches on the text itself.
+  var receivesOnlyHandleTouches = false
+
   var onSelectionChanged: ((Bool) -> Void)?
   var actions: ((Range<Int>) -> [TextSelectionAction])?
-  lazy var wordTap = UITapGestureRecognizer(target: self, action: #selector(selectWord(_:)))
-
-  lazy var wordPress = UILongPressGestureRecognizer(target: self, action: #selector(selectWord(_:)))
   private var anchor: UITextRange?
 
-  override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
-    if gesture === wordPress, let selection = selectedTextRange, !selection.isEmpty {
-      let point = gesture.location(in: self)
-      for position in [selection.start, selection.end] {
-        if caretRect(for: position).insetBy(dx: -24, dy: -28).contains(point) { return false }
-      }
-    }
-    return super.gestureRecognizerShouldBegin(gesture)
+  func selectWord(at point: CGPoint) {
+    beginWordSelection(at: point)
+    extendWordSelection(to: point)
+    endWordSelection()
   }
 
-  @objc private func selectWord(_ gesture: UIGestureRecognizer) {
-    let point = gesture.location(in: self)
-    switch gesture.state {
-    case .began where gesture === wordPress, .ended where gesture === wordTap:
-      guard let glyph = nearest(point) else { return }
-      becomeFirstResponder()
-      anchor = tokenizer.rangeEnclosingPosition(
-        DocumentPosition(glyph.index), with: .word, inDirection: UITextDirection.storage(.forward)
-      ) ?? characterRange(at: point)
-    case .cancelled, .failed:
-      anchor = nil
-      return
-    default:
-      break
-    }
+  func beginWordSelection(at point: CGPoint) {
+    guard let glyph = nearest(point) else { return }
+    becomeFirstResponder()
+    anchor = tokenizer.rangeEnclosingPosition(
+      DocumentPosition(glyph.index), with: .word, inDirection: UITextDirection.storage(.forward)
+    ) ?? characterRange(at: point)
+  }
+
+  func extendWordSelection(to point: CGPoint) {
     guard let anchor, let position = closestPosition(to: point) else { return }
     let index = utf16Offset(position)
     let lower = min(utf16Offset(anchor.start), index)
     let upper = max(utf16Offset(anchor.end), index)
-    let range = DocumentRange(lower, upper)
     inputDelegate?.selectionWillChange(self)
-    selectedTextRange = range
+    selectedTextRange = DocumentRange(lower, upper)
     for case let display as UITextSelectionDisplayInteraction in interactions {
       display.isActivated = true
       display.setNeedsSelectionUpdate()
     }
     inputDelegate?.selectionDidChange(self)
-    if gesture.state == .ended {
-      self.anchor = nil
-      let rect = firstRect(for: range)
-      tapMenu.presentEditMenu(with: .init(identifier: nil, sourcePoint: CGPoint(x: rect.midX, y: rect.midY)))
-    }
+  }
+
+  /// Keeps the selection and shows its menu.
+  func endWordSelection() {
+    guard anchor != nil, let range = selectedTextRange else { return }
+    anchor = nil
+    let rect = firstRect(for: range)
+    tapMenu.presentEditMenu(with: .init(identifier: nil, sourcePoint: CGPoint(x: rect.midX, y: rect.midY)))
+  }
+
+  func cancelWordSelection() {
+    anchor = nil
   }
 
   private lazy var tapMenu = UIEditMenuInteraction(delegate: nil)
@@ -175,11 +236,6 @@ final class SelectionInput: UIView, UITextInput, UITextInteractionDelegate {
     super.init(frame: frame)
     interaction.textInput = self
     interaction.delegate = self
-    wordPress.minimumPressDuration = 0.35
-    wordPress.isEnabled = false
-    addGestureRecognizer(wordPress)
-    wordTap.isEnabled = false
-    addGestureRecognizer(wordTap)
     addInteraction(tapMenu)
     addInteraction(interaction)
   }

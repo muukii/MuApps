@@ -131,7 +131,8 @@ struct SubtitleListView: View {
           if hasSelection {
             isTrackingEnabled = false
           }
-        }
+        },
+        onSwipe: { isTrackingEnabled = false }
       )
       .onScrollPhaseChange { _, newPhase in
         if newPhase == .interacting {
@@ -186,6 +187,17 @@ private struct SubtitleScrollContent: View {
   let bookmarkedCueIDs: Set<Subtitle.Cue.ID>
   let onAction: (SubtitleAction) -> Void
   var onSelectionChanged: ((Bool) -> Void)?
+  /// Called when the actions of a swiped row open.
+  let onSwipe: () -> Void
+  @State private var swipeCount = 0
+
+  /// The selection highlight does not move with a swiped row, so a swipe clears it.
+  private func onSwipePresentationChanged(_ isPresented: Bool) {
+    if isPresented {
+      swipeCount += 1
+      onSwipe()
+    }
+  }
 
   private func actions(for id: Int, text: String, range: Range<Int>) -> [TextSelectionAction] {
     guard let cue = cues.first(where: { $0.id == id }) else { return [] }
@@ -213,6 +225,7 @@ private struct SubtitleScrollContent: View {
     ScrollView {
       TextSelectionGroup(
         selectsWordOnTap: true,
+        clearTrigger: swipeCount,
         onSelectionChanged: onSelectionChanged,
         actions: actions,
         spanningActions: { text, context in [askChatGPT(text: text, context: context)] }
@@ -254,11 +267,47 @@ private struct SubtitleScrollContent: View {
             )
             .padding(.horizontal, 12)
             .padding(.vertical, 3)
+            #if os(iOS)
+            .swipeActions(edge: .leading, allowsFullSwipe: true) {
+              Button {
+                onAction(.translate(cue: cue))
+              } label: {
+                Label("Translate", systemImage: "character.book.closed")
+              }
+              .tint(.blue)
+
+              let isBookmarked = bookmarkedCueIDs.contains(cue.id)
+              Button {
+                onAction(.toggleBookmark(cue: cue))
+              } label: {
+                Label(
+                  isBookmarked ? "Remove Bookmark" : "Bookmark",
+                  systemImage: isBookmarked ? "bookmark.slash" : "bookmark"
+                )
+              }
+              .tint(.orange)
+            } onPresentationChanged: {
+              onSwipePresentationChanged($0)
+            }
+            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+              Button {
+                onAction(.askChatGPT(cue: cue))
+              } label: {
+                Label("Ask ChatGPT", systemImage: "sparkle.magnifyingglass")
+              }
+              .tint(.purple)
+            } onPresentationChanged: {
+              onSwipePresentationChanged($0)
+            }
+            #endif
             .id(cue.id)
           }
         }
       }
     }
+    #if os(iOS)
+    .swipeActionsContainer()
+    #endif
     .scrollEdgeEffect()
   }
 }
