@@ -125,3 +125,21 @@ import UIKit
   #expect(parts.spanningSelection(7..<10) == nil)
   #expect(parts.spanningSelection(8..<99) == nil)
 }
+
+@Test func handlesLeaveSelectedTextToTheContent() {
+  func caret(x: CGFloat, y: CGFloat) -> CGRect {
+    CGRect(x: x, y: y, width: 2, height: 20)
+  }
+  let shortWord = SelectionHandles(start: caret(x: 100, y: 100), end: caret(x: 116, y: 100))
+  #expect(!shortWord.contains(CGPoint(x: 108, y: 110)))
+  #expect(shortWord.contains(CGPoint(x: 99, y: 110)))
+  #expect(shortWord.contains(CGPoint(x: 117, y: 110)))
+  #expect(shortWord.contains(CGPoint(x: 100, y: 94)))
+  #expect(shortWord.contains(CGPoint(x: 116, y: 126)))
+
+  let acrossLines = SelectionHandles(start: caret(x: 100, y: 100), end: caret(x: 40, y: 160))
+  #expect(acrossLines.contains(CGPoint(x: 104, y: 110)))
+  #expect(!acrossLines.contains(CGPoint(x: 120, y: 110)))
+  #expect(!acrossLines.contains(CGPoint(x: 20, y: 130)))
+  #expect(acrossLines.contains(CGPoint(x: 40, y: 186)))
+}

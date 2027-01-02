@@ -154,10 +154,11 @@ final class SelectionInput: UIView, UITextInput, UITextInteractionDelegate {
       return false
     }
     if let selection = selectedTextRange, !selection.isEmpty {
-      for position in [selection.start, selection.end] {
-        if caretRect(for: position).insetBy(dx: -24, dy: -28).contains(point) {
-          return true
-        }
+      let handles = SelectionHandles(
+        start: caretRect(for: selection.start), end: caretRect(for: selection.end)
+      )
+      if handles.contains(point) {
+        return true
       }
     }
     return !receivesOnlyHandleTouches && containsText(at: point)
